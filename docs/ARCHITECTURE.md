@@ -21,7 +21,7 @@ flowchart TD
 
 ## 2. Layers and allowed imports
 
-Enforced by import-linter (`.importlinter`, added in INT-001). A violation fails the gate.
+Enforced by import-linter (`.importlinter`, added in INT-001, one forbidden contract per row below). A violation fails the gate. External packages a layer may not use are listed by top-level name; `core` also forbids Polars, DuckDB and keyring, and `ui` is checked for direct imports only, since it reaches the composition root.
 
 | Layer | May import | Must not import |
 |---|---|---|

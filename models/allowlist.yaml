@@ -1,0 +1,63 @@
+# Model allowlist (SPEC STD-06 to STD-08, ADR-0012). Versioned with the code; changes need review.
+#
+# allowed: approved models. Each entry is an approval record with every field below:
+#   id, publisher, country (of the publisher), license, source, sha256, intended_use.
+# The MVP ships no model, so the list is empty.
+allowed: []
+
+# Never allowed, even when listed above. Matched without regard to case against the
+# publisher and the organisation part of the model ID.
+denied_publishers:
+  - Alibaba
+  - Alibaba Cloud
+  - Alibaba-NLP
+  - Qwen
+  - DAMO Academy
+  - thenlper
+  - BAAI
+  - Beijing Academy of Artificial Intelligence
+  - DeepSeek
+  - deepseek-ai
+  - Zhipu AI
+  - THUDM
+  - zai-org
+  - Moonshot AI
+  - moonshotai
+  - Baichuan
+  - baichuan-inc
+  - 01.AI
+  - 01-ai
+  - MiniMax
+  - MiniMaxAI
+  - Tencent
+  - Baidu
+  - ByteDance
+  - ByteDance-Seed
+  - iFlytek
+  - SenseTime
+  - StepFun
+  - stepfun-ai
+  - Shanghai AI Laboratory
+  - internlm
+  - OpenGVLab
+
+# Families whose fine-tunes inherit the denial (STD-07). Matched on whole word parts of the
+# model ID, so "bge" matches "bge-small" but not "budget".
+denied_families:
+  - qwen
+  - qwq
+  - bge
+  - gte
+  - deepseek
+  - glm
+  - chatglm
+  - codegeex
+  - baichuan
+  - internlm
+  - internvl
+  - minimax
+  - kimi
+  - ernie
+  - hunyuan
+  - doubao
+  - yi

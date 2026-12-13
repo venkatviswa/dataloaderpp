@@ -4,7 +4,7 @@
 - **SPEC IDs:** STD-01, STD-02, STD-03, STD-04, STD-05, STD-08, AC-34
 - **ADRs touched:** none (ADR-0012 model allowlist is enforced here)
 - **Size:** one to two days part-time
-- **Status:** planned
+- **Status:** in progress (green on Linux Dec 13, 2026 except the dependency audit, which the cloud workspace cannot reach; waiting on the Windows and macOS CI run)
 - **Mockup:** none
 
 ## Why
@@ -22,6 +22,37 @@ Every later intent depends on one command that proves the code is safe to commit
 - Coverage floor: 90% branch for `core` now; floors for other packages are set by the intent that first fills them.
 - The denied-publisher list for models names Chinese-origin publishers and the Qwen, BGE and GTE families (STD-06); the allowlist starts empty because the MVP ships no model.
 - `uv audit` runs in the gate; a finding with no fix is recorded in Known issues, not suppressed.
+- Made while building (Dec 13, 2026), for review:
+  - The models the app bundles or can download are listed in `models/manifest.yaml` (empty); `scripts/check_models.py` checks each against `models/allowlist.yaml`, and also refuses an allowlist entry from a denied publisher or family. Families match on whole word parts of the model ID, so fine-tunes are caught (STD-07).
+  - The `gui` extra names `PySide6-Essentials>=6.12` (the core Qt modules); INT-002 confirms the exact pin on Windows and macOS.
+  - pytest-qt is not added yet: INT-048 adds it with the GUI harness, so the headless job has no Qt plugin to load.
+  - `ruff format` skips Markdown, because the code samples in `docs/standards/` are examples, not gated code.
+  - CI pins uv 0.11.32, the version that writes `uv.lock`, and the action tags in `docs/standards/ci.md` "Versions checked".
+  - The per-package coverage floor is a separate gate: `coverage report --include` on `core` with `--fail-under=90`.
+
+## Open questions
+
+- None.
+
+## Files that change
+
+- pyproject.toml
+- uv.lock
+- .importlinter
+- .gitignore
+- .github/workflows/gate.yml
+- src/dataloaderpp/**
+- scripts/check.sh
+- scripts/check_models.py
+- scripts/scan_deny_list.py
+- models/allowlist.yaml
+- models/manifest.yaml
+- tests/**
+
+## Departures
+
+- `tests/unit/test_cli_stub.py`, `tests/unit/test_scan_deny_list.py`: tests for the entry-point stub and the deny-list scan, which the Tests first table did not name.
+- `tests/security/test_no_pyside6.py`: the CLI-17 check from the BUILD_PLAN row; it runs everywhere for the entry point and in the headless job for the missing package.
 
 ## Guardrails
 
@@ -41,7 +72,7 @@ Every later intent depends on one command that proves the code is safe to commit
 ## Done when
 
 - [ ] `uv sync --frozen` and `bash scripts/check.sh` pass on Windows x64 and macOS arm64 in CI, with `scripts/ain/scan_secrets.py --tracked` as one of its gates
-- [ ] Each of the five tests above failed first (red run saved) and passes now
-- [ ] `uv run dlpp` and `uv run dataloaderpp` start and exit 0 with a "not built yet" message
-- [ ] ARCHITECTURE layer table matches `.importlinter`; TEST_PLAN §3 and §4 rows for INT-001 marked built
+- [x] Each of the five tests above failed first (red run saved) and passes now
+- [x] `uv run dlpp` and `uv run dataloaderpp` start and exit 0 with a "not built yet" message
+- [x] ARCHITECTURE layer table matches `.importlinter`; TEST_PLAN §3 and §4 rows for INT-001 marked built
 - [ ] Intent ledger row INT-001 has the commit; CHANGELOG Unreleased lists the skeleton

@@ -1,0 +1,69 @@
+# Full gate on the two release platforms, and the headless CLI job (INT-001, CLI-17).
+# Action and uv versions come from docs/standards/ci.md "Versions checked"; uv matches the
+# version that wrote uv.lock. Upgrade them on purpose.
+name: Gate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Full gate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile, with the gui extra
+        run: uv sync --frozen --extra gui
+      - name: uv run dlpp starts
+        run: uv run --frozen dlpp && uv run --frozen dataloaderpp
+      - name: Full gate
+        run: bash scripts/check.sh
+
+  headless:
+    name: Headless CLI without PySide6 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile, without the gui extra
+        run: uv sync --frozen
+      - name: PySide6 must be absent
+        run: uv run --frozen --no-sync python -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('PySide6') else 0)"
+      - name: CLI suite
+        env:
+          DLPP_HEADLESS: "1"
+        run: uv run --frozen --no-sync pytest -m "not live" -q --tb=short tests/unit tests/security

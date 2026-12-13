@@ -1,0 +1,3 @@
+# Models the app bundles or can download (SPEC STD-08). Each one must be on allowlist.yaml.
+# The MVP ships no model.
+models: []

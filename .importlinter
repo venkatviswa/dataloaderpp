@@ -1,0 +1,94 @@
+; Import contracts from docs/ARCHITECTURE.md §2 (INT-001). A broken contract fails the gate.
+; External packages are listed by their top-level name.
+
+[importlinter]
+root_package = dataloaderpp
+include_external_packages = True
+
+[importlinter:contract:core]
+name = core imports only the standard library and Pydantic
+type = forbidden
+source_modules =
+    dataloaderpp.core
+forbidden_modules =
+    dataloaderpp.engines
+    dataloaderpp.application
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.cli
+    dataloaderpp.ui
+    PySide6
+    httpx
+    polars
+    duckdb
+    keyring
+
+[importlinter:contract:engines]
+name = engines import only core, Polars and DuckDB from the package
+type = forbidden
+source_modules =
+    dataloaderpp.engines
+forbidden_modules =
+    dataloaderpp.application
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.cli
+    dataloaderpp.ui
+    PySide6
+    httpx
+
+[importlinter:contract:application]
+name = application never imports connectors, infrastructure, clients, PySide6 or HTTPX
+type = forbidden
+source_modules =
+    dataloaderpp.application
+forbidden_modules =
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.cli
+    dataloaderpp.ui
+    PySide6
+    httpx
+
+[importlinter:contract:connectors]
+name = connectors.salesforce never imports application, engines, clients or PySide6
+type = forbidden
+source_modules =
+    dataloaderpp.connectors
+forbidden_modules =
+    dataloaderpp.application
+    dataloaderpp.engines
+    dataloaderpp.cli
+    dataloaderpp.ui
+    PySide6
+
+[importlinter:contract:infrastructure]
+name = infrastructure never imports application, engines, clients or PySide6
+type = forbidden
+source_modules =
+    dataloaderpp.infrastructure
+forbidden_modules =
+    dataloaderpp.application
+    dataloaderpp.engines
+    dataloaderpp.cli
+    dataloaderpp.ui
+    PySide6
+
+[importlinter:contract:cli]
+name = cli never imports PySide6 or ui, directly or indirectly (CLI-17)
+type = forbidden
+source_modules =
+    dataloaderpp.cli
+forbidden_modules =
+    dataloaderpp.ui
+    PySide6
+
+[importlinter:contract:ui]
+name = ui reaches connectors and infrastructure only through the composition root
+type = forbidden
+source_modules =
+    dataloaderpp.ui
+forbidden_modules =
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+allow_indirect_imports = True

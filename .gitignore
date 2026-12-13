@@ -20,3 +20,5 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+.import_linter_cache/
+.coverage.*

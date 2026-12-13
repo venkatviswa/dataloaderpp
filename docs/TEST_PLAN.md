@@ -34,10 +34,11 @@ Each gate runs separately and its exit code is checked (`set -o pipefail`):
 2. `uv run ruff check` and `uv run ruff format --check`
 3. `uv run mypy` (strict on `core`, `engines`, `application`, `connectors`)
 4. `uv run lint-imports`
-5. `uv run pytest -m "not live" --cov=dataloaderpp --cov-branch -q --tb=short` with coverage floors per package (set in INT-001)
+5. `uv run pytest -m "not live" --cov --cov-branch -q --tb=short` (source from `[tool.coverage.run]`), then `coverage report --include` per package with its floor (INT-001 sets `core` at 90% branch)
 6. Model allowlist check (`scripts/check_models.py`)
 7. Synthetic-data scan (`scripts/scan_deny_list.py`, after `git add`)
 8. `uv audit`
+9. Secret scan (`scripts/ain/scan_secrets.py --tracked`)
 
 GUI tests in `tests/gui/` and `tests/e2e/` run inside gate 5 and are part of the full gate (GUI-08). CI also runs a headless job without the `gui` extra (CLI-17, row in §4) and the GUI job matrix in `docs/standards/ci.md`.
 
@@ -45,12 +46,12 @@ GUI tests in `tests/gui/` and `tests/e2e/` run inside gate 5 and are part of the
 
 | Rule | Test file | SPEC | Intent |
 |---|---|---|---|
-| Import boundaries | `.importlinter` contracts | §4.1, STD-05 | INT-001 |
-| No model off the allowlist; no Chinese-origin models | `tests/security/test_model_allowlist.py` | STD-06–08, AC-34 | INT-001 |
-| Real data folder untouched by tests | `tests/security/test_data_dir_isolation.py` | — | INT-007 |
+| Import boundaries | `.importlinter` contracts; `tests/security/test_import_boundaries.py` plants ten bad imports in a copy | §4.1, STD-05 | INT-001 (built) |
+| No model off the allowlist; no Chinese-origin models | `tests/security/test_model_allowlist.py` | STD-06–08, AC-34 | INT-001 (built) |
+| Real data folder untouched by tests | `tests/security/test_data_dir_isolation.py` and the session check in `tests/conftest.py` | — | INT-001 (guard, built), INT-007 (workspace) |
 | Redaction canary: planted values never in logs, stdout, stderr | `tests/security/test_redaction_canary.py` | CLI-08, AC-17 | INT-005 |
 | `registry.sqlite` and every workspace `state.sqlite` hold no record values or secrets | `tests/security/test_state_has_no_values.py` | ENC-06, AC-17, AC-38 | INT-006 (registry), INT-007 (workspace) |
-| CLI runs with PySide6 absent: a CI job installs without the `gui` extra, asserts `import PySide6` fails and runs the CLI suite and the CLI side of the parity scenarios | headless CI job; `tests/security/test_no_pyside6.py` | CLI-17, CLI-01 | INT-001 |
+| CLI runs with PySide6 absent: a CI job installs without the `gui` extra, asserts `import PySide6` fails and runs the CLI suite and the CLI side of the parity scenarios | headless CI job; `tests/security/test_no_pyside6.py` | CLI-17, CLI-01 | INT-001 (built) |
 | `preferences.toml` holds only allowlisted keys: after a two-client session no path, client or workspace name, org ID, username, URL, token or record value; a corrupt file is renamed `.bak` and defaults load with a message; deleting it resets preferences only; a preference cannot loosen a client policy; recents of one client never show while another is active, and Clear recents empties them | `tests/security/test_preferences_scan.py` | STO-02–04, STO-08, AC-38 | INT-012 |
 | No password or security token accepted anywhere | `tests/security/test_no_password_inputs.py` | CON-13, AC-36 | INT-020 |
 | Org ID and user verified before use; mismatch blocks | `tests/security/test_binding_verification.py` | CON-04, ENV-12, AC-36 | INT-021 |
@@ -66,7 +67,10 @@ Filled as intents land. One row per test file.
 
 | Module | Test file | Covers | Status |
 |---|---|---|---|
-| (INT-001) `scripts/check.sh` | `tests/unit/test_gate_script.py` | Each gate's exit code is checked | Planned |
+| (INT-001) `scripts/check.sh` | `tests/unit/test_gate_script.py` | Each gate's exit code is checked; any one failing gate fails the script, and the rest still run | Built |
+| (INT-001) Socket guard | `tests/security/test_no_network.py` | `socket.create_connection` and IPv4 and IPv6 `connect` fail in tests; the IPv6 case skips on a machine that cannot open IPv6 sockets | Built |
+| (INT-001) Entry points | `tests/unit/test_cli_stub.py` | `dlpp` and `dataloaderpp` print "not built yet" and exit 0 | Built |
+| (INT-001) Deny-list scan | `tests/unit/test_scan_deny_list.py` | Skips when `DLPP_DENY_LIST` is unset; whole-word, case-blind match; reports file and line, never the term; an unreadable list fails | Built |
 | (INT-048) GUI harness | `tests/gui/conftest.py` | Fake services and a fake transport that fails on any non-GET injected into every GUI test; signal-based waits only (GUI-02) | Planned |
 | (INT-048) Custom Qt models | `tests/gui/test_models.py` | `QAbstractItemModelTester` on the environment tree and its filter proxy and the virtual data grid in 0.2.0, then results grids, mapping models and the jobs list as they land, with inserts, removals, resets, sorting and filtering (GUI-03) | Planned |
 | (INT-048) Accessibility | `tests/gui/test_accessibility.py` | Every interactive widget has an accessible name; Tab order reaches every action; focus stays visible; status never relies on color alone (GUI-05). A manual screen-reader pass (NVDA on Windows, VoiceOver on macOS) runs once per release | Planned |
