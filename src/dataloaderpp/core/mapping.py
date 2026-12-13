@@ -62,14 +62,24 @@ class _File(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
 
+class Lookup(_File):
+    """How a reference field's values find their parent (INT-028, VAL-04): each value is
+    the parent's ``field`` on ``object`` and is resolved to a target record ID."""
+
+    object: ApiName
+    field: ApiName
+
+
 class FieldEntry(_File):
     """One target field, filled from a column or a constant. ``clear`` marks a blank as
-    "set to null" (update and upsert only, LDS-03); otherwise a blank means no change."""
+    "set to null" (update and upsert only, LDS-03); otherwise a blank means no change.
+    ``lookup`` says the values are a parent's key, not target record IDs."""
 
     target: ApiName
     source: ColumnName | None = None
     constant: str | None = Field(default=None, max_length=MAX_CONSTANT_LENGTH)
     clear: bool = False
+    lookup: Lookup | None = None
 
     @model_validator(mode="after")
     def _one_input(self) -> Self:
@@ -228,6 +238,7 @@ __all__ = [
     "MAX_MAPPING_BYTES",
     "FieldEntry",
     "Fingerprints",
+    "Lookup",
     "Mapping",
     "MappingFinding",
     "MappingReport",

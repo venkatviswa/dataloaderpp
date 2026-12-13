@@ -179,3 +179,36 @@ def test_mapping_is_frozen() -> None:
     with pytest.raises(ValueError, match="frozen"):
         mapping.object = "Case"  # type: ignore[misc]
     assert isinstance(mapping, Mapping)
+
+
+def test_lookup_entry_parses() -> None:
+    data = _data("account-insert.json")
+    data["fields"].append(
+        {
+            "target": "ParentId",
+            "source": "Parent Key",
+            "lookup": {"object": "Account", "field": "Legacy_Key__c"},
+        }
+    )
+    mapping = parse_mapping(json.dumps(data).encode())
+    lookup = mapping.fields[-1].lookup
+    assert lookup is not None
+    assert (lookup.object, lookup.field) == ("Account", "Legacy_Key__c")
+    assert mapping.fields[0].lookup is None
+
+
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        {"object": "Account"},
+        {"field": "Legacy_Key__c"},
+        {"object": "Account", "field": "X", "extra": 1},
+        {"object": "Bad Name", "field": "X"},
+        "Account.Legacy_Key__c",
+    ],
+)
+def test_lookup_entry_refusals(lookup: object) -> None:
+    data = _data("account-insert.json")
+    data["fields"].append({"target": "ParentId", "source": "Parent Key", "lookup": lookup})
+    with pytest.raises(ContractError):
+        parse_mapping(json.dumps(data).encode())

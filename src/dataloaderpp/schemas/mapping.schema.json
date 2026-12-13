@@ -2,7 +2,7 @@
   "$defs": {
     "FieldEntry": {
       "additionalProperties": false,
-      "description": "One target field, filled from a column or a constant. ``clear`` marks a blank as\n\"set to null\" (update and upsert only, LDS-03); otherwise a blank means no change.",
+      "description": "One target field, filled from a column or a constant. ``clear`` marks a blank as\n\"set to null\" (update and upsert only, LDS-03); otherwise a blank means no change.\n``lookup`` says the values are a parent's key, not target record IDs.",
       "properties": {
         "clear": {
           "default": false,
@@ -21,6 +21,17 @@
           ],
           "default": null,
           "title": "Constant"
+        },
+        "lookup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lookup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "source": {
           "anyOf": [
@@ -79,6 +90,28 @@
         }
       },
       "title": "Fingerprints",
+      "type": "object"
+    },
+    "Lookup": {
+      "additionalProperties": false,
+      "description": "How a reference field's values find their parent (INT-028, VAL-04): each value is\nthe parent's ``field`` on ``object`` and is resolved to a target record ID.",
+      "properties": {
+        "field": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+          "title": "Field",
+          "type": "string"
+        },
+        "object": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+          "title": "Object",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object",
+        "field"
+      ],
+      "title": "Lookup",
       "type": "object"
     },
     "Operation": {
