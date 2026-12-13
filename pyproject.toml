@@ -5,7 +5,9 @@ description = "Local-first Salesforce data prep, privacy masking and loader: des
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pydantic>=2.12",
+]
 
 [project.optional-dependencies]
 # The desktop app. The CLI installs and runs without it (CLI-17, ADR-0019).
@@ -55,6 +57,8 @@ line-length = 100
 select = [
     "E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF",
     "S", "BLE", "DTZ", "PTH", "PT", "C4", "TID", "PGH", "C90",
+    # A log call never builds its message from values (INT-005, SPEC §13 Logging).
+    "G",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -75,6 +79,7 @@ strict = true
 files = ["src"]
 mypy_path = "src"
 enable_error_code = ["ignore-without-code"]
+plugins = ["pydantic.mypy"]
 
 [tool.coverage.run]
 branch = true

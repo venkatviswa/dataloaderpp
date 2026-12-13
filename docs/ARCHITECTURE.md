@@ -39,8 +39,8 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 
 | Module | Responsibility | SPEC | First intent |
 |---|---|---|---|
-| `core/contracts` | Dataset, artifact, plan, job, approval and lineage models (Pydantic v2); typed errors with exit codes | §5, §11.2 | INT-005 |
-| `core/redaction` | Redacting logger and error sanitizer; planted-value canary | §13, CLI-08 | INT-005 |
+| `core/models.py`, `core/errors.py` | Dataset, artifact, plan (with `plan_hash`), job (with the §11.2 state table) and approval models, frozen Pydantic v2; typed errors with stable codes; built in INT-005. Lineage models come with import (INT-010); exit codes map from error codes in the CLI (INT-008) | §5, §11.2 | INT-005 |
+| `core/redaction.py` | Redacting JSON log formatter and handler, deny by type: only numbers, booleans, enums, own IDs and `Safe` strings pass, all scrubbed of registered secrets and patterns; exceptions show type, code and frames only; built in INT-005 with the planted-value canary | §13, CLI-08 | INT-005 |
 | `infrastructure/registry` | Client / org family / environment registry, bindings, history, migrations (SQLite) | ENV-01–12, §5.1.1 | INT-006 |
 | `infrastructure/workspace` | Client-scoped workspace and artifact store; `DLPP_DATA_DIR`; retention | ENV-09, ENC-01, ENC-06 | INT-007 |
 | `infrastructure/secrets` | OS keyring access, per-client namespaces; no plaintext fallback | CON-03 | INT-020 |

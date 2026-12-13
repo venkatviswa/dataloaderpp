@@ -8,7 +8,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-002 | Spike: wheels and packaging | STD-01, §17, CLI-16, [S29] | 9699fef | v0.1.0 (planned) | done | Spike run 49115833013 green on Windows and macOS; DEC-02 and DEC-03 decided by Venkat Dec 13, 2026 |
 | INT-003 | Spike: sign-in | CON-01, CON-04, CON-08, CON-10 | — | v0.1.0 (planned) | in progress |  |
 | INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | planned | |
-| INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | — | v0.1.0 (planned) | planned | |
+| INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | — | v0.1.0 (planned) | in progress |  |
 | INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, STO-01, STO-05, ENC-06 | — | v0.1.0 (planned) | planned | |
 | INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | — | v0.1.0 (planned) | planned | |
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08 | — | v0.1.0 (planned) | planned | |
