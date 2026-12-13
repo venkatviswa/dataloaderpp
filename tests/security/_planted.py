@@ -6,10 +6,11 @@ value.
 """
 
 # Secrets a session can hold. These are registered with the redactor, as the app will do
-# when it reads a secret from the keyring.
+# when it reads a secret from the keyring. The secret scanner would flag the first two, so
+# each carries the scanner's line marker; the marker covers that one line only.
 REGISTERED_SECRETS: tuple[str, ...] = (
-    "00D5g00000CANARY!AQ0AQCanaryAccessTokenValue.0123456789abcdef",
-    "5Aep861CanaryRefreshTokenValue0123456789ABCDEFGHIJ",
+    "00D5g00000CANARY!AQ0AQCanaryAccessTokenValue.0123456789abcdef",  # nosecret: made up
+    "5Aep861CanaryRefreshTokenValue0123456789ABCDEFGHIJ",  # nosecret: made up
     "CanaryClientSecret9F8E7D6C5B4A",
 )
 

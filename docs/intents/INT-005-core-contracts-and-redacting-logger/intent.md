@@ -57,6 +57,7 @@ Every later intent passes datasets, artifacts, plans, jobs and approvals between
   - For an `extra_forbidden` error the unexpected key is reported as `<extra>`, because the key name comes from the input.
   - Deny by type rather than an allowlist of field names: a string field passes only as `Safe` or as an ID made by `new_id`, so a record value logged under any name is redacted (see `design.md`).
   - `RedactingStreamHandler` replaces the standard failure report, which printed the raw record to stderr; the canary found it.
+  - The two planted tokens that match the secret scanner's Salesforce patterns carry its `nosecret` line marker; no path is excluded from the scan.
   - Tests log through loggers outside the logging tree, because pytest's own capture handlers print records unredacted.
 
 ## Open questions
