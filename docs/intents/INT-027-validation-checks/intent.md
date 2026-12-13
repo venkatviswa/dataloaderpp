@@ -67,6 +67,8 @@ Checks (code: readiness):
 - Numbers, dates, date-times and checkboxes are read after trimming spaces; a number is `[+-]digits[.digits]`, no thousands separators or exponents (locale formats come with INT-034).
 - Picklists compare values exactly; a multi-select value is split on `;` and each part checked. Picklist values given for a record type win over describe's active values for rows of that record type.
 - A row is blocked by any blocking finding and a warning by any warning; ready rows include warning rows.
+- A dependent picklist value is checked only when its controlling field is mapped and not blank in the same row, and only once the value itself passed the picklist check; otherwise there is nothing to check it against, and the picklist finding already covers it.
+- The row's record type is its `RecordTypeId` value (first 15 characters) when mapped and not blank, else the default record type in the options, else none (describe's values).
 
 ## Open questions
 
@@ -94,9 +96,9 @@ Checks (code: readiness):
 
 ## Done when
 
-- [ ] Every check code in the table has a test that triggers it, and a clean value passes each check
-- [ ] Diagnostics and ready files written; ready rows keep their lineage and payload marks
-- [ ] No value leaves through report, diagnostics, errors or logs (security test)
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Every check code in the table has a test that triggers it, and a clean value passes each check
+- [x] Diagnostics and ready files written; ready rows keep their lineage and payload marks
+- [x] No value leaves through report, diagnostics, errors or logs (security test)
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
