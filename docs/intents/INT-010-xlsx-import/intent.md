@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-01, T-06, ENC-06, CLI-02, CLI-08
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
