@@ -91,7 +91,8 @@ Findings (code: readiness):
 
 ## Departures
 
-- None.
+- `src/dataloaderpp/cli/exit_codes.py`: `mapping_too_large` maps to exit code 3 (refused), like `recipe_too_large`, so an oversized mapping is refused rather than reported as an unexpected error.
+- `tests/unit/test_core_validation.py`: its "recipe is the only kind" test now checks the two kinds, and two cases cover a valid mapping and a recipe checked as a mapping.
 
 ## Tests first
 
@@ -105,9 +106,9 @@ Findings (code: readiness):
 
 ## Done when
 
-- [ ] Suggestions follow the stated order, fit types and never reuse a target, on the INT-024 Account and Case fixtures
-- [ ] Every finding code in the table has a test that triggers it, and readiness follows blocked, unknown, warning, ready
-- [ ] `mapping.schema.json` published and `dlpp validate --kind mapping` checks a file offline
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Suggestions follow the stated order, fit types and never reuse a target, on the INT-024 Account and Case fixtures
+- [x] Every finding code in the table has a test that triggers it, and readiness follows blocked, unknown, warning, ready
+- [x] `mapping.schema.json` published and `dlpp validate --kind mapping` checks a file offline
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated

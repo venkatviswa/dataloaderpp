@@ -1,10 +1,8 @@
 # INT-026 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit d38025b. Synthetic data only: the INT-024 hand-written Account and Case describe fixtures, small describes built in the tests, made-up column names and constants, no live Salesforce call.
 
 | File | What it shows |
 |---|---|
-| `red-run.md` | The failing test run before the change: test names and the failure line, pasted |
-| `gates.md` | Output summary of `scripts/check.sh` at the commit (each gate and its exit code) |
-| `screenshots/` | UI intents only: the screen with fake data next to its mockup |
-| `spike.md` | Spike intents only: what was tried, measured results, recommendation |
+| `red-run.md` | The failing test run before the code, with the stubs that made it fail on behaviour |
+| `gates.md` | Gate summary, the done-when checks and the review |
