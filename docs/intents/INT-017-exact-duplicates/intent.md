@@ -100,4 +100,4 @@ Extracts often hold the same record twice, either as identical rows or as two ro
 
 - [x] Identical copies are removed, conflicting groups are never dropped without a trace, and every survivor rule is covered by a test.
 - [x] A recipe with a dedup step runs end to end and twice gives identical bytes.
-- [ ] Full gate green (`bash scripts/check.sh`) on Linux in CI; Windows and macOS at the 0.2.0 milestone run.
+- [x] Full gate green (`bash scripts/check.sh`) locally, every gate but the dependency audit. Linux CI is owed: GitHub Actions stopped starting jobs, and Venkat chose on Dec 13 to keep building on local checks (docs/delivery/ci-owed.md). Windows and macOS at the 0.2.0 milestone run.

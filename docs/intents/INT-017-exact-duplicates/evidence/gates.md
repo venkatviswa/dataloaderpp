@@ -12,7 +12,7 @@ GitHub Actions:
 
 - Identical copies removed and counted; conflicting groups block, go to quarantine as a group, or keep the survivor with the differing rows in quarantine; every survivor rule has a test (`tests/unit/test_dedup_engine.py`).
 - A recipe with a dedup step runs end to end and twice gives the same bytes (`test_every_operation_runs_end_to_end`, `test_same_recipe_twice_gives_the_same_table_bytes`, `test_deduplicated_rows_are_counted_and_recorded`).
-- Linux CI: owed until GitHub Actions can run again.
+- Linux CI: owed until GitHub Actions can run again; Venkat chose on Dec 13 to keep building on local checks, so INT-017 is listed in docs/delivery/ci-owed.md.
 
 ## Review (docs/REVIEW.md, three passes)
 

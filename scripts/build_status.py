@@ -25,6 +25,7 @@ LEDGER = REPO / "docs" / "delivery" / "intent-ledger.md"
 ORDER = REPO / "docs" / "planning" / "build-order-v0.6.md"
 OUT = REPO / "BUILD_STATUS.md"
 PLATFORM_RUNS = REPO / "docs" / "delivery" / "platform-runs.md"
+CI_OWED = REPO / "docs" / "delivery" / "ci-owed.md"
 WAITING = "Waiting on Venkat:"
 INTENT = re.compile(r"\bINT-\d{3}\b")
 RELEASE = re.compile(r"^### (\d+\.\d+\.\d+) (.+)$")
@@ -105,6 +106,18 @@ def _platform_covered() -> set[str]:
     }
 
 
+def _ci_owed() -> list[str]:
+    """Intents closed on local checks whose row names no clearing CI run yet."""
+    if not CI_OWED.is_file():
+        return []
+    owed: list[str] = []
+    for line in CI_OWED.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 4 and INTENT.fullmatch(cells[0]) and not cells[3]:
+            owed.append(cells[0])
+    return owed
+
+
 def _state(row: Row) -> str:
     if row.status == "done":
         return "Done"
@@ -145,6 +158,7 @@ class Status:
     current: str
     releases: list[Release]
     platforms_owed: list[str]
+    ci_owed: list[str]
 
     @property
     def total(self) -> int:
@@ -190,7 +204,7 @@ def collect() -> Status:
     owed = [
         i.intent for r in releases for i in r.items if i.state == "Done" and i.intent not in covered
     ]
-    return Status(version, current, releases, owed)
+    return Status(version, current, releases, owed, _ci_owed())
 
 
 def render(status: Status) -> str:
@@ -204,6 +218,7 @@ def render(status: Status) -> str:
         f"- **Working on release:** {status.current}",
         f"- **MVP intents done:** {status.done} of {status.total}",
         f"- **Done on Linux, Windows and macOS run owed:** {_owed(status)}",
+        f"- **Closed on local checks, CI run owed:** {_ci(status)}",
         "",
     ]
     for release in status.releases:
@@ -224,6 +239,10 @@ def render(status: Status) -> str:
 
 def _owed(status: Status) -> str:
     return ", ".join(status.platforms_owed) if status.platforms_owed else "none"
+
+
+def _ci(status: Status) -> str:
+    return ", ".join(status.ci_owed) if status.ci_owed else "none"
 
 
 _CLASS = {
@@ -314,6 +333,7 @@ def render_html(status: Status) -> str:
 <div><b>{status.done} / {status.total}</b>First-version steps done</div></div>
 <div class="grid" aria-hidden="true">{cells}</div>
 <p class="soft">Done on Linux, Windows and macOS run owed at the milestone: {_e(_owed(status))}.</p>
+<p class="soft">Closed on local checks while GitHub Actions is stopped, CI run owed: {_e(_ci(status))}.</p>
 <div class="key"><span class="done">Done</span><span class="doing">In progress</span>
 <span class="wait">Waiting on Venkat</span><span class="todo">Not started</span></div>
 {"".join(sections)}

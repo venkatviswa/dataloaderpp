@@ -1,0 +1,13 @@
+# Intents closed on local checks
+
+GitHub Actions stopped starting jobs on Dec 13, 2026 (the account's included minutes are
+used up). Venkat chose to keep building: an intent closes on the full local gate
+(`bash scripts/check.sh`, every gate but the dependency audit, which needs CI) and is
+listed here as owing a CI run. Nothing is pushed that would start Actions until Venkat
+says CI is back. Then one Gate run on Linux, plus a Windows and macOS run, covers the
+list: fill in the run for each row it cleared. `scripts/build_status.py` shows every row
+without a run as owing CI.
+
+| Intent | Closed on | Local gate commit | Cleared by CI run |
+|---|---|---|---|
+| INT-017 | 2026-12-13 | b64d75a | |
