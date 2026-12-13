@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-06 (applied steps, edit and reorder, undo and redo, replay), §7.2 recipe model, §5.3 `recipes/`, CLI-09, CLI-15 (published JSON Schema), AC-02
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

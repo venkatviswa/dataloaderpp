@@ -10,3 +10,4 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | Date | Commit | Intents covered |
 |---|---|---|
 | 2026-12-13 | abd50fd | INT-001, INT-002, INT-005, INT-006, INT-007, INT-008, INT-009, INT-011, INT-015, INT-047 |
+| 2026-12-13 | 78d5fb0 | INT-016 (Gate run 49134306424, all three platforms) |
