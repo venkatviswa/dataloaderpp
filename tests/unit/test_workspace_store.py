@@ -1,0 +1,197 @@
+"""INT-007: workspace folders, state.sqlite and artifacts (STO-06, STO-09, ENV-09)."""
+
+import hashlib
+import sqlite3
+import stat
+import sys
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from dataloaderpp.core.models import Artifact, Classification, new_id
+from dataloaderpp.core.registry import new_client_id
+from dataloaderpp.core.workspace import (
+    ArtifactExistsError,
+    ArtifactIntegrityError,
+    ArtifactNotFoundError,
+    WorkspaceState,
+    WorkspaceVersionError,
+    new_workspace_id,
+)
+from dataloaderpp.infrastructure.workspace import (
+    STATE_FILE,
+    STATE_SCHEMA_VERSION,
+    FileWorkspaceStore,
+)
+
+NOW = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
+POSIX = sys.platform != "win32"
+
+
+def _artifact(content: bytes) -> Artifact:
+    return Artifact(
+        id=new_id("art"),
+        dataset_id=new_id("ds"),
+        classification=Classification.RAW_RESTRICTED,
+        sha256=hashlib.sha256(content).hexdigest(),
+        schema_hash="0" * 64,
+        row_count=2,
+        created_at=NOW,
+    )
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> FileWorkspaceStore:
+    return FileWorkspaceStore(tmp_path / "data")
+
+
+@pytest.fixture
+def state() -> WorkspaceState:
+    return WorkspaceState(
+        workspace_id=new_workspace_id(),
+        client_id=new_client_id(),
+        schema_version=STATE_SCHEMA_VERSION,
+    )
+
+
+def _created(store: FileWorkspaceStore, state: WorkspaceState) -> Path:
+    folder = Path(store.default_folder(state.client_id, state.workspace_id))
+    store.create(str(folder), state)
+    return folder
+
+
+def test_default_folder_uses_uuid_parts(store: FileWorkspaceStore, tmp_path: Path) -> None:
+    client_id = new_client_id()
+    workspace_id = new_workspace_id()
+    folder = Path(store.default_folder(client_id, workspace_id))
+    assert folder == (
+        tmp_path
+        / "data"
+        / "clients"
+        / client_id.removeprefix("client_")
+        / "workspaces"
+        / workspace_id.removeprefix("ws_")
+    )
+    unassigned = Path(store.default_folder(None, workspace_id))
+    assert unassigned == tmp_path / "data" / "unassigned" / "workspaces" / folder.name
+
+
+def test_create_makes_the_layout(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    assert sorted(p.name for p in folder.iterdir()) == ["artifacts", STATE_FILE, "tmp"]
+    assert store.read_state(str(folder)) == state
+
+
+@pytest.mark.skipif(not POSIX, reason="owner-only modes are POSIX")
+def test_owner_only_permissions(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    for path in (folder, folder / "artifacts", folder / "tmp", folder.parent.parent):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700
+    assert stat.S_IMODE((folder / STATE_FILE).stat().st_mode) == 0o600
+
+
+def test_create_refuses_a_folder_with_files(
+    store: FileWorkspaceStore, state: WorkspaceState, tmp_path: Path
+) -> None:
+    folder = tmp_path / "custom"
+    folder.mkdir()
+    (folder / "something.txt").write_text("x")
+    with pytest.raises(FileExistsError):
+        store.create(str(folder), state)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    store.create(str(empty), state)
+
+
+def test_newer_state_is_refused(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
+        raw.execute(f"PRAGMA user_version = {STATE_SCHEMA_VERSION + 1}")
+    with pytest.raises(WorkspaceVersionError):
+        store.read_state(str(folder))
+
+
+def test_missing_state_is_not_found(store: FileWorkspaceStore, tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        store.read_state(str(tmp_path / "nowhere"))
+
+
+def test_artifact_round_trip(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    content = b"Name,Email\nA,a@example.invalid\n"
+    artifact = _artifact(content)
+    store.put_artifact(str(folder), artifact, content)
+    assert store.list_artifacts(str(folder)) == [artifact]
+    assert store.read_artifact(str(folder), artifact.id) == content
+    path = folder / "artifacts" / artifact.id
+    assert path.exists()
+    if POSIX:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o400
+
+
+def test_artifact_checksum_must_match(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    artifact = _artifact(b"one")
+    with pytest.raises(ArtifactIntegrityError):
+        store.put_artifact(str(folder), artifact, b"two")
+    assert store.list_artifacts(str(folder)) == []
+    assert list((folder / "artifacts").iterdir()) == []
+
+
+def test_artifact_written_once(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    artifact = _artifact(b"one")
+    store.put_artifact(str(folder), artifact, b"one")
+    with pytest.raises(ArtifactExistsError):
+        store.put_artifact(str(folder), artifact, b"one")
+
+
+def test_tampered_artifact_is_refused(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    artifact = _artifact(b"one")
+    store.put_artifact(str(folder), artifact, b"one")
+    path = folder / "artifacts" / artifact.id
+    path.chmod(0o600)
+    path.write_bytes(b"changed")
+    with pytest.raises(ArtifactIntegrityError):
+        store.read_artifact(str(folder), artifact.id)
+
+
+def test_unknown_artifact(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    with pytest.raises(ArtifactNotFoundError):
+        store.read_artifact(str(folder), new_id("art"))
+
+
+def test_recover_empties_tmp(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    (folder / "tmp" / "spill-1.tmp").write_bytes(b"x")
+    nested = folder / "tmp" / "nested"
+    nested.mkdir()
+    (nested / "spill-2.tmp").write_bytes(b"y")
+    assert store.recover(str(folder)) == 2
+    assert list((folder / "tmp").iterdir()) == []
+    assert store.recover(str(folder)) == 0
+
+
+def test_purge_removes_artifacts_and_tmp(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    for n in range(3):
+        content = f"row {n}".encode()
+        store.put_artifact(str(folder), _artifact(content), content)
+    (folder / "tmp" / "spill.tmp").write_bytes(b"x")
+    assert store.purge(str(folder)) == 3
+    assert list((folder / "artifacts").iterdir()) == []
+    assert list((folder / "tmp").iterdir()) == []
+    assert store.list_artifacts(str(folder)) == []
+    assert (folder / STATE_FILE).exists()
+    assert store.purge(str(folder)) == 0
+
+
+def test_state_rows_are_never_deleted(store: FileWorkspaceStore, state: WorkspaceState) -> None:
+    folder = _created(store, state)
+    store.put_artifact(str(folder), _artifact(b"one"), b"one")
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw, pytest.raises(sqlite3.Error):
+        raw.execute("DELETE FROM artifacts")

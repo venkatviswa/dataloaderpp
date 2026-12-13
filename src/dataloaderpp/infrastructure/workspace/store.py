@@ -1,0 +1,264 @@
+"""``FileWorkspaceStore``: the only code that writes workspace folders (INT-007).
+
+Layout under the data folder (STO-09)::
+
+    clients/<client-uuid>/workspaces/<workspace-uuid>/
+    unassigned/workspaces/<workspace-uuid>/
+        state.sqlite   identity and artifact index, no values (STO-06, ENC-06)
+        artifacts/     one file per artifact, named by its ID, read-only once written
+        tmp/           spill files; emptied when the workspace opens (STO-07)
+
+Folders are owner-only (0700) and files 0600 on macOS and Linux; on Windows the user
+profile's permissions apply.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import os
+import shutil
+import sqlite3
+import sys
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.workspace import (
+    ArtifactExistsError,
+    ArtifactIntegrityError,
+    ArtifactNotFoundError,
+    WorkspaceState,
+    WorkspaceVersionError,
+    folder_part,
+)
+from dataloaderpp.infrastructure.workspace.state_migrations import MIGRATIONS, SCHEMA_VERSION
+
+STATE_FILE: Final = "state.sqlite"
+STATE_SCHEMA_VERSION: Final = SCHEMA_VERSION
+ARTIFACTS: Final = "artifacts"
+TMP: Final = "tmp"
+
+_POSIX: Final = sys.platform != "win32"
+
+
+def _owner_only_dir(path: Path) -> None:
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if _POSIX:
+        path.chmod(0o700)
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return None if moment is None else moment.astimezone(UTC).isoformat()
+
+
+@contextlib.contextmanager
+def _connect(path: Path) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(path, isolation_level=None)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@contextlib.contextmanager
+def _transaction(db: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield db
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    db.execute("COMMIT")
+
+
+def _version(db: sqlite3.Connection) -> int:
+    return int(db.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    found = _version(db)
+    if found > SCHEMA_VERSION:
+        raise WorkspaceVersionError(found, SCHEMA_VERSION)
+    for version in range(found, SCHEMA_VERSION):
+        with _transaction(db):
+            for statement in MIGRATIONS[version]:
+                db.execute(statement)
+            db.execute(f"PRAGMA user_version = {version + 1}")
+
+
+def _count_files(folder: Path) -> int:
+    return sum(1 for path in folder.rglob("*") if not path.is_dir())
+
+
+def _empty(folder: Path) -> int:
+    """Remove everything inside ``folder``; return the number of files removed."""
+    removed = _count_files(folder)
+    for child in folder.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    return removed
+
+
+class FileWorkspaceStore:
+    """Workspace folders under one data folder."""
+
+    def __init__(self, data_root: Path) -> None:
+        self._root = data_root
+
+    def default_folder(self, client_id: str | None, workspace_id: str) -> str:
+        scope = (
+            self._root / "unassigned"
+            if client_id is None
+            else self._root / "clients" / folder_part(client_id)
+        )
+        return str(scope / "workspaces" / folder_part(workspace_id))
+
+    def create(self, folder: str, state: WorkspaceState) -> None:
+        root = Path(folder)
+        if root.exists() and any(root.iterdir()):
+            msg = "The chosen folder is not empty."
+            raise FileExistsError(msg)
+        for parent in reversed(root.parents):
+            if parent.is_relative_to(self._root) and not parent.exists():
+                _owner_only_dir(parent)
+        _owner_only_dir(root)
+        _owner_only_dir(root / ARTIFACTS)
+        _owner_only_dir(root / TMP)
+        state_path = root / STATE_FILE
+        handle = os.open(state_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(handle)
+        if _POSIX:
+            state_path.chmod(0o600)
+        with _connect(state_path) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    "INSERT INTO workspace (id, workspace_id, client_id) VALUES (1, ?, ?)",
+                    (state.workspace_id, state.client_id),
+                )
+
+    def _state_path(self, folder: str) -> Path:
+        path = Path(folder) / STATE_FILE
+        if not path.is_file():
+            msg = "The workspace folder has no state file."
+            raise FileNotFoundError(msg)
+        return path
+
+    def read_state(self, folder: str) -> WorkspaceState:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            row = db.execute("SELECT workspace_id, client_id FROM workspace").fetchone()
+            version = _version(db)
+        if row is None:
+            msg = "The workspace state file is empty."
+            raise FileNotFoundError(msg)
+        return WorkspaceState(workspace_id=row[0], client_id=row[1], schema_version=version)
+
+    def recover(self, folder: str) -> int:
+        tmp = Path(folder) / TMP
+        _owner_only_dir(tmp)
+        return _empty(tmp)
+
+    def put_artifact(self, folder: str, artifact: Artifact, content: bytes) -> None:
+        if hashlib.sha256(content).hexdigest() != artifact.sha256:
+            raise ArtifactIntegrityError
+        target = Path(folder) / ARTIFACTS / artifact.id
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                try:
+                    db.execute(
+                        "INSERT INTO artifacts VALUES (:id, :dataset_id, :classification, "
+                        ":sha256, :schema_hash, :row_count, :parent_id, :step_version, "
+                        ":size_bytes, :created_at, NULL)",
+                        self._artifact_params(artifact, len(content)),
+                    )
+                except sqlite3.IntegrityError:
+                    raise ArtifactExistsError from None
+                try:
+                    handle = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError:
+                    raise ArtifactExistsError from None
+                try:
+                    with os.fdopen(handle, "wb") as out:
+                        out.write(content)
+                        out.flush()
+                        os.fsync(out.fileno())
+                except BaseException:
+                    target.unlink(missing_ok=True)
+                    raise
+                target.chmod(0o400)
+
+    @staticmethod
+    def _artifact_params(artifact: Artifact, size: int) -> dict[str, Any]:
+        return {
+            "id": artifact.id,
+            "dataset_id": artifact.dataset_id,
+            "classification": artifact.classification.value,
+            "sha256": artifact.sha256,
+            "schema_hash": artifact.schema_hash,
+            "row_count": artifact.row_count,
+            "parent_id": artifact.parent_id,
+            "step_version": artifact.step_version,
+            "size_bytes": size,
+            "created_at": _iso(artifact.created_at),
+        }
+
+    _COLUMNS: Final = (
+        "id, dataset_id, classification, sha256, schema_hash, row_count, parent_id, "
+        "step_version, created_at"
+    )
+
+    def list_artifacts(self, folder: str) -> list[Artifact]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._COLUMNS} FROM artifacts "  # noqa: S608 - fixed columns
+                "WHERE deleted_at IS NULL ORDER BY created_at, id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [Artifact.model_validate(row) for row in rows]
+
+    def read_artifact(self, folder: str, artifact_id: str) -> bytes:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            row = db.execute(
+                "SELECT sha256 FROM artifacts WHERE id = ? AND deleted_at IS NULL",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            raise ArtifactNotFoundError
+        path = Path(folder) / ARTIFACTS / artifact_id
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            raise ArtifactNotFoundError from None
+        if hashlib.sha256(content).hexdigest() != row[0]:
+            raise ArtifactIntegrityError
+        return content
+
+    def purge(self, folder: str) -> int:
+        """Delete-on-close: remove every artifact file and spill file, keep the index rows
+        marked deleted. Returns the number of artifacts removed."""
+        root = Path(folder)
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                removed = db.execute(
+                    "UPDATE artifacts SET deleted_at = ? WHERE deleted_at IS NULL",
+                    (_iso(datetime.now(UTC)),),
+                ).rowcount
+        for path in (root / ARTIFACTS).iterdir():
+            path.chmod(0o600)
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+        _empty(root / TMP)
+        return removed

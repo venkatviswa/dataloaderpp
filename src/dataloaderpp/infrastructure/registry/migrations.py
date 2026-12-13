@@ -93,6 +93,33 @@ V1: Final[tuple[str, ...]] = (
     "INSERT INTO app_settings (id) VALUES (1)",
 )
 
+# INT-007, STO-06: the workspace index. A workspace belongs to a client or, with no client,
+# to Unassigned (scope_key ''); names are unique among active workspaces of one scope, and
+# no two workspaces share a folder.
+V2: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE workspaces (
+        id TEXT PRIMARY KEY,
+        scope_key TEXT NOT NULL,
+        client_id TEXT REFERENCES clients (id) ON DELETE RESTRICT,
+        display_name TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        location TEXT NOT NULL CHECK (location IN ('default', 'custom')),
+        folder TEXT NOT NULL UNIQUE,
+        retention TEXT NOT NULL CHECK (retention IN ('keep', 'delete_on_close')),
+        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        archived_at TEXT,
+        CHECK (scope_key = coalesce(client_id, '')),
+        CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+    ) STRICT
+    """,
+    "CREATE INDEX workspaces_scope ON workspaces (scope_key)",
+    f"CREATE UNIQUE INDEX workspaces_active_name ON workspaces (scope_key, name_key) WHERE {_ACTIVE}",
+    "CREATE TRIGGER workspaces_never_deleted BEFORE DELETE ON workspaces "
+    "BEGIN SELECT RAISE(ABORT, 'registry rows are archived, never deleted'); END",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1,)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

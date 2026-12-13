@@ -38,6 +38,13 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "registry_not_found": ExitCode.REFUSED,
     "registry_archived": ExitCode.REFUSED,
     "registry_version": ExitCode.INTERNAL,
+    "workspace_not_found": ExitCode.REFUSED,
+    "workspace_scope": ExitCode.REFUSED,
+    "workspace_mismatch": ExitCode.REFUSED,
+    "workspace_version": ExitCode.INTERNAL,
+    "artifact_not_found": ExitCode.REFUSED,
+    "artifact_exists": ExitCode.REFUSED,
+    "artifact_integrity": ExitCode.REFUSED,
 }
 
 

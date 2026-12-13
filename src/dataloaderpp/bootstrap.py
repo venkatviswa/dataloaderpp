@@ -10,8 +10,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
+from dataloaderpp.infrastructure.volume import OsVolumeProbe
+from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,3 +37,18 @@ def registry_service(environ: Mapping[str, str] | None = None) -> Iterator[Regis
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         yield RegistryService(store)
+
+
+@contextmanager
+def workspace_services(
+    environ: Mapping[str, str] | None = None,
+) -> Iterator[tuple[RegistryService, WorkspaceService]]:
+    """Open the registry and yield its service with the workspace service over the data
+    folder; closes on exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        yield (
+            registry,
+            WorkspaceService(store, registry, FileWorkspaceStore(data_dir(env)), OsVolumeProbe()),
+        )

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.registry import (
     AccessPolicy,
     Client,
@@ -26,6 +27,7 @@ from dataloaderpp.core.registry import (
     new_family_id,
     new_recent_id,
 )
+from dataloaderpp.core.workspace import Workspace, WorkspaceNotFoundError, new_workspace_id
 from dataloaderpp.infrastructure.registry import (
     REGISTRY_FILE,
     SCHEMA_VERSION,
@@ -343,3 +345,83 @@ def test_remember_recents_setting(store: SqliteRegistry, path: Path) -> None:
         assert again.remember_recents() is False
     finally:
         again.close()
+
+
+# Workspace index (INT-007, STO-06, migration 2)
+
+
+def _workspace(client_id: str | None, name: str = "Q4", **changes: object) -> Workspace:
+    workspace_id = new_workspace_id()
+    data: dict[str, object] = {
+        "id": workspace_id,
+        "client_id": client_id,
+        "display_name": name,
+        "location": "default",
+        "folder": f"/data/{workspace_id}",
+        "retention": "keep",
+        "created_at": NOW,
+    }
+    data.update(changes)
+    return parse_contract(Workspace, data)
+
+
+def test_migration_two_adds_the_workspace_index(store: SqliteRegistry, path: Path) -> None:
+    assert SCHEMA_VERSION >= 2
+    with closing(sqlite3.connect(path)) as raw:
+        tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+    assert "workspaces" in tables
+
+
+def test_workspace_index_round_trip(store: SqliteRegistry) -> None:
+    client = _client("Acme")
+    store.add_client(client)
+    workspace = _workspace(client.id)
+    store.add_workspace(workspace)
+    assert store.get_workspace(workspace.id) == workspace
+    unassigned = _workspace(None, "Offline")
+    store.add_workspace(unassigned)
+    assert store.list_workspaces(client.id, include_archived=False) == [workspace]
+    assert store.list_workspaces(None, include_archived=False) == [unassigned]
+
+
+def test_workspace_names_unique_per_scope_and_folders_unique(store: SqliteRegistry) -> None:
+    a = _client("A")
+    b = _client("B")
+    store.add_client(a)
+    store.add_client(b)
+    store.add_workspace(_workspace(a.id, "Q4"))
+    store.add_workspace(_workspace(b.id, "Q4"))
+    with pytest.raises(RegistryConflictError):
+        store.add_workspace(_workspace(a.id, "q4 "))
+    store.add_workspace(_workspace(None, "Q4"))
+    with pytest.raises(RegistryConflictError):
+        store.add_workspace(_workspace(None, "Q4"))
+    first = _workspace(a.id, "Q1", folder="/same")
+    store.add_workspace(first)
+    with pytest.raises(RegistryConflictError):
+        store.add_workspace(_workspace(a.id, "Q2", folder="/same"))
+
+
+def test_workspace_for_unknown_client(store: SqliteRegistry) -> None:
+    with pytest.raises(RegistryNotFoundError):
+        store.add_workspace(_workspace(new_client_id()))
+
+
+def test_workspace_update_and_archive(store: SqliteRegistry, path: Path) -> None:
+    workspace = _workspace(None)
+    store.add_workspace(workspace)
+    archived = workspace.model_copy(
+        update={"status": RegistryStatus.ARCHIVED, "archived_at": NOW + timedelta(days=1)}
+    )
+    store.update_workspace(archived)
+    assert store.get_workspace(workspace.id).status is RegistryStatus.ARCHIVED
+    assert store.list_workspaces(None, include_archived=False) == []
+    with closing(sqlite3.connect(path)) as raw, pytest.raises(sqlite3.Error):
+        raw.execute("DELETE FROM workspaces")
+
+
+def test_unknown_workspace(store: SqliteRegistry) -> None:
+    with pytest.raises(WorkspaceNotFoundError):
+        store.get_workspace("ws_" + "0" * 32)
+    with pytest.raises(WorkspaceNotFoundError):
+        store.update_workspace(_workspace(None))

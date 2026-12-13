@@ -27,6 +27,7 @@ from dataloaderpp.core.registry import (
     RegistryVersionError,
     name_key,
 )
+from dataloaderpp.core.workspace import Workspace, WorkspaceNotFoundError
 from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.registry.migrations import MIGRATIONS, SCHEMA_VERSION
 
@@ -40,6 +41,9 @@ _CONFLICTS: Final = {
     "client already has this name.",
     "environments.org_family_id, environments.name_key": "Another active environment in "
     "this org family already has this alias.",
+    "workspaces.scope_key, workspaces.name_key": "Another active workspace of this client "
+    "already has this name.",
+    "workspaces.folder": "Another workspace already uses this folder.",
 }
 
 
@@ -364,3 +368,63 @@ class SqliteRegistry:
                 "UPDATE app_settings SET remember_recents = :enabled WHERE id = 1",
                 {"enabled": int(enabled)},
             )
+
+    # Workspace index (INT-007, STO-06)
+
+    @staticmethod
+    def _workspace_params(workspace: Workspace) -> dict[str, Any]:
+        return {
+            "id": workspace.id,
+            "scope_key": workspace.client_id or "",
+            "client_id": workspace.client_id,
+            "display_name": workspace.display_name,
+            "name_key": name_key(workspace.display_name),
+            "location": workspace.location.value,
+            "folder": workspace.folder,
+            "retention": workspace.retention.value,
+            "status": workspace.status.value,
+            "created_at": _iso(workspace.created_at),
+            "archived_at": _iso(workspace.archived_at),
+        }
+
+    def add_workspace(self, workspace: Workspace) -> None:
+        self._write(
+            "client",
+            "INSERT INTO workspaces VALUES (:id, :scope_key, :client_id, :display_name, "
+            ":name_key, :location, :folder, :retention, :status, :created_at, :archived_at)",
+            self._workspace_params(workspace),
+        )
+
+    def update_workspace(self, workspace: Workspace) -> None:
+        """Change the name, retention or status; the scope and folder never change here."""
+        changed = self._write(
+            "client",
+            "UPDATE workspaces SET display_name = :display_name, name_key = :name_key, "
+            "retention = :retention, status = :status, archived_at = :archived_at "
+            "WHERE id = :id",
+            self._workspace_params(workspace),
+        )
+        if changed == 0:
+            raise WorkspaceNotFoundError
+
+    _WORKSPACE_COLUMNS: Final = (
+        "id, client_id, display_name, location, folder, retention, status, created_at, archived_at"
+    )
+
+    def get_workspace(self, workspace_id: str) -> Workspace:
+        rows = self._rows(
+            f"SELECT {self._WORKSPACE_COLUMNS} FROM workspaces WHERE id = :id",  # noqa: S608 - fixed columns
+            {"id": workspace_id},
+        )
+        if not rows:
+            raise WorkspaceNotFoundError
+        return Workspace.model_validate(rows[0])
+
+    def list_workspaces(self, client_id: str | None, *, include_archived: bool) -> list[Workspace]:
+        rows = self._rows(
+            f"SELECT {self._WORKSPACE_COLUMNS} FROM workspaces "  # noqa: S608 - fixed columns
+            "WHERE scope_key = :scope AND (:all OR status = 'active') "
+            "ORDER BY name_key, created_at",
+            {"scope": client_id or "", "all": include_archived},
+        )
+        return [Workspace.model_validate(row) for row in rows]

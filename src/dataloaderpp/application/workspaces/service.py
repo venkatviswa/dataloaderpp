@@ -1,0 +1,221 @@
+"""The workspace service (INT-007): the rules over the workspace ports.
+
+Every call that touches a workspace names the active client (``None`` for Unassigned). A
+workspace of any other scope is refused as if it did not exist (ENV-09). Opening checks
+the folder's ``state.sqlite`` against the index (STO-06), empties ``tmp/`` (STO-07),
+records a recent (STO-08) and returns the ENC-01 warning when the volume is not confirmed
+encrypted. Log events carry IDs, kinds and counts only, never a name or a path.
+"""
+
+from __future__ import annotations
+
+import builtins
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.redaction import log_event
+from dataloaderpp.core.registry import RecentKind, RegistryArchivedError, RegistryStatus
+from dataloaderpp.core.workspace import (
+    Retention,
+    VolumeProbe,
+    VolumeStatus,
+    Workspace,
+    WorkspaceIndex,
+    WorkspaceLocation,
+    WorkspaceMismatchError,
+    WorkspaceScopeError,
+    WorkspaceState,
+    WorkspaceStore,
+    WorkspaceWarning,
+    new_workspace_id,
+)
+
+_LOGGER = logging.getLogger("dataloaderpp.workspace")
+_STATE_VERSION = 1
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class CreatedWorkspace:
+    workspace: Workspace
+    warnings: tuple[WorkspaceWarning, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OpenedWorkspace:
+    workspace: Workspace
+    warnings: tuple[WorkspaceWarning, ...]
+    recovered: int
+
+
+class WorkspaceService:
+    """Create, list, open, close and archive workspaces; store and read artifacts."""
+
+    def __init__(
+        self,
+        index: WorkspaceIndex,
+        registry: RegistryService,
+        store: WorkspaceStore,
+        volume: VolumeProbe,
+        *,
+        now: Callable[[], datetime] = _utc_now,
+        logger: logging.Logger | None = None,
+    ) -> None:
+        self._index = index
+        self._registry = registry
+        self._store = store
+        self._volume = volume
+        self._now = now
+        self._logger = logger if logger is not None else _LOGGER
+
+    def _log(self, event: str, **fields: object) -> None:
+        log_event(self._logger, logging.INFO, f"workspace.{event}", **fields)
+
+    def _check_client(self, client_id: str | None) -> None:
+        if client_id is not None and not self._registry.get_client(client_id).active:
+            raise RegistryArchivedError("client")
+
+    def _scoped(self, workspace_id: str, active_client: str | None) -> Workspace:
+        workspace = self._index.get_workspace(workspace_id)
+        if workspace.client_id != active_client:
+            raise WorkspaceScopeError
+        return workspace
+
+    def _active(self, workspace_id: str, active_client: str | None) -> Workspace:
+        workspace = self._scoped(workspace_id, active_client)
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        return workspace
+
+    def create(
+        self,
+        client_id: str | None,
+        display_name: str,
+        *,
+        folder: str | None = None,
+        retention: Retention = Retention.KEEP,
+    ) -> CreatedWorkspace:
+        """Create a workspace for a client or for Unassigned. A chosen folder warns that
+        its name is visible to the operating system and backups (STO-09)."""
+        self._check_client(client_id)
+        workspace_id = new_workspace_id()
+        location = WorkspaceLocation.DEFAULT if folder is None else WorkspaceLocation.CUSTOM
+        target = folder or self._store.default_folder(client_id, workspace_id)
+        workspace = parse_contract(
+            Workspace,
+            {
+                "id": workspace_id,
+                "client_id": client_id,
+                "display_name": display_name,
+                "location": location,
+                "folder": str(Path(target).absolute()),
+                "retention": retention,
+                "created_at": self._now(),
+            },
+        )
+        self._index.add_workspace(workspace)
+        self._store.create(
+            workspace.folder,
+            WorkspaceState(
+                workspace_id=workspace.id, client_id=client_id, schema_version=_STATE_VERSION
+            ),
+        )
+        warnings = (
+            (WorkspaceWarning.CUSTOM_LOCATION_VISIBLE,)
+            if location is WorkspaceLocation.CUSTOM
+            else ()
+        )
+        self._log(
+            "created",
+            workspace_id=workspace.id,
+            client_id=client_id,
+            location=location.value,
+            retention=retention.value,
+        )
+        return CreatedWorkspace(workspace, warnings)
+
+    def list(self, client_id: str | None, *, include_archived: bool = False) -> list[Workspace]:
+        """Workspaces of the active client only (or of Unassigned)."""
+        return self._index.list_workspaces(client_id, include_archived=include_archived)
+
+    def open(self, workspace_id: str, *, active_client: str | None) -> OpenedWorkspace:
+        workspace = self._active(workspace_id, active_client)
+        state = self._store.read_state(workspace.folder)
+        if state.workspace_id != workspace.id or state.client_id != workspace.client_id:
+            raise WorkspaceMismatchError
+        recovered = self._store.recover(workspace.folder)
+        status = self._volume.check(Path(workspace.folder))
+        warnings = (
+            () if status is VolumeStatus.ENCRYPTED else (WorkspaceWarning.VOLUME_NOT_CONFIRMED,)
+        )
+        self._registry.record_recent(active_client, RecentKind.WORKSPACE, ref_id=workspace.id)
+        self._log(
+            "opened",
+            workspace_id=workspace.id,
+            client_id=active_client,
+            recovered=recovered,
+            volume=status.value,
+        )
+        return OpenedWorkspace(workspace, warnings, recovered)
+
+    def add_artifact(
+        self,
+        workspace_id: str,
+        artifact: Artifact,
+        content: bytes,
+        *,
+        active_client: str | None,
+    ) -> None:
+        workspace = self._active(workspace_id, active_client)
+        self._store.put_artifact(workspace.folder, artifact, content)
+        self._log(
+            "artifact_added",
+            workspace_id=workspace.id,
+            artifact_id=artifact.id,
+            size_bytes=len(content),
+        )
+
+    def list_artifacts(
+        self, workspace_id: str, *, active_client: str | None
+    ) -> builtins.list[Artifact]:
+        workspace = self._scoped(workspace_id, active_client)
+        return self._store.list_artifacts(workspace.folder)
+
+    def read_artifact(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> bytes:
+        workspace = self._scoped(workspace_id, active_client)
+        return self._store.read_artifact(workspace.folder, artifact_id)
+
+    def close(self, workspace_id: str, *, active_client: str | None) -> int:
+        """Close the workspace. With delete-on-close, remove its artifacts and spill files
+        and return how many artifacts went; otherwise keep everything and return 0."""
+        workspace = self._scoped(workspace_id, active_client)
+        removed = (
+            self._store.purge(workspace.folder)
+            if workspace.retention is Retention.DELETE_ON_CLOSE
+            else 0
+        )
+        self._log("closed", workspace_id=workspace.id, removed=removed)
+        return removed
+
+    def archive(self, workspace_id: str, *, active_client: str | None) -> Workspace:
+        """Archive keeps the folder and its files; the workspace leaves the list."""
+        workspace = self._active(workspace_id, active_client)
+        archived = parse_contract(
+            Workspace,
+            workspace.model_dump()
+            | {"status": RegistryStatus.ARCHIVED, "archived_at": self._now()},
+        )
+        self._index.update_workspace(archived)
+        self._log("archived", workspace_id=workspace.id)
+        return archived
