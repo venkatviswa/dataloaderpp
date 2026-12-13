@@ -11,5 +11,7 @@ Parked ideas. No IDs, no estimates, no commitment. An idea leaves this file only
 | Restore an archived client, org family or environment | Archive is one-way in INT-006; a mistaken archive needs a new entry | V1.x, SPEC ENV-02 | Dec 13, 2026 |
 | Recovery check for an interrupted workspace assign | A crash between the folder move and the index write leaves the index on the old folder; open refuses, but nothing repairs it | With INT-012 or the first workspace repair tool | Dec 13, 2026 |
 | Zone data for showing date-times in Python | Transforms keep zone-aware date-times inside Polars, which carries its own zone data; turning them into Python values (for example in the grid, INT-014) needs the `tzdata` package on Windows, a new dependency that needs Venkat's yes | Before INT-014 | Dec 13, 2026 |
-| `normalize_email` and derived expressions | §7.2 names `normalize_email`; INT-015 has `derive_copy` only | With INT-016 or a later prep intent | Dec 13, 2026 |
+| `normalize_email` and derived expressions | §7.2 names `normalize_email`; INT-015 has `derive_copy` only, and INT-016 recipes use the INT-015 steps | A later prep intent | Dec 13, 2026 |
 | Stream large CSV imports | INT-009 reads the whole file into memory to hash and store it; very large files need streaming | With the performance fixtures (SPEC §14) | Dec 13, 2026 |
+| YAML recipe files | §7.2 shows recipes as YAML; INT-016 reads JSON only, because reading YAML at run time needs PyYAML as an app dependency, which is Venkat's call | When Venkat decides on PyYAML | Dec 13, 2026 |
+| Invalidate previews, approvals and plans when a recipe changes | §7.2; INT-016 stores the recipe hash on each run for later intents to compare | With the first preview, approval or plan intent | Dec 13, 2026 |

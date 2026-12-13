@@ -69,7 +69,10 @@ A recipe is the list of cleaning steps, kept as a file you can read, edit, put u
 
 ## Departures
 
-- None.
+- src/dataloaderpp/schemas/__main__.py: the regenerate command (`python -m dataloaderpp.schemas`) needs it.
+- src/dataloaderpp/application/transforms/__init__.py: exports `RECIPE_PREFIX` beside `is_table`.
+- BUILD_STATUS.md did not change in the code commit.
+- Positions past either end are clamped and undo or redo at an end changes nothing, so no extra error codes were needed; a non-value step error is also reported as `recipe_blocked` with the step's own code (design.md).
 
 ## Tests first
 
@@ -83,6 +86,6 @@ A recipe is the list of cleaning steps, kept as a file you can read, edit, put u
 
 ## Done when
 
-- [ ] A recipe of every INT-015 operation type runs end to end through the service, and running it twice gives byte-identical table artifacts.
-- [ ] The published schema is generated from the model and checked by a test.
-- [ ] Full gate green (`bash scripts/check.sh`) and CI green on Windows and macOS.
+- [x] A recipe of every INT-015 operation type runs end to end through the service, and running it twice gives byte-identical table artifacts.
+- [x] The published schema is generated from the model and checked by a test.
+- [x] Full gate green (`bash scripts/check.sh`) and CI green on Windows and macOS.
