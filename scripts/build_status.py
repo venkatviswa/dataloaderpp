@@ -24,6 +24,7 @@ PLAN = REPO / "BUILD_PLAN.md"
 LEDGER = REPO / "docs" / "delivery" / "intent-ledger.md"
 ORDER = REPO / "docs" / "planning" / "build-order-v0.6.md"
 OUT = REPO / "BUILD_STATUS.md"
+PLATFORM_RUNS = REPO / "docs" / "delivery" / "platform-runs.md"
 WAITING = "Waiting on Venkat:"
 INTENT = re.compile(r"\bINT-\d{3}\b")
 RELEASE = re.compile(r"^### (\d+\.\d+\.\d+) (.+)$")
@@ -91,6 +92,19 @@ def _date(commit: str) -> str:
     return result.stdout.strip()
 
 
+def _platform_covered() -> set[str]:
+    """Done intents a green Windows and macOS run has covered."""
+    if not PLATFORM_RUNS.is_file():
+        return set()
+    text = PLATFORM_RUNS.read_text(encoding="utf-8")
+    return {
+        intent
+        for line in text.splitlines()
+        if line.startswith("|")
+        for intent in INTENT.findall(line)
+    }
+
+
 def _state(row: Row) -> str:
     if row.status == "done":
         return "Done"
@@ -130,6 +144,7 @@ class Status:
     version: str
     current: str
     releases: list[Release]
+    platforms_owed: list[str]
 
     @property
     def total(self) -> int:
@@ -171,7 +186,11 @@ def collect() -> Status:
     current = next(
         (f"{r.version} {r.name}" for r in releases if r.done < len(r.items)), "MVP complete"
     )
-    return Status(version, current, releases)
+    covered = _platform_covered()
+    owed = [
+        i.intent for r in releases for i in r.items if i.state == "Done" and i.intent not in covered
+    ]
+    return Status(version, current, releases, owed)
 
 
 def render(status: Status) -> str:
@@ -184,6 +203,7 @@ def render(status: Status) -> str:
         f"- **Version:** {status.version}",
         f"- **Working on release:** {status.current}",
         f"- **MVP intents done:** {status.done} of {status.total}",
+        f"- **Done on Linux, Windows and macOS run owed:** {_owed(status)}",
         "",
     ]
     for release in status.releases:
@@ -200,6 +220,10 @@ def render(status: Status) -> str:
         ]
         lines.append("")
     return "\n".join(lines)
+
+
+def _owed(status: Status) -> str:
+    return ", ".join(status.platforms_owed) if status.platforms_owed else "none"
 
 
 _CLASS = {
@@ -289,6 +313,7 @@ def render_html(status: Status) -> str:
 <div><b>{_e(status.current.split(" ")[0])}</b>Release in progress</div>
 <div><b>{status.done} / {status.total}</b>First-version steps done</div></div>
 <div class="grid" aria-hidden="true">{cells}</div>
+<p class="soft">Done on Linux, Windows and macOS run owed at the milestone: {_e(_owed(status))}.</p>
 <div class="key"><span class="done">Done</span><span class="doing">In progress</span>
 <span class="wait">Waiting on Venkat</span><span class="todo">Not started</span></div>
 {"".join(sections)}

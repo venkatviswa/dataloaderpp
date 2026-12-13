@@ -1,6 +1,7 @@
 # INT-011 profiling at SPEC §14 scale: 1M rows by 30 mixed-type text columns, synthetic only.
 # A measurement, not a pass or fail gate: the report (seconds, peak memory) is printed to the
-# log and uploaded. Runs when the profiling engine or this script changes, or by hand.
+# log and uploaded. Runs on Linux when the profiling engine or this script changes; Windows
+# and macOS only by hand, to save runner minutes (Venkat, Dec 13).
 name: Performance
 on:
   workflow_dispatch:
@@ -21,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

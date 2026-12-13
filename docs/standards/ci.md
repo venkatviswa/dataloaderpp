@@ -70,6 +70,8 @@ DataLoader++ adds two kinds of CI job to the quality workflow above (SPEC §16.1
 | GUI tests | Windows, macOS, Linux | With the `gui` extra | `tests/gui` and `tests/e2e` with pytest-qt. Windows and macOS use the native Qt platform plugin; Linux sets `QT_QPA_PLATFORM=offscreen` in the job environment only, never in the app or release builds (Profile D). Native GUI runs on hosted Windows and macOS runners are TBC in the first CI intent. The screenshot comparisons (GUI-06) run on Linux offscreen only, as the single reference platform. |
 | Headless CLI | Linux, Windows | Without the `gui` extra | Asserts that `import PySide6` fails, then runs the CLI suite and the CLI side of the parity scenarios (CLI-01). It backs the import-linter rule that `cli` never imports PySide6 (CLI-17). |
 
+**Runner minutes (Venkat, Dec 13).** Each push runs the full gate and the headless job on Linux only, and an intent can close on Linux green. Windows and macOS run when a release milestone closes (a `v*` tag, or a manual run of the Gate workflow before the release is tagged) and for commits whose message holds `[platforms]`, which platform-specific changes use (packaging, paths, keyring, disks, time zones). `BUILD_STATUS.md` lists the intents closed since the last Windows and macOS run; a milestone closes only once that run is green. The performance workflow runs on Linux per change and on Windows and macOS by hand.
+
 GUI tests are part of the full gate (GUI-08): an intent that changes `ui/` adds or updates GUI tests, and its red run includes them. Offscreen runs do not replace the packaged smoke test on a real display each release (GUI-07, `docs/RELEASE.md`).
 
 ## Local hooks: choose `prek` or `pre-commit`

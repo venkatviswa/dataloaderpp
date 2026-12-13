@@ -1,10 +1,14 @@
-# Full gate on the two release platforms, and the headless CLI job (INT-001, CLI-17).
+# Full gate and the headless CLI job (INT-001, CLI-17).
+# Runner minutes (Venkat, Dec 13): each push runs Linux only. Windows and macOS run when a
+# release milestone closes (a v* tag or a manual run) or when a commit message holds
+# [platforms], for changes that are platform-specific (packaging, paths, keyring, disks).
 # Action and uv versions come from docs/standards/ci.md "Versions checked"; uv matches the
 # version that wrote uv.lock. Upgrade them on purpose.
 name: Gate
 on:
   push:
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -12,8 +16,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux:
+    name: Full gate (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      # The gui extra joins this job with the first GUI tests (INT-048, offscreen per Profile D).
+      - name: Install from the lockfile
+        run: uv sync --frozen
+      - name: uv run dlpp starts
+        run: uv run --frozen dlpp && uv run --frozen dataloaderpp
+      - name: Full gate
+        run: bash scripts/check.sh
+
   gate:
     name: Full gate (${{ matrix.os }})
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || startsWith(github.ref, 'refs/tags/v')
+      || contains(github.event.head_commit.message, '[platforms]')
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[platforms]')) && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
