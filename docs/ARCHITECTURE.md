@@ -121,7 +121,7 @@ sequenceDiagram
 | cryptography | AES-GCM envelope, HMAC helpers | `infrastructure`, `engines/privacy` (V1) | Apache-2.0 / BSD | ADR-0011 |
 | openpyxl | XLSX read (read-only mode) | `infrastructure` | MIT | — |
 | RapidFuzz | Mapping suggestions | `engines/mapping` | MIT | — |
-| Typer or argparse | CLI parsing (picked in INT-008) | `cli` | MIT / PSF | ADR (INT-008) |
+| Typer (with Click and Rich) | CLI parsing; Venkat chose Typer over argparse on Dec 13, 2026 ("Use Typer") | `cli` | MIT | ADR written in INT-008 |
 | pytest, pytest-qt, Hypothesis | Tests | tests | MIT / MPL-2.0 | — |
 | QtTest `QAbstractItemModelTester` (ships with PySide6) | Checks every custom Qt model (GUI-03) | tests | LGPLv3, as PySide6 | — |
 | Screenshot comparison tool (TBC) | A few screenshot comparisons in light and dark themes (GUI-06) | tests | TBC | — |
