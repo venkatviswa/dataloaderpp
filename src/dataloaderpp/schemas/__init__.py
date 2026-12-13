@@ -14,10 +14,15 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Final
 
+from dataloaderpp.core.mapping import mapping_json_schema
 from dataloaderpp.core.recipes import recipe_json_schema
 
 RECIPE_SCHEMA: Final = "recipe.schema.json"
-_SOURCES: Final[dict[str, Callable[[], dict[str, Any]]]] = {RECIPE_SCHEMA: recipe_json_schema}
+MAPPING_SCHEMA: Final = "mapping.schema.json"
+_SOURCES: Final[dict[str, Callable[[], dict[str, Any]]]] = {
+    RECIPE_SCHEMA: recipe_json_schema,
+    MAPPING_SCHEMA: mapping_json_schema,
+}
 
 
 def render(name: str) -> str:

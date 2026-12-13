@@ -1,0 +1,183 @@
+{
+  "$defs": {
+    "FieldEntry": {
+      "additionalProperties": false,
+      "description": "One target field, filled from a column or a constant. ``clear`` marks a blank as\n\"set to null\" (update and upsert only, LDS-03); otherwise a blank means no change.",
+      "properties": {
+        "clear": {
+          "default": false,
+          "title": "Clear",
+          "type": "boolean"
+        },
+        "constant": {
+          "anyOf": [
+            {
+              "maxLength": 32768,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Constant"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "FieldEntry",
+      "type": "object"
+    },
+    "Fingerprints": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "title": "Fingerprints",
+      "type": "object"
+    },
+    "Operation": {
+      "enum": [
+        "insert",
+        "update",
+        "upsert",
+        "delete"
+      ],
+      "title": "Operation",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A mapping file (CLI-15).",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "excluded_sources": {
+      "items": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 2000,
+      "title": "Excluded Sources",
+      "type": "array"
+    },
+    "external_id_field": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "External Id Field"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/FieldEntry"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Fields",
+      "type": "array"
+    },
+    "fingerprints": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fingerprints"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mapping_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "title": "Mapping Id",
+      "type": "string"
+    },
+    "object": {
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+      "title": "Object",
+      "type": "string"
+    },
+    "operation": {
+      "$ref": "#/$defs/Operation"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "mapping_id",
+    "object",
+    "operation",
+    "fields"
+  ],
+  "title": "Mapping",
+  "type": "object"
+}

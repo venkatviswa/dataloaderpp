@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "mapping_id": "account-upsert",
+  "object": "Account",
+  "operation": "upsert",
+  "external_id_field": "Legacy_Key__c",
+  "fields": [
+    {"target": "Legacy_Key__c", "source": "Legacy Key"},
+    {"target": "Name", "source": "Company"},
+    {"target": "Rating_Score__c", "source": "Score", "clear": true}
+  ]
+}

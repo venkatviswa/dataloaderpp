@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "mapping_id": "account-insert",
+  "description": "Synthetic accounts into Account",
+  "object": "Account",
+  "operation": "insert",
+  "fields": [
+    {"target": "Name", "source": "Company"},
+    {"target": "Type", "constant": "Prospect"},
+    {"target": "Legacy_Key__c", "source": "Legacy Key"},
+    {"target": "AnnualRevenue", "source": "Revenue"}
+  ],
+  "excluded_sources": ["Internal Notes"]
+}

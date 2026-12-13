@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "mapping_id": "Bad Mapping",
+  "object": "Account",
+  "operation": "merge",
+  "fields": [
+    {"target": "Name", "source": "Company", "constant": "Both"},
+    {"target": "Type"}
+  ],
+  "surprise": true
+}

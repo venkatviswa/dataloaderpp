@@ -3,9 +3,10 @@
 import json
 from importlib import resources
 
+from dataloaderpp.core.mapping import mapping_json_schema
 from dataloaderpp.core.recipes import recipe_json_schema
 from dataloaderpp.core.transforms import OPERATION_NAMES
-from dataloaderpp.schemas import RECIPE_SCHEMA, published, render
+from dataloaderpp.schemas import MAPPING_SCHEMA, RECIPE_SCHEMA, published, render
 from tests.unit.test_core_recipes import EXAMPLE
 
 
@@ -40,3 +41,10 @@ def test_example_fits_the_schema_shape() -> None:
         definition = schema["$defs"][mapping[step["op"]].rsplit("/", 1)[1]]
         assert set(step) <= set(definition["properties"])
         assert set(definition["required"]) <= set(step)
+
+
+def test_published_mapping_schema_matches_the_model() -> None:
+    text = (resources.files("dataloaderpp.schemas") / MAPPING_SCHEMA).read_text(encoding="utf-8")
+    assert text == render(MAPPING_SCHEMA), "run: uv run python -m dataloaderpp.schemas"
+    assert published(MAPPING_SCHEMA) == text
+    assert json.loads(text) == mapping_json_schema()

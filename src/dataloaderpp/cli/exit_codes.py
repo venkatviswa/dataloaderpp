@@ -63,6 +63,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "transform_duplicate_conflict": ExitCode.VALIDATION_BLOCKED,
     "recipe_blocked": ExitCode.VALIDATION_BLOCKED,
     "recipe_too_large": ExitCode.REFUSED,
+    "mapping_too_large": ExitCode.REFUSED,
     "recipe_not_found": ExitCode.REFUSED,
     "recipe_step_not_found": ExitCode.REFUSED,
     "recipe_step_exists": ExitCode.REFUSED,

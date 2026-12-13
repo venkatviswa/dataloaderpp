@@ -2,9 +2,11 @@
 location and an error type, never the value that failed."""
 
 import json
+from pathlib import Path
 
 import pytest
 
+from dataloaderpp.core.mapping import mapping_sha256, parse_mapping
 from dataloaderpp.core.recipes import (
     MAX_RECIPE_BYTES,
     RecipeTooLargeError,
@@ -44,9 +46,27 @@ def test_a_valid_recipe_gives_its_id_steps_and_hash() -> None:
     assert check.sha256 == recipe_sha256(parse_recipe(_raw(RECIPE)))
 
 
-def test_recipe_is_the_default_and_only_kind() -> None:
-    assert list(FileKind) == [FileKind.RECIPE]
+def test_recipe_is_the_default_kind_and_mapping_is_the_other() -> None:
+    assert list(FileKind) == [FileKind.RECIPE, FileKind.MAPPING]
+    assert check_file(_raw(RECIPE)).kind is FileKind.RECIPE
     assert check_file(_raw(RECIPE), FileKind.RECIPE).valid
+
+
+def test_a_valid_mapping_carries_its_id_entry_count_and_hash() -> None:
+    raw = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "mapping" / "account-upsert.json"
+    ).read_bytes()
+    check = check_file(raw, FileKind.MAPPING)
+    assert check.valid
+    assert (check.mapping_id, check.fields, check.recipe_id) == ("account-upsert", 3, None)
+    assert check.sha256 == mapping_sha256(parse_mapping(raw))
+
+
+def test_a_recipe_is_not_a_mapping() -> None:
+    check = check_file(_raw(RECIPE), FileKind.MAPPING)
+    assert not check.valid
+    assert ((), "json_invalid") not in [(p.loc, p.type) for p in check.problems]
+    assert (("mapping_id",), "missing") in [(p.loc, p.type) for p in check.problems]
 
 
 def test_text_that_is_not_json_is_one_problem() -> None:

@@ -513,8 +513,54 @@ def test_validate_refuses_a_huge_file_and_an_unknown_kind(cli: Cli, tmp_path: Pa
     big.write_bytes(b" " * (MAX_RECIPE_BYTES + 1))
     assert cli.run("validate", str(big))[0] == ExitCode.REFUSED
     assert (
-        cli.run("validate", str(_recipe(tmp_path, CLEAN)), "--kind", "mapping")[0] == ExitCode.USAGE
+        cli.run("validate", str(_recipe(tmp_path, CLEAN)), "--kind", "policy")[0] == ExitCode.USAGE
     )
+
+
+MAPPINGS = Path(__file__).resolve().parents[1] / "fixtures" / "mapping"
+
+
+def test_validate_a_good_mapping(cli: Cli) -> None:
+    result = cli.result("validate", str(MAPPINGS / "account-insert.json"), "--kind", "mapping")
+    assert result == {
+        "kind": "mapping",
+        "valid": True,
+        "mapping_id": "account-insert",
+        "fields": 4,
+        "sha256": result["sha256"],
+        "problems": [],
+    }
+    code, out, _ = cli.run("validate", str(MAPPINGS / "account-upsert.json"), "--kind", "mapping")
+    assert code == 0
+    assert "Valid mapping account-upsert: 3 fields" in out
+
+
+def test_validate_a_bad_mapping_exits_1_without_values(cli: Cli) -> None:
+    path = str(MAPPINGS / "bad-mapping.json")
+    doc = cli.json("validate", path, "--kind", "mapping", code=ExitCode.FINDINGS)
+    assert doc["result"]["valid"] is False
+    assert {"loc": ["operation"], "type": "enum"} in doc["result"]["problems"]
+    assert {"loc": ["<extra>"], "type": "extra_forbidden"} in doc["result"]["problems"]
+    code, out, err = cli.run("validate", path, "--kind", "mapping")
+    assert code == ExitCode.FINDINGS
+    assert "merge" not in out + err
+    assert "surprise" not in out + err
+    assert "Not a valid mapping" in out
+
+
+def test_validate_a_recipe_as_a_mapping_reports_problems(cli: Cli, tmp_path: Path) -> None:
+    doc = cli.json(
+        "validate", str(_recipe(tmp_path, CLEAN)), "--kind", "mapping", code=ExitCode.FINDINGS
+    )
+    assert doc["result"]["kind"] == "mapping"
+    assert {"loc": ["mapping_id"], "type": "missing"} in doc["result"]["problems"]
+
+
+def test_validate_refuses_a_huge_mapping(cli: Cli, tmp_path: Path) -> None:
+    big = tmp_path / "big.json"
+    big.write_bytes(b" " * (1024 * 1024 + 1))
+    doc = cli.json("validate", str(big), "--kind", "mapping", code=ExitCode.REFUSED)
+    assert doc["error"] == "mapping_too_large"
 
 
 # diff
