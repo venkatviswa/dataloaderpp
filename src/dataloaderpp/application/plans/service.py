@@ -1,0 +1,263 @@
+"""The plan service (INT-033, CLI-05, CLI-06, XREF-05, CON-04, AC-11, AC-24).
+
+``create`` freezes a request into a plan, reading the artifact's checksum from the
+workspace. ``approve`` records an approval only when the user typed the plan's confirmation
+phrase in the app or a terminal. ``require_approved`` is the gate every write path calls
+before it submits: it rebuilds the hash from what is current now, so a change to the
+artifact, mapping, settings, translation table version or binding stops the run, and it
+checks again that the environment is still active and read-write.
+
+Plans and approvals live in the workspace's ``state.sqlite`` and survive a restart. The log
+gets IDs, the plan hash and counts; never a setting value or the approver's name.
+"""
+
+from __future__ import annotations
+
+import builtins
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.transforms import is_table
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.errors import ApprovalMismatchError, parse_contract
+from dataloaderpp.core.models import (
+    Approval,
+    ApprovalMethod,
+    Artifact,
+    ExecutionPlan,
+    new_id,
+)
+from dataloaderpp.core.plans import (
+    ConfirmationMismatchError,
+    EnvironmentReadOnlyError,
+    PlanChangedError,
+    PlanNotATableError,
+    PlanNotFoundError,
+    PlanRequest,
+    PlanStore,
+    PlanTargetMismatchError,
+    confirmation_matches,
+    confirmation_phrase,
+    freeze,
+)
+from dataloaderpp.core.redaction import Safe, log_event
+from dataloaderpp.core.registry import AccessPolicy, Environment, RegistryArchivedError
+from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace
+
+_LOGGER = logging.getLogger("dataloaderpp.plans")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class PlanView:
+    """A plan, its target, its approvals and what the user types to approve it."""
+
+    plan: ExecutionPlan
+    environment: Environment
+    approvals: tuple[Approval, ...]
+    phrase: str
+
+    @property
+    def approved(self) -> bool:
+        return any(approval.covers(self.plan) for approval in self.approvals)
+
+
+class PlanService:
+    """Create, show and approve plans in a workspace of the active client."""
+
+    def __init__(
+        self,
+        workspaces: WorkspaceService,
+        registry: RegistryService,
+        store: PlanStore,
+        *,
+        now: Callable[[], datetime] = _utc_now,
+        logger: logging.Logger | None = None,
+    ) -> None:
+        self._workspaces = workspaces
+        self._registry = registry
+        self._store = store
+        self._now = now
+        self._logger = logger if logger is not None else _LOGGER
+
+    # Lookups
+
+    def _active_workspace(self, workspace_id: str, active_client: str | None) -> Workspace:
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        return workspace
+
+    def _target(self, workspace: Workspace, environment_id: str) -> Environment:
+        """The environment, if it is the workspace client's, active all the way up and
+        read-write (CON-04, AC-24)."""
+        environment = self._registry.get_environment(environment_id)
+        family = self._registry.get_family(environment.org_family_id)
+        if workspace.client_id is None or family.client_id != workspace.client_id:
+            raise PlanTargetMismatchError
+        if not self._registry.get_client(family.client_id).active:
+            raise RegistryArchivedError("client")
+        if not family.active:
+            raise RegistryArchivedError("org family")
+        if not environment.active:
+            raise RegistryArchivedError("environment")
+        if environment.access_policy is not AccessPolicy.READ_WRITE:
+            raise EnvironmentReadOnlyError
+        return environment
+
+    def _artifact(
+        self, workspace: Workspace, artifact_id: str, active_client: str | None
+    ) -> Artifact:
+        artifact = next(
+            (
+                a
+                for a in self._workspaces.list_artifacts(workspace.id, active_client=active_client)
+                if a.id == artifact_id
+            ),
+            None,
+        )
+        if artifact is None:
+            raise ArtifactNotFoundError
+        if not is_table(artifact.step_version):
+            raise PlanNotATableError
+        return artifact
+
+    def _plan(self, workspace: Workspace, plan_id: str) -> ExecutionPlan:
+        plan = self._store.get_plan(workspace.folder, plan_id)
+        if plan is None:
+            raise PlanNotFoundError
+        return plan
+
+    # Commands
+
+    def create(
+        self, workspace_id: str, request: PlanRequest, *, active_client: str | None
+    ) -> ExecutionPlan:
+        """Freeze ``request`` into a new plan (Draft in §11.2) and store it."""
+        workspace = self._active_workspace(workspace_id, active_client)
+        environment = self._target(workspace, request.target_environment_id)
+        artifact = self._artifact(workspace, request.artifact_id, active_client)
+        plan = freeze(
+            request,
+            plan_id=new_id("plan"),
+            artifact_sha256=artifact.sha256,
+            created_at=self._now(),
+        )
+        self._store.record_plan(workspace.folder, plan)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "plan.created",
+            workspace_id=workspace.id,
+            plan_id=plan.id,
+            plan_hash=Safe(plan.plan_hash),
+            environment_id=environment.id,
+            operation=Safe(plan.operation.value),
+            setting_count=len(plan.settings),
+        )
+        return plan
+
+    def list(self, workspace_id: str, *, active_client: str | None) -> builtins.list[ExecutionPlan]:
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        return self._store.list_plans(workspace.folder)
+
+    def show(self, workspace_id: str, plan_id: str, *, active_client: str | None) -> PlanView:
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        plan = self._plan(workspace, plan_id)
+        environment = self._registry.get_environment(plan.target_environment_id)
+        return PlanView(
+            plan=plan,
+            environment=environment,
+            approvals=tuple(self._store.list_approvals(workspace.folder, plan.id)),
+            phrase=confirmation_phrase(plan, environment),
+        )
+
+    def approve(
+        self,
+        workspace_id: str,
+        plan_id: str,
+        *,
+        typed: str,
+        approved_by: str,
+        method: ApprovalMethod,
+        active_client: str | None,
+    ) -> Approval:
+        """Record an approval when ``typed`` is the plan's confirmation phrase. Only a
+        person in the app or at a terminal can give one; there is no other method."""
+        workspace = self._active_workspace(workspace_id, active_client)
+        plan = self._plan(workspace, plan_id)
+        environment = self._target(workspace, plan.target_environment_id)
+        approval = parse_contract(
+            Approval,
+            {
+                "id": new_id("apr"),
+                "plan_id": plan.id,
+                "plan_hash": plan.plan_hash,
+                "approved_by": approved_by,
+                "method": method,
+                "approved_at": self._now(),
+            },
+        )
+        if not confirmation_matches(typed, confirmation_phrase(plan, environment)):
+            raise ConfirmationMismatchError
+        self._store.record_approval(workspace.folder, approval)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "plan.approved",
+            workspace_id=workspace.id,
+            plan_id=plan.id,
+            approval_id=approval.id,
+            method=Safe(approval.method.value),
+        )
+        return approval
+
+    def require_approved(
+        self,
+        workspace_id: str,
+        plan_id: str,
+        current: PlanRequest,
+        *,
+        active_client: str | None,
+    ) -> tuple[ExecutionPlan, Approval]:
+        """The plan and the approval that covers it, when nothing changed since it was
+        made; otherwise ``plan_changed``, ``approval_mismatch``, ``environment_read_only``
+        or ``registry_archived``. Every write path calls this just before it submits."""
+        workspace = self._active_workspace(workspace_id, active_client)
+        plan = self._plan(workspace, plan_id)
+        artifact = self._artifact(workspace, current.artifact_id, active_client)
+        rebuilt = freeze(
+            current,
+            plan_id=plan.id,
+            artifact_sha256=artifact.sha256,
+            created_at=plan.created_at,
+        )
+        if rebuilt.plan_hash != plan.plan_hash:
+            raise PlanChangedError
+        self._target(workspace, plan.target_environment_id)
+        approval = next(
+            (
+                a
+                for a in reversed(self._store.list_approvals(workspace.folder, plan.id))
+                if a.covers(plan)
+            ),
+            None,
+        )
+        if approval is None:
+            msg = "No approval matches this plan's hash; approve the plan first."
+            raise ApprovalMismatchError(msg)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "plan.cleared",
+            workspace_id=workspace.id,
+            plan_id=plan.id,
+            approval_id=approval.id,
+        )
+        return plan, approval

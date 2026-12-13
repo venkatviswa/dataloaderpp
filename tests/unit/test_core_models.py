@@ -32,6 +32,7 @@ def _plan(**changes: Any) -> ExecutionPlan:
         "id": new_id("plan"),
         "artifact_id": new_id("art"),
         "artifact_sha256": SHA,
+        "mapping_sha256": "b" * 64,
         "target_org_id": "00D5g00000ABCDE",
         "target_environment_id": new_id("env"),
         "target_binding_id": new_id("bind"),

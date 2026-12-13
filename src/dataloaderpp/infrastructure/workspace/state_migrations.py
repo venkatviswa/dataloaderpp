@@ -172,5 +172,36 @@ V8: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8)
+V9: Final[tuple[str, ...]] = (
+    # INT-033: frozen plans and approval records. A plan is its own canonical JSON (IDs,
+    # hashes, setting names and values, times); an approval names the plan and its hash.
+    # Neither is ever deleted or updated, so what was approved stays attributable (AC-24).
+    """
+    CREATE TABLE plans (
+        id TEXT PRIMARY KEY,
+        plan_hash TEXT NOT NULL,
+        plan_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    """
+    CREATE TABLE approvals (
+        id TEXT PRIMARY KEY,
+        plan_id TEXT NOT NULL REFERENCES plans (id),
+        plan_hash TEXT NOT NULL,
+        approved_by TEXT NOT NULL,
+        method TEXT NOT NULL CHECK (method IN ('ui', 'terminal')),
+        approved_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE INDEX approvals_by_plan ON approvals (plan_id)",
+    *(
+        f"CREATE TRIGGER {table}_never_{action}d BEFORE {action.upper()} ON {table} "
+        f"BEGIN SELECT RAISE(ABORT, 'plans and approvals are never {action}d'); END"
+        for table in ("plans", "approvals")
+        for action in ("delete", "update")
+    ),
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8, V9)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

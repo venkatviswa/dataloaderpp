@@ -30,6 +30,8 @@ Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 OrgId = Annotated[str, Field(pattern=r"^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$")]
 ApiVersion = Annotated[str, Field(pattern=r"^[0-9]{2,3}\.0$")]
 Count = Annotated[int, Field(ge=0)]
+#: A translation table version (XREF-05), such as ``xref-3``.
+TranslationVersion = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 
 
 def new_id(prefix: str) -> str:
@@ -85,12 +87,29 @@ class Operation(StrEnum):
     DELETE = "delete"
 
 
+def sorted_settings(value: object) -> object:
+    """Accept a mapping or pairs and return them sorted, so order never changes a hash.
+    Anything else is returned as it is, for Pydantic to report."""
+    pairs: list[object]
+    if isinstance(value, Mapping):
+        pairs = list(value.items())
+    elif isinstance(value, list | tuple):
+        pairs = list(value)
+    else:
+        return value
+    try:
+        return tuple(sorted(tuple(cast("Iterable[object]", pair)) for pair in pairs))
+    except TypeError:
+        return value  # Pydantic reports the bad shape.
+
+
 class ExecutionPlan(_Contract):
     """A frozen plan. Everything but ``id`` and ``created_at`` is bound into ``plan_hash``."""
 
     id: EntityId
     artifact_id: EntityId
     artifact_sha256: Sha256
+    mapping_sha256: Sha256
     target_org_id: OrgId
     target_environment_id: EntityId
     target_binding_id: EntityId
@@ -98,24 +117,14 @@ class ExecutionPlan(_Contract):
     operation: Operation
     api_version: ApiVersion
     settings: tuple[tuple[str, str], ...] = ()
+    translation_version: TranslationVersion | None = None
     policy_version: str | None = None
     created_at: AwareDatetime
 
     @field_validator("settings", mode="before")
     @classmethod
     def _sort_settings(cls, value: object) -> object:
-        """Accept a mapping or pairs and store them sorted, so order never changes the hash."""
-        pairs: list[object]
-        if isinstance(value, Mapping):
-            pairs = list(value.items())
-        elif isinstance(value, list | tuple):
-            pairs = list(value)
-        else:
-            return value
-        try:
-            return tuple(sorted(tuple(cast("Iterable[object]", pair)) for pair in pairs))
-        except TypeError:
-            return value  # Pydantic reports the bad shape.
+        return sorted_settings(value)
 
     def setting(self, name: str) -> str | None:
         """Return one effective setting, or None when the plan does not set it."""

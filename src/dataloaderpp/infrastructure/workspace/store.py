@@ -29,10 +29,12 @@ from pathlib import Path
 from typing import Any, Final
 
 import duckdb
+from pydantic import ValidationError
 
 from dataloaderpp.core.exports import ExportRecord
 from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
-from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.models import Approval, Artifact, ExecutionPlan
+from dataloaderpp.core.plans import PlanIntegrityError, PlanNotFoundError
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
 from dataloaderpp.core.workspace import (
@@ -441,6 +443,80 @@ class FileWorkspaceStore:
             names = [column[0] for column in cursor.description]
             rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
         return [RecipeRunRecord.model_validate(row) for row in rows]
+
+    # Plans and approvals (INT-033). Never deleted or updated; a plan whose JSON no longer
+    # gives its stored hash is refused.
+
+    def record_plan(self, folder: str, plan: ExecutionPlan) -> None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    "INSERT INTO plans (id, plan_hash, plan_json, created_at) VALUES (?, ?, ?, ?)",
+                    (
+                        plan.id,
+                        plan.plan_hash,
+                        plan.model_dump_json(exclude={"plan_hash"}),
+                        _iso(plan.created_at),
+                    ),
+                )
+
+    @staticmethod
+    def _plan_from_row(plan_hash: str, plan_json: str) -> ExecutionPlan:
+        try:
+            plan = ExecutionPlan.model_validate_json(plan_json)
+        except ValidationError:
+            raise PlanIntegrityError from None
+        if plan.plan_hash != plan_hash:
+            raise PlanIntegrityError
+        return plan
+
+    def get_plan(self, folder: str, plan_id: str) -> ExecutionPlan | None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            row = db.execute(
+                "SELECT plan_hash, plan_json FROM plans WHERE id = ?", (plan_id,)
+            ).fetchone()
+        return None if row is None else self._plan_from_row(row[0], row[1])
+
+    def list_plans(self, folder: str) -> list[ExecutionPlan]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            rows = db.execute(
+                "SELECT plan_hash, plan_json FROM plans ORDER BY created_at, id"
+            ).fetchall()
+        return [self._plan_from_row(plan_hash, text) for plan_hash, text in rows]
+
+    _APPROVAL_COLUMNS: Final = "id, plan_id, plan_hash, approved_by, method, approved_at"
+
+    def record_approval(self, folder: str, approval: Approval) -> None:
+        params = approval.model_dump(mode="json") | {"approved_at": _iso(approval.approved_at)}
+        placeholders = ", ".join(f":{name.strip()}" for name in self._APPROVAL_COLUMNS.split(","))
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                found = db.execute(
+                    "SELECT 1 FROM plans WHERE id = ?", (approval.plan_id,)
+                ).fetchone()
+                if found is None:
+                    raise PlanNotFoundError
+                db.execute(
+                    f"INSERT INTO approvals ({self._APPROVAL_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_approvals(self, folder: str, plan_id: str) -> list[Approval]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._APPROVAL_COLUMNS} FROM approvals "  # noqa: S608 - fixed columns
+                "WHERE plan_id = ? ORDER BY approved_at, id",
+                (plan_id,),
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [Approval.model_validate(row) for row in rows]
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP

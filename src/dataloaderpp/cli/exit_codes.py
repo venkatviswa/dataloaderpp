@@ -67,6 +67,15 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "mapping_headers_missing": ExitCode.REFUSED,
     "mapping_import_too_large": ExitCode.REFUSED,
     "mapping_out_exists": ExitCode.REFUSED,
+    # INT-033: plans and approvals. A changed plan or a wrong confirmation needs a new
+    # approval, so both exit as approval required.
+    "environment_read_only": ExitCode.REFUSED,
+    "plan_not_found": ExitCode.REFUSED,
+    "plan_target_mismatch": ExitCode.REFUSED,
+    "plan_not_a_table": ExitCode.REFUSED,
+    "plan_integrity": ExitCode.REFUSED,
+    "confirmation_mismatch": ExitCode.APPROVAL_REQUIRED,
+    "plan_changed": ExitCode.APPROVAL_REQUIRED,
     "recipe_not_found": ExitCode.REFUSED,
     "recipe_step_not_found": ExitCode.REFUSED,
     "recipe_step_exists": ExitCode.REFUSED,

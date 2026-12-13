@@ -258,6 +258,8 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
         for name in ("transforms", "recipe_runs", "exports", "xlsx_imports", "parquet_imports"):
             raw.execute(f"DROP TRIGGER {name}_never_deleted")
             raw.execute(f"DROP TABLE {name}")
+        for name in ("approvals", "plans"):  # INT-033: schema 9; triggers go with them
+            raw.execute(f"DROP TABLE {name}")
         for statement in (*V3, *V4):
             raw.execute(statement)
         raw.execute("PRAGMA user_version = 4")
@@ -369,7 +371,7 @@ def test_migration_8_adds_a_parquet_imports_table(
     column name or value. Rows are never deleted."""
     from dataloaderpp.core.imports import ParquetImportRecord
 
-    assert STATE_SCHEMA_VERSION == 8
+    assert STATE_SCHEMA_VERSION >= 8
     folder = _created(store, state)
     source, table = _artifact(b"source bytes"), _artifact(b"table bytes")
     store.put_artifact(str(folder), source, b"source bytes")
