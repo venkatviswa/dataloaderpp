@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-09 (Data Loader `.sdl` import), VAL-10 (Excel mapping sheet), CLI-15 (file-based editing), CLI-08 (no values on stdout)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

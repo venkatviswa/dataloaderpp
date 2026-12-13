@@ -32,7 +32,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-026 | Mapping engine | VAL-01, VAL-02 | d38025b | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | 046e2aa | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-028 | Lookup validation | VAL-04 | 25a05dd | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | — | v0.3.0 (planned) | in progress |  |
+| INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | d970816 | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-030 | Translation tables | XREF-01–05, XREF-09 | — | v0.3.0 (planned) | planned | |
 | INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | — | v0.3.0 (planned) | planned | |
 | INT-032 | CLI read commands and offline advise stub | CLI-04, AC-25 (read), AC-32 (read) | — | v0.3.0 (planned) | planned | |
