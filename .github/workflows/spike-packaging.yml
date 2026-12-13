@@ -1,0 +1,63 @@
+# INT-002 packaging spike: wheels on Python 3.14 and one PyInstaller folder holding the windowed
+# DataLoaderPP and the console dlpp (SPEC CLI-16, ADR-0019), on Windows x64 and macOS arm64.
+# Throwaway proof; INT-046 replaces it with the preview build. Versions as in gate.yml.
+name: Spike packaging
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "spikes/int002/**"
+      - ".github/workflows/spike-packaging.yml"
+      - "uv.lock"
+permissions:
+  contents: read
+concurrency:
+  group: spike-packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike:
+    name: Packaging spike (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile, with the gui extra and the spike group
+        run: uv sync --frozen --extra gui --group spike
+      - name: Probe wheels
+        run: |
+          mkdir -p spike-evidence
+          uv run --frozen --no-sync python spikes/int002/probe_wheels.py --out "spike-evidence/probe-${{ runner.os }}.json"
+      - name: Build one folder with both executables
+        run: |
+          uv run --frozen --no-sync pyinstaller --noconfirm --log-level WARN \
+            --distpath build/spike/dist --workpath build/spike/work spikes/int002/dataloaderpp.spec
+      - name: List the built folder
+        run: find build/spike/dist -maxdepth 4 -type f \( -name 'dlpp*' -o -name 'DataLoaderPP*' \) -print
+      - name: Smoke both executables
+        run: uv run --frozen --no-sync python spikes/int002/smoke_bundle.py --dist build/spike/dist --out "spike-evidence/smoke-${{ runner.os }}.json"
+      - name: Console dlpp writes to this terminal
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build\spike\dist\DataLoaderPP\dlpp.exe
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: int002-evidence-${{ runner.os }}
+          path: spike-evidence/
+          if-no-files-found: warn

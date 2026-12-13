@@ -5,7 +5,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | Intent | Title | SPEC IDs | Commit / PR | Tag | Status | Notes |
 |---|---|---|---|---|---|---|
 | INT-001 | Repo skeleton and gates | STD-01–05, STD-08, CLI-17, AC-34 | 7e1a8c6 | v0.1.0 (planned) | done | CI run 49114685780 green on Windows and macOS |
-| INT-002 | Spike: wheels and packaging | STD-01, §17, CLI-16, [S29] | — | v0.1.0 (planned) | planned | |
+| INT-002 | Spike: wheels and packaging | STD-01, §17, CLI-16, [S29] | — | v0.1.0 (planned) | in progress |  |
 | INT-003 | Spike: sign-in | CON-01, CON-04, CON-08, CON-10 | — | v0.1.0 (planned) | planned | |
 | INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | planned | |
 | INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | — | v0.1.0 (planned) | planned | |
