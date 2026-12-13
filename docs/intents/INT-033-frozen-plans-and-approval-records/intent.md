@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-05 (frozen, hashed plan; approval bound to the exact hash), CLI-06 (any change to artifact, mapping, settings, translation table or binding voids the approval), XREF-05 (translation version in the hash), CON-04 (production read-only by default), §11.2 (Draft, Preflighted, Approved), §11.5 (settings in the plan), AC-11 (plans and approvals survive a restart), AC-24 (archived entries cannot launch new jobs)
 - **ADRs touched:** none
 - **Size:** one or two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
