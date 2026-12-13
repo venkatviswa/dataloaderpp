@@ -22,7 +22,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | 96acde2 | v0.2.0 (planned) | done |  |
 | INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-018 | Prepare screen | PREP-01–06 | — | v0.2.0 (planned) | planned | |
-| INT-019 | Export, drop/null fields and offline CLI | PREP-09, CLI-02, AC-32 (offline), §2 privacy row | — | v0.2.0 (planned) | planned | |
+| INT-019 | Export and whole-field handling | PREP-09, §2 privacy row, PRV-06, LDS-04 | — | v0.2.0 (planned) | in progress |  |
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
@@ -53,3 +53,4 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-047 | CLI setup commands | CLI-11, CLI-12, CLI-13, ENV-01, ENV-02, ENV-06, ENV-09, ENV-10, STO-09 | 3f5ea91 | v0.2.0 (planned) | done | Added in SPEC v0.6 round 2 |
 | INT-048 | GUI test harness | GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08 | — | v0.2.0 (planned) | planned | Added in SPEC v0.6 round 2 |
 | INT-049 | Packaged smoke and headless CLI journey | GUI-06, GUI-07, CLI-15, CLI-16, CLI-17, AC-39, AC-40 | — | v0.4.0 (planned) | planned | Added in SPEC v0.6 round 2 |
+| INT-050 | Offline CLI commands | CLI-02, CLI-07, CLI-08, CLI-15, AC-32 (offline) | — | v0.2.0 (planned) | planned | Split from INT-019 on Dec 13 |
