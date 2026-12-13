@@ -27,12 +27,13 @@ class ExitCode(IntEnum):
 
 
 #: Exit code for each typed error, by its stable ``code``. A test checks every
-#: ``DataLoaderError`` subclass in ``core.errors`` appears here.
+#: ``DataLoaderError`` subclass in ``core.errors`` and ``core.preferences`` appears here.
 EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "dataloader_error": ExitCode.INTERNAL,
     "contract_invalid": ExitCode.REFUSED,
     "job_transition_invalid": ExitCode.INTERNAL,
     "approval_mismatch": ExitCode.APPROVAL_REQUIRED,
+    "setting_invalid": ExitCode.USAGE,
 }
 
 

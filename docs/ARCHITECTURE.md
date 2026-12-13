@@ -40,6 +40,7 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 | Module | Responsibility | SPEC | First intent |
 |---|---|---|---|
 | `core/models.py`, `core/errors.py` | Dataset, artifact, plan (with `plan_hash`), job (with the §11.2 state table) and approval models, frozen Pydantic v2; typed errors with stable codes; built in INT-005. Lineage models come with import (INT-010); exit codes map from error codes in the CLI (INT-008) | §5, §11.2 | INT-005 |
+| `core/preferences.py` | The `preferences.toml` schema: allowlisted tables (appearance, grid, import defaults, Qt window state, CLI defaults), enums, bounded numbers and base64 blobs only, no safety setting; `resolve_setting` applies option, then `DLPP_*` variable, then file, then default; built in INT-008 | STO-02–04 | INT-008 |
 | `core/redaction.py` | Redacting JSON log formatter and handler, deny by type: only numbers, booleans, enums, own IDs and `Safe` strings pass, all scrubbed of registered secrets and patterns; exceptions show type, code and frames only; built in INT-005 with the planted-value canary | §13, CLI-08 | INT-005 |
 | `infrastructure/registry` | Client / org family / environment registry, bindings, history, migrations (SQLite) | ENV-01–12, §5.1.1 | INT-006 |
 | `infrastructure/workspace` | Client-scoped workspace and artifact store; `DLPP_DATA_DIR`; retention | ENV-09, ENC-01, ENC-06 | INT-007 |
@@ -58,7 +59,9 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 | `connectors/salesforce/schema` | Describe, UI API, metadata cache | §9.2 | INT-024 |
 | `connectors/salesforce/adapters` | REST query, Collections, Bulk 2.0 ingest and query (MVP); Composite, Graph later | §9.3, §9.6 | INT-037 |
 | `connectors/salesforce/serialization` | Versioned payload semantics: nulls, dates, time zones, CSV options | LDS-03, 04, 08 | INT-034 |
-| `cli` | `dlpp` commands, `--json`, exit codes | CLI-01–09 | INT-008 |
+| `cli` | `dlpp` commands; `main()` maps every outcome to an ADR-0020 exit code, refuses secret-looking arguments and picks text or JSON by STO-04 (`--json`/`--text`, `DLPP_CLI_OUTPUT`, `preferences.toml`); Typer app and global options built in INT-008, real commands from INT-010 and INT-047 | CLI-01–09 | INT-008 |
+| `infrastructure/preferences` | `PreferencesStore`: reads `preferences.toml` with `tomllib`, writes it atomically with owner-only permissions, sets a corrupt or invalid file aside as `.bak-<UTC time>` with a notice, resets by deleting the file alone; `DLPP_DATA_DIR` or the platform user config folder; built in INT-008 | STO-02, STO-03 | INT-008 |
+| `bootstrap.py` | Composition root; builds the CLI's preferences store (INT-008), later the registry and workspace services | ARCHITECTURE §2 | INT-008 |
 | `ui` | Shell, Environment Manager dock, grid, screens, Quick Load | §3 | INT-012 |
 
 ## 4. Data model
@@ -113,8 +116,8 @@ sequenceDiagram
 | DuckDB console engine (V1) | Read-only SQL console: a locked-down DuckDB child process over a console snapshot, with external access off, file system disabled, extensions off and configuration locked (SQL-02–06, SPEC §6.1.2) | `infrastructure/console_engine`, with the console service in `application/query` | MIT | ADR-0018 |
 | SQLite (stdlib) | App-level `registry.sqlite` (registry, workspace index, recents) and per-workspace `state.sqlite` (metadata, journal, audit) | `infrastructure` | Public domain | ADR-0008, ADR-0017 |
 | `tomllib` (stdlib) | Reads `preferences.toml` (STO-02) | `infrastructure/preferences` | PSF | ADR-0017 |
-| tomli-w | Writes `preferences.toml` atomically (STO-02) | `infrastructure/preferences` | TBC | ADR-0017 |
-| platformdirs | Locates the platform user config, data and log folders (SPEC §5.4) | `infrastructure` | TBC | ADR-0017 |
+| tomli-w | Writes `preferences.toml` atomically (STO-02) | `infrastructure/preferences` | MIT | ADR-0017 |
+| platformdirs | Locates the platform user config, data and log folders (SPEC §5.4) | `infrastructure` | MIT | ADR-0017 |
 | Pydantic v2 | Contracts, settings, file schemas | all but `ui` widgets | MIT | SPEC STD-05 |
 | HTTPX | Salesforce HTTP | `connectors` | BSD-3 | ADR-0002 |
 | keyring | OS secret store | `infrastructure` | MIT | ADR-0009 |

@@ -5,7 +5,7 @@ import inspect
 import pytest
 
 from dataloaderpp.cli.exit_codes import EXIT_FOR_ERROR, ExitCode, exit_code_for
-from dataloaderpp.core import errors
+from dataloaderpp.core import errors, preferences
 from dataloaderpp.core.errors import (
     ApprovalMismatchError,
     ContractError,
@@ -34,7 +34,8 @@ def test_table_matches_adr_0020() -> None:
 def test_every_typed_error_has_an_exit_code() -> None:
     classes = [
         cls
-        for _, cls in inspect.getmembers(errors, inspect.isclass)
+        for module in (errors, preferences)
+        for _, cls in inspect.getmembers(module, inspect.isclass)
         if issubclass(cls, DataLoaderError)
     ]
     assert classes
@@ -49,6 +50,7 @@ def test_every_typed_error_has_an_exit_code() -> None:
         (ApprovalMismatchError("No approval."), ExitCode.APPROVAL_REQUIRED),
         (InvalidTransitionError("Draft", "Running"), ExitCode.INTERNAL),
         (DataLoaderError("Something failed."), ExitCode.INTERNAL),
+        (preferences.InvalidSettingError("DLPP_CLI_OUTPUT"), ExitCode.USAGE),
         (RuntimeError("anything"), ExitCode.INTERNAL),
     ],
 )

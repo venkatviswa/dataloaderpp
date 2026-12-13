@@ -19,6 +19,8 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 - CI workflow running the full gate on Windows and macOS, and a job that proves the CLI runs without PySide6.
 - Packaging spike (INT-002): proof on Windows and macOS that the stack installs on Python 3.14 and that one bundle holds the windowed app and a console `dlpp` that prints to a terminal. Findings in the INT-002 evidence; the app needs macOS 14 or later.
 - Core contracts and redacting logger (INT-005): typed models for datasets, artifacts, plans, jobs and approvals, with the plan hash and the job state rules; typed errors; JSON logs that keep out secrets, record values and exception text, proved by a canary test with planted values. Pydantic is the first runtime dependency.
+- Command line (INT-008): `dlpp --version`, `--json` and `--text`, documented exit codes for scripts and CI (ADR-0020), and a refusal of any argument that looks like a secret, without echoing it. Typer is the CLI library.
+- Preferences file (INT-008): `preferences.toml` with allowlisted settings only, written safely; a damaged file is set aside as a `.bak` copy and the defaults load, with a note. A setting comes from the command line first, then a `DLPP_*` variable, then the file, then the default; `DLPP_CLI_OUTPUT=json` makes JSON the default output.
 - Documentation set and coding standards (profiles A and D).
 - ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 

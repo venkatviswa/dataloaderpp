@@ -31,7 +31,9 @@ Exit codes, defined once in `cli/exit_codes.py`:
 
 Each typed error carries a stable `code`; `EXIT_FOR_ERROR` maps it to an exit code, and an unmapped error is INTERNAL. A test fails if a `DataLoaderError` class has no entry. Command functions never call `sys.exit`. `main()` refuses an argument that the INT-005 redactor would change, before any command runs and without echoing it (CLI-08).
 
-With `--json`, every run prints one document on stdout: `{"ok": true, "exit_code": 0, "result": {...}}` or `{"ok": false, "exit_code": N, "error": "<code>", "message": "..."}`. Without it, results go to stdout and one error line to stderr.
+A bad setting value, such as `DLPP_CLI_OUTPUT=yaml`, is a usage error (2, code `setting_invalid`); the message names the option or variable and never quotes the value.
+
+The output format follows STO-04: `--json` or `--text` on the command line, then `DLPP_CLI_OUTPUT`, then `[cli] output` in `preferences.toml`, then text. With JSON, every run prints one document on stdout: `{"ok": true, "exit_code": 0, "result": {...}}` or `{"ok": false, "exit_code": N, "error": "<code>", "message": "..."}`. With text, results go to stdout and one error line to stderr. A notice about a preferences file that was set aside goes to stderr in both formats.
 
 ## Consequences
 

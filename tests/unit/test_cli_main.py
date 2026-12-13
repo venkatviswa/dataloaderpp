@@ -144,3 +144,84 @@ def test_installed_entry_point_runs() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["result"]["version"] == VERSION
+
+
+# Part 2: the output format follows STO-04 (option, DLPP_CLI_OUTPUT, preferences.toml, text).
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("DLPP_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("DLPP_CLI_OUTPUT", raising=False)
+    return tmp_path
+
+
+def test_environment_variable_turns_on_json(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DLPP_CLI_OUTPUT", "json")
+    app = _app_with_test_commands()
+    assert main(["hello"], app=app) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == {"greeting": "hello"}
+
+
+def test_preferences_file_turns_on_json(data_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (data_dir / "preferences.toml").write_text(
+        'schema_version = 1\n[cli]\noutput = "json"\n', encoding="utf-8"
+    )
+    assert main(["--version"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == {"version": VERSION}
+
+
+def test_text_option_beats_environment_and_file(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (data_dir / "preferences.toml").write_text(
+        'schema_version = 1\n[cli]\noutput = "json"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("DLPP_CLI_OUTPUT", "json")
+    app = _app_with_test_commands()
+    assert main(["--text", "hello"], app=app) == 0
+    assert capsys.readouterr().out.strip() == "hello"
+
+
+def test_environment_beats_file(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (data_dir / "preferences.toml").write_text(
+        'schema_version = 1\n[cli]\noutput = "json"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("DLPP_CLI_OUTPUT", "text")
+    assert main(["--version"]) == 0
+    assert capsys.readouterr().out.strip() == f"dlpp {VERSION}"
+
+
+def test_bad_environment_value_is_a_usage_error_without_the_value(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DLPP_CLI_OUTPUT", PLANTED)
+    assert main(["--version"]) == ExitCode.USAGE
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "DLPP_CLI_OUTPUT" in err
+    assert PLANTED not in err
+
+
+def test_bad_environment_value_with_json_option(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DLPP_CLI_OUTPUT", "xml")
+    assert main(["--json", "--version"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == {"version": VERSION}
+
+
+def test_corrupt_preferences_are_set_aside_and_the_run_goes_on(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (data_dir / "preferences.toml").write_text("not = = toml " + PLANTED, encoding="utf-8")
+    assert main(["--version"]) == 0
+    out, err = capsys.readouterr()
+    assert out.strip() == f"dlpp {VERSION}"
+    assert "preferences.toml.bak-" in err
+    assert PLANTED not in err
+    assert not (data_dir / "preferences.toml").exists()

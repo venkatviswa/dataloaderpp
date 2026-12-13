@@ -14,4 +14,4 @@ One store per kind of state. Global UI preferences go in `preferences.toml` in t
 
 ## Consequences
 
-The CLI reads the same defaults without PySide6, and preferences can be read, diffed, attached to a bug report and tested without Qt. Qt window state is stored base64-encoded in a `[window]` table. Recents never go in the TOML file. tomli-w and platformdirs join the stack (licenses TBC), and Profile D carries a note pointing here.
+The CLI reads the same defaults without PySide6, and preferences can be read, diffed, attached to a bug report and tested without Qt. Qt window state is stored base64-encoded in a `[window]` table. Recents never go in the TOML file. tomli-w and platformdirs join the stack (both MIT, checked from package metadata on December 13, 2026, in INT-008), and Profile D carries a note pointing here.
