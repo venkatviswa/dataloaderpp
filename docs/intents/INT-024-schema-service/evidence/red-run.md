@@ -1,6 +1,6 @@
 # INT-024 red run
 
-Tests written before the code, Dec 13, 2026, at dbab58b plus the new tests and fixtures, with every new function stubbed to raise `NotImplementedError` (models, errors and ports were real) so that the failures are about missing behaviour, not imports. Run: `uv run pytest tests/unit/test_core_schema.py tests/unit/test_schema_parse.py tests/unit/test_describe_client.py tests/unit/test_schema_service.py tests/unit/test_schema_cache.py tests/security/test_schema_errors_have_no_values.py`.
+Tests written before the code, Dec 13, 2026, at dbab58b plus the new tests and fixtures, with every new function stubbed to raise `NotImplementedError` (models, errors and ports were real) so that the failures are about missing behaviour, not imports. Planted canary cases are listed by number, not by their made-up values. Run: `uv run pytest tests/unit/test_core_schema.py tests/unit/test_schema_parse.py tests/unit/test_describe_client.py tests/unit/test_schema_service.py tests/unit/test_schema_cache.py tests/security/test_schema_errors_have_no_values.py`.
 
 Result: 116 failed, 3 passed, 33 errors. All 149 failures and errors end in `NotImplementedError`. The three that passed check things the stubs already gave: the minimum version constant, extra keys refused by the frozen model, and the client class having no write method. The errors are fixture set-up calling the stubbed parser.
 
@@ -139,16 +139,16 @@ FAILED tests/unit/test_schema_cache.py::test_odd_entry_names_are_refused[/etc/pa
 FAILED tests/unit/test_schema_cache.py::test_odd_entry_names_are_refused[object/a b]
 FAILED tests/unit/test_schema_cache.py::test_odd_entry_names_are_refused[entry4]
 FAILED tests/unit/test_schema_cache.py::test_symlinked_key_folder_is_not_followed
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[00D5g00000CANARY!AQ0AQCanaryAccessTokenValue.0123456789abcdef]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[5Aep861CanaryRefreshTokenValue0123456789ABCDEFGHIJ]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[CanaryClientSecret9F8E7D6C5B4A]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.Q2FuYXJ5U2lnbmF0dXJl]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[00D5g00000OTHERX!AQ4AQUnregisteredSessionCanary.zzzz]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[Canary Q. Personfield]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[canary.personfield@example.invalid]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[+1-555-0100-9137]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[1 Canary Lane, Nowhereville]
-FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[ACME-CANARY-ACCOUNT-7731]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted0]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted1]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted2]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted3]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted4]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted5]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted6]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted7]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted8]
+FAILED tests/security/test_schema_errors_have_no_values.py::test_parse_errors_never_quote_the_body[planted9]
 FAILED tests/security/test_schema_errors_have_no_values.py::test_http_errors_never_quote_names_or_body[400]
 FAILED tests/security/test_schema_errors_have_no_values.py::test_http_errors_never_quote_names_or_body[401]
 FAILED tests/security/test_schema_errors_have_no_values.py::test_http_errors_never_quote_names_or_body[403]
