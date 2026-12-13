@@ -79,7 +79,10 @@ Extracts often hold the same record twice, either as identical rows or as two ro
 
 ## Departures
 
-- None yet.
+- `tests/unit/test_recipe_service.py`: the existing `recipe.ran` log assertion also gains `rows_deduplicated`.
+- A dedup run's state record stores `on_error` as empty: the step has `on_conflict`, not an error strategy.
+- `order_by` must be a number, date or date-time column; text is refused with `transform_column_type` (design.md).
+- BUILD_STATUS.md did not change in the code commit.
 
 ## Tests first
 
@@ -95,6 +98,6 @@ Extracts often hold the same record twice, either as identical rows or as two ro
 
 ## Done when
 
-- [ ] Identical copies are removed, conflicting groups are never dropped without a trace, and every survivor rule is covered by a test.
-- [ ] A recipe with a dedup step runs end to end and twice gives identical bytes.
+- [x] Identical copies are removed, conflicting groups are never dropped without a trace, and every survivor rule is covered by a test.
+- [x] A recipe with a dedup step runs end to end and twice gives identical bytes.
 - [ ] Full gate green (`bash scripts/check.sh`) on Linux in CI; Windows and macOS at the 0.2.0 milestone run.
