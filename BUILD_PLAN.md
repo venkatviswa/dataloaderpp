@@ -116,7 +116,7 @@ Add one line per issue under the release that will fix it. Remove the line in th
 
 ### Before 0.1.0
 
-- DEC-02 (Python 3.14) and DEC-03 (PySide6-Essentials, one-folder bundles) are raised to Venkat with INT-002's evidence; the 0.1.0 exit gate needs his answer.
+- Counsel review of Qt (LGPL) redistribution is open before public release (DEC-03, decided Dec 13, 2026 apart from this review).
 - DEC-04 (encryption at rest) is open; INT-036 needs it answered or the interim storage rule (SPEC §18.2) confirmed.
 - DEC-14 (keep or strike extras B1 to B5) is open; B3 and B4 are built in 0.4.0 as written unless Venkat strikes them before 0.3.0.
 - Mockups 01 to 10 named by UI intents don't exist yet; draw them under `docs/diagrams/mockups/` before INT-012.

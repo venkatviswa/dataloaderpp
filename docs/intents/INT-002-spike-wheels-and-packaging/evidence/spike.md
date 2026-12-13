@@ -42,4 +42,4 @@ The folder sizes cover Qt and the Python runtime only. The hello window imports 
 
 ## Recommendation
 
-No gap was found, so no new ADR. Keep Python 3.14 (STD-01), PySide6-Essentials 6.12.1 in the `gui` extra, and PyInstaller one-folder bundles with two executables. This is the evidence for DEC-02 and DEC-03. Both decisions are Venkat's, and are raised to him with this note.
+No gap was found, so no new ADR. Keep Python 3.14 (STD-01), PySide6-Essentials 6.12.1 in the `gui` extra, and PyInstaller one-folder bundles with two executables. This is the evidence for DEC-02 and DEC-03. Venkat decided both on Dec 13, 2026 ("Record both"); the counsel license review before public release stays open.
