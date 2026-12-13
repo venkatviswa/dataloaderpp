@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 19 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026
+- **MVP intents done:** 20 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -42,7 +42,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 14 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
 | 15 | INT-018 Prepare screen | Not started |  |  | Mockup 03 |
 
-## 0.3.0 Connected read (2 of 13 done)
+## 0.3.0 Connected read (3 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -50,7 +50,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 2 | INT-021 Delegated `sf` CLI sign-in | Not started |  |  | INT-003 evidence |
 | 3 | INT-024 Schema service | Done | 2026-12-13 | 1a2fa4c |  |
 | 4 | INT-026 Mapping engine | Done | 2026-12-13 | d38025b |  |
-| 5 | INT-027 Validation checks | Not started |  |  |  |
+| 5 | INT-027 Validation checks | Done | 2026-12-13 | 046e2aa |  |
 | 6 | INT-028 Lookup validation | Not started |  |  |  |
 | 7 | INT-030 Translation tables | Not started |  |  | DEC-12 default (block unresolved owners) accepted |
 | 8 | INT-032 CLI read commands and offline advise stub | Not started |  |  |  |
