@@ -78,6 +78,7 @@ After import and profile, the next job is cleaning: trim and fix text, rename an
 - `src/dataloaderpp/engines/profiling.py`: a transformed table has typed columns, and the profile's blank check (`trim`) only takes text, so the profiler now reads every column as its text form. Found by the chained-run service test.
 - A source artifact handed to `TransformService` raises the new `transform_not_a_table`, not `profile_not_a_table`, so the message names transforms; the scope list above says so.
 - `tests/unit/test_profile_service.py` and `tests/unit/test_workspace_store.py` did not need to change.
+- Windows CI showed that turning zone-aware values into Python datetimes needs `tzdata`; a second commit (abd50fd) keeps them in Polars in the tests, and a backlog row covers the grid.
 
 ## Tests first
 
@@ -91,6 +92,6 @@ After import and profile, the next job is cleaning: trim and fix text, rename an
 
 ## Done when
 
-- [ ] All 20 operations above have engine tests, and every operation that can fail has a block, quarantine and skip test.
-- [ ] A 1M-row table through `trim` and `cast` to integer locally in under 30 seconds (recorded in evidence; no CI job).
-- [ ] Full gate green (`bash scripts/check.sh`) and CI green on Windows and macOS.
+- [x] All 20 operations above have engine tests, and every operation that can fail has a block, quarantine and skip test.
+- [x] A 1M-row table through `trim` and `cast` to integer locally in under 30 seconds (recorded in evidence; no CI job).
+- [x] Full gate green (`bash scripts/check.sh`) and CI green on Windows and macOS.

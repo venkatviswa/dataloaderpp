@@ -19,7 +19,7 @@ Synthetic table from `scripts/measure_profile.py`: ten column kinds (unique key,
 | GitHub macos-latest (arm64, 3 vCPU) | 16.9 | 1,700 MB | Met |
 | Cloud workspace (Linux x64, 4 vCPU) | 12.6 | 1,673 MB | Met |
 
-The runners are smaller than the §14 baseline (8 cores, 16 GB). §14 sets no time target for profiling; Windows is the slowest and is the one to watch when the Profile screen (INT-013) adds progress and cancel.
+The runners are smaller than the §14 baseline (8 cores, 16 GB). §14 sets no time target for profiling; Windows is the slowest and is the one to watch when the grid and profile view (INT-014) adds progress and cancel.
 
 ## Review (docs/REVIEW.md, three passes)
 

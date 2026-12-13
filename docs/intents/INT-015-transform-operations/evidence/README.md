@@ -1,10 +1,9 @@
 # INT-015 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commits 540f9c5 and abd50fd. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|
-| `red-run.md` | The failing test run before the change: test names and the failure line, pasted |
-| `gates.md` | Output summary of `scripts/check.sh` at the commit (each gate and its exit code) |
-| `screenshots/` | UI intents only: the screen with fake data next to its mockup |
-| `spike.md` | Spike intents only: what was tried, measured results, recommendation |
+| `red-run.md` | The failing test run before the change |
+| `gates.md` | Gate summary, the CI runs including the Windows failure and fix, the 1M-row timings and the review |
+| `transform-1m-linux.json` | Local 1M-row timings for `trim` and a quarantining integer cast |
