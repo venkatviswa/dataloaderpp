@@ -251,11 +251,11 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
     read back with ``rows_deduplicated`` 0."""
     from dataloaderpp.infrastructure.workspace.state_migrations import V3, V4
 
-    assert STATE_SCHEMA_VERSION == 5
+    assert STATE_SCHEMA_VERSION >= 5
     folder = _created(store, state)
     source, output = new_id("art"), new_id("art")
     with closing(sqlite3.connect(folder / STATE_FILE, isolation_level=None)) as raw:
-        for name in ("transforms", "recipe_runs"):
+        for name in ("transforms", "recipe_runs", "exports"):
             raw.execute(f"DROP TRIGGER {name}_never_deleted")
             raw.execute(f"DROP TABLE {name}")
         for statement in (*V3, *V4):
@@ -274,7 +274,48 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
     assert transform.rows_deduplicated == 0
     assert recipe_run.rows_deduplicated == 0
     with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
-        assert raw.execute("PRAGMA user_version").fetchone() == (5,)
+        assert raw.execute("PRAGMA user_version").fetchone() == (STATE_SCHEMA_VERSION,)
         for name in ("transforms", "recipe_runs"):
             columns = [row[1] for row in raw.execute(f"PRAGMA table_info({name})")]
             assert "rows_deduplicated" in columns
+
+
+def test_migration_6_adds_an_exports_table(
+    store: FileWorkspaceStore, state: WorkspaceState
+) -> None:
+    """INT-019: one row per export; IDs, format, counts and the file's checksum, never its
+    path, a column name or a value. Rows are never deleted."""
+    from dataloaderpp.core.exports import ExportRecord
+
+    assert STATE_SCHEMA_VERSION == 6
+    folder = _created(store, state)
+    artifact = _artifact(b"table bytes")
+    store.put_artifact(str(folder), artifact, b"table bytes")
+    record = ExportRecord(
+        export_id=new_id("exp"),
+        artifact_id=artifact.id,
+        artifact_sha256=artifact.sha256,
+        format="csv",  # type: ignore[arg-type]
+        rows=2,
+        column_count=3,
+        columns_excluded=1,
+        file_sha256="f" * 64,
+        created_at=NOW,
+    )
+    store.record_export(str(folder), record)
+    assert store.list_exports(str(folder)) == [record]
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(exports)")]
+        assert columns == [
+            "export_id",
+            "artifact_id",
+            "artifact_sha256",
+            "format",
+            "rows",
+            "column_count",
+            "columns_excluded",
+            "file_sha256",
+            "created_at",
+        ]
+        with pytest.raises(sqlite3.DatabaseError):
+            raw.execute("DELETE FROM exports")

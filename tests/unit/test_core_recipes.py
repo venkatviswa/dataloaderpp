@@ -120,6 +120,23 @@ def test_the_spec_deduplicate_step_parses_and_round_trips() -> None:
         _recipe(steps=[{**step, "order_by": None}])
 
 
+def test_the_spec_payload_exclusion_and_null_steps_parse_and_round_trip() -> None:
+    """INT-019: the §7.2 ``payload-exclusions`` step, and a ``null_columns`` step."""
+    steps = [
+        *EXAMPLE["steps"][:2],  # type: ignore[index]
+        {"id": "blank-notes", "op": "null_columns", "version": 1, "columns": ["Notes"]},
+        {
+            "id": "payload-exclusions",
+            "op": "exclude_from_payload",
+            "version": 1,
+            "columns": ["SourceUpdatedAt", "LegacyAuditNote"],
+        },
+    ]
+    recipe = _recipe(steps=steps)
+    assert [s.op for s in recipe.steps][-2:] == ["null_columns", "exclude_from_payload"]
+    assert parse_recipe(dump_recipe(recipe)) == recipe
+
+
 def test_bytes_parse_the_same_as_text() -> None:
     assert parse_recipe(json.dumps(EXAMPLE).encode("utf-8")) == _recipe()
 

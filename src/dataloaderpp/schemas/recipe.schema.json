@@ -513,6 +513,46 @@
       "title": "ErrorStrategy",
       "type": "string"
     },
+    "ExcludeFromPayloadStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "exclude_from_payload",
+          "default": "exclude_from_payload",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "ExcludeFromPayloadStep",
+      "type": "object"
+    },
     "ExcludeStep": {
       "additionalProperties": false,
       "properties": {
@@ -720,6 +760,46 @@
         "op"
       ],
       "title": "MapValuesStep",
+      "type": "object"
+    },
+    "NullColumnsStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "null_columns",
+          "default": "null_columns",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "NullColumnsStep",
       "type": "object"
     },
     "ParseDateStep": {
@@ -1252,9 +1332,11 @@
             "deduplicate_exact": "#/$defs/DeduplicateExactStep",
             "derive_copy": "#/$defs/DeriveCopyStep",
             "exclude": "#/$defs/ExcludeStep",
+            "exclude_from_payload": "#/$defs/ExcludeFromPayloadStep",
             "fill_null": "#/$defs/FillNullStep",
             "filter_rows": "#/$defs/FilterRowsStep",
             "map_values": "#/$defs/MapValuesStep",
+            "null_columns": "#/$defs/NullColumnsStep",
             "parse_date": "#/$defs/ParseDateStep",
             "parse_datetime": "#/$defs/ParseDatetimeStep",
             "parse_decimal": "#/$defs/ParseDecimalStep",
@@ -1330,6 +1412,12 @@
           },
           {
             "$ref": "#/$defs/DeduplicateExactStep"
+          },
+          {
+            "$ref": "#/$defs/NullColumnsStep"
+          },
+          {
+            "$ref": "#/$defs/ExcludeFromPayloadStep"
           }
         ]
       },

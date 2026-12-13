@@ -35,9 +35,11 @@ from dataloaderpp.core.transforms import (
     DeriveCopy,
     ErrorStrategy,
     Exclude,
+    ExcludeFromPayload,
     FillNull,
     FilterRows,
     MapValues,
+    NullColumns,
     Operation,
     ParseDate,
     ParseDatetime,
@@ -153,6 +155,14 @@ class DeduplicateExactStep(_Identified, DeduplicateExact):
     pass
 
 
+class NullColumnsStep(_Identified, NullColumns):
+    pass
+
+
+class ExcludeFromPayloadStep(_Identified, ExcludeFromPayload):
+    pass
+
+
 Step = Annotated[
     TrimStep
     | CollapseWhitespaceStep
@@ -174,7 +184,9 @@ Step = Annotated[
     | ConvertTimeZoneStep
     | ParseDecimalStep
     | MapValuesStep
-    | DeduplicateExactStep,
+    | DeduplicateExactStep
+    | NullColumnsStep
+    | ExcludeFromPayloadStep,
     Field(discriminator="op"),
 ]
 

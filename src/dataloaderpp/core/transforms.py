@@ -353,6 +353,26 @@ class DeduplicateExact(_Operation):
         return self
 
 
+# §2 privacy row and PRV-06: whole fields (INT-019)
+
+
+class NullColumns(_Operation):
+    """Every value in the listed columns becomes null; the columns and their types stay.
+    Dropping a whole column is ``exclude``."""
+
+    op: Literal["null_columns"] = "null_columns"
+    columns: Columns
+
+
+class ExcludeFromPayload(_Operation):
+    """Mark columns to be left out of every export. The table is unchanged, so the column
+    can still be used for matching and lineage (§7.2). Columns made from a marked column
+    later are marked too."""
+
+    op: Literal["exclude_from_payload"] = "exclude_from_payload"
+    columns: Columns
+
+
 Operation = Annotated[
     Trim
     | CollapseWhitespace
@@ -374,7 +394,9 @@ Operation = Annotated[
     | ConvertTimeZone
     | ParseDecimal
     | MapValues
-    | DeduplicateExact,
+    | DeduplicateExact
+    | NullColumns
+    | ExcludeFromPayload,
     Field(discriminator="op"),
 ]
 
@@ -400,6 +422,8 @@ _CLASSES: Final[tuple[type[_Operation], ...]] = (
     ParseDecimal,
     MapValues,
     DeduplicateExact,
+    NullColumns,
+    ExcludeFromPayload,
 )
 OPERATION_NAMES: Final[tuple[str, ...]] = tuple(
     str(cls.model_fields["op"].default) for cls in _CLASSES

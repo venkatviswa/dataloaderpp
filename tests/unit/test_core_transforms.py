@@ -63,12 +63,14 @@ EXAMPLES: dict[str, dict[str, object]] = {
     "parse_decimal": {"columns": ["A"], "decimal_separator": ","},
     "map_values": {"columns": ["A"], "mapping": {"y": "Yes"}},
     "deduplicate_exact": {"keys": ["A"]},
+    "null_columns": {"columns": ["A"]},
+    "exclude_from_payload": {"columns": ["A", "B"]},
 }
 
 
 def test_every_operation_has_an_example() -> None:
     assert set(EXAMPLES) == set(OPERATION_NAMES)
-    assert len(OPERATION_NAMES) == 21
+    assert len(OPERATION_NAMES) == 23
 
 
 @pytest.mark.parametrize("name", sorted(EXAMPLES))
@@ -247,3 +249,14 @@ def test_error_codes_and_messages_hold_no_values() -> None:
     assert isinstance(conflict, TransformBlockedError)
     assert conflict.rows == [3, 1, 2]
     assert "4" in str(conflict)
+
+
+@pytest.mark.parametrize("name", ["null_columns", "exclude_from_payload"])
+def test_whole_field_operations_refuse_the_lineage_column_and_take_no_strategy(name: str) -> None:
+    """INT-019: the lineage column can't be blanked or left out, and neither operation
+    can fail, so neither takes an error strategy."""
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python({"op": name, "columns": ["__dlpp_row"]})
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python({"op": name, "columns": ["A"], "on_error": "skip"})
+    assert not can_fail(name)

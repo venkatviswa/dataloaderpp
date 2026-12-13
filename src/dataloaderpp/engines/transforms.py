@@ -11,6 +11,12 @@ are dropped and counted. Nulls and blank text never fail.
 Exact duplicates (INT-017) never drop a row that differs from the one kept: identical
 copies are removed and counted, and rows that share a key but differ elsewhere either block
 the run or go to the quarantine file with their group's survivor row number.
+
+Columns marked ``exclude_from_payload`` (INT-019) are listed, in table order, under
+``PAYLOAD_EXCLUDED_KEY`` in the Parquet file's metadata, so the marks belong to the artifact
+and its checksum. Every operation carries them forward: a rename renames the mark, a
+dropped column loses it, and a column made from a marked column is marked too. A table with
+no marks has no such key, so its bytes are as before.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from typing import Final
 
 import polars as pl
 from polars.exceptions import ComputeError, InvalidOperationError
+from pydantic import TypeAdapter
 
 from dataloaderpp.core.transforms import (
     BlankToNull,
@@ -36,9 +43,11 @@ from dataloaderpp.core.transforms import (
     DeriveCopy,
     ErrorStrategy,
     Exclude,
+    ExcludeFromPayload,
     FillNull,
     FilterRows,
     MapValues,
+    NullColumns,
     Operation,
     ParseDate,
     ParseDatetime,
@@ -64,11 +73,13 @@ from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 FAILED_COLUMN: Final = "__dlpp_failed_column"
 REASON_COLUMN: Final = "__dlpp_reason"
 GROUP_COLUMN: Final = "__dlpp_duplicate_group"
+PAYLOAD_EXCLUDED_KEY: Final = "dataloaderpp.exclude_from_payload"
 _REASON_PREFIX: Final = "__dlpp_reason_"
 _VARIANT: Final = "__dlpp_variant"
 _RANK: Final = "__dlpp_rank"
 _FILLED: Final = "__dlpp_filled"
 _INTEGER: Final = r"^[+-]?[0-9]+$"
+_MARKS: Final[TypeAdapter[list[str]]] = TypeAdapter(list[str])
 
 
 @dataclass
@@ -102,9 +113,11 @@ def apply_operation(
     if not frame.columns or frame.columns[0] != LINEAGE_COLUMN:
         raise TransformColumnMissingError(LINEAGE_COLUMN)
     rows_in = frame.height
+    marks = payload_excluded(source)
     if isinstance(operation, DeduplicateExact):
         kept, quarantined, deduplicated = _deduplicated(frame, operation, quarantine)
-        kept.write_parquet(target)
+        _write(kept, target, marks)
+        _keep_marks(quarantine, marks)
         return TransformResult(
             rows_in=rows_in,
             rows_out=kept.height,
@@ -125,7 +138,8 @@ def apply_operation(
         before = out.height
         out = out.filter(outcome.keep)
         filtered = before - out.height
-    out.write_parquet(target)
+    _write(out, target, _marks_after(marks, operation))
+    _keep_marks(quarantine, marks)
     return TransformResult(
         rows_in=rows_in,
         rows_out=out.height,
@@ -146,6 +160,54 @@ def _cells_changed(before: pl.DataFrame, after: pl.DataFrame, outcome: _Outcome)
     for name in outcome.new:
         total += after.height - after[name].null_count()
     return total
+
+
+# Payload marks (INT-019)
+
+
+def payload_excluded(path: Path) -> list[str]:
+    """The columns of the table at ``path`` marked ``exclude_from_payload``, in table
+    order; empty when none is marked."""
+    raw = pl.read_parquet_metadata(path).get(PAYLOAD_EXCLUDED_KEY)
+    return [] if raw is None else _MARKS.validate_json(raw)
+
+
+def copy_rows(source: Path, target: Path, rows: int) -> None:
+    """Write the first ``rows`` rows of the table at ``source`` to ``target``, with its
+    marks (a recipe dry run's sample)."""
+    _write(pl.read_parquet(source, n_rows=rows), target, payload_excluded(source))
+
+
+def _write(frame: pl.DataFrame, path: Path, marks: list[str]) -> None:
+    marked = set(marks)
+    present = [name for name in frame.columns if name in marked]
+    metadata = {PAYLOAD_EXCLUDED_KEY: json.dumps(present)} if present else None
+    frame.write_parquet(path, metadata=metadata)
+
+
+def _keep_marks(quarantine: Path, marks: list[str]) -> None:
+    """A quarantine file holds the input's columns, so it keeps the input's marks."""
+    if marks and quarantine.exists():
+        _write(pl.read_parquet(quarantine), quarantine, marks)
+
+
+def _marks_after(marks: list[str], operation: Operation) -> list[str]:
+    """The marks after ``operation``; ``_write`` keeps only columns still in the table."""
+    marked = set(marks)
+    match operation:
+        case Rename(mapping=mapping):
+            marked = {mapping.get(name, name) for name in marked}
+        case ExcludeFromPayload(columns=cols):
+            marked |= set(cols)
+        case DeriveCopy(column=column, into=into) if column in marked:
+            marked.add(into)
+        case Split(column=column, into=into) if column in marked:
+            marked |= set(into)
+        case Concatenate(columns=cols, into=into) if marked & set(cols):
+            marked.add(into)
+        case _:
+            pass
+    return sorted(marked)
 
 
 # Checks
@@ -247,6 +309,13 @@ def _structural(frame: pl.DataFrame, operation: Operation) -> _Outcome:  # noqa:
             return _fill(frame, operation)
         case FilterRows():
             return _filter(frame, operation)
+        case NullColumns(columns=cols):
+            _require(frame, cols)
+            out = frame.with_columns(pl.lit(None, dtype=frame.schema[c]).alias(c) for c in cols)
+            return _Outcome(out, changed=list(cols))
+        case ExcludeFromPayload(columns=cols):
+            _require(frame, cols)
+            return _Outcome(frame)
         case ConvertTimeZone(columns=cols, to_zone=zone):
             _require(frame, cols)
             for name in cols:

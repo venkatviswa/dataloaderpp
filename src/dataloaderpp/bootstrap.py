@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
@@ -104,3 +105,15 @@ def recipe_service(environ: Mapping[str, str] | None = None) -> Iterator[RecipeS
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield RecipeService(workspaces, files)
+
+
+@contextmanager
+def export_service(environ: Mapping[str, str] | None = None) -> Iterator[ExportService]:
+    """Open the registry and yield the export service over the data folder; closes on
+    exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(data_dir(env))
+        workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        yield ExportService(workspaces, files)

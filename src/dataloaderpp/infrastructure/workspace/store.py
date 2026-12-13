@@ -30,6 +30,7 @@ from typing import Any, Final
 
 import duckdb
 
+from dataloaderpp.core.exports import ExportRecord
 from dataloaderpp.core.imports import ImportRecord
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
@@ -284,6 +285,34 @@ class FileWorkspaceStore:
             names = [column[0] for column in cursor.description]
             rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
         return [TransformRecord.model_validate(row) for row in rows]
+
+    _EXPORT_COLUMNS: Final = (
+        "export_id, artifact_id, artifact_sha256, format, rows, column_count, "
+        "columns_excluded, file_sha256, created_at"
+    )
+
+    def record_export(self, folder: str, record: ExportRecord) -> None:
+        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}
+        placeholders = ", ".join(f":{name.strip()}" for name in self._EXPORT_COLUMNS.split(","))
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO exports ({self._EXPORT_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_exports(self, folder: str) -> list[ExportRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._EXPORT_COLUMNS} FROM exports "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, export_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [ExportRecord.model_validate(row) for row in rows]
 
     def _recipe_path(self, folder: str, recipe_id: str) -> Path:
         self._state_path(folder)

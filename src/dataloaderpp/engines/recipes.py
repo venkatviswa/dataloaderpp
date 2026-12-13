@@ -17,7 +17,7 @@ import polars as pl
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.recipes import Recipe, RecipeBlockedError, step_operation
 from dataloaderpp.core.transforms import TransformBlockedError, TransformResult
-from dataloaderpp.engines.transforms import apply_operation
+from dataloaderpp.engines.transforms import apply_operation, copy_rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +69,7 @@ def apply_recipe(
     current = source
     if rows is not None:
         current = workdir / "sample.parquet"
-        pl.read_parquet(source, n_rows=rows).write_parquet(current)
+        copy_rows(source, current, rows)
     rows_in = pl.scan_parquet(current).select(pl.len()).collect().item()
     outcomes: list[StepOutcome] = []
     for position, step in enumerate(recipe.steps, start=1):

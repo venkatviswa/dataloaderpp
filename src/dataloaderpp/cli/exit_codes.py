@@ -65,6 +65,11 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "transform_fill_type": ExitCode.REFUSED,
     "transform_bad_zone": ExitCode.REFUSED,
     "transform_bad_pattern": ExitCode.REFUSED,
+    "export_not_a_table": ExitCode.REFUSED,
+    "export_target_exists": ExitCode.REFUSED,
+    "export_folder_missing": ExitCode.REFUSED,
+    "export_no_columns": ExitCode.REFUSED,
+    "export_column_type": ExitCode.REFUSED,
 }
 
 

@@ -87,6 +87,8 @@ EVERY_OPERATION: list[dict[str, Any]] = [
     },
     {"op": "map_values", "columns": ["Flag"], "mapping": {"yes": "true", "no": "false"}},
     {"op": "deduplicate_exact", "keys": ["FullName"]},
+    {"op": "null_columns", "columns": ["SeenDate"]},
+    {"op": "exclude_from_payload", "columns": ["Display"]},
 ]
 ADAPTER: TypeAdapter[Operation] = TypeAdapter(Operation)
 
@@ -221,6 +223,7 @@ def test_every_operation_runs_end_to_end(setup: Setup) -> None:
     assert table["Notes"].to_list() == ["x y"]
     assert str(table["Price"].dtype) == "Decimal(precision=38, scale=2)"
     assert table["Stamp"].dt.strftime("%Y-%m-%dT%H:%M%z").to_list() == ["2024-03-10T07:00+0000"]
+    assert table["SeenDate"].to_list() == [None]
     assert (run.rows_in, run.rows_out, run.rows_quarantined, run.rows_filtered) == (3, 1, 1, 1)
     assert len(run.quarantines) == 1
     step_id, held = run.quarantines[0]

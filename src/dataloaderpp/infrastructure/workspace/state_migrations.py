@@ -117,5 +117,25 @@ V5: Final[tuple[str, ...]] = (
     "CHECK (rows_deduplicated >= 0)",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5)
+V6: Final[tuple[str, ...]] = (
+    # INT-019: one row per export. IDs, format, counts and the file's checksum only: never
+    # the export path (a folder name can name a client, STO-09), a column name or a value.
+    """
+    CREATE TABLE exports (
+        export_id TEXT PRIMARY KEY,
+        artifact_id TEXT NOT NULL REFERENCES artifacts (id),
+        artifact_sha256 TEXT NOT NULL,
+        format TEXT NOT NULL CHECK (format IN ('csv', 'parquet')),
+        rows INTEGER NOT NULL CHECK (rows >= 0),
+        column_count INTEGER NOT NULL CHECK (column_count >= 1),
+        columns_excluded INTEGER NOT NULL CHECK (columns_excluded >= 0),
+        file_sha256 TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE TRIGGER exports_never_deleted BEFORE DELETE ON exports "
+    "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
