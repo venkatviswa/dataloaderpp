@@ -4,7 +4,7 @@
 - **SPEC IDs:** ENV-09, ENC-01, ENC-06, STO-01, STO-06, STO-07, STO-08, STO-09, §18.2
 - **ADRs touched:** none (ADR-0011 interim storage rule and ADR-0017 storage split are followed as written)
 - **Size:** two days part-time, in two commits: (1) workspace folders, `state.sqlite`, the artifact store, the workspace index and the service; (2) `data.duckdb` with its `tmp/` spill folder
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

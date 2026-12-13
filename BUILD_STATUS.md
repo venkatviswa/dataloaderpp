@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 6 of 49
+- **MVP intents done:** 7 of 49
 
-## 0.1.0 Foundation (5 of 8 done)
+## 0.1.0 Foundation (6 of 8 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -17,8 +17,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 4 | INT-005 Core contracts and redacting logger | Done | 2026-12-13 | 9dfa900 |  |
 | 5 | INT-008 CLI skeleton and exit codes | Done | 2026-12-13 | 85edf7c |  |
 | 6 | INT-006 Registry persistence | Done | 2026-12-13 | 07d7a2e |  |
-| 7 | INT-007 Client-scoped workspace and artifact store | In progress |  |  |  |
-| 8 | INT-004 Spike: encryption and volume detection | Not started |  |  | Windows and Mac runs |
+| 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
+| 8 | INT-004 Spike: encryption and volume detection | In progress |  |  |  |
 
 ## 0.2.0 Offline studio (1 of 13 done)
 

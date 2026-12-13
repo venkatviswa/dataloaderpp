@@ -7,10 +7,10 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-001 | Repo skeleton and gates | STD-01–05, STD-08, CLI-17, AC-34 | 7e1a8c6 | v0.1.0 (planned) | done | CI run 49114685780 green on Windows and macOS |
 | INT-002 | Spike: wheels and packaging | STD-01, §17, CLI-16, [S29] | 9699fef | v0.1.0 (planned) | done | Spike run 49115833013 green on Windows and macOS; DEC-02 and DEC-03 decided by Venkat Dec 13, 2026 |
 | INT-003 | Spike: sign-in | CON-01, CON-04, CON-08, CON-10 | — | v0.1.0 (planned) | in progress | Waiting on Venkat: the two sign-in script reports (`probe_sf_cli.py`, `pkce_loopback.py`) run against his Developer Edition org |
-| INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | planned | |
+| INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | in progress | Started Dec 13; the Windows and Mac runs go through CI |
 | INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | 9dfa900 | v0.1.0 (planned) | done | Gate run 49118675338 green on Windows and macOS; canary covers 10 planted values and found a handler leak, fixed |
 | INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, STO-01, STO-05, ENC-06 | 07d7a2e | v0.1.0 (planned) | done |  |
-| INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | — | v0.1.0 (planned) | in progress | Part 1 b856d5e, part 2 a696e56 |
+| INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | a696e56 | v0.1.0 (planned) | done | Part 1 b856d5e, part 2 a696e56 |
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08, STO-02–04 | 85edf7c | v0.1.0 (planned) | done | Gate run 49120573044 green on Windows and macOS; Typer CLI, ADR-0020 exit codes, preferences.toml with STO-04 precedence |
 | INT-009 | CSV import | EXP-01, §5.2 | — | v0.2.0 (planned) | planned | |
 | INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | planned | |
