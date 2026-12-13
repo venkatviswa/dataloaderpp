@@ -33,6 +33,8 @@ Each typed error carries a stable `code`; `EXIT_FOR_ERROR` maps it to an exit co
 
 A bad setting value, such as `DLPP_CLI_OUTPUT=yaml`, is a usage error (2, code `setting_invalid`); the message names the option or variable and never quotes the value.
 
+Registry errors (INT-006) map the same way: `registry_conflict` (a duplicate active name, a second active production), `registry_not_found` and `registry_archived` are refusals (3), with messages that name the kind of entry and never its name; `registry_version` (a `registry.sqlite` from a newer app) is internal (4).
+
 The output format follows STO-04: `--json` or `--text` on the command line, then `DLPP_CLI_OUTPUT`, then `[cli] output` in `preferences.toml`, then text. With JSON, every run prints one document on stdout: `{"ok": true, "exit_code": 0, "result": {...}}` or `{"ok": false, "exit_code": N, "error": "<code>", "message": "..."}`. With text, results go to stdout and one error line to stderr. A notice about a preferences file that was set aside goes to stderr in both formats.
 
 ## Consequences

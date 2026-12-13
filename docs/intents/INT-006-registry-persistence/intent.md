@@ -4,7 +4,7 @@
 - **SPEC IDs:** ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, STO-01, STO-05, STO-08, ENC-06
 - **ADRs touched:** none (ADR-0008 client registry and ADR-0017 storage split are followed as written)
 - **Size:** two days part-time, in two commits: (1) contracts and the SQLite store, (2) the registry service, recents rules and composition root
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -89,10 +89,10 @@ Part 2, service and recents:
 
 ## Done when
 
-- [ ] Clients, org families and environments can be created, renamed, listed, searched and archived through `RegistryService`, with archive keeping every row
-- [ ] At most one active production environment per org family, enforced by the database and refused with exit code 3 by name
-- [ ] Recents are client-scoped with Clear recents and Remember recents, and never show another client's entries
-- [ ] `registry.sqlite` holds no planted value or secret pattern after a two-client session
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Clients, org families and environments can be created, renamed, listed, searched and archived through `RegistryService`, with archive keeping every row
+- [x] At most one active production environment per org family, enforced by the database and refused with exit code 3 by name
+- [x] Recents are client-scoped with Clear recents and Remember recents, and never show another client's entries
+- [x] `registry.sqlite` holds no planted value or secret pattern after a two-client session
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

@@ -41,8 +41,10 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 |---|---|---|---|
 | `core/models.py`, `core/errors.py` | Dataset, artifact, plan (with `plan_hash`), job (with the §11.2 state table) and approval models, frozen Pydantic v2; typed errors with stable codes; built in INT-005. Lineage models come with import (INT-010); exit codes map from error codes in the CLI (INT-008) | §5, §11.2 | INT-005 |
 | `core/preferences.py` | The `preferences.toml` schema: allowlisted tables (appearance, grid, import defaults, Qt window state, CLI defaults), enums, bounded numbers and base64 blobs only, no safety setting; `resolve_setting` applies option, then `DLPP_*` variable, then file, then default; built in INT-008 | STO-02–04 | INT-008 |
+| `core/registry.py` | Client, org family, environment and recent-entry models, display names checked against secret patterns and control characters, name keys (casefold, collapsed spaces), the `RegistryRepository` port and its typed errors; built in INT-006 | ENV-01, ENV-02, ENV-10, STO-08 | INT-006 |
 | `core/redaction.py` | Redacting JSON log formatter and handler, deny by type: only numbers, booleans, enums, own IDs and `Safe` strings pass, all scrubbed of registered secrets and patterns; exceptions show type, code and frames only; built in INT-005 with the planted-value canary | §13, CLI-08 | INT-005 |
-| `infrastructure/registry` | Client / org family / environment registry, bindings, history, migrations (SQLite) | ENV-01–12, §5.1.1 | INT-006 |
+| `infrastructure/locations.py` | The platform user data and config folders via platformdirs, or `DLPP_DATA_DIR` when set; built in INT-006 | §5.4 | INT-006 |
+| `infrastructure/registry` | `SqliteRegistry`: `registry.sqlite` in the data folder (owner-only), numbered migrations, STRICT tables for clients, org families, environments and client-scoped recents; unique active sibling names and one active production per family enforced by indexes; no delete (archive only, triggers refuse DELETE); bindings and history come later; built in INT-006 | ENV-01, ENV-02, ENV-10, STO-05, STO-08, §5.1.1 | INT-006 |
 | `infrastructure/workspace` | Client-scoped workspace and artifact store; `DLPP_DATA_DIR`; retention | ENV-09, ENC-01, ENC-06 | INT-007 |
 | `infrastructure/secrets` | OS keyring access, per-client namespaces; no plaintext fallback | CON-03 | INT-020 |
 | `engines/profiling` | Streaming statistics with exact or labelled sampled results | EXP-03–06 | INT-011 |
@@ -50,7 +52,7 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 | `engines/mapping` | Suggestions, approved mappings, `.sdl` and Excel import | VAL-01, VAL-09, VAL-10 | INT-026 |
 | `engines/validation` | Operation-aware preflight checks | VAL-02–07 | INT-027 |
 | `engines/reconciliation` | Normalized job and record outcomes, error categories, retry sets | §11.3–11.4 | INT-040 |
-| `application/environments` | Registry commands, scope checks, binding lifecycle | ENV-01–12 | INT-013 |
+| `application/environments` | `RegistryService` (INT-006): create, rename, search, list and archive clients, families and environments; archived parents take no children; production defaults to read-only; recents capped at 20 per scope, Remember recents off clears them; logs carry IDs and counts only. Scope checks and the binding lifecycle come with INT-013 | ENV-01–12, STO-08 | INT-006 |
 | `application/plans` | Frozen, hashed execution plans and approval records | CLI-05, §11.2 | INT-033 |
 | `application/routing` | `ApiRouter.recommend(plan, capabilities)` and API budget preflight | §9.3, BUD-01–05 | INT-035 |
 | `application/advisor` | Load Advisor: composes router, preflight, translation and budget; read-only | ADV-01–11 | INT-041 |
@@ -61,7 +63,7 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 | `connectors/salesforce/serialization` | Versioned payload semantics: nulls, dates, time zones, CSV options | LDS-03, 04, 08 | INT-034 |
 | `cli` | `dlpp` commands; `main()` maps every outcome to an ADR-0020 exit code, refuses secret-looking arguments and picks text or JSON by STO-04 (`--json`/`--text`, `DLPP_CLI_OUTPUT`, `preferences.toml`); Typer app and global options built in INT-008, real commands from INT-010 and INT-047 | CLI-01–09 | INT-008 |
 | `infrastructure/preferences` | `PreferencesStore`: reads `preferences.toml` with `tomllib`, writes it atomically with owner-only permissions, sets a corrupt or invalid file aside as `.bak-<UTC time>` with a notice, resets by deleting the file alone; `DLPP_DATA_DIR` or the platform user config folder; built in INT-008 | STO-02, STO-03 | INT-008 |
-| `bootstrap.py` | Composition root; builds the CLI's preferences store (INT-008), later the registry and workspace services | ARCHITECTURE §2 | INT-008 |
+| `bootstrap.py` | Composition root; builds the CLI's preferences store (INT-008) and opens the registry service (`registry_service`, INT-006), later the workspace services | ARCHITECTURE §2 | INT-008 |
 | `ui` | Shell, Environment Manager dock, grid, screens, Quick Load | §3 | INT-012 |
 
 ## 4. Data model
