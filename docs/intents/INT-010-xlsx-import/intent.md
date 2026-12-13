@@ -100,10 +100,10 @@ Many Salesforce load files arrive as Excel workbooks. This imports one sheet of 
 
 ## Done when
 
-- [ ] One sheet of an `.xlsx` or `.xlsm` imports into a source artifact and a table artifact, both immutable and `RAW_RESTRICTED`, with sheet choice and header control, from the service and from `dlpp import`
-- [ ] Every value becomes text by the rules above; formulas read as saved values; nothing in the workbook runs
-- [ ] Malformed and hostile files (not a zip, `.xls`, password-protected, zip bomb, too many entries, external entity, entity expansion) are refused with a typed error that quotes nothing from the file
-- [ ] `state.sqlite` keeps the sheet number, checksum and counts, and no sheet name, column name, value or file name
-- [ ] Full gate green on local checks (`bash scripts/check.sh`, the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, THREAT_MODEL test path, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] One sheet of an `.xlsx` or `.xlsm` imports into a source artifact and a table artifact, both immutable and `RAW_RESTRICTED`, with sheet choice and header control, from the service and from `dlpp import`
+- [x] Every value becomes text by the rules above; formulas read as saved values; nothing in the workbook runs
+- [x] Malformed and hostile files (not a zip, `.xls`, password-protected, zip bomb, too many entries, external entity, entity expansion) are refused with a typed error that quotes nothing from the file
+- [x] `state.sqlite` keeps the sheet number, checksum and counts, and no sheet name, column name, value or file name
+- [x] Full gate green on local checks (`bash scripts/check.sh`, the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, THREAT_MODEL test path, intent ledger and CHANGELOG Unreleased updated in the same commit
