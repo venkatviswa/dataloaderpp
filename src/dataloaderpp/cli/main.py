@@ -13,12 +13,14 @@ import logging
 import os
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated
 
 import typer
 
 from dataloaderpp.bootstrap import build_cli_services
+from dataloaderpp.cli.commands import clients, environments
 from dataloaderpp.cli.exit_codes import ExitCode, exit_code_for
 from dataloaderpp.cli.output import CliState, write_error, write_result
 from dataloaderpp.core.errors import DataLoaderError
@@ -75,7 +77,7 @@ def build_app() -> typer.Typer:
     ) -> None:
         state = ctx.obj if isinstance(ctx.obj, CliState) else CliState()
         if json_output is not None:
-            state = CliState(json_output=json_output)
+            state = replace(state, json_output=json_output)
         ctx.obj = state
         json_output = state.json_output
         if show_version:
@@ -85,6 +87,8 @@ def build_app() -> typer.Typer:
         if ctx.invoked_subcommand is None:
             write_result({"built": False}, text=NOT_BUILT, json_output=json_output)
 
+    app.add_typer(clients.app, name="client")
+    app.add_typer(environments.app, name="env")
     return app
 
 
@@ -147,12 +151,14 @@ def main(
                 json_output=json_output,
             )
             return ExitCode.USAGE
-        return _invoke(app or APP, args, json_output=json_output)
+        return _invoke(app or APP, args, json_output=json_output, environ=env)
     finally:
         logging.getLogger().removeHandler(handler)
 
 
-def _invoke(app: typer.Typer, args: list[str], *, json_output: bool) -> int:
+def _invoke(
+    app: typer.Typer, args: list[str], *, json_output: bool, environ: Mapping[str, str]
+) -> int:
     command = typer.main.get_command(app)
     try:
         # With standalone mode off, Typer returns the code of a `typer.Exit`.
@@ -160,7 +166,7 @@ def _invoke(app: typer.Typer, args: list[str], *, json_output: bool) -> int:
             args=args,
             prog_name="dlpp",
             standalone_mode=False,
-            obj=CliState(json_output=json_output),
+            obj=CliState(json_output=json_output, environ=environ),
         )
     except typer.Abort:
         write_error(

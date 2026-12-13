@@ -7,18 +7,29 @@ exactly one JSON document to stdout, built from the same values as the text outp
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import typer
 
 
 @dataclass(slots=True)
 class CliState:
-    """Global options shared by every command through the Typer context."""
+    """Global options shared by every command through the Typer context.
+
+    ``environ`` is the environment ``main`` was given, so commands open the same data
+    folder the tests point at.
+    """
 
     json_output: bool = False
+    environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
+
+
+def state_of(ctx: typer.Context) -> CliState:
+    """The global options for ``ctx``."""
+    return _state(ctx)
 
 
 def _state(ctx: typer.Context) -> CliState:
