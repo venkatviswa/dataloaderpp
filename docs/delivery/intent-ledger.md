@@ -14,7 +14,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08, STO-02–04 | 85edf7c | v0.1.0 (planned) | done | Gate run 49120573044 green on Windows and macOS; Typer CLI, ADR-0020 exit codes, preferences.toml with STO-04 precedence |
 | INT-009 | CSV import | EXP-01, §5.2 | 4012c54 | v0.2.0 (planned) | done |  |
 | INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | planned | |
-| INT-011 | Profiling engine | EXP-03–06 | — | v0.2.0 (planned) | planned | |
+| INT-011 | Profiling engine | EXP-03–06 | — | v0.2.0 (planned) | in progress |  |
 | INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | planned | |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |
 | INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
