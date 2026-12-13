@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-09 (clean CSV and Parquet export), §2 privacy and free-text rows ("drop or null whole fields and exclude from payload only"), PRV-06 (exclude or null free text), §7.2 (`exclude_from_payload` marks columns for export omission, never deletes them), LDS-04 (date and date-time format; exports state that date-times are UTC), SQL-09 (an export carries a manifest)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs. Split on Dec 13: the offline CLI commands moved to INT-050, because the export alone adds a core module, an engine and a service.
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -93,7 +93,10 @@ After cleaning a table, the user needs a file to hand to a loader or a colleague
 
 ## Departures
 
-- None yet.
+- `tests/unit/test_workspace_store.py`: the migration 5 test also drops the `exports` table when it rewinds to version 4, and checks the current version instead of 5.
+- `tests/unit/test_recipe_service.py`: the every-operation output assertion also checks the blanked column.
+- `engines/recipes.py` keeps marks in a dry run's sample through a new `copy_rows` helper in `engines/transforms.py`.
+- The zoned export tests build Paris times with Polars, not Python's zoneinfo, so they pass on Windows without the tzdata package.
 
 ## Tests first
 
@@ -111,6 +114,6 @@ After cleaning a table, the user needs a file to hand to a loader or a colleague
 
 ## Done when
 
-- [ ] A cleaned table exports to CSV and Parquet with only the columns meant to leave, in Salesforce's date formats, with a manifest and a state record.
-- [ ] A column marked `exclude_from_payload` is in every later table and in no export, through every operation and recipe.
-- [ ] Full gate green (`bash scripts/check.sh`) locally, every gate but the dependency audit; CI owed (docs/delivery/ci-owed.md).
+- [x] A cleaned table exports to CSV and Parquet with only the columns meant to leave, in Salesforce's date formats, with a manifest and a state record.
+- [x] A column marked `exclude_from_payload` is in every later table and in no export, through every operation and recipe.
+- [x] Full gate green (`bash scripts/check.sh`) locally, every gate but the dependency audit. Linux CI is owed: GitHub Actions stopped starting jobs, and Venkat chose on Dec 13 to keep building on local checks (docs/delivery/ci-owed.md). Windows and macOS at the 0.2.0 milestone run.

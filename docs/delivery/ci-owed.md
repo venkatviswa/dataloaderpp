@@ -11,3 +11,4 @@ without a run as owing CI.
 | Intent | Closed on | Local gate commit | Cleared by CI run |
 |---|---|---|---|
 | INT-017 | 2026-12-13 | b64d75a | |
+| INT-019 | 2026-12-13 | 06b6aed | |
