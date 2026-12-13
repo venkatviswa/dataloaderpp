@@ -116,11 +116,10 @@ Add one line per issue under the release that will fix it. Remove the line in th
 
 ### Before 0.1.0
 
-- Python 3.14 wheels for PySide6 are not confirmed on both targets (SPEC [S29]); INT-002 settles it.
+- DEC-02 (Python 3.14) and DEC-03 (PySide6-Essentials, one-folder bundles) are raised to Venkat with INT-002's evidence; the 0.1.0 exit gate needs his answer.
 - DEC-04 (encryption at rest) is open; INT-036 needs it answered or the interim storage rule (SPEC §18.2) confirmed.
 - DEC-14 (keep or strike extras B1 to B5) is open; B3 and B4 are built in 0.4.0 as written unless Venkat strikes them before 0.3.0.
 - Mockups 01 to 10 named by UI intents don't exist yet; draw them under `docs/diagrams/mockups/` before INT-012.
-- Whether PyInstaller can ship a windowed app and a console `dlpp` from one bundle, and how both are signed and notarized, is TBC (SPEC CLI-16); INT-002 settles it.
 - Native GUI test runs on hosted Windows and macOS CI runners are TBC (SPEC GUI-02); settle in the first CI intent.
 - PySide6 on Linux needs system Qt libraries (`libEGL.so.1` was missing in the cloud workspace); the Linux GUI job in INT-048 installs them.
 - `uv audit` cannot reach its advisory service (api.osv.dev) from the cloud workspace, so the gate's audit step is blocked there, not passed; CI runs it on every push (green in INT-001's run).
@@ -128,6 +127,7 @@ Add one line per issue under the release that will fix it. Remove the line in th
 
 ### Later
 
+- Signing both executables and notarizing the `.app` is TBC until signing certificates are approved (SPEC CLI-16, REL-05); INT-002 proved the two-executable bundle unsigned.
 - Whether new orgs block the OAuth device flow by default is unconfirmed (TBC in SPEC CON-11); settle in the 0.6.0 evaluation.
 - Code-signing certificate and Apple Developer membership are a cost for Venkat to approve before 1.0.0 (RELEASE.md).
 - The screenshot comparison tool is TBC (SPEC §16.1.1); INT-048 picks it.

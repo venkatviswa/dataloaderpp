@@ -4,7 +4,7 @@
 - **SPEC IDs:** STD-01, §17, CLI-16, [S29]
 - **ADRs touched:** ADR-0019 (PyInstaller details recorded); a new ADR only if the spike finds a gap
 - **Size:** one day part-time
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -42,6 +42,10 @@ Before any app code depends on them, prove that the stack installs and bundles o
 - PyInstaller is the packaging tool named in SPEC §17 and ADR-0019; one-folder mode only.
 - The window is started with `QT_QPA_PLATFORM=offscreen` in CI, because a runner has no reliable display; the real-display run is GUI-07.
 - DEC-02 (Python version) and DEC-03 (Qt modules and bundling) are Venkat's: the spike reports evidence and raises them; it does not decide them.
+- Made while building (Dec 13, 2026), for review:
+  - A `spike` dependency group carries PyInstaller, Polars, DuckDB and keyring, so nothing reaches `[project] dependencies` early.
+  - The probe reads a version from package metadata when a module has no `__version__` (keyring).
+  - DuckDB 2.0 has no `Relation.fetchone()`; later intents use `fetchall()` or a cursor (recorded in `evidence/spike.md`).
 
 ## Open questions
 
@@ -72,8 +76,8 @@ Before any app code depends on them, prove that the stack installs and bundles o
 
 ## Done when
 
-- [ ] The spike job is green on Windows x64 and macOS arm64, and the evidence note records each package's version on Python 3.14 for both
-- [ ] One folder holds both executables on each target; `dlpp` prints the not-built line to its output on Windows and macOS; the window starts and quits on each; folder sizes recorded
-- [ ] Any gap has an ADR and a SUPPORT_MATRIX update; ADR-0019 and SUPPORT_MATRIX record what the spike settled and what stays TBC
-- [ ] DEC-02 and DEC-03 are answered by Venkat or raised to him with the evidence
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] The spike job is green on Windows x64 and macOS arm64, and the evidence note records each package's version on Python 3.14 for both
+- [x] One folder holds both executables on each target; `dlpp` prints the not-built line to its output on Windows and macOS; the window starts and quits on each; folder sizes recorded
+- [x] Any gap has an ADR and a SUPPORT_MATRIX update; ADR-0019 and SUPPORT_MATRIX record what the spike settled and what stays TBC
+- [x] DEC-02 and DEC-03 are answered by Venkat or raised to him with the evidence
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green

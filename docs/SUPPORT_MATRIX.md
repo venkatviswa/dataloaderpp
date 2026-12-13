@@ -7,9 +7,9 @@ What DataLoader++ supports, by release. "TBC" means not yet confirmed by a spike
 | Platform | MVP (0.4.0) | V1 (1.0.0) | Notes |
 |---|---|---|---|
 | Windows 11 x64 | Preview build, unsigned | Signed installer | One-folder PyInstaller bundle |
-| macOS on Apple Silicon | Preview build, unsigned | Signed, notarized DMG | macOS version floor TBC (INT-002) |
+| macOS on Apple Silicon | Preview build, unsigned | Signed, notarized DMG | macOS 14 (Sonoma) or later: the PySide6-Essentials 6.12.1 wheel is tagged `macosx_14_0` (INT-002) |
 | macOS Intel, Windows ARM | Not supported | Evaluate on demand | SPEC §14 |
-| Python | 3.14 | 3.14 | TBC: PySide6, Polars, DuckDB and keyring wheels for 3.14 on both targets (INT-002, SPEC [S29]) |
+| Python | 3.14 | 3.14 | Confirmed on Windows x64 and macOS arm64 with CPython 3.14.6: PySide6-Essentials 6.12.1, Polars 2.2.0, DuckDB 2.0.1, keyring 25.7.0 (INT-002) |
 
 ## Local storage
 
@@ -25,7 +25,7 @@ Where each store lives per OS (SPEC §5.4, STO-01–10, ADR-0017). Folders come 
 
 ## Command-line tool
 
-Where the console `dlpp` lives per OS (SPEC CLI-16, ADR-0019). A windowed Windows executable cannot write to a terminal, so the installers ship a separate console executable from the same bundle. PyInstaller details (two executables in one bundle, signing and notarizing both) are TBC (INT-002).
+Where the console `dlpp` lives per OS (SPEC CLI-16, ADR-0019). A windowed Windows executable cannot write to a terminal, so the installers ship a separate console executable from the same bundle. Two executables in one PyInstaller bundle were proven on both targets by INT-002; signing and notarizing both are TBC until certificates are approved (REL-05).
 
 | Install route | Where `dlpp` lives | On the PATH | Release |
 |---|---|---|---|

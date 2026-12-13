@@ -14,4 +14,4 @@ PySide6 moves to a `gui` extra, so `uv tool install` installs `dlpp` without it.
 
 ## Consequences
 
-The CI job backs the import-linter rule that `cli` never imports PySide6. Preview builds include `dlpp` from 0.4.0, signed in 1.0.0. PyInstaller details (two executables in one bundle, signing and notarizing both) are TBC in the packaging spike.
+The CI job backs the import-linter rule that `cli` never imports PySide6. Preview builds include `dlpp` from 0.4.0, signed in 1.0.0. The packaging spike (INT-002, Dec 13, 2026) proved the layout with PyInstaller 6.22.3: one `COLLECT` holding two `EXE`s gives `DataLoaderPP.exe` (windowed, PE subsystem 2) and `dlpp.exe` (console, subsystem 3) in one folder on Windows, and `BUNDLE` puts both in `Contents/MacOS` on macOS; `dlpp` prints to a Windows terminal. Signing and notarizing both executables stays TBC until certificates are approved (REL-05).

@@ -17,6 +17,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 - Repository skeleton (INT-001): the `dataloaderpp` package with its seven layers, `dlpp` and `dataloaderpp` commands that say the app is not built yet, and one gate script, `scripts/check.sh`, that runs every check and fails if any one fails.
 - Safety checks from the first commit: import rules between layers, a model allowlist that refuses Chinese-origin models (Qwen, BGE, GTE and others), a no-client-names scan, a secret scan, no network in tests, and tests kept away from the real data and home folders.
 - CI workflow running the full gate on Windows and macOS, and a job that proves the CLI runs without PySide6.
+- Packaging spike (INT-002): proof on Windows and macOS that the stack installs on Python 3.14 and that one bundle holds the windowed app and a console `dlpp` that prints to a terminal. Findings in the INT-002 evidence; the app needs macOS 14 or later.
 - Documentation set and coding standards (profiles A and D).
 - ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 
