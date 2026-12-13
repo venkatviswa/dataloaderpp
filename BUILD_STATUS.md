@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 21 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028
+- **MVP intents done:** 22 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -42,7 +42,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 14 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
 | 15 | INT-018 Prepare screen | Not started |  |  | Mockup 03 |
 
-## 0.3.0 Connected read (4 of 13 done)
+## 0.3.0 Connected read (5 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -54,7 +54,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 6 | INT-028 Lookup validation | Done | 2026-12-13 | 25a05dd |  |
 | 7 | INT-030 Translation tables | Not started |  |  | DEC-12 default (block unresolved owners) accepted |
 | 8 | INT-032 CLI read commands and offline advise stub | Not started |  |  |  |
-| 9 | INT-029 `.sdl` and Excel mapping import | Not started |  |  |  |
+| 9 | INT-029 `.sdl` and Excel mapping import | Done | 2026-12-13 | d970816 |  |
 | 10 | INT-022 ECA PKCE sign-in | Not started |  |  | One live run by Venkat; DEC-05 |
 | 11 | INT-025 SOQL workbench | Not started |  |  | Mockup 05 |
 | 12 | INT-023 Connect, verify, switch and rebind | Not started |  |  | Mockup 04 |
