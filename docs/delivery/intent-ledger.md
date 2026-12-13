@@ -4,18 +4,18 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 
 | Intent | Title | SPEC IDs | Commit / PR | Tag | Status | Notes |
 |---|---|---|---|---|---|---|
-| INT-001 | Repo skeleton and gates | STD-01–05, STD-08, AC-34 | — | v0.1.0 (planned) | planned | |
-| INT-002 | Spike: wheels and packaging | STD-01, §17, [S29] | — | v0.1.0 (planned) | planned | |
+| INT-001 | Repo skeleton and gates | STD-01–05, STD-08, CLI-17, AC-34 | — | v0.1.0 (planned) | planned | |
+| INT-002 | Spike: wheels and packaging | STD-01, §17, CLI-16, [S29] | — | v0.1.0 (planned) | planned | |
 | INT-003 | Spike: sign-in | CON-01, CON-04, CON-08, CON-10 | — | v0.1.0 (planned) | planned | |
 | INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | planned | |
 | INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | — | v0.1.0 (planned) | planned | |
-| INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, ENC-06 | — | v0.1.0 (planned) | planned | |
-| INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, §18.2 | — | v0.1.0 (planned) | planned | |
+| INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, STO-01, STO-05, ENC-06 | — | v0.1.0 (planned) | planned | |
+| INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | — | v0.1.0 (planned) | planned | |
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08 | — | v0.1.0 (planned) | planned | |
 | INT-009 | CSV import | EXP-01, §5.2 | — | v0.2.0 (planned) | planned | |
 | INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | planned | |
 | INT-011 | Profiling engine | EXP-03–06 | — | v0.2.0 (planned) | planned | |
-| INT-012 | Desktop shell | §3.2, NFR accessibility | — | v0.2.0 (planned) | planned | |
+| INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | planned | |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |
 | INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
 | INT-015 | Transform operations | PREP-01–03, PREP-05 | — | v0.2.0 (planned) | planned | |
@@ -24,8 +24,8 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-018 | Prepare screen | PREP-01–06 | — | v0.2.0 (planned) | planned | |
 | INT-019 | Export, drop/null fields and offline CLI | PREP-09, CLI-02, AC-32 (offline), §2 privacy row | — | v0.2.0 (planned) | planned | |
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
-| INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, AC-36 | — | v0.3.0 (planned) | planned | |
-| INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, AC-36 | — | v0.3.0 (planned) | planned | |
+| INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
+| INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
 | INT-024 | Schema service | §9.2, VAL-06 | — | v0.3.0 (planned) | planned | |
 | INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | planned | |
@@ -45,8 +45,11 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-039 | Bulk 2.0 query adapter | §9.3, EXP-01 | — | v0.4.0 (planned) | planned | |
 | INT-040 | Reconciliation, error workbench and retry | §11.3, §11.4, AC-12 | — | v0.4.0 (planned) | planned | |
 | INT-041 | Load Advisor engine and `dlpp advise` | ADV-01–09, ADV-11, AC-35 | — | v0.4.0 (planned) | planned | |
-| INT-042 | Jobs and Errors screens | §11.3, ENV-06 | — | v0.4.0 (planned) | planned | |
-| INT-043 | Load Advisor screen | ADV-01–09, §3.2 | — | v0.4.0 (planned) | planned | |
-| INT-044 | Quick Load | QL-01–05, QL-08, REL-03 | — | v0.4.0 (planned) | planned | |
+| INT-042 | Jobs and Errors screens | §11.3, ENV-06, GUI-04 | — | v0.4.0 (planned) | planned | |
+| INT-043 | Load Advisor screen | ADV-01–09, §3.2, GUI-04 | — | v0.4.0 (planned) | planned | |
+| INT-044 | Quick Load | QL-01–05, QL-08, REL-03, GUI-04 | — | v0.4.0 (planned) | planned | |
 | INT-045 | CLI plan and interactive run | CLI-05, CLI-07, AC-32 | — | v0.4.0 (planned) | planned | |
-| INT-046 | MVP acceptance and preview builds | REL-04, REL-05, AC subset in SPEC §16.2 | — | v0.4.0 (planned) | planned | |
+| INT-046 | MVP acceptance and preview builds | REL-04, REL-05, CLI-16, AC subset in SPEC §16.2 | — | v0.4.0 (planned) | planned | |
+| INT-047 | CLI setup commands | CLI-11, CLI-12, CLI-13, ENV-01, ENV-02, ENV-06, ENV-09, ENV-10, STO-09 | — | v0.2.0 (planned) | planned | Added in SPEC v0.6 round 2 |
+| INT-048 | GUI test harness | GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08 | — | v0.2.0 (planned) | planned | Added in SPEC v0.6 round 2 |
+| INT-049 | Packaged smoke and headless CLI journey | GUI-06, GUI-07, CLI-15, CLI-16, CLI-17, AC-39, AC-40 | — | v0.4.0 (planned) | planned | Added in SPEC v0.6 round 2 |

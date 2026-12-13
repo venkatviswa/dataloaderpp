@@ -29,7 +29,7 @@ Enforced by import-linter (`.importlinter`, added in INT-001). A violation fails
 | `engines` | `core`, Polars, DuckDB | `application`, `connectors`, `infrastructure`, `ui`, `cli`, PySide6, HTTPX |
 | `application` | `core`, `engines`, ports defined in `core` | `connectors`, `infrastructure` (wired at the composition root), `ui`, `cli`, PySide6, HTTPX |
 | `connectors.salesforce` | `core`, HTTPX | `application`, `engines`, `ui`, `cli`, PySide6 |
-| `infrastructure` | `core`, keyring, SQLite, DuckDB, `cryptography` | `application`, `engines`, `ui`, `cli`, PySide6 |
+| `infrastructure` | `core`, keyring, SQLite, DuckDB, `cryptography`, `tomllib`, tomli-w, platformdirs (ADR-0017) | `application`, `engines`, `ui`, `cli`, PySide6 |
 | `cli` | `application`, `core`, composition root | PySide6, `ui` |
 | `ui` | `application`, `core`, composition root, PySide6 | `connectors`, `infrastructure` directly |
 
@@ -63,7 +63,7 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 
 ## 4. Data model
 
-Registry and journal live in `state.sqlite` (no record values, ENC-06). Record data lives only in the client-scoped artifact root.
+Each kind of state has one store (SPEC §5.4, STO-01, ADR-0017). The client estate registry, the workspace index and client-scoped recents live in the app-level `registry.sqlite` in the platform user data folder (STO-05, STO-08). Each workspace keeps its metadata, artifact index, lineage, job journal and audit events in its own `state.sqlite` (STO-06), its working tables in one `data.duckdb` with spill files in its `tmp/` folder (STO-07), and its immutable artifacts in `artifacts/`. Global UI preferences live in `preferences.toml` in the platform user config folder and never hold paths, names, IDs, URLs, secrets or record values (STO-02, STO-03). Secrets live only in the OS keyring. Neither SQLite store holds record values or secrets (ENC-06). Record data lives only in the client-scoped workspace folder (`data.duckdb`, `tmp/`, `artifacts/`).
 
 ```mermaid
 erDiagram
@@ -107,10 +107,14 @@ sequenceDiagram
 |---|---|---|---|---|
 | Python 3.14 | Runtime | all | PSF | SPEC STD-01 |
 | uv | Environments, lock, run | tooling | Apache-2.0 / MIT | SPEC STD-02 |
-| PySide6 (Qt for Python) | Desktop UI | `ui` | LGPLv3 (review obligations, SPEC §17) | ADR-0001 |
+| PySide6 (Qt for Python) | Desktop UI; installed only through the `gui` extra, so the CLI installs without it (CLI-16) | `ui` | LGPLv3 (review obligations, SPEC §17) | ADR-0001, ADR-0019 |
 | Polars | Columnar transforms, CSV/Parquet IO | `engines`, `infrastructure` | MIT | — |
-| DuckDB | SQL, joins, spill, encrypted databases | `engines`, `infrastructure` | MIT | ADR-0011 |
-| SQLite (stdlib) | Registry and job journal | `infrastructure` | Public domain | ADR-0008 |
+| DuckDB | SQL, joins, spill, encrypted databases; one `data.duckdb` per workspace | `engines`, `infrastructure` | MIT | ADR-0011, ADR-0017 |
+| DuckDB console engine (V1) | Read-only SQL console: a locked-down DuckDB child process over a console snapshot, with external access off, file system disabled, extensions off and configuration locked (SQL-02–06, SPEC §6.1.2) | `infrastructure/console_engine`, with the console service in `application/query` | MIT | ADR-0018 |
+| SQLite (stdlib) | App-level `registry.sqlite` (registry, workspace index, recents) and per-workspace `state.sqlite` (metadata, journal, audit) | `infrastructure` | Public domain | ADR-0008, ADR-0017 |
+| `tomllib` (stdlib) | Reads `preferences.toml` (STO-02) | `infrastructure/preferences` | PSF | ADR-0017 |
+| tomli-w | Writes `preferences.toml` atomically (STO-02) | `infrastructure/preferences` | TBC | ADR-0017 |
+| platformdirs | Locates the platform user config, data and log folders (SPEC §5.4) | `infrastructure` | TBC | ADR-0017 |
 | Pydantic v2 | Contracts, settings, file schemas | all but `ui` widgets | MIT | SPEC STD-05 |
 | HTTPX | Salesforce HTTP | `connectors` | BSD-3 | ADR-0002 |
 | keyring | OS secret store | `infrastructure` | MIT | ADR-0009 |
@@ -119,7 +123,9 @@ sequenceDiagram
 | RapidFuzz | Mapping suggestions | `engines/mapping` | MIT | — |
 | Typer or argparse | CLI parsing (picked in INT-008) | `cli` | MIT / PSF | ADR (INT-008) |
 | pytest, pytest-qt, Hypothesis | Tests | tests | MIT / MPL-2.0 | — |
+| QtTest `QAbstractItemModelTester` (ships with PySide6) | Checks every custom Qt model (GUI-03) | tests | LGPLv3, as PySide6 | — |
+| Screenshot comparison tool (TBC) | A few screenshot comparisons in light and dark themes (GUI-06) | tests | TBC | — |
 | ruff, mypy, import-linter | Gates | tooling | MIT / BSD | — |
-| PyInstaller | One-folder bundles | packaging | GPL with bootloader exception | — |
+| PyInstaller | One-folder bundles with a windowed app and a console `dlpp` from one bundle (CLI-16; details TBC in the packaging spike) | packaging | GPL with bootloader exception | ADR-0019 |
 
 A new runtime dependency needs a row here and a reason in the commit; a new layer permission needs an ADR. Licenses are to be confirmed in the release license review (RELEASE.md).

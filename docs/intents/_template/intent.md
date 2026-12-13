@@ -9,27 +9,50 @@
 
 ## Why
 
-One or two sentences: what this makes possible for the user, in their words.
+<One or two sentences: what this makes possible for the user, in their words.>
 
 ## Scope
 
-- In: <each module, command or screen by name; never "and the rest">
-- Out: <what is deferred, and to which intent>
+- <Each module, command or screen by name; never "and the rest".>
+
+## Out of scope
+
+- <What is deferred, and to which intent or the backlog.>
+
+## Constraints
+
+- <Non-negotiables for this intent: platforms, performance, privacy, dependencies, compatibility.>
+- <Rules from CLAUDE.md §4 that this intent is most likely to touch.>
+- Tests that must not change: <list or none>. Assertions that may change, and why: <list or none>.
 
 ## Decisions made before starting
 
-Answers to every open question this intent needs (limits, formats, what a term means, what belongs here). If SPEC leaves one open and it is not answered here, stop and ask.
+<Answers to every open question this intent needs (limits, formats, what a term means, what belongs here). If SPEC leaves one open and it is not answered here, stop and ask.>
 
-## Guardrails
+## Open questions
 
-- Rules from CLAUDE.md §4 that this intent is most likely to touch.
-- Tests that must not change: <list>. Assertions that may change, and why: <list or none>.
+<!-- Tick a box once the question is answered and write the answer after it. `ain close-intent` blocks while a box is unticked. Write "- None." if there are none. -->
+
+- [ ] <question>
+
+## Files that change
+
+<!-- One path or glob per bullet, no prose. `ain close-intent` checks the intent's commit against this list; docs/, CHANGELOG.md, BUILD_PLAN.md and README.md are always allowed. Delete this section to skip the check for this intent. -->
+
+- <src/dataloaderpp/module.py>
+- <tests/unit/test_module.py>
+
+## Departures
+
+<!-- Files the commit had to touch that the list above didn't name, one bullet each with the reason: "- `path`: why". Keep "- None." if the plan held. -->
+
+- None.
 
 ## Tests first
 
 | Test file | Case | Expected failure before the change |
 |---|---|---|
-| | | |
+| <file> | <case> | <failure> |
 
 ## Done when
 

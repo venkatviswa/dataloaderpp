@@ -6,7 +6,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Highlights
 
-- Repository starter: specification v0.5, architecture, test plan, threat model, support matrix, release checklist, ADR-0001 to ADR-0016 and the MVP build plan (INT-001 to INT-046).
+- Repository starter: specification v0.6, architecture, test plan, threat model, support matrix, release checklist, ADR-0001 to ADR-0019 and the MVP build plan (INT-001 to INT-049).
 
 ### Upgrade notes
 
@@ -15,6 +15,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 ### Added
 
 - Documentation set and coding standards (profiles A and D).
+- ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 
 ### Changed
 

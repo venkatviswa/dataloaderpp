@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One file per decision, numbered in order. A change that makes or reverses a decision adds an ADR in the same commit with the next free number; nothing else numbers ADRs. SPEC §19 lists ADR-001 to ADR-016; here they are ADR-0001 to ADR-0016.
+One file per decision, numbered in order. A change that makes or reverses a decision adds an ADR in the same commit with the next free number; nothing else numbers ADRs. SPEC §19 lists ADR-001 to ADR-019; here they are ADR-0001 to ADR-0019.
 
 | ADR | Title | Status |
 |---|---|---|
@@ -20,5 +20,8 @@ One file per decision, numbered in order. A change that makes or reverses a deci
 | [ADR-0014](0014-load-advisor.md) | Rule-based Load Advisor first, LLM layer optional and later | Accepted (SPEC v0.5) |
 | [ADR-0015](0015-mvp-first.md) | Loader-first MVP release order | Accepted (SPEC v0.5, DEC-01 decided by Venkat on December 9, 2026) |
 | [ADR-0016](0016-signin-methods.md) | Sign-in method set | Accepted (SPEC v0.5) |
+| [ADR-0017](0017-preferences-toml-storage-split.md) | Preferences in TOML, state in SQLite, data in DuckDB | Accepted (SPEC v0.6, DEC-17 decided by Venkat on December 12, 2026) |
+| [ADR-0018](0018-sql-console-not-jupyter.md) | Local SQL console instead of bundled Jupyter | Accepted (SPEC v0.6; console release set by DEC-16, decided by Venkat on December 12, 2026) |
+| [ADR-0019](0019-cli-without-gui.md) | CLI installable and shipped without the GUI | Accepted (SPEC v0.6) |
 
 Template for a new ADR: copy any file, keep the headings (Status, Date, SPEC, Context, Decision, Consequences), and take the next number.

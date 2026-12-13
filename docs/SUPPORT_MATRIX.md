@@ -11,6 +11,29 @@ What DataLoader++ supports, by release. "TBC" means not yet confirmed by a spike
 | macOS Intel, Windows ARM | Not supported | Evaluate on demand | SPEC §14 |
 | Python | 3.14 | 3.14 | TBC: PySide6, Polars, DuckDB and keyring wheels for 3.14 on both targets (INT-002, SPEC [S29]) |
 
+## Local storage
+
+Where each store lives per OS (SPEC §5.4, STO-01–10, ADR-0017). Folders come from `platformdirs` (SPEC [S36]). The exact folder name follows the product name review (TBC). INT-006, INT-007 and INT-012 confirm the paths, and AC-38 checks them on both OSs.
+
+| Store | Windows 11 x64 | macOS on Apple Silicon | Notes |
+|---|---|---|---|
+| `preferences.toml` | User config folder under `%LOCALAPPDATA%` (local, not roaming); folder name TBC | User config folder under `~/Library/Application Support/`; folder name TBC | Global UI preferences only; owner-only permissions (STO-02, STO-03) |
+| `registry.sqlite` | User data folder under `%LOCALAPPDATA%`; folder name TBC | User data folder under `~/Library/Application Support/`; folder name TBC | Registry, workspace index, client-scoped recents; no record values or secrets (STO-05, STO-08) |
+| Workspace folder (`state.sqlite`, `data.duckdb`, `tmp/`, `artifacts/`) | Default `clients\<client-uuid>\workspaces\<workspace-uuid>\` under the user data folder | Default `clients/<client-uuid>/workspaces/<workspace-uuid>/` under the user data folder | Named by UUID; a user-chosen location warns that the folder name is visible to the OS and backups (STO-06, STO-07, STO-09); tests redirect the data folder with `DLPP_DATA_DIR` |
+| Secrets | Windows Credential Manager | macOS Keychain | Or a client-approved provider; namespaced by client, environment and profile |
+| Logs | Platform user log folder; path TBC | Platform user log folder; path TBC | Redacted events only; owner-only permissions |
+
+## Command-line tool
+
+Where the console `dlpp` lives per OS (SPEC CLI-16, ADR-0019). A windowed Windows executable cannot write to a terminal, so the installers ship a separate console executable from the same bundle. PyInstaller details (two executables in one bundle, signing and notarizing both) are TBC (INT-002).
+
+| Install route | Where `dlpp` lives | On the PATH | Release |
+|---|---|---|---|
+| Windows installer | `dlpp.exe` in a `bin` folder of the installation | The installer adds `bin` to the user's PATH (an option, on by default, removed on uninstall) | Signed in 1.0.0 |
+| Windows MVP preview (zip, no installer) | `dlpp.exe` inside the one-folder bundle | TBC; until settled, run it by its full path | 0.4.0 preview |
+| macOS `.app` | `Contents/MacOS/dlpp` inside the `.app` | Opt-in "Install command-line tool" action links it into `~/.local/bin`; the full path is documented | 0.4.0 preview; signed and notarized in 1.0.0 |
+| From source | Installed by `uv tool install`, without PySide6 (the `gui` extra) | Wherever uv puts tool executables | Any release |
+
 ## Sign-in methods
 
 | Method | SPEC | MVP | V1 | Notes |

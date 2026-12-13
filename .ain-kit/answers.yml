@@ -1,0 +1,9 @@
+# Written by ain init. Records your three answers and the template version.
+# `ain init --update` reads it; edit only to change an answer.
+_commit: v0.2.0
+_src_path: gh:venkatviswa/ain-kit
+lang: python
+profiles:
+- a
+- d
+project_name: DataLoader++

@@ -40,7 +40,7 @@ Every later intent depends on one command that proves the code is safe to commit
 
 ## Done when
 
-- [ ] `uv sync --frozen` and `bash scripts/check.sh` pass on Windows x64 and macOS arm64 in CI
+- [ ] `uv sync --frozen` and `bash scripts/check.sh` pass on Windows x64 and macOS arm64 in CI, with `scripts/ain/scan_secrets.py --tracked` as one of its gates
 - [ ] Each of the five tests above failed first (red run saved) and passes now
 - [ ] `uv run dlpp` and `uv run dataloaderpp` start and exit 0 with a "not built yet" message
 - [ ] ARCHITECTURE layer table matches `.importlinter`; TEST_PLAN §3 and §4 rows for INT-001 marked built

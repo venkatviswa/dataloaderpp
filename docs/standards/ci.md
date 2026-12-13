@@ -61,6 +61,17 @@ jobs:
 
 Replace `my_project` with the real import package. Use separate, explicitly authorized jobs for sandbox integration, E2E, database migration and publishing. An interrupted advisory service is a **blocked security check**, not a verified pass. Production deployments need artifact provenance, signed/pinned dependencies or other organizational supply-chain controls as required.
 
+## This repository: GUI job matrix and headless CLI job
+
+DataLoader++ adds two kinds of CI job to the quality workflow above (SPEC §16.1, §16.1.1, CLI-17, GUI-02, ADR-0019). Every job uses Python 3.14 and `uv sync --frozen`.
+
+| Job | Runners | Install | What it runs |
+|---|---|---|---|
+| GUI tests | Windows, macOS, Linux | With the `gui` extra | `tests/gui` and `tests/e2e` with pytest-qt. Windows and macOS use the native Qt platform plugin; Linux sets `QT_QPA_PLATFORM=offscreen` in the job environment only, never in the app or release builds (Profile D). Native GUI runs on hosted Windows and macOS runners are TBC in the first CI intent. The screenshot comparisons (GUI-06) run on Linux offscreen only, as the single reference platform. |
+| Headless CLI | Linux, Windows | Without the `gui` extra | Asserts that `import PySide6` fails, then runs the CLI suite and the CLI side of the parity scenarios (CLI-01). It backs the import-linter rule that `cli` never imports PySide6 (CLI-17). |
+
+GUI tests are part of the full gate (GUI-08): an intent that changes `ui/` adds or updates GUI tests, and its red run includes them. Offscreen runs do not replace the packaged smoke test on a real display each release (GUI-07, `docs/RELEASE.md`).
+
 ## Local hooks: choose `prek` or `pre-commit`
 
 CI is the source of truth; local Git hooks provide fast feedback. For new repos, `prek` is a practical, compatible hook runner; an existing team using `pre-commit` need not migrate. Configure **one** tool, not both, and run the same Ruff commands under the committed `uv.lock`.

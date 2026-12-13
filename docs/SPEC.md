@@ -5,8 +5,8 @@
 
 | Document control | Value |
 |---|---|
-| Version | 0.5 — loader-first MVP decided (DEC-01), MVP / V1 / V2 release plan, Load Advisor, more sign-in methods (device flow, client credentials) and username-password flow excluded |
-| Date | December 9, 2026 |
+| Version | 0.6 — read-only local SQL console (V1) and Open in notebook export (V2) instead of a bundled Jupyter; storage split made explicit (TOML preferences, SQLite registry and workspace state, DuckDB per workspace, OS keyring); round 2: stricter test-first gate, CLI setup commands and console executable, GUI test layer |
+| Date | December 12, 2026 |
 | Status | Draft for architecture and implementation review; DEC-01 decided, other decisions in §19.1 still open |
 | Decision owner | Venkat (default owner for every open decision unless reassigned) |
 | Application name | DataLoader++ (working name; trademark review pending) |
@@ -40,6 +40,45 @@
 20. [References and glossary](#20-references-and-glossary)
 
 ## 0. Change log
+
+### v0.6 round 2 (December 12, 2026)
+
+Venkat said "Yes" to tightening STD-04 and closing three CLI gaps, and asked whether PySide6 GUI testing should be added too. The GUI test layer below is a recommendation in answer to that question, written in for his review. No safety rule was weakened: the CLI setup commands go through the same registry, verification and binding services as the UI, and the GUI tests add checks on top of the service tests rather than replacing any.
+
+| # | Change | Where | New IDs |
+|---|---|---|---|
+| 1 | **STD-04 tightened** to match the starter docs: the failing run is saved as evidence and must fail for the expected reason (a test written after the code does not count); the intent closes only when the full suite passes and ruff, mypy and import-linter are clean on both OSs; a release is tagged only when every intent is green on the full gate | §15.2, AC-34 | — |
+| 2 | **CLI setup commands**, so nobody needs the GUI even once: clients, environments and workspaces (create, list, show, archive), sign-in and verification (delegated `sf` CLI works headless; ECA PKCE opens the system browser); mappings, recipes and policies stay file-based | §15.1 | CLI-11–15; AC-39 |
+| 3 | **CLI distribution**: installers ship a separate console `dlpp` executable on the PATH (Windows) or inside the .app with an opt-in link (macOS), because a windowed Windows EXE cannot write to a terminal; `uv tool install` from source; PySide6 moves to a `gui` extra so the CLI installs without it. PyInstaller specifics TBC | §15.1, §15, §17 | CLI-16; ADR-019 |
+| 4 | **Headless proof in CI**: a job installs without PySide6, asserts it cannot be imported and runs the CLI suite, backing the import-linter rule | §15.1, §16.1 | CLI-17 |
+| 5 | **GUI test layer (recommendation, answering Venkat's question)**: thin GUI over services; pytest-qt widget and flow tests on Windows, macOS and Linux CI (offscreen on Linux only, per Profile D); `QAbstractItemModelTester` on every custom model; the safety flows through real widgets; accessibility checks; a few screenshot comparisons in light and dark themes; a packaged smoke test of the EXE and DMG on a real display each release | §16.1.1 (new), §15, §18 | GUI-01–08; AC-40 |
+| 6 | **MVP effect**: about 3 more intents (CLI setup commands, GUI test harness, packaged smoke and headless journey) and about 15–20 more hours; the rest folds into existing intents | §18.2 | — |
+
+Round 2 adds no new decision.
+
+**Decided December 12, 2026** (Venkat: "Yes. I will go with your suggestion"): DEC-16, the SQL console ships in V1 0.6.0, not the MVP; DEC-17, preferences use `preferences.toml`, a deliberate deviation from Profile D's `QSettings` (ADR-017 accepted). The MVP stays at about 49 intents.
+
+**Starter doc edits round 2 implies** (listed, not made): `docs/TEST_PLAN.md` adds rows for `tests/gui` (GUI-02), model tests (GUI-03), accessibility (GUI-05), screenshots (GUI-06), packaged smoke (GUI-07), the headless CLI job (CLI-17) and AC-39 and AC-40, and its end-to-end row moves from "Blocked" to the GUI-04 flows; `BUILD_PLAN.md` adds three intents (CLI setup commands in 0.2.0, GUI test harness in 0.2.0, packaged smoke and headless CLI journey in 0.4.0) and done-when lines for INT-001 (headless CI job), INT-002 (two-executable bundle), INT-012 (harness hooks), INT-021 and INT-022 (`dlpp login`), INT-042 to INT-044 (GUI-04 flows) and INT-046 (both executables in preview builds); `docs/standards/ci.md` GUI job matrix and the no-PySide6 job; `docs/RELEASE.md` packaged smoke checklist and PATH step; `docs/SUPPORT_MATRIX.md` where `dlpp` lives per OS; `docs/ARCHITECTURE.md` stack table (`gui` extra, QtTest model tester, screenshot tool); new `docs/adr/0019`; `CLAUDE.md` rule 1 adds "full suite and gates green before the intent closes" if not already stated.
+
+### v0.5 → v0.6 (December 12, 2026)
+
+v0.6 adds the two items Venkat approved on December 12: local data query ("Add to v0.5 queue") and the storage split ("Sure let's spec it that way"), then "Write v0.6 now". The earlier queue items (Load Advisor, starter doc notes) were already in v0.5 (§11.8 and the starter set) and are unchanged. No safety rule was removed or weakened: the SQL console is read-only, locked down at the engine and never shows more than the Data Explorer; notebook export is an export under the existing export policy; the preferences file holds no client data. Facts added in this version cite [S33]–[S36]; anything not confirmed is marked **TBC**.
+
+| # | Change | Where | New IDs |
+|---|---|---|---|
+| 1 | **No bundled Jupyter.** Reasons recorded: installer size and signing, bypass of masking, client isolation and audit by a general kernel, and local-server support burden | §6.1, §19 | ADR-018 |
+| 2 | **Read-only SQL console (V1 0.6.0, DEC-16 decided).** Editor, results grid, saved queries; one read-only statement per run; DuckDB child process over a console snapshot with external access off, file system disabled, extensions off and configuration locked [S33]; console views only, never more than the Data Explorer shows; audit by literal-free fingerprint; results that leave are exports. Ships only if the enforcement spike passes. CLI parity via `dlpp sql` | §6.1.1, §6.1.2 (new), §3.2, §4.1, §9.2, §15, §15.1, §16.2, §18 | SQL-01–11; CLI-10; AC-37; DEC-16 |
+| 3 | **Open in notebook (V2) and launching a user's own tool (later).** Writes a notebook (`.ipynb` or marimo `.py`) plus a read-only DuckDB snapshot; treated as an export; nothing bundled or installed | §6.1.3 (new), §18.1 | NBK-01–05 |
+| 4 | **Storage split made explicit.** `preferences.toml` (global UI preferences only, platform config folder), app-level `registry.sqlite` (registry, workspace index, client-scoped recents), per-workspace `state.sqlite` (metadata, journal, audit), one `data.duckdb` per workspace, OS keyring for secrets. Clarifies v0.5, which made the registry global (§5.1) but showed only a per-workspace `state.sqlite` (§5.3) | §4.1, §5.1, §5.1.1, §5.3, §5.4 (new), ENV-05, §13, §13.1, §15 | STO-01–10; AC-38 |
+| 5 | **Recents decision.** Recent workspaces and files stay client-scoped in `registry.sqlite`, never in the TOML file, because file and folder names often contain client names; Clear recents and Remember recents settings; default workspace folders named by UUID | §5.4 (STO-08, STO-09), §3.2 | — |
+| 6 | **Preferences in TOML, state in SQLite, data in DuckDB**, recorded as a deliberate deviation from Profile D's `QSettings` recommendation (CLI shares defaults without importing PySide6; readable and testable without Qt) | §5.4, §19 | ADR-017; DEC-17 |
+| 7 | **Threats added** for the console, notebook export, preferences and recents | §13.2 (new) | — |
+| 8 | **MVP unchanged at 46 intents.** The storage split folds into INT-006, INT-007 and INT-012; the console adds about 4 intents to V1 0.6.0 (DEC-16) | §18.2 | — |
+| — | Small fixes: §13.1 option D and ENC-06 now name both SQLite stores; §2 gains local query and storage rows; references [S33]–[S36]; glossary terms; American spelling ("labeled") in REL-05 and CON-12 | §2, §13.1, §20 | — |
+
+**Still open for Venkat:** DEC-04 (encryption at rest), DEC-06 (unattended CI writes, V1), DEC-14 (keep or strike B1–B5), DEC-15 (device flow and client credentials, V1).
+
+**Starter doc edits this version implies** (listed, not made): `docs/ARCHITECTURE.md` §4 (say registry in app-level `registry.sqlite`, workspace `state.sqlite`, `data.duckdb`, `preferences.toml`) and its stack table (tomli-w, platformdirs, console engine); `BUILD_PLAN.md` done-when lines for INT-006 (`registry.sqlite`, STO-05), INT-007 (`state.sqlite`, `data.duckdb`, `tmp/`, UUID folders, STO-06, 07, 09) and INT-012 (`preferences.toml`, recents, STO-02–04, 08), and the V1 0.6.0 row (console, about 4 intents); `docs/THREAT_MODEL.md` new rows T-17 onward from §13.2; `docs/TEST_PLAN.md` new tests for AC-37 and AC-38 (preferences scan, console lock-down); new `docs/adr/0017` and `docs/adr/0018`; `CLAUDE.md` rule 7 to cover `registry.sqlite` and `preferences.toml`; `docs/SUPPORT_MATRIX.md` store locations per OS; a note in `docs/standards/profile-d-desktop.md` pointing to ADR-017; refresh `docs/SPEC.md` from this file.
 
 ### v0.4 → v0.5 (December 9, 2026)
 
@@ -150,6 +189,8 @@ MVP is the first usable release (0.4.0, DEC-01): a loader for administrators and
 | Multi-client Environment Manager | P0: registry, tree, verified bindings, isolation, safe switching (ENV-01–12) | Unchanged | Optional approved discovery and shared templates |
 | Sign-in | Delegated `sf` CLI login (CON-08), then ECA PKCE (CON-01); CON-10, CON-13 | JWT bearer (CON-09); evaluate device flow (CON-11) and client credentials (CON-12) | — |
 | Salesforce metadata, SOQL | P0: Describe, UI API, read-only SOQL workbench | Unchanged | Extended object-specific support |
+| Local data query (SQL over workspace data) | No (DEC-16: V1) | Read-only SQL console (SQL-01–11, CLI-10) in 0.6.0 | Open in notebook export (NBK-01–04), V2; launch a user-installed tool (NBK-05) |
+| Local storage and preferences | P0: store split, TOML preferences, client-scoped recents (STO-01–09) | Support bundle rule (STO-10) | — |
 | Field mapping and preflight | P0: VAL-01–07, VAL-09, VAL-10 | VAL-08 inventory (P2) | More domain rules |
 | Bulk operations and results | Insert, update, upsert via REST Collections and Bulk 2.0; Bulk 2.0 query export | Soft delete, REST Composite and Rows | Hard delete, additional compatibility adapters |
 | Differentiated API support | REST Describe, UI API | Composite Graph pilot; Bulk 1.0 serial and GraphQL read if justified | SOAP, GraphQL writes, CDC, Metadata/Tooling extensions |
@@ -169,7 +210,7 @@ MVP is the first usable release (0.4.0, DEC-01): a loader for administrators and
 | REL-02 | Every safety rule applies from the first release that has the capability: verified binding, frozen and hashed plan, approval record, production read-only default, no secrets in logs. The MVP has no reduced-safety mode. |
 | REL-03 | Until the privacy studio ships (V1), any workspace or client policy set to strict privacy mode refuses connected writes and says why; the MVP never offers an unmasked path for a privacy-protected transfer. |
 | REL-04 | The MVP is described in README, release notes and UI as a loader and data-prep tool, never as a masking or anonymization tool. |
-| REL-05 | MVP preview builds are labelled "preview, unsigned" until signing (§17) is in place; signing certificates are a cost Venkat approves. |
+| REL-05 | MVP preview builds are labeled "preview, unsigned" until signing (§17) is in place; signing certificates are a cost Venkat approves. |
 
 **Non-goals for V1:** full ETL platform, data warehouse, automatic discovery of all business relationships, unattended migration daemon, generic Salesforce backup/restore, unrestricted production masking, automated legal compliance certification, and a universal all-object sandbox clone. Do not include hard delete in the initial public release.
 
@@ -214,7 +255,7 @@ flowchart TB
     subgraph Shell[PySide6 desktop shell]
         Header[Workspace selector | Client / Org / Environment | Activity]
         EnvTree[Dockable Environment Manager]
-        Nav[Navigation: Data, Profile, Prepare, Privacy, Map, Validate, Jobs]
+        Nav[Navigation: Data, Profile, Query, Prepare, Privacy, Map, Validate, Jobs]
         Center[Main pane: virtual data grid, charts, editor, results]
         Inspector[Context pane: field details, issues, policy or applied steps]
         Status[Status: worker progress, API state, local storage]
@@ -230,11 +271,12 @@ flowchart TB
 
 | Screen | Key interactions |
 |---|---|
-| Home / Workspaces | Open/create workspace; recent projects; quick offline import |
+| Home / Workspaces | Open/create workspace; recent projects for the active client only (STO-08); quick offline import |
 | Environment Manager | Collapsible client / org family / environment tree; search, CRUD, connect, verify, switch and pin source/target |
 | Connections | OAuth, delegated CLI and JWT profiles attached to environment leaves; verified identity and separate source/destination roles |
 | Data Explorer | Paginated/virtualized grid; filter, sort, search, explicit raw-view access |
 | Profile | Column statistics; distributions; anomaly and duplicate drill-down |
+| SQL Console (V1) | Read-only SQL over the workspace's console views; results grid, saved queries, cancel; export through the restricted path (§6.1) |
 | Prepare | Applied steps, preview diffs, reorder/edit steps, undo/redo |
 | Privacy Studio | Detection evidence, policy assignment, masked preview, coverage gate |
 | Mapping | Source/target columns, metadata, suggestions, transformations, exclusions |
@@ -243,7 +285,7 @@ flowchart TB
 | Quick Load | Five-step guided single-object load for admins on the same services and gates (§3.4) |
 | Load Advisor | Describe a load (objects, counts, operation, target) and get load order, API choice, blocking checks and API cost, each traced to a check (§11.8) |
 | Jobs / Errors | Status, progress, server job IDs, result groups, reviewed retry |
-| Settings | Storage, proxy, limits, theme, credential policy, retention |
+| Settings | Storage, proxy, limits, theme, credential policy, retention; Reset preferences, Clear recents, Remember recents (§5.4) |
 
 Accessibility: keyboard navigation, accessible labels, color-independent issue severity, scalable fonts, dark/light/system themes. Never use color alone to indicate a production environment. Default previews in privacy mode mask sensitive values; revealing raw values is explicit, policy-controlled and not recorded as plaintext in logs.
 
@@ -299,7 +341,7 @@ Target: Cigna / Pharmacy Benefits / DEV
 | ENV-02 | Allow one production environment per org family (zero while setting up, or for standalone developer/scratch-only families), enforced by the registry. DEV, QA, SIT, UAT, staging and other aliases are user-defined and not proof of environment type. |
 | ENV-03 | Use a PySide6 QDockWidget and QTreeView with a custom QAbstractItemModel, QSortFilterProxyModel with ancestor-aware filtering, context menus and accessible status icons/text. Support expand/collapse by node, expand/collapse all, hide/show entire dock, restore width and expanded nodes on restart. |
 | ENV-04 | Context actions: add child, rename, edit, archive, connect, disconnect, test connection, refresh metadata, view org details, set source, set target, open query editor and open a scoped workspace. Environment-specific actions only on leaf nodes. |
-| ENV-05 | Persist registry and non-secret display preferences locally. Use stable UUIDs, never names or tree paths as identifiers. Renaming a node must not break jobs, saved recipes or credential references. Export/import non-secret registry configuration only, requiring re-verification after import. |
+| ENV-05 | Persist the registry, client-scoped recents and per-client UI state in `registry.sqlite`, and global non-secret display preferences in `preferences.toml` (§5.4). Use stable UUIDs, never names or tree paths as identifiers. Renaming a node must not break jobs, saved recipes or credential references. Export/import non-secret registry configuration only, requiring re-verification after import. |
 | ENV-06 | Display connection state (not configured, disconnected, connecting, verified, expired, identity mismatch, unavailable), verified org type, last verification and explicit production/read-only indicator. Do not connect to all orgs on startup or automatically authenticate on selection. |
 | ENV-07 | A leaf may have multiple named credential profiles for different authorized identities; profiles appear in its details panel, not as a fourth tree level. Each operation pins an explicit profile. Default production to read-only. |
 | ENV-08 | Selecting an environment updates browsing context only. Source and destination selectors are separate, display full client/org/environment breadcrumbs, and never silently retarget an existing job, mapping or workspace. Show both breadcrumbs and verified org IDs in write approval. |
@@ -343,9 +385,10 @@ flowchart LR
 3. Raw data is immutable; transformed versions and approved artifacts are separate.
 4. A privacy-protected artifact is released only through a policy gate. No silent fallback to an unmasked dataset.
 5. No implicit Salesforce writes; all writes use a reviewed, versioned execution plan.
-6. Persistent state enables safe restart, but credentials and sensitive mapping keys are not stored in application SQLite tables.
+6. Persistent state enables safe restart, and each kind of state has one store (§5.4): UI preferences in a TOML file, registry and workspace metadata in SQLite, working data in one DuckDB database per workspace, secrets in the OS keyring. Credentials, keys and sensitive mapping keys are never stored in SQLite, DuckDB or the preferences file.
 7. The desktop UI and the headless CLI are two clients of the same application services; neither has a capability or a bypass the other lacks (CLI-01).
 8. Advice is read-only. The Load Advisor (§11.8), and any later model-backed help, recommends and explains; it never creates, approves or runs a plan by itself.
+9. Local query is read-only and never shows more than the Data Explorer would (§6.1). Anything that leaves the app is an export under the export policy, whatever screen it started from.
 
 ```mermaid
 flowchart TB
@@ -358,6 +401,10 @@ flowchart TB
     REG --> KEYS
     REG --> SF
     APP --> JOB[Job orchestrator and event bus]
+    APP --> SQLC[Read-only SQL console, V1]
+    SQLC --> DATA
+    UI --> PREFS[preferences.toml: UI preferences only]
+    CLI --> PREFS
     APP --> ENG[Core engines]
     subgraph Core[UI-independent core]
         ENG --> PROF[Profiling]
@@ -370,9 +417,9 @@ flowchart TB
     MAP --> SF
     SF --> API[Salesforce API router and adapters]
     WORK --> STORE[Managed local artifact store]
-    JOB --> META[SQLite metadata and job journal]
+    JOB --> META[SQLite: registry.sqlite and workspace state.sqlite]
     WORK --> META
-    PROF --> DATA[Polars and DuckDB]
+    PROF --> DATA[Polars and DuckDB: data.duckdb per workspace]
     TRANS --> DATA
     PRIV --> DATA
     PRIV --> KEYS[OS keyring / approved secret provider]
@@ -420,7 +467,7 @@ The application cannot make an unmanaged or compromised endpoint safe. Productio
 
 ### 5.1 Workspace model
 
-Each workspace represents a migration or local data-preparation project. Connected workspaces belong to exactly one client; unassigned offline workspaces cannot execute connected operations. Environment registry entries are global to the local application installation but accessed through client-scoped services. Workspace metadata is stored in SQLite. Large datasets live in managed, separately protected artifacts. Use immutable artifact IDs, checksums, schema fingerprints and lineage to detect changes. Retain only the data necessary for the selected operation and retention policy.
+Each workspace represents a migration or local data-preparation project. Connected workspaces belong to exactly one client; unassigned offline workspaces cannot execute connected operations. Environment registry entries are global to the local application installation, stored in the app-level `registry.sqlite`, and accessed through client-scoped services. Workspace metadata and the job journal are stored in each workspace's `state.sqlite`; working tables live in the workspace's own DuckDB database (§5.4). Large datasets live in managed, separately protected artifacts. Use immutable artifact IDs, checksums, schema fingerprints and lineage to detect changes. Retain only the data necessary for the selected operation and retention policy.
 
 ```mermaid
 erDiagram
@@ -529,7 +576,7 @@ erDiagram
     }
 ```
 
-SQLite registry tables use foreign keys, transactional changes, schema migrations, case-insensitive sibling alias uniqueness and a partial unique index enforcing at most one active production-designated leaf per org family. Once connected, also enforce the verified production-role constraint; a mismatch between declared and verified type blocks activation. Detect duplicate active org bindings within and across clients and require explicit resolution rather than silently creating an alias. Use canonical Salesforce IDs for comparison. The client hierarchy is an organizational model, not authoritative evidence of Salesforce sandbox ancestry.
+Registry tables in `registry.sqlite` use foreign keys, transactional changes, schema migrations, case-insensitive sibling alias uniqueness and a partial unique index enforcing at most one active production-designated leaf per org family. Once connected, also enforce the verified production-role constraint; a mismatch between declared and verified type blocks activation. Detect duplicate active org bindings within and across clients and require explicit resolution rather than silently creating an alias. Use canonical Salesforce IDs for comparison. The client hierarchy is an organizational model, not authoritative evidence of Salesforce sandbox ancestry.
 
 An environment's immutable binding history records the verified org identity and type. `auth_method` is one of `eca_pkce`, `connected_app_pkce`, `sf_cli_delegated`, `jwt_bearer`, `device_flow` or `client_credentials` (CON-01, CON-08, CON-09, CON-11, CON-12; the last two only if V1 evaluation adopts them); there is no password-based value (CON-13); `cli_alias_ref` names the Salesforce CLI alias or username for delegated profiles and is not a credential. Credential profiles hold only opaque secret references; each live session validates the selected binding and authenticated user before use. Scope keyring references by client, environment and profile; masking identity keys are separately scoped by client and approved project/policy. Persist no credentials in the registry export. Archive operations keep historical execution metadata accessible under the same client policy.
 
@@ -547,17 +594,49 @@ Plans capture source/target client, environment, binding, verified Salesforce or
 ### 5.3 Portable workspace contents
 
 ```text
-workspace/
+workspace/                   # default <data dir>/clients/<client-uuid>/workspaces/<workspace-uuid>/ (§5.4)
   project.json               # non-secret settings and version references
   recipes/                   # declarative transformation specifications
   policies/                  # privacy rules, never secret keys
   mappings/                  # field maps and schema fingerprints
-  state.sqlite               # metadata and job journal
+  queries/                   # saved SQL console queries (§6.1, V1); bundled only if picked
+  state.sqlite               # workspace metadata, artifact index, lineage, job journal, audit events
+  data.duckdb                # working tables, joins, staging; encrypted per ENC-02 in V1 strict mode
+  tmp/                       # DuckDB spill and console snapshots; cleaned at startup recovery
   artifacts/                 # restricted; managed storage abstraction
   reports/                   # redacted reports unless explicitly authorized
 ```
 
-A shareable workspace bundle contains configuration only by default, never raw files, result payloads, tokens, masking maps or secrets. Relative paths are validated against traversal. Importing a recipe or policy must not run arbitrary code, shell commands or network calls.
+A shareable workspace bundle contains configuration only by default, never raw files, result payloads, tokens, masking maps or secrets, and never `state.sqlite`, `data.duckdb` or `tmp/`. Relative paths are validated against traversal. Importing a recipe or policy must not run arbitrary code, shell commands or network calls.
+
+### 5.4 Storage layout (new in v0.6)
+
+v0.5 said the registry is global to the installation (§5.1) but showed only a per-workspace `state.sqlite` (§5.3). v0.6 makes the split explicit: one store per kind of state, each with one job. Locations use `platformdirs` [S36]; on Windows its config and data folders are under `%LOCALAPPDATA%` (local, not roaming), on macOS under `~/Library/Application Support/`. The exact folder name follows the product name review (TBC).
+
+| Store | Where | Holds | Never holds | Protection |
+|---|---|---|---|---|
+| `preferences.toml` | Platform user config folder | Global UI preferences: theme, font scale, window and dock layout, grid page size, default import options, other UI defaults; `schema_version` | Paths, file names, client, org, environment or workspace names or IDs, usernames, org IDs, instance URLs, queries, secrets, record values | Owner-only permissions; plain text by design so it can be read, diffed and attached to a bug report |
+| `registry.sqlite` | Platform user data folder | Clients, org families, environments, bindings, connection profiles (secret references only), workspace index, client-scoped recents, per-client UI state (expanded tree nodes, last selection) | Tokens, keys, passwords, record values | Owner-only permissions; plain SQLite tested to hold no record values or secrets (ENC-06) |
+| `state.sqlite` | Each workspace folder | Workspace metadata, artifact index, lineage, job journal, audit events (including SQL console fingerprints) | Record values, SOQL or SQL literals, tokens, keys | As above (ENC-06) |
+| `data.duckdb` and `tmp/` | Each workspace folder | Working tables, joins, profiling, masking working sets, staging, console snapshots | Secrets, keys, other workspaces' or clients' data | One per workspace; encrypted per ENC-02 in V1 strict mode; interim MVP rule in §18.2 |
+| `artifacts/` | Each workspace folder | Immutable artifacts: imports, Parquet, result files, reports | Secrets, keys | ENC-03 and ENC-04 per DEC-04 |
+| OS keyring | Windows Credential Manager, macOS Keychain, or a client-approved provider | Refresh-token references, JWT keys, wrapped data-encryption keys, masking HMAC keys | Anything that is not a secret | OS-protected; namespaced by client, environment and profile (§5.1.1) |
+| Logs | Platform user log folder | Structured, redacted events (§13 Logging) | Payloads, literals, tokens, record values | Owner-only permissions; retention per §13 |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| STO-01 | Each kind of state lives in exactly one store in the table above. No store is used for another store's job; in particular no secret is written anywhere but the keyring, and no record value is written to a SQLite store or the preferences file. | P0 (M0) |
+| STO-02 | `preferences.toml` is read with the standard library `tomllib` and validated by a versioned Pydantic model that rejects unknown keys. Writes are atomic (temp file, then replace). An unreadable or invalid file is renamed with a `.bak` suffix and timestamp, the app starts with defaults and says so. Deleting the file (or **Reset preferences**) resets preferences and nothing else. | P0 (M1) |
+| STO-03 | `preferences.toml` holds only keys on its schema's allowlist, none of which can carry a path, a name, an ID, a URL or free text from data. A test scans the written file after a two-client session for paths, client and workspace names, org IDs, usernames, URLs, tokens and record values (AC-38). | P0 (M1) |
+| STO-04 | Precedence for a setting: command-line option, then `DLPP_*` environment variable, then `preferences.toml`, then the built-in default. A preference can never loosen a client policy or a safety rule (reveal, strict mode, production read-only, retention); where both apply, the stricter wins. | P0 (M1) |
+| STO-05 | `registry.sqlite` is app-level, opened only by the registry services, with foreign keys, transactional changes and schema migrations (§5.1.1). Access is client-scoped through those services. | P0 (M0) |
+| STO-06 | Each workspace has its own `state.sqlite` with its own schema version and migrations. A workspace folder can be moved or archived as a unit; the registry's workspace index records its path and verifies its workspace ID and client on open. | P0 (M0) |
+| STO-07 | Each workspace has one `data.duckdb`, opened read-write only by the app's workspace service, with spill files in the workspace `tmp/` folder. No connection ever attaches another workspace's or client's database. Startup recovery removes orphaned spill files and console snapshots. | P0 (M0) |
+| STO-08 | **Recents.** Recent workspaces and files are stored in `registry.sqlite`, scoped to a client (or to "Unassigned" for offline workspaces), and shown only while that client is active (ENV-09, AC-22). Entries reference workspace and artifact IDs; a file path is kept only for a source file the user opened from outside the workspace. Settings offers **Clear recents** (per client and all) and **Remember recents** (default on); a client policy can turn recents off for that client. Recents never go in `preferences.toml`, because file and folder names often contain client names. | P0 (M1) |
+| STO-09 | Default workspace folders are named by UUID (`clients/<client-uuid>/workspaces/<workspace-uuid>/`), so paths in logs, crash reports and recents do not reveal client names. A user may choose another location; the app then warns that the folder name is visible to the operating system and backups. | P0 (M0) |
+| STO-10 | A support bundle may include `preferences.toml`, the schema version of each store and redacted logs. It never includes `registry.sqlite`, `state.sqlite`, `data.duckdb`, `tmp/` or artifacts (AC-17). | P1 |
+
+**Why TOML and not QSettings.** Venkat's desktop standard (Profile D) recommends `QSettings` for non-secret preferences. ADR-017 records a deliberate deviation, accepted by Venkat on December 12, 2026 (DEC-17): the headless CLI shares some defaults and must not import PySide6 (§15.1); a TOML file can be read, diffed, backed up and attached to a bug report on both platforms, whereas `QSettings` on Windows writes to the registry by default; and preferences can be tested without Qt. Qt window state (`saveGeometry`, `saveState`) is stored base64-encoded in a `[window]` table.
 
 ## 6. Data explorer and profiling
 
@@ -575,6 +654,54 @@ A shareable workspace bundle contains configuration only by default, never raw f
 A recommendation to exclude an empty or constant column is advisory: it may be a required field, business flag, integration key or explicit clearing instruction. A target field that is non-writable for the current operation can be excluded from the payload, without deleting the source column.
 
 Profile computes exact row and null counts for supported sources when feasible; approximate distinct counts or sampled distributions must be labeled with the method and sample size. Sensitive field distributions may themselves disclose values: default reports show redacted or aggregate data. Charts include histograms, missingness bars, categorical frequency, duplicate groups and before/after summaries; scatter/correlation are secondary.
+
+### 6.1 Local data query (new in v0.6)
+
+People who explore data want to ask it questions in SQL. v0.6 answers that inside the app's own controls instead of bundling a notebook server.
+
+**Why Jupyter is not bundled.** Three reasons, recorded in ADR-018:
+
+1. **Installer size and signing.** A Jupyter server, kernel and front end add a large, fast-moving dependency tree to both installers, each piece to sign, notarize, license-review and patch (§17).
+2. **Masking and audit bypass.** A general Python kernel can read any file the user can, including restricted artifacts, other clients' folders and the DuckDB database directly, and can send data anywhere. That walks around the privacy gate (§8.6), client isolation (ENV-09), redacted logging (§13) and export controls. No setting inside Jupyter can restore those guarantees.
+3. **Support.** A local server means ports, tokens, kernels, browser launch and per-machine Python environments: a support burden unrelated to loading data, and a new local attack surface.
+
+Instead: a read-only **SQL console** in V1, an **Open in notebook** export in V2, and later an option to launch a notebook tool the user already has. In every case the rule is the same: **the console never shows more than the Data Explorer would show the same user in the same workspace**, and anything that leaves the console is an export.
+
+#### 6.1.1 SQL console (V1)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| SQL-01 | A **SQL console** screen per workspace: SQL editor with highlighting and autocomplete of console views and columns, results in the virtual grid (EXP-02) with paging, a cancel button and saved queries. It reuses the SOQL workbench's editor, grid and export components (§9.2). | P0 (V1, 0.6.0) |
+| SQL-02 | **Read-only.** Only one statement per run, of these kinds: `SELECT` (including `WITH`), `EXPLAIN`, `DESCRIBE`, `SUMMARIZE`, `SHOW`. Anything else (DDL, DML, `COPY`, `ATTACH`, `INSTALL`, `LOAD`, `SET`, `PRAGMA`, `CALL`, `EXPORT`) is refused before execution with a plain message. Read-only is enforced by the engine (§6.1.2), not only by parsing the text. | P0 |
+| SQL-03 | **No way out.** The console's DuckDB instance has external access turned off (no file reads or writes, no `COPY`, no `ATTACH` of other databases, no HTTP), extension autoinstall and autoload off, no `INSTALL` or `LOAD`, the local file system disabled after its input is open, and its configuration locked, in the order DuckDB recommends [S33]. The console can reach no file, database or network location other than its own input. | P0 |
+| SQL-04 | **Inputs are console views only.** The app builds named, read-only console views of the current workspace's datasets. The console never sees another workspace or another client's data (ENV-09), and never sees masking keys, identity-vault or pseudonymization maps (§8.4), keyring material, `registry.sqlite` or `state.sqlite`. | P0 |
+| SQL-05 | **Masking and reveal.** Console views follow the Data Explorer's visibility for the same user and workspace. In strict privacy mode (V1 with the privacy studio) views expose masked artifacts only (`MASKED_APPROVED`; `MASKED_UNVERIFIED` labeled as such). `RAW_RESTRICTED` and `DERIVED_RESTRICTED` data appear only where the client policy allows raw reveal, after the same explicit reveal action as the Data Explorer, recorded without values. A preference can never widen this (STO-04). | P0 |
+| SQL-06 | **Resource limits.** Each run has a memory limit, thread count, temp-space cap and wall-clock timeout, all within client policy, and can be canceled at any time. Results reach the grid in pages; the full result is never held in the UI. DuckDB notes that its own caps do not fully prevent denial of service [S33], so the console runs in a separate process the app can stop (§6.1.2). | P0 |
+| SQL-07 | **Every run is audited, without values.** Each run writes an audit event to the workspace `state.sqlite`: query fingerprint (normalized, every literal replaced by a placeholder) and its hash, console views read, row count, duration, outcome, reveal flag and local user. Raw SQL text with literals and result values are never written to the audit, logs or crash reports (§13 Logging). | P0 |
+| SQL-08 | **Saved queries and history.** Saved queries are `.sql` files in the workspace `queries/` folder. Saving warns that literals are stored as written, since a literal can be a record value. Saved queries are excluded from shareable bundles unless picked one by one, and the bundle export flags any literal. Session history is kept in memory only and cleared when the workspace closes. | P0 |
+| SQL-09 | **Results that leave are exports.** Export to a file uses the restricted export path with a manifest (query fingerprint, views read, row count, artifact hash) and the highest classification among the views read. Saving a result inside the app creates a new `DERIVED_RESTRICTED` artifact (or masked artifact if every input was masked) with lineage. Copy to clipboard follows the §13 UI rule: masked or blocked in strict mode. | P0 |
+| SQL-10 | **CLI parity.** `dlpp sql` (CLI-10) runs the same service under the same rules. | P0 (with SQL-01) |
+| SQL-11 | **Spike gate.** The console ships only when the enforcement spike (§6.1.2) shows SQL-02 to SQL-04 holding under AC-37. If any guarantee cannot be enforced, the console slips; it never ships with weaker enforcement. | P0 |
+
+#### 6.1.2 Console enforcement (spike before build)
+
+| Option | How | Strengths | Limits |
+|---|---|---|---|
+| 1. Same process, parsed allowlist | Statement allowlist plus a function denylist on a cursor of the workspace connection | Simple; no copy of data | A parser or denylist miss gives the full workspace connection, including writes and file functions; rejected as the primary control |
+| **2. Child process over a console snapshot (recommended)** | At console open or refresh, the app materializes the console views into a snapshot database in the workspace `tmp/` folder (encrypted with a per-session key in strict mode; the key passes to the child over a pipe, never in arguments or environment). A child process opens the snapshot read-only, then turns external access off, disables the local file system and locks its configuration [S33]. Results return to the app in pages. | Engine-level read-only; no path to other files, databases or the network; the app can kill a runaway query; the snapshot holds only what SQL-04 and SQL-05 allow | Snapshot time and disk for large datasets (cap and column choice needed); snapshot is stale until refreshed, and the UI says when it was taken |
+| 3. Child process attaching `data.duckdb` read-only | Child attaches the workspace database read-only | No copy | DuckDB allows one read-write process or several read-only processes per file [S34]; whether a read-only child can run while the app holds its read-write connection is not documented (TBC), so the console would pause during app writes; views still need per-column filtering for SQL-05 |
+
+Spike items (TBC): how to classify statements before execution with the DuckDB Python API; whether `ENCRYPTION_KEY` and `READ_ONLY` combine on `ATTACH`; whether attaching the snapshot before turning external access off then locking works as expected; a snapshot size cap that keeps console open under the §14 responsiveness target.
+
+#### 6.1.3 Open in notebook (V2) and launching a user's own tool (later)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| NBK-01 | **Open in notebook** writes a notebook (Jupyter `.ipynb` or marimo `.py`) and a DuckDB snapshot of the chosen console views to a folder the user picks. The notebook opens the snapshot with `duckdb.connect(<relative path>, read_only=True)`; for marimo it defines that connection as a Python variable, which marimo's SQL cells can select [S35]. The notebook has no outputs, keys, tokens, org details or absolute paths. | P1 (V2) |
+| NBK-02 | Notebook export **is an export**: same export policy, manifest, classification label and audit event as SQL-09. In strict privacy mode only `MASKED_APPROVED` data can be exported; raw data needs a client policy that allows raw export and an explicit confirmation naming the classification. | P1 (V2) |
+| NBK-03 | If the client policy requires encrypted exports, notebook export is unavailable for that client, because a notebook cannot hold the key safely. The UI says why. | P1 (V2) |
+| NBK-04 | **Nothing bundled.** The app installs no Jupyter, marimo, kernel or Python environment. It writes files and shows where they are. Whether to depend on `nbformat` or write `.ipynb` JSON directly is TBC. | P1 (V2) |
+| NBK-05 | **Launch a user-installed tool (later).** "Open with…" may launch a Jupyter or marimo already on the user's machine, only on explicit action, showing the exact command first, passing no secret, and never installing anything. The app's controls end at the export; the UI says so. | P2 (later) |
 
 ## 7. Data preparation and recipes
 
@@ -820,7 +947,7 @@ An ECA must be created or installed by each client's admin, which often blocks a
 | CON-08 | **Delegated Salesforce CLI login.** A profile may reference an org the user has already authorized in the Salesforce CLI (`sf`), by alias or username. At session start DataLoader++ invokes the CLI as a subprocess to obtain a current access token and instance URL (e.g., `sf org auth show-access-token --target-org <alias> --json`, which exists for non-interactive use [S14]; exact command and output contract pinned per tested CLI version, TBC in M0 spike). The token is held in memory only for the session, never written to the keyring, workspace, logs or plan; refresh is delegated back to the CLI. DataLoader++ never reads or copies the CLI's own credential files or refresh tokens. After obtaining the token, CON-04 verification runs and the result must match the leaf's binding before any use. | P0 (M3) |
 | CON-09 | **JWT bearer for CI and headless runs.** A profile may use the OAuth 2.0 JWT bearer flow against a client-approved ECA with an uploaded certificate and admin pre-authorized users [S16]. The private key is referenced from the OS keyring or a CI secret store, never from the workspace, recipe, plan or command line. JWT profiles are labeled "non-interactive", are bound to one environment leaf and one verified username, and inherit production read-only. A JWT profile may only write where the client policy explicitly allows headless writes for that environment (CLI-06). | P1 (M3 read, M4 write) |
 | CON-11 *(v0.5)* | **OAuth 2.0 device flow for browserless machines** (evaluate for V1). For a host with no usable browser (a locked-down VDI, a jump box, a terminal session), the app shows a verification URL and user code; the user approves on another device, and the app polls for the token. Requires a client-approved ECA with the device flow enabled (an ECA OAuth setting since API v60.0 [S30]); whether new orgs also block the device flow at org level by default is TBC. Refresh token in the OS keyring as for CON-01; CON-04 verification and leaf binding before any use; inherits production read-only. Adopt only if the V1 evaluation shows a client need that delegated CLI login (CON-08) cannot meet. | Evaluate (V1) |
-| CON-12 *(v0.5)* | **OAuth 2.0 client credentials flow for server-to-server runs** (evaluate for V1). The ECA's consumer key and secret obtain a token that runs as an admin-chosen run-as (execution) user [S30, S32]. Because it needs a client secret, it is never offered as an interactive desktop sign-in and never embedded in the app: the secret comes from the OS keyring or a CI secret store, per client and environment leaf. Profiles are labelled "non-interactive", bound to one leaf and to the verified run-as user, and follow the same write rules as JWT profiles (CLI-06, DEC-06). The sample token response has no refresh token [S32]; token lifetime handling TBC. | Evaluate (V1) |
+| CON-12 *(v0.5)* | **OAuth 2.0 client credentials flow for server-to-server runs** (evaluate for V1). The ECA's consumer key and secret obtain a token that runs as an admin-chosen run-as (execution) user [S30, S32]. Because it needs a client secret, it is never offered as an interactive desktop sign-in and never embedded in the app: the secret comes from the OS keyring or a CI secret store, per client and environment leaf. Profiles are labeled "non-interactive", bound to one leaf and to the verified run-as user, and follow the same write rules as JWT profiles (CLI-06, DEC-06). The sample token response has no refresh token [S32]; token lifetime handling TBC. | Evaluate (V1) |
 | CON-13 *(v0.5)* | **No username-password sign-in.** The OAuth 2.0 username-password flow is not supported in any form, and neither is SOAP `login()` with a username and password. Salesforce blocks the username-password flow by default in orgs created in Summer '23 or later and steers integrations to the client credentials flow [S31]; supporting it would also mean the app handling the user's password, which CON-03 forbids. No UI field, CLI option, configuration key or connection-profile schema accepts a password or security token; a test enforces this (AC-36). | P0 (MVP) |
 | CON-10 | **Connected-app restrictions are surfaced, not worked around.** Since September 2025 Salesforce blocks most users from uninstalled connected apps unless the app is installed or the user holds "Approve Uninstalled Connected Apps" or "Use Any API Client" [S15]. This can affect the CLI's default connected app in client orgs. When authentication fails for this reason, show a plain message naming the likely cause and the admin action (install the app, or use an ECA profile); never suggest switching to another client ID to get around the policy. | P0 (M3) |
 
@@ -859,7 +986,7 @@ flowchart TD
 
 Fetch REST global and object describe; show field API names, labels, data types, length/precision/scale, createability/updateability, nillability, defaults, external ID and uniqueness attributes, reference targets, relationships, picklist values and available sensitivity metadata. Enrich with UI API object info and record-type/dependent picklists where supported [S7]. UI rules and page-layout requiredness are not necessarily enforced by data APIs [S8]; label these as business-policy checks, distinct from server constraints. Display unknown permissions or unavailable metadata explicitly.
 
-SOQL workbench: read-only query editor, field/object autocomplete, safe parameter rendering for generated queries, query preview, pagination and streaming export. Support `query` and `queryAll` with explicit deleted/archived-record semantics; show selected fields, filter, expected scope, org and API. Reject non-query operations in the query UI; do not execute arbitrary Apex. Export selection, count, source query and artifact hash in a restricted manifest. Avoid unrestricted full-org exports by default.
+SOQL workbench: read-only query editor, field/object autocomplete, safe parameter rendering for generated queries, query preview, pagination and streaming export. Support `query` and `queryAll` with explicit deleted/archived-record semantics; show selected fields, filter, expected scope, org and API. Reject non-query operations in the query UI; do not execute arbitrary Apex. Export selection, count, source query and artifact hash in a restricted manifest. Avoid unrestricted full-org exports by default. The editor, grid and export components are shared with the local SQL console (§6.1) from V1.
 
 ### 9.3 API portfolio and selection (research-backed decision)
 
@@ -1195,10 +1322,10 @@ flowchart TD
 
 | Control | Mandatory behavior |
 |---|---|
-| Threat model | Consider malicious workspace files, compromised endpoint, confused target org, token leakage, insider access, raw results, temp/spill files, unsafe retries and dependency supply chain |
+| Threat model | Consider malicious workspace files, compromised endpoint, confused target org, token leakage, insider access, raw results, temp/spill files, unsafe retries and dependency supply chain; from v0.6 also local SQL console misuse, notebook export and preferences or recents revealing client names (§13.2) |
 | Network | TLS validation on; only approved Salesforce and authentication destinations by default; no telemetry, analytics or remote AI unless separately enabled |
-| Storage | Restrict permissions; require encryption at rest for strict regulated mode per §13.1 (ENC-01–06); include DuckDB spill, caches, swap, crash dumps, artifacts, logs and backup locations in deployment threat model |
-| Secrets | OS keyring or client-approved secret backend; never plaintext fallback; key rotation, revocation, namespace isolation; encryption keys separate from data |
+| Storage | One store per kind of state (§5.4): `preferences.toml` (no client data), `registry.sqlite` and per-workspace `state.sqlite` (no record values), one DuckDB database per workspace, OS keyring for secrets. Restrict permissions; require encryption at rest for strict regulated mode per §13.1 (ENC-01–06); include DuckDB spill, console snapshots, caches, swap, crash dumps, artifacts, logs and backup locations in deployment threat model |
+| Secrets | OS keyring or client-approved secret backend; never in SQLite, DuckDB or the preferences file; never plaintext fallback; key rotation, revocation, namespace isolation; encryption keys separate from data |
 | Logging | Structured redacted logs by default; no payloads, SOQL literals, auth headers, raw identifiers or plaintext exception bodies; sanitize remote error strings |
 | Data lifecycle | Explicit retention per raw/derived/results/mapping artifact; cleanup on cancellation, logout and startup recovery; cannot guarantee physical erasure on SSDs, snapshots or backups |
 | UI | Mask sensitive previews by default in strict mode; explicit authorized reveal where policy allows; protect clipboard and export actions; screen capture remains an OS risk |
@@ -1218,7 +1345,7 @@ v0.3 said "approved encrypted storage" without naming a mechanism. The options b
 | A. DuckDB encrypted database files | Working tables, joins, staging; WAL and temp/spill files when an encrypted database is attached | Built in since DuckDB 1.4: AES-GCM-256 (default, authenticated) or AES-CTR-256; `ATTACH … (ENCRYPTION_KEY …)`; WAL encrypted; temp files encrypted automatically for encrypted databases [S27] | Not yet NIST-validated [S27]; key management is ours; temp files after a crash are unreadable leftovers that need cleanup [S27] |
 | B. Parquet modular encryption | Managed and exported Parquet artifacts, per column | DuckDB reads and writes encrypted Parquet [S27, S28]; per-column keys allow encrypting only sensitive columns | Polars' native Parquet reader does not appear to support modular encryption (TBC); encrypted artifacts would be read through DuckDB, which affects the "one primary representation per stage" rule (§4.2) |
 | C. OS volume encryption | Everything on disk, including swap, crash dumps, logs and caches the app cannot control | BitLocker / FileVault are standard on managed laptops; covers what A and B cannot | Protects against lost devices, not against other processes of the signed-in user; the app can detect but not enforce it |
-| D. SQLCipher for `state.sqlite` | Metadata and job journal | Mature, transparent SQLite encryption | Extra native dependency in both installers; unnecessary if `state.sqlite` holds no sensitive values (which §5.1 already requires) |
+| D. SQLCipher for `registry.sqlite` and `state.sqlite` | Registry, workspace metadata and job journal | Mature, transparent SQLite encryption | Extra native dependency in both installers; unnecessary if the SQLite stores hold no sensitive values (which §5.1 and §5.4 already require) |
 | E. App-level AES-GCM envelope (`cryptography`) for opaque artifacts | Raw imports, result CSVs, snapshots | Simple, auditable, uses a standard library already in the stack | Files must be decrypted to a temp location or streamed for processing; more code to own |
 
 **Recommendation:** layer C + A + B, with E for non-tabular artifacts, and no SQLCipher.
@@ -1230,9 +1357,21 @@ v0.3 said "approved encrypted storage" without naming a mechanism. The options b
 | ENC-03 | Managed Parquet artifacts classified `RAW_RESTRICTED`, `DERIVED_RESTRICTED` or `MASKED_UNVERIFIED` use Parquet modular encryption; `MASKED_APPROVED` exports follow the client policy. | P1 |
 | ENC-04 | Non-tabular restricted artifacts (raw imports, result CSVs, snapshots) use AES-GCM envelope encryption via `cryptography`. | P0 (V1) |
 | ENC-05 | Data-encryption keys are generated per client/workspace, wrapped by a key-encryption key held in the OS keyring (or client-approved provider), separate from masking HMAC keys (§8.4). Rotation re-encrypts by copy (DuckDB `COPY FROM DATABASE` [S27]); losing the key means losing the data, and the UI says so. | P0 (V1) |
-| ENC-06 | `state.sqlite` stays plain SQLite and is tested to contain no record values, secrets or keys (AC-17); revisit SQLCipher only if that rule has to change. | P0 |
+| ENC-06 | `registry.sqlite` and every workspace `state.sqlite` stay plain SQLite and are tested to contain no record values, secrets or keys (AC-17, AC-38); `preferences.toml` follows STO-03. Revisit SQLCipher only if that rule has to change. | P0 |
 
 Data in memory (Polars frames, Qt models) and anything the OS swaps is outside A, B and E; option C is the only cover for swap and crash dumps, which is why ENC-01 is a gate in strict mode.
+
+### 13.2 Threats added in v0.6
+
+| Threat | Control | Test |
+|---|---|---|
+| SQL console reads files, the network or another database (including another client's) | Engine lock-down: external access off, file system disabled, extensions off, configuration locked; console views only (SQL-03, SQL-04) | AC-37 |
+| SQL console changes data | Statement allowlist plus an engine opened read-only over a snapshot (SQL-02, §6.1.2) | AC-37 |
+| Raw values revealed in the console beyond policy | Console never shows more than the Data Explorer; strict mode shows masked artifacts only (SQL-05) | AC-37 |
+| Literals (record values) in logs, audit, history or saved queries | Fingerprints only in audit; in-memory history; saving warns; bundles exclude saved queries unless picked (SQL-07, SQL-08) | AC-37, AC-17 |
+| Runaway query exhausts memory or disk | Limits, timeout and a child process the app can stop (SQL-06) | AC-37 |
+| Results or notebooks leave without export controls | Results and notebooks are exports with manifest, classification and audit; strict mode exports masked only; no notebook export where encrypted exports are required (SQL-09, NBK-02, NBK-03) | AC-37 |
+| Preferences or recents reveal client names | Allowlisted preference keys only; recents client-scoped in `registry.sqlite`; UUID folder names (STO-03, STO-08, STO-09) | AC-38, AC-22 |
 
 ## 14. Non-functional requirements
 
@@ -1267,13 +1406,16 @@ dataloaderpp/
     application/          # commands, workflows, routing, orchestration
       environments/       # registry commands, scope checks, binding lifecycle
       advisor/            # Load Advisor (§11.8): read-only, composes router, preflight, budget
+      query/              # read-only SQL console service and console views (§6.1, V1)
     connectors/salesforce/
       auth/               # OAuth and connection profiles
       schema/             # Describe, UI API, cache
       adapters/           # REST, Collections, Composite, BulkV2, Graph, etc.
       serialization/      # versioned API-specific data semantics
-    infrastructure/       # keyring, workspace, SQLite, artifact store
-      registry/           # client-scoped repository, migrations and binding history
+    infrastructure/       # keyring, workspace, SQLite stores, DuckDB, artifact store (§5.4)
+      registry/           # registry.sqlite: client-scoped repository, migrations, binding history, recents
+      preferences/        # preferences.toml model, load, atomic save, reset (STO-02–04)
+      console_engine/     # locked-down DuckDB child process for the SQL console (§6.1.2, V1)
     ui/                   # PySide6 models, views, workers, accessible widgets
     cli/                  # headless CLI over application services (no PySide6 import)
   tests/{unit,contract,integration,e2e,security,performance}/
@@ -1292,20 +1434,21 @@ dataloaderpp/
 | Desktop | PySide6 Qt Widgets, model/view architecture, PyQtGraph or Qt-compatible plotting (license review required) |
 | Processing | Polars lazy scans; DuckDB SQL/joins and bounded spilling; Arrow interchange only as needed |
 | Import/export | Polars CSV/Parquet; OpenPyXL read-only Excel or compatible tested reader; preserve lexical IDs; no macro execution |
-| Configuration | Pydantic v2 versioned models, JSON/YAML safe parsing, JSON Schema export; TOML for app settings |
-| Local state | SQLite for transactional metadata/journal (no record values, ENC-06); encrypted DuckDB databases and managed Parquet artifacts per §13.1; OS volume encryption checked in strict mode |
+| Configuration | Pydantic v2 versioned models, JSON/YAML safe parsing, JSON Schema export; UI preferences in `preferences.toml`, read with stdlib `tomllib` and written with `tomli-w` (license TBC), located with `platformdirs` (license TBC) (STO-02, ADR-017) |
+| Local state | Stdlib `sqlite3` for the app-level `registry.sqlite` and per-workspace `state.sqlite` (no record values, ENC-06); one DuckDB database per workspace, encrypted per §13.1, and managed Parquet artifacts; OS keyring for secrets; OS volume encryption checked in strict mode (§5.4) |
+| Local query | DuckDB read-only console in a child process over a snapshot, with external access off and configuration locked [S33]; shares the SOQL workbench UI (§6.1, V1) |
 | Privacy | HMAC via standard library, cryptography for envelope encryption, Faker with controlled fixtures, optional Presidio later with an approved spaCy pipeline; any optional NER or embedding model must pass the model provenance policy (STD-06–08); no generative LLM dependency |
 | CLI | Typer or argparse per the Python standards; JSON output mode; no PySide6 import (§15.1) |
 | Matching | RapidFuzz for suggestions, deterministic joins for identity, NetworkX or simple DAG library for dependency planning |
 | HTTP / auth | HTTPX, vetted OAuth client, OS keyring; `simple-salesforce` selectively if contract tests pass |
-| Tests | pytest, pytest-qt, property-based tests (Hypothesis), mock HTTP fixtures, gated scratch/sandbox integration |
-| Packaging | PyInstaller on each target OS, Windows installer via reviewed tool, macOS .app + DMG, GitHub Actions |
+| Tests | pytest, pytest-qt, QtTest's `QAbstractItemModelTester`, property-based tests (Hypothesis), mock HTTP fixtures, gated scratch/sandbox integration; screenshot comparison tool TBC (§16.1.1); import-linter for layer rules |
+| Packaging | PyInstaller on each target OS producing a windowed app and a console `dlpp` from one bundle (CLI-16, TBC), Windows installer via reviewed tool, macOS .app + DMG, GitHub Actions; PySide6 in a `gui` extra so the CLI installs without it |
 
 Do not make the UI a dependency of core engines. Favor small typed interfaces over a plugin framework until real integrations justify it. Do not create a shared monorepo with other projects until actual reuse is demonstrated. Optional AI later may suggest mappings/recipes with structured output, no autonomous execution or unrestricted data access; explicit opt-in and approved local/enterprise endpoints only.
 
 ### 15.1 Headless CLI (new in v0.4; moved from V2+ to M1)
 
-The CLI is the second client of the application services, built from M1 so recipes, policies and plans can run in CI and so every service has a non-GUI test harness. It grows milestone by milestone with the services it wraps. Working command name `dlpp` (TBC with the product name review).
+The CLI is the second client of the application services, built from M1 so recipes, policies and plans can run in CI and so every service has a non-GUI test harness. From v0.6 it also covers setup, so a user can go from install to an approved run without opening the GUI once (CLI-11–15, AC-39). It grows milestone by milestone with the services it wraps. Working command name `dlpp` (TBC with the product name review).
 
 | ID | Requirement | Priority |
 |---|---|---|
@@ -1318,6 +1461,14 @@ The CLI is the second client of the application services, built from M1 so recip
 | CLI-07 | Machine-readable output (`--json`) and documented exit codes: 0 success, distinct codes for validation blocked, privacy gate blocked, identity mismatch, budget blocked, partial, unknown outcome. | P0 |
 | CLI-08 | Same logging and redaction rules as the UI; no secrets, tokens or record values on stdout, stderr or in arguments. Secrets are never accepted as command-line arguments. | P0 |
 | CLI-09 | Recipes, policies and mapping files are data, not code; the CLI never executes shell commands or Python from them (§5.3). | P0 |
+| CLI-10 | `dlpp sql` (new in v0.6) runs a read-only query against a workspace's console views under SQL-02 to SQL-09. The query comes from a file or stdin, never as a command-line argument (CLI-08). Results go to a restricted artifact; stdout shows only column names, row count, artifact ID and query fingerprint, with `--json` per CLI-07. | P0 (V1, with SQL-01) |
+| CLI-11 | `dlpp client` with `create`, `list`, `show`, `rename` and `archive` (new in v0.6) over the same registry service as the UI (ENV-01, ENV-10). Archive asks for typed confirmation in a terminal and never cascades to artifacts or jobs. | P0 (0.2.0) |
+| CLI-12 | `dlpp env` with `create`, `list`, `show` and `archive` (new in v0.6) for org families and environments under a client: expected type and access policy, one production leaf per family enforced (ENV-02). `list` shows connection state, verified org ID and production or read-only marking in text (ENV-06); output never includes a token or secret reference value. | P0 (0.2.0; `verify` with CLI-14) |
+| CLI-13 | `dlpp workspace` with `create`, `list`, `show`, `archive` and `assign` (new in v0.6): create assigned to a client or unassigned offline; `list` is client-scoped; `assign` is the explicit assignment ENV-09 requires before connected use; `--path` chooses a location with the STO-09 warning. | P0 (0.2.0) |
+| CLI-14 | `dlpp login` and `dlpp verify` (new in v0.6) create a connection profile on an environment leaf and verify it. `--method sf-cli --alias <alias>` uses delegated CLI login and works with no display (CON-08). `--method pkce` opens the system browser for ECA PKCE with a loopback redirect and prints the sign-in URL when no browser can be opened (CON-01; terminal-only behavior TBC in the sign-in spike). JWT follows in V1 (CON-09); its private key is read from a file or stdin into the keyring and never echoed. `verify` checks org ID and user against the leaf binding (CON-04); the first binding needs a typed confirmation of the org ID and type shown, as in the UI. No password or security token option exists (CON-13). | P0 (0.3.0; JWT 0.6.0) |
+| CLI-15 | Mappings, recipes, policies, load settings and translation-table overrides are edited as files against their published JSON Schemas and checked with `dlpp validate <file>`; the CLI has no interactive editor. Every MVP step in the workbench has a CLI or file-based path (AC-39). | P0 (MVP) |
+| CLI-16 | **Distribution** (new in v0.6). A windowed Windows executable cannot write to a terminal, so the installers ship a separate console executable `dlpp` from the same bundle. Windows: `dlpp.exe` in a `bin` folder that the installer adds to the user's PATH (option, on by default, removed on uninstall). macOS: `dlpp` inside the .app (`Contents/MacOS/dlpp`), with an opt-in "Install command-line tool" action that links it into `~/.local/bin` and documents the full path. From source: `uv tool install` installs `dlpp` without PySide6, which is a `gui` extra (ADR-019). Preview builds include `dlpp` from 0.4.0. PyInstaller details (two executables in one bundle, signing and notarizing both) are TBC in the packaging spike. | P0 (0.4.0 preview; signed in 1.0.0) |
+| CLI-17 | **Headless proof.** A CI job on Linux and Windows installs the package without the `gui` extra, asserts that `import PySide6` fails, and runs the CLI suite and the CLI side of the parity scenarios (CLI-01). It backs the import-linter rule that `cli` never imports PySide6. | P0 (0.1.0) |
 
 ### 15.2 Engineering standards and model policy (new in v0.4)
 
@@ -1326,7 +1477,7 @@ The CLI is the second client of the application services, built from M1 so recip
 | STD-01 | Python 3.14 minimum, in `pyproject.toml` (`requires-python = ">=3.14"`) and CI. | P0 |
 | STD-02 | uv for environments, locking and running (`uv.lock` committed, `uv sync --frozen` in CI and packaging). | P0 |
 | STD-03 | Venkat's Python 3.14 engineering standards (AGENTS.md core plus on-demand standards documents) are the coding standard for the repository and for coding agents working on it. | P0 |
-| STD-04 | Test-first: each build step starts with failing tests; pytest, pytest-qt, Hypothesis; coverage thresholds per the standards. | P0 |
+| STD-04 | **Test-first, red then green** (tightened in v0.6). (1) Each intent's tests are written from TEST_PLAN before the code, run, and seen to fail for the intended missing behavior, not because of an import, fixture or syntax error. (2) The failing run (test names and failure lines, pasted, not summarized) is saved in the intent's `evidence/` folder; a test written after the code it covers does not count as test-first, and the report says so. (3) The intent closes only when the full suite, not just the new tests, passes and ruff (lint and format), mypy (STD-05) and import-linter are clean on Windows and macOS CI; GUI tests are part of that suite (GUI-08). (4) A release is tagged only when every intent in it is green on the full gate. Tools: pytest, pytest-qt, Hypothesis; coverage thresholds per the standards. | P0 |
 | STD-05 | ruff for lint and format, mypy in strict mode for `core`, `engines`, `application` and `connectors`; Pydantic v2 for all persisted and exchanged models. All gates must pass before a commit. | P0 |
 | STD-06 | **Model provenance policy.** Any optional ML model (NER, classification, embeddings, rerankers) is default-deny and needs an approval record: publisher, country of origin of the publisher, license, source repository, checksum and intended use. Models from Chinese-origin publishers are not allowed, including the Qwen, BGE and GTE families and their fine-tunes. | P0 |
 | STD-07 | Fine-tuned or community checkpoints inherit the base model's provenance; a checkpoint whose base model is unknown is not allowed. GLiNER-style and Presidio pipelines are assessed per checkpoint, not per library. | P0 |
@@ -1336,7 +1487,22 @@ The CLI is the second client of the application services, built from M1 so recip
 
 ### 16.1 Test strategy
 
-CLI and UI scenario parity tests run the same suites through both clients (CLI-01). Unit/property tests cover parser, transformations, lineage, deterministic keying, uniqueness collisions, null semantics and mapping rules. Golden tests compare canonical payloads and results across adapters. Contract tests model pagination, API limits, errors, partial failures, token refresh, graph rollback, halted graphs, Bulk 2.0 lifecycle and unknown submissions. Integration tests use authorized sandbox/scratch orgs only with synthetic data; never rely on production customer samples. UI tests exercise keyboard workflows, cancel, retry, close/reopen and user approvals. Security tests inject raw fields, secrets, malicious recipes, alternate payloads, stale org metadata and unsupported binaries. Performance fixtures include 100k, 1M and wide/large-file datasets. Require CI for both OS packaging, offline and connected modes.
+CLI and UI scenario parity tests run the same suites through both clients (CLI-01). Unit/property tests cover parser, transformations, lineage, deterministic keying, uniqueness collisions, null semantics and mapping rules. Golden tests compare canonical payloads and results across adapters. Contract tests model pagination, API limits, errors, partial failures, token refresh, graph rollback, halted graphs, Bulk 2.0 lifecycle and unknown submissions. Integration tests use authorized sandbox/scratch orgs only with synthetic data; never rely on production customer samples. UI tests exercise keyboard workflows, cancel, retry, close/reopen and user approvals. Security tests inject raw fields, secrets, malicious recipes, alternate payloads, stale org metadata and unsupported binaries. Performance fixtures include 100k, 1M and wide/large-file datasets. Require CI for both OS packaging, offline and connected modes. A headless job runs the CLI suite without PySide6 installed (CLI-17), and the GUI layer has its own tests (§16.1.1).
+
+### 16.1.1 GUI test layer (new in v0.6)
+
+Most behavior is tested in the services, where it lives. The GUI tests check what only the GUI can get wrong: wiring, visible state, the safety flows a user actually clicks through, accessibility and packaging.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| GUI-01 | **Thin GUI.** Widgets hold no business rule; each screen talks to application services through a small view model or presenter, tested without widgets where possible. A rule found only in a widget is a defect. | P0 |
+| GUI-02 | **Widget and flow tests** with pytest-qt in `tests/gui` and `tests/e2e`, using injected fake services and a fake transport that fails on any non-GET; waits use `qtbot.waitSignal` or `qtbot.waitUntil`, never sleeps. They run on Windows and macOS CI with the native platform plugin and on Linux CI with `QT_QPA_PLATFORM=offscreen` set in the job only, never in the app or release builds (Profile D). Native GUI runs on hosted Windows and macOS runners are TBC in the first CI intent. | P0 (0.2.0) |
+| GUI-03 | **Model tests.** `QAbstractItemModelTester` runs against every custom model: the environment tree and its filter proxy, the virtual data grid, results grids, mapping models and the jobs list, with inserts, removals, resets, sorting and filtering. | P0 (0.2.0) |
+| GUI-04 | **Safety flows through real widgets.** Production banner and marking that does not rely on color (text or icon present); typed confirmation and approval bound to the plan hash, with a plan change while the dialog is open voiding it; strict privacy mode refusing connected writes (REL-03); Quick Load refusing in strict mode (QL-04); switching the tree selection never retargets an open plan or job (ENV-08); raw reveal is explicit and logged without values; cancel, retry, close and reopen during a job with no duplicate submission; from V1, the SQL console refusing writes (SQL-02). | P0 (0.4.0; console in V1) |
+| GUI-05 | **Accessibility checks.** A test walks each screen's widget tree and fails on any interactive widget without an accessible name; keyboard Tab order reaches every action and focus stays visible; status never relies on color alone. A manual screen-reader pass (NVDA on Windows, VoiceOver on macOS) runs once per release. | P0 (0.2.0 onward) |
+| GUI-06 | **A few screenshot comparisons.** About six key screens (home, Environment Manager, data grid, validation, load approval, a Quick Load step) in light and dark themes, rendered with synthetic data at a fixed size and font, compared with a tolerance on Linux offscreen as the single reference platform. Kept few because pixel tests are brittle; baselines change only in a reviewed pull request. | P1 (0.4.0) |
+| GUI-07 | **Packaged smoke test** each release on a real display, on each supported OS: install the EXE or open the DMG, launch, open the synthetic demo workspace, run one offline recipe and check its row count, quit cleanly; then run `dlpp --version` and one offline command from the installed console executable (CLI-16). Automated where a runner allows; otherwise a scripted checklist in RELEASE.md with evidence saved. | P0 (0.4.0 preview; every release) |
+| GUI-08 | GUI tests are part of the full gate (STD-04): an intent that changes `ui/` adds or updates GUI tests, and its red run includes them. | P0 |
 
 ### 16.2 V1 release acceptance criteria
 
@@ -1375,11 +1541,15 @@ CLI and UI scenario parity tests run the same suites through both clients (CLI-0
 | AC-31 Quick Load (QL) | An admin completes a single-object upsert in five steps on a sandbox; strict privacy workspace refuses Quick Load; production stays read-only; the plan and journal are identical in form to a workbench plan |
 | AC-32 Headless CLI (CLI) | The same scenario suite passes through UI services and CLI; a write without a matching approval record fails with the documented exit code; changed artifact invalidates approval; no secrets in arguments or output |
 | AC-33 Encryption at rest (ENC, after DEC-04) | Strict mode blocks on an unencrypted volume; DuckDB files, temp files and restricted artifacts are unreadable without keys; key loss is reported plainly; `state.sqlite` holds no record values |
-| AC-34 Standards and model policy (STD) | CI enforces Python 3.14, `uv sync --frozen`, ruff, mypy and tests; packaging fails when a model not on the allowlist is bundled or referenced |
+| AC-34 Standards and model policy (STD) | CI enforces Python 3.14, `uv sync --frozen`, ruff, mypy, import-linter and the full test suite on both OSs; each closed intent's `evidence/` holds a red run; the release check fails if any intent in the release is not green; packaging fails when a model not on the allowlist is bundled or referenced |
 | AC-35 Load Advisor (ADV) | For a synthetic 200-account / 500-contact scenario and a 30,000-contact scenario, the advice orders parents first, names the external ID link, picks Collections and Bulk 2.0 respectively with the threshold cited, lists seeded blockers (orphans, missing required field, inactive picklist value) and an API cost matching AC-29's formulas; every line cites a check ID; offline mode marks org checks "not checked"; no advisor path creates, approves or runs a plan or makes a write call (asserted with a fake transport that fails on any non-GET) |
 | AC-36 Sign-in methods (CON-01, 08, 11–13) | Delegated CLI then ECA PKCE each verify org ID and user against the leaf binding and block on mismatch; PKCE stores only a refresh-token reference in the keyring; no UI field, CLI option, settings key or profile schema accepts a password or security token (schema and CLI tests); if adopted in V1, device flow and client credentials profiles verify and bind the same way, client credentials never appear as an interactive option, and their secrets never reach the workspace, logs, plan or process arguments |
+| AC-37 Local SQL console (SQL, CLI-10) | `INSERT`, `CREATE`, `COPY`, `ATTACH`, `INSTALL`, `LOAD`, `SET`, `PRAGMA` and multi-statement input are refused; `read_csv` or `read_parquet` of a path outside the snapshot, `ATTACH` of another workspace's or client's database and any HTTP URL fail; no other-client data is visible; in strict mode only masked views appear unless policy allows reveal; the audit event holds a fingerprint with every literal removed and no result values; a runaway query stops at its limit and on cancel; exported results carry a manifest with the highest source classification; `dlpp sql` gives the same results and refuses a query passed as an argument |
+| AC-38 Storage split and preferences (STO) | A fresh install creates `preferences.toml`, `registry.sqlite` and, per workspace, `state.sqlite`, `data.duckdb` and `tmp/` in the documented places on both OSs; after a two-client session `preferences.toml` contains no path, name, ID, URL, token or record value; a corrupt file is renamed `.bak`, defaults load and the user is told; deleting it resets preferences only; recents of one client never show while another is active, and Clear recents empties them; the SQLite stores hold no record values, secrets or keys; a preference cannot loosen a client policy |
+| AC-39 Headless CLI journey (CLI-11–17) | On a machine with only the CLI installed (no PySide6), create a client, environment and workspace; sign in with delegated `sf` CLI to a Developer Edition or scratch org; verify; import, map from a file, validate, plan, approve by typed confirmation and run a synthetic load, with documented exit codes at each step; the installed Windows `dlpp.exe` writes to the terminal; the macOS `dlpp` runs from its documented path |
+| AC-40 GUI test layer (GUI-01–08) | Every custom model passes `QAbstractItemModelTester`; the GUI-04 safety flows pass through real widgets on Windows, macOS and Linux CI; every interactive widget has an accessible name and Tab order reaches every action on each screen; the screenshot set matches in both themes within tolerance; the packaged smoke test passes on each supported OS for the release |
 
-MVP acceptance (0.4.0) is the subset of these criteria whose requirements are in the MVP column of §2: AC-01–03, AC-08–12 (without privacy-gate steps), AC-20–23, AC-24, AC-25 (CLI part), AC-26–29, AC-31, AC-32 (offline, read, plan and interactive run), AC-34–36, plus AC-17 for the MVP's logs and temp files. AC-04–07 and AC-33 belong to V1 with the privacy studio.
+MVP acceptance (0.4.0) is the subset of these criteria whose requirements are in the MVP column of §2: AC-01–03, AC-08–12 (without privacy-gate steps), AC-20–23, AC-24, AC-25 (CLI part), AC-26–29, AC-31, AC-32 (offline, read, plan and interactive run), AC-34–36, AC-38, AC-39 (without JWT), AC-40 (MVP screens), plus AC-17 for the MVP's logs and temp files. AC-04–07 and AC-33 belong to V1 with the privacy studio; AC-37 belongs to V1 0.6.0 (DEC-16).
 
 Pilot with a synthetic regulated-industry dataset: 10k accounts, 30k contacts, 50k cases, with intentional duplicates, missing values, invalid picklists, reference orphans, sensitive structured fields and risky narratives. Separate small graph fixture for atomic household seeding. Track baseline native loader workflow against DataLoader++ for preparation time and errors, not merely raw throughput.
 
@@ -1387,7 +1557,7 @@ Pilot with a synthetic regulated-industry dataset: 10k accounts, 30k contacts, 5
 
 Application source Apache License 2.0, including contribution and patent terms; dependencies have separate obligations. PySide6/Qt may be LGPLv3, GPLv3 or commercially licensed depending on modules/distribution [S13]. Review chosen Qt modules, dynamic linking/relinkability, notices, license text, corresponding source obligations and installer restrictions with qualified counsel. Do not claim a fully Apache-only binary distribution. Verify license of optional models, fixture datasets, installer tools and all transitive dependencies. No proprietary Salesforce code or trademarks presented as endorsement; review working name before launch.
 
-Windows: native x64 executable installer (PyInstaller bundle with an installer builder), Authenticode signing; macOS: architecture-specific signed .app in notarized DMG, Gatekeeper test and Apple Silicon support first. Build on target OS; CI matrix includes smoke tests, dependency scan, SBOM, checksums, release provenance and third-party notices. Signing credentials kept in protected CI secrets; no keys in repository. Prefer one-folder bundles where needed for license compliance, diagnostics and startup; no assumption that one-file bundling is appropriate. Install with least privilege. No mandatory auto-updater in V1; verified releases and explicit upgrade path, transactional schema migrations and recovery.
+Windows: native x64 executable installer (PyInstaller bundle with an installer builder) with a windowed app and a console `dlpp` on the PATH (CLI-16), Authenticode signing of both; macOS: architecture-specific signed .app in notarized DMG, Gatekeeper test and Apple Silicon support first. Build on target OS; CI matrix includes smoke tests, dependency scan, SBOM, checksums, release provenance and third-party notices. Signing credentials kept in protected CI secrets; no keys in repository. Prefer one-folder bundles where needed for license compliance, diagnostics and startup; no assumption that one-file bundling is appropriate. Install with least privilege. No mandatory auto-updater in V1; verified releases and explicit upgrade path, transactional schema migrations and recovery.
 
 Public repo includes README, quickstart, architecture decisions, synthetic demo, contributor guide, code of conduct, SECURITY.md private vulnerability channel, issue templates, roadmap and release notes. No customer org screenshots, real PII or production credentials in issues. Check trademark use and publish independent-project disclaimer. Pilot with admin, consultant, QA and security reviewer cohorts.
 
@@ -1399,17 +1569,17 @@ Venkat decided on December 9, 2026 to build a loader-first MVP first (DEC-01). R
 
 | Release | Track | Milestone content | Deliverables | Exit gate |
 |---|---|---|---|---|
-| 0.1.0 Foundation | MVP | M0 | Repo on Python 3.14 + uv + standards (STD-01–05), model allowlist (STD-08), core contracts, registry persistence, client-scoped workspace and artifact store, CLI skeleton; spikes: wheels and packaging, sign-in (delegated `sf` CLI, ECA PKCE), encryption and volume detection | Gates green on Windows x64 and macOS Apple Silicon; spike evidence committed; DEC-02, DEC-03 decided; DEC-04 decided or explicitly deferred with the MVP storage rule in §18.2 |
-| 0.2.0 Offline studio | MVP | M1 | Import (CSV, XLSX), virtual grid, profiling, transformations, recipes, exact dedup, clean export, drop/null field handling, Environment Manager dock (offline), CLI offline commands | AC-01–03, AC-20, AC-32 (offline), AC-34; baseline performance measured |
-| 0.3.0 Connected read | MVP | M3 (MVP subset) | Delegated CLI sign-in, then ECA PKCE; verification and binding; connect, switch, rebind; Describe/UI API; SOQL workbench; mapping and validation; `.sdl` and Excel mapping import; translation tables (build); CLI read commands and `advise` offline | AC-08, AC-21–26, AC-28, AC-36 (MVP part) |
-| **0.4.0 MVP** | MVP | M4 (MVP subset) | Frozen plans and approval records; load settings; API router and budget preflight; job journal; REST Collections and Bulk 2.0 ingest and query; reconciliation and error workbench; Load Advisor (rule-based); Quick Load; CLI plan and interactive run; unsigned preview builds | AC-09–12, AC-27, AC-29, AC-31, AC-32, AC-35; one end-to-end run on a Developer Edition or scratch org with synthetic data |
+| 0.1.0 Foundation | MVP | M0 | Repo on Python 3.14 + uv + standards (STD-01–05), model allowlist (STD-08), core contracts, registry persistence, client-scoped workspace and artifact store, storage layout (§5.4: `registry.sqlite`, workspace `state.sqlite`, `data.duckdb`, `tmp/`), CLI skeleton, headless CI job without PySide6 (CLI-17), full-gate test-first rule (STD-04); spikes: wheels and packaging, sign-in (delegated `sf` CLI, ECA PKCE), encryption and volume detection | Gates green on Windows x64 and macOS Apple Silicon; spike evidence committed; DEC-02, DEC-03 decided; DEC-04 decided or explicitly deferred with the MVP storage rule in §18.2 |
+| 0.2.0 Offline studio | MVP | M1 | Import (CSV, XLSX), virtual grid, profiling, transformations, recipes, exact dedup, clean export, drop/null field handling, Environment Manager dock (offline), `preferences.toml` and client-scoped recents (STO-02–04, STO-08), CLI offline and setup commands (CLI-11–13), GUI test harness (GUI-02, 03, 05) | AC-01–03, AC-20, AC-32 (offline), AC-34, AC-38; baseline performance measured |
+| 0.3.0 Connected read | MVP | M3 (MVP subset) | Delegated CLI sign-in, then ECA PKCE; verification and binding; connect, switch, rebind; Describe/UI API; SOQL workbench; mapping and validation; `.sdl` and Excel mapping import; translation tables (build); CLI read commands, `dlpp login` and `verify` (CLI-14), and `advise` offline | AC-08, AC-21–26, AC-28, AC-36 (MVP part) |
+| **0.4.0 MVP** | MVP | M4 (MVP subset) | Frozen plans and approval records; load settings; API router and budget preflight; job journal; REST Collections and Bulk 2.0 ingest and query; reconciliation and error workbench; Load Advisor (rule-based); Quick Load; CLI plan and interactive run; unsigned preview builds with the console `dlpp` (CLI-16); GUI safety flows, screenshots and packaged smoke (GUI-04, 06, 07) | AC-09–12, AC-27, AC-29, AC-31, AC-32, AC-35, AC-39, AC-40; one end-to-end run on a Developer Edition or scratch org with synthetic data |
 | 0.5.0 Privacy studio | V1 | M2 | Structured detection, policies, synthetic fixtures, deterministic identities, privacy gate, encryption at rest per DEC-04, CLI privacy commands | AC-04–07, AC-33 |
-| 0.6.0 Loader completion | V1 | M3, M4 remainder | JWT bearer (CON-09); device flow and client credentials evaluation (CON-11, CON-12); REST Rows and Composite; soft delete; LDS-06, 07, 09; XREF-06–08 (per DEC-14); BUD-06; load-window checklist (§11.7, per DEC-14); unattended runs (CLI-06, per DEC-06); joins (PREP-07); QL-06, 07 | AC-25 (JWT part), AC-27 (audit fields), AC-36 (V1 part) |
+| 0.6.0 Loader completion | V1 | M3, M4 remainder | JWT bearer (CON-09); device flow and client credentials evaluation (CON-11, CON-12); REST Rows and Composite; soft delete; LDS-06, 07, 09; XREF-06–08 (per DEC-14); BUD-06; load-window checklist (§11.7, per DEC-14); unattended runs (CLI-06, per DEC-06); joins (PREP-07); QL-06, 07; read-only SQL console (SQL-01–11, CLI-10) | AC-25 (JWT part), AC-27 (audit fields), AC-36 (V1 part), AC-37 |
 | 0.7.0 Sandbox seeding | V1 | M5 | Root population sampling (SMP), multi-object parent-child workflow, target key mapping, graph planner and Composite Graph pilot | AC-13, AC-14, AC-30; Graph deferred if the pilot fails (DEC-11) |
 | 0.8.0 Differentiated APIs | V1 | M6 | Bulk 1.0 serial adapter if a locking pilot warrants it, GraphQL explorer, optional sObject Tree evaluation | AC-15–16 for shipped adapters; nothing in 1.0 depends on them |
 | **1.0.0 Public V1** | V1 | M7 | Hardening, signed and notarized installers, SBOM, docs, benchmark, usability and security review, open-source governance | AC-17–19 and every earlier gate; no unresolved critical security defect |
 | V1.x | V1.x | — | In-place sandbox masking, local NER (allowlisted models only), advanced relationship cases, optional GraphQL writes, selected file transfer | Separate privacy and security acceptance |
-| V2+ | V2 | — | Load Advisor LLM follow-up layer (ADV-10), Metadata/Tooling advanced checks, conditional SOAP adapter, SDK/MCP, advanced synthetic data, optional AI suggestions, incremental CDC | Demonstrated demand and new threat model |
+| V2+ | V2 | — | Load Advisor LLM follow-up layer (ADV-10), Open in notebook export (NBK-01–04), later launch of a user-installed notebook tool (NBK-05), Metadata/Tooling advanced checks, conditional SOAP adapter, SDK/MCP, advanced synthetic data, optional AI suggestions, incremental CDC | Demonstrated demand and new threat model |
 
 ```mermaid
 flowchart LR
@@ -1428,9 +1598,11 @@ flowchart LR
 
 ### 18.2 MVP notes and effort
 
-- **Storage before DEC-04.** Until DEC-04 is decided, the MVP keeps restricted artifacts (imports, result files) only in the client-scoped artifact root with owner-only permissions, runs the ENC-01 volume check as a warning, keeps `state.sqlite` free of record values (ENC-06), and offers delete-on-close retention. The first intent that writes Salesforce result files (INT-036) needs DEC-04 answered or this interim rule confirmed by Venkat.
+- **Storage before DEC-04.** Until DEC-04 is decided, the MVP keeps restricted artifacts (imports, result files) only in the client-scoped artifact root with owner-only permissions, runs the ENC-01 volume check as a warning, keeps `registry.sqlite` and `state.sqlite` free of record values (ENC-06), keeps `data.duckdb` and `tmp/` inside the owner-only workspace folder, and offers delete-on-close retention. The first intent that writes Salesforce result files (INT-036) needs DEC-04 answered or this interim rule confirmed by Venkat.
+- **v0.6 effect on the MVP.** The storage split adds no intents: INT-006 builds `registry.sqlite` (STO-05), INT-007 builds the workspace `state.sqlite`, `data.duckdb`, `tmp/` and UUID folders (STO-06, 07, 09), and INT-012 adds `preferences.toml` and client-scoped recents (STO-02–04, 08). Each gains a few done-when lines; the MVP stays at 46 intents and 120–160 hours. The SQL console is about 4 intents in V1 0.6.0: enforcement spike, console engine and views, console UI, then CLI, audit and export path with AC-37. DEC-16 (decided December 12, 2026) keeps it out of the MVP.
+- **v0.6 round 2 effect on the MVP.** About 3 more intents: CLI setup commands (CLI-11–13, 0.2.0), the GUI test harness (GUI-02, 03, 05, 06 tooling, 0.2.0), and the packaged smoke test with the headless CLI journey (GUI-07, AC-39, 0.4.0). `dlpp login` folds into the two sign-in intents, the headless CI job into the repo skeleton intent, the two-executable bundle into the packaging spike and preview builds, and the GUI-04 flows into the screens they test, each adding an hour or two. Planning total: about 49 intents, 135–180 hours, 9–12 weeks part-time.
 - **What the MVP leaves out on purpose:** masking and strict privacy mode, soft delete, Composite and Composite Graph, JWT and unattended CI writes, sampling, signed installers. REL-03 blocks privacy-protected transfers until V1.
-- **Effort (planning only, not a commitment).** MVP: 46 intents (INT-001 to INT-046), each one or two days of part-time work and usually one build step (some split into a and b), about 120–160 hours of supervised build time, about 8–11 weeks part-time. This is about a week more than v0.4's loader-first estimate, for the Load Advisor and the second sign-in method. Full V1 after the MVP: about 60–90 further steps, 3–4.5 months part-time. Expect one or two review cycles per intent. Reuse candidates: Bulk 2.0 and Excel mapping code from the Salesforce migration toolkit, and the PySide6 wizard patterns from the transcript story mapper.
+- **Effort (planning only, not a commitment).** MVP: 46 intents (INT-001 to INT-046), each one or two days of part-time work and usually one build step (some split into a and b), about 120–160 hours of supervised build time, about 8–11 weeks part-time. This is about a week more than v0.4's loader-first estimate, for the Load Advisor and the second sign-in method. Full V1 after the MVP: about 64–94 further steps including the SQL console, 3–4.5 months part-time. Expect one or two review cycles per intent. Reuse candidates: Bulk 2.0 and Excel mapping code from the Salesforce migration toolkit, and the PySide6 wizard patterns from the transcript story mapper.
 
 ## 19. Risks and architecture decisions
 
@@ -1452,6 +1624,9 @@ flowchart LR
 | ADR-014 Rule-based Load Advisor first, LLM layer optional and later | The advisor reuses router, preflight and budget engines and cites check IDs; it is read-only; a V2 LLM layer is opt-in, sees findings and schema only and cannot act |
 | ADR-015 Loader-first MVP release order (DEC-01) | MVP 0.1.0–0.4.0 before the privacy studio; no reduced-safety mode (REL-02); strict privacy mode refuses connected writes until V1 (REL-03) |
 | ADR-016 Sign-in method set | Delegated CLI then ECA PKCE in the MVP; JWT in V1; device flow and client credentials evaluated for V1; no username-password flow (CON-13) |
+| ADR-017 Preferences in TOML, state in SQLite, data in DuckDB (accepted December 12, 2026, DEC-17) | One store per kind of state (§5.4); `preferences.toml` for global UI preferences with an allowlisted schema; app-level `registry.sqlite` and per-workspace `state.sqlite` with no record values; one `data.duckdb` per workspace; secrets only in the OS keyring. Deviates from Profile D's `QSettings` so the CLI can share defaults without PySide6 and preferences stay readable and testable |
+| ADR-019 CLI installable and shipped without the GUI | PySide6 in a `gui` extra; installers ship a console `dlpp` beside the windowed app; a CI job proves the CLI runs with PySide6 absent (CLI-16, CLI-17) |
+| ADR-018 Local SQL console instead of bundled Jupyter | Read-only console over console views in a locked-down DuckDB child process (V1); notebook export as an export (V2); never bundle or install a notebook server or kernel |
 | OAuth and client IT restrictions | Verify ECA/redirect/SSO policies before build-out; support managed VDI and proxy constraints |
 | Salesforce automation and record-lock surprises | Explain runtime limits, test synthetic representative workloads, serial fallback only after safe reconciliation |
 | Re-identification / privacy detector false negatives | Full field classification, conservative exclusions, client review, threat-specific privacy evaluation |
@@ -1462,6 +1637,9 @@ flowchart LR
 | API allocation exhausted by other integrations mid-load | BUD-04/05 headroom and re-check at submit; partition plans; resume only through reviewed retry |
 | Scope growth from parity features | Loader-first MVP (DEC-01, decided); parity settings P0 only where a migration commonly fails without them |
 | Advisor read as a guarantee | Every line cites its check; "not checked" is shown, never implied as passed; advice never replaces preflight or approval (ADV-07–09) |
+| SQL console used to move data around the privacy gate | Console shows no more than the Data Explorer; engine lock-down; results and notebooks are exports with manifest and audit; ships only after the spike passes (SQL-11) |
+| GUI tests become flaky or brittle | Logic tested in services; GUI tests wait on signals, never sleep; screenshots few, one reference platform, tolerance, reviewed baselines (GUI-01, 02, 06) |
+| Preferences file grows into a second registry | Allowlisted schema rejects unknown keys; scan test in CI (STO-02, STO-03, AC-38) |
 | MVP mistaken for a masking tool | REL-03 and REL-04: strict privacy mode refuses connected writes; docs and UI describe the MVP as a loader |
 
 ### 19.1 Open decisions
@@ -1485,12 +1663,14 @@ Each decision has an owner (default Venkat), the milestone that needs it, and a 
 | DEC-13 | API budget thresholds (BUD-04) | Venkat | M4 | Warn below 20% remaining, block below 5%, overridable per client policy |
 | DEC-14 | Keep or strike the beyond-review additions B1–B6 | Venkat | Before 0.3.0 (B3, B4 are in MVP load settings) | B6 is answered by DEC-01. B1–B5 still open, all proposed as written; until decided, B3 (explicit assignment rule) and B4 (no silent truncation) are built in the MVP as written, B1, B2 and B5 sit in V1 |
 | DEC-15 | Whether V1 adopts device flow (CON-11) and client credentials (CON-12) | Venkat | 0.6.0 | Decide on the V1 evaluation: adopt only for a named client need that CON-08 and CON-09 cannot meet |
+| DEC-16 | Release for the read-only SQL console (§6.1) | Venkat | Before 0.3.0 (MVP scope) | **Decided December 12, 2026: V1 0.6.0** ("Yes. I will go with your suggestion"), about 4 intents; not in the MVP |
+| DEC-17 | Accept `preferences.toml` instead of Profile D's `QSettings` (ADR-017) | Venkat | Before INT-012 (0.2.0) | **Decided December 12, 2026: accept** ("Yes. I will go with your suggestion"); note the exception in Profile D. Recorded in ADR-017 |
 
 No estimate is a commitment; no benchmark or enterprise security certification has yet been performed.
 
 ## 20. References and glossary
 
-Research reviewed December 9, 2026 (v0.5 additions [S30]–[S32] checked the same day). Salesforce limits and API availability depend on version, permissions, org configuration and licensing; verify current official documentation and actual capabilities during integration. The numerical limits above are documented platform limits, not product benchmarks.
+Research reviewed December 9, 2026 (v0.5 additions [S30]–[S32] checked the same day; v0.6 additions [S33]–[S36] checked December 12, 2026). Salesforce limits and API availability depend on version, permissions, org configuration and licensing; verify current official documentation and actual capabilities during integration. The numerical limits above are documented platform limits, not product benchmarks.
 
 - [S1] Salesforce Developers, [Accessing Object Data with Salesforce Platform APIs](https://developer.salesforce.com/blogs/2024/04/accessing-object-data-with-salesforce-platform-apis): API selection and REST resource comparison.
 - [S2] Salesforce Developers, [Introduction to Bulk API 2.0 and Bulk API](https://developer.salesforce.com/docs/platform/api-asynch/guide/asynch-api-intro.html), [Bulk API limits](https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-bulkapi.html), [Bulk API differences](https://developer.salesforce.com/docs/platform/api-asynch/guide/bulk-common-diff-two-versions.html), and [Bulk query](https://developer.salesforce.com/docs/platform/api-asynch/guide/asynch-api-using-bulk-query.html).
@@ -1524,6 +1704,10 @@ Research reviewed December 9, 2026 (v0.5 additions [S30]–[S32] checked the sam
 - [S30] Salesforce Developers, [ExtlClntAppGlobalOAuthSettings (Metadata API)](https://developer.salesforce.com/docs/atlas.en-us.api_meta.meta/api_meta/meta_extlclntappglobaloauthsettings.htm): External Client App settings for the device flow and client credentials flow (API v60.0), JWT bearer by certificate, PKCE required by default.
 - [S31] Trailhead, [Maintain Your Identity and Access Architect Certification for Winter '24](https://trailhead.salesforce.com/content/learn/modules/salesforce-architect-certification-maintenance-winter-24/maintain-your-identity-and-access-architect-certification-for-winter-24): OAuth 2.0 username-password flow blocked by default in orgs created in Summer '23 or later; client credentials suggested instead.
 - [S32] Salesforce Developers Blog, [Using the Client Credentials Flow for Easier API Authentication](https://developer.salesforce.com/blogs/2023/03/using-the-client-credentials-flow-for-easier-api-authentication) (March 2023): consumer key and secret, run-as user, token response without a refresh token.
+- [S33] DuckDB, [Securing DuckDB](https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/overview.html): `enable_external_access = false` blocks file access, `COPY` and `ATTACH` of files; `allowed_directories` and `allowed_paths` set before that; extension autoload and autoinstall off; `disabled_filesystems` and `lock_configuration`; resource caps do not fully prevent denial of service.
+- [S34] DuckDB, [Concurrency](https://duckdb.org/docs/2.0/connect/concurrency): one process may open a database read-write, or several processes read-only; enforced with file locks.
+- [S35] marimo, [Using SQL](https://docs.marimo.io/guides/sql.html): SQL cells are Python (`mo.sql`); a DuckDB connection defined as a Python variable is discovered and selectable in SQL cells.
+- [S36] platformdirs, [Platform details](https://platformdirs.readthedocs.io/en/stable/platforms.html): user config and data folders under `%LOCALAPPDATA%` on Windows and `~/Library/Application Support` on macOS.
 - Salesforce, [Native Data Loader source repository](https://github.com/forcedotcom/dataloader), for behavior and parity research, not a code dependency.
 
 | Term | Meaning |
@@ -1548,6 +1732,13 @@ Research reviewed December 9, 2026 (v0.5 additions [S30]–[S32] checked the sam
 | Approval record | A human approval bound to one plan hash; required for any write, including from the CLI |
 | `.sdl` | Data Loader's field mapping file format |
 | DEC | Open decision tracked in §19.1 |
+| SQL console | Read-only screen for SQL over a workspace's console views, run in a locked-down DuckDB child process (§6.1) |
+| Console view | A read-only view the app builds over workspace data for the SQL console, limited to what the Data Explorer would show |
+| Query fingerprint | A query's text with every literal replaced by a placeholder; what the audit records instead of the raw SQL |
+| marimo | An open-source Python notebook stored as a `.py` file; a target format for notebook export (NBK-01) |
+| Red run | The saved failing test run that opens an intent (STD-04) |
+| `QAbstractItemModelTester` | Qt test helper that checks a custom item model follows Qt's model rules |
+| `preferences.toml` | The app's global UI preferences file; holds no paths, names, IDs or secrets (§5.4) |
 | CDC | Change Data Capture |
 | Lineage | Traceable association between source, transformed rows, payload and result |
 | Preflight | Local and read-only checks; not a guarantee of server acceptance |

@@ -16,18 +16,29 @@ Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.
 6. `uv audit` clean, or each finding recorded with a reason in Known issues.
 7. License review of new dependencies (ARCHITECTURE tech stack table); third-party notices regenerated.
 8. SBOM generated (CycloneDX) from `uv.lock` and attached to the release.
-9. Builds produced on each target OS (not cross-built); smoke test: app starts, CLI `--version`, offline import and export of a synthetic file.
+9. Builds produced on each target OS (not cross-built), each holding the windowed app and the console `dlpp` (CLI-16); the packaged smoke test below passes on each supported OS, with evidence saved (GUI-07, from 0.4.0).
 10. Checksums (SHA-256) published beside each artifact.
 11. Venkat's acceptance check (for 0.4.0: one end-to-end run on a Developer Edition or scratch org with synthetic data).
 12. CHANGELOG: Unreleased becomes the version, with Highlights, Upgrade notes, Added, Changed, Fixed, Security and Known issues.
 13. Tag, fast-forward `main`, push branch, tag and main.
 
+## Packaged smoke test
+
+Run on a real display, on each supported OS, for every release from the 0.4.0 preview (SPEC GUI-07). Automate it where a runner allows; otherwise work through this list by hand and save the evidence (screenshots or terminal output, with synthetic data only) in the release's evidence folder.
+
+1. Install the Windows build, or open the DMG and copy the `.app` on macOS.
+2. PATH step. Windows installer (V1): check that the install option to add the `bin` folder to the user's PATH is on by default, then open a new terminal and confirm `dlpp` resolves; after uninstall, confirm the PATH entry is gone. Windows MVP preview zip: how `dlpp.exe` reaches the PATH is TBC (INT-002), so run it by its full path. macOS: run `dlpp` from `Contents/MacOS/dlpp` inside the `.app`, then, where the build has it, use the opt-in "Install command-line tool" action and confirm `~/.local/bin/dlpp` runs.
+3. Launch the app; open the synthetic demo workspace.
+4. Run one offline recipe and check its row count.
+5. Quit cleanly.
+6. Run `dlpp --version` and one offline command from the installed console executable, and confirm on Windows that output appears in the terminal.
+
 ## Packaging
 
 | Target | MVP | V1 |
 |---|---|---|
-| Windows x64 | PyInstaller one-folder bundle in a zip, unsigned | Installer (builder chosen by spike) with Authenticode signing |
-| macOS Apple Silicon | `.app` in a DMG, unsigned (users must allow it in System Settings) | Developer ID signed `.app`, hardened runtime, notarized and stapled DMG, Gatekeeper test |
+| Windows x64 | PyInstaller one-folder bundle in a zip, unsigned, with the windowed app and a console `dlpp.exe` (CLI-16) | Installer (builder chosen by spike) with Authenticode signing of both executables; `dlpp.exe` in a `bin` folder added to the user's PATH (option, on by default, removed on uninstall) |
+| macOS Apple Silicon | `.app` in a DMG, unsigned (users must allow it in System Settings), with `dlpp` at `Contents/MacOS/dlpp` | Developer ID signed `.app`, hardened runtime, notarized and stapled DMG, Gatekeeper test; opt-in link of `dlpp` into `~/.local/bin` |
 
 Signing keys and Apple credentials live only in protected CI secrets, never in the repository. No auto-updater in V1; upgrades are explicit, and schema migrations are transactional with recovery.
 
@@ -36,3 +47,4 @@ Signing keys and Apple credentials live only in protected CI secrets, never in t
 - Code-signing certificate (Windows) and Apple Developer Program membership: cost, owner and timing are Venkat's call, needed before 1.0.0.
 - Installer builder for Windows: picked in a V1 spike.
 - Reproducible-build and provenance attestation level: decide before 1.0.0.
+- Two executables from one PyInstaller bundle, and signing and notarizing both: TBC in the packaging spike (INT-002, SPEC CLI-16).

@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 trust boundaries, §13 security controls, §9.1.1 sign-in, §13.1 encryption. Each threat names the control and the test that proves it; a control with no test is an open item in BUILD_PLAN "Known issues".
+Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 trust boundaries, §13 security controls, §9.1.1 sign-in, §13.1 encryption, §13.2 threats added in v0.6 (SQL console, notebook export, preferences and recents). Each threat names the control and the test that proves it; a control with no test is an open item in BUILD_PLAN "Known issues".
 
 ## Assets
 
@@ -8,6 +8,7 @@ Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 t
 - Salesforce access: refresh tokens (keyring), in-memory access tokens from the `sf` CLI, later JWT private keys and client secrets.
 - The client estate registry: which org is which, and its verified binding.
 - Plans and approvals: what was approved, against which org.
+- Local stores (SPEC §5.4): `preferences.toml`, `registry.sqlite`, each workspace's `state.sqlite`, `data.duckdb` and `tmp/`, including console snapshots from V1.
 
 ## Trust boundaries
 
@@ -37,6 +38,13 @@ Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 t
 | T-14 | Supply-chain compromise | `uv.lock`, `uv audit`, SBOM, signed releases, pinned CI actions | RELEASE.md checklist | MVP (lock, audit), V1 (signing) |
 | T-15 | Untrusted model bundled or downloaded | Model allowlist, no Chinese-origin models, no runtime downloads (STD-06–08) | `test_model_allowlist.py` | MVP |
 | T-16 | V2 LLM layer leaks data | Findings and schema metadata only; payload shown before send; opt-in per client; cannot act (ADV-10) | V2 | V2 |
+| T-17 | SQL console reads files, the network or another database (including another client's) | Engine lock-down: external access off, file system disabled, extensions off, configuration locked; console views only (SQL-03, SQL-04) | `test_console_lockdown.py` (AC-37) | V1 (0.6.0) |
+| T-18 | SQL console changes data | Statement allowlist plus an engine opened read-only over a snapshot (SQL-02, SPEC §6.1.2) | `test_console_lockdown.py` (AC-37) | V1 (0.6.0) |
+| T-19 | Raw values revealed in the console beyond policy | Console never shows more than the Data Explorer; strict mode shows masked artifacts only (SQL-05) | `test_console_lockdown.py` (AC-37) | V1 (0.6.0) |
+| T-20 | Literals (record values) in logs, audit, history or saved queries | Fingerprints only in audit; in-memory history; saving warns; bundles exclude saved queries unless picked (SQL-07, SQL-08) | `test_console_lockdown.py` (AC-37), `test_redaction_canary.py` (AC-17) | V1 (0.6.0) |
+| T-21 | Runaway query exhausts memory or disk | Limits, timeout and a child process the app can stop (SQL-06) | `test_console_lockdown.py` (AC-37) | V1 (0.6.0) |
+| T-22 | Results or notebooks leave without export controls | Results and notebooks are exports with manifest, classification and audit; strict mode exports masked only; no notebook export where encrypted exports are required (SQL-09, NBK-02, NBK-03) | `test_console_lockdown.py` (AC-37) for results; notebook export tests in V2 | V1 (0.6.0, results), V2 (notebooks) |
+| T-23 | Preferences or recents reveal client names | Allowlisted preference keys only; recents client-scoped in `registry.sqlite`; UUID folder names (STO-03, STO-08, STO-09) | `test_preferences_scan.py` (AC-38), `tests/security/test_client_isolation.py` (AC-22) | MVP |
 
 ## Out of scope
 
