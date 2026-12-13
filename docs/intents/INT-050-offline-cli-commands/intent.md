@@ -64,6 +64,7 @@ Every offline step built so far (import, profile, recipes, export) is reachable 
 - src/dataloaderpp/application/diffs/service.py
 - src/dataloaderpp/bootstrap.py
 - src/dataloaderpp/cli/main.py
+- src/dataloaderpp/cli/output.py
 - src/dataloaderpp/cli/exit_codes.py
 - src/dataloaderpp/cli/commands/_shared.py
 - src/dataloaderpp/cli/commands/workspaces.py
@@ -83,7 +84,9 @@ Every offline step built so far (import, profile, recipes, export) is reachable 
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/cli/output.py` changed: `emit_findings` for exit 1 results and `plural` for text counts.
+- `tests/unit/test_cli_offline.py` gained two cases after the code: singular and plural text, and bad CSV options and an unknown export name as usage errors.
+- Archived workspaces can be diffed: the diff stores nothing, so it needs no active workspace.
 
 ## Tests first
 
@@ -99,6 +102,6 @@ Every offline step built so far (import, profile, recipes, export) is reachable 
 
 ## Done when
 
-- [ ] `dlpp import`, `profile`, `recipe run`, `validate`, `diff` and `export` work offline in text and `--json`, with the documented exit codes.
-- [ ] The parity suite gives identical bytes through the services and the CLI.
-- [ ] Full gate green (`bash scripts/check.sh`) locally, every gate but the dependency audit; CI owed (docs/delivery/ci-owed.md).
+- [x] `dlpp import`, `profile`, `recipe run`, `validate`, `diff` and `export` work offline in text and `--json`, with the documented exit codes.
+- [x] The parity suite gives identical bytes through the services and the CLI.
+- [x] Full gate green (`bash scripts/check.sh`) locally, every gate but the dependency audit. Linux CI is owed: GitHub Actions stopped starting jobs, and Venkat chose on Dec 13 to keep building on local checks (docs/delivery/ci-owed.md).
