@@ -1,6 +1,6 @@
 # INT-001 evidence
 
-Pinned to commit `<hash, filled when INT-001 lands>`.
+Pinned to commit `7e1a8c6`.
 
 | File | What it shows |
 |---|---|

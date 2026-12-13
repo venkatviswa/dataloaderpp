@@ -82,11 +82,24 @@ error: Request failed after 3 retries
 FAILED gates: dependency audit
 ```
 
+## CI run, Windows and macOS
+
+GitHub Actions run 49114685780 on branch `build/0.1.0-foundation` at commit 7e1a8c6, Dec 13, 2026, 13:20 UTC, workflow `.github/workflows/gate.yml`. All four jobs passed.
+
+| Job | Runner image | Result |
+|---|---|---|
+| Full gate (windows-latest) | windows-2025-vs2026, Windows Server 2025 x64 | All gates passed, 11 of 11 |
+| Full gate (macos-latest) | macos-26-arm64 | All gates passed, 11 of 11 |
+| Headless CLI without PySide6 (windows-latest) | windows-2025-vs2026 | PySide6 not found; 47 passed |
+| Headless CLI without PySide6 (ubuntu-latest) | ubuntu-latest | PySide6 not found; 47 passed |
+
+Both full-gate jobs installed CPython 3.14.6 and `pyside6-essentials==6.12.1` with `uv sync --frozen --extra gui`, printed the not-built-yet line from `dlpp` and `dataloaderpp`, and ran `bash scripts/check.sh`. Tests: 46 passed, 1 skipped (the headless-only check, by design). The dependency audit ran there: "Found no known vulnerabilities and no adverse project statuses in 24 packages". The gate-script test with its stub `uv` passed under Git Bash on Windows.
+
 ## Review (docs/REVIEW.md, three passes)
 
 No Important findings. Nits:
 
-- [Bugs] The Windows run of the gate-script test (stub `uv` under Git Bash) is unproven until CI.
+- [Bugs] The Windows run of the gate-script test (stub `uv` under Git Bash) was unproven until CI; it passed in run 49114685780.
 - [Security] The socket guard blocks TCP connects and `create_connection`, not UDP sends or DNS lookups; widen it if a later intent needs that.
 - [Security] The deny-list scan prints file paths; a path that itself holds a listed name would show it.
 - [Spec] `models/manifest.yaml` is new beside the allowlist; it is in Files that change and in Decisions.

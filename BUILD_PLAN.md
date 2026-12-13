@@ -123,8 +123,7 @@ Add one line per issue under the release that will fix it. Remove the line in th
 - Whether PyInstaller can ship a windowed app and a console `dlpp` from one bundle, and how both are signed and notarized, is TBC (SPEC CLI-16); INT-002 settles it.
 - Native GUI test runs on hosted Windows and macOS CI runners are TBC (SPEC GUI-02); settle in the first CI intent.
 - PySide6 on Linux needs system Qt libraries (`libEGL.so.1` was missing in the cloud workspace); the Linux GUI job in INT-048 installs them.
-- `uv audit` could not reach its advisory service (api.osv.dev) from the cloud workspace, so the gate's audit step is blocked there, not passed; the Windows and macOS CI runs of INT-001 run it.
-- `scripts/check.sh` and `tests/unit/test_gate_script.py` have not yet run under Git Bash on Windows; the first Windows CI run of INT-001 proves them.
+- `uv audit` cannot reach its advisory service (api.osv.dev) from the cloud workspace, so the gate's audit step is blocked there, not passed; CI runs it on every push (green in INT-001's run).
 - Starter text left from the ain-kit 0.2.0 refresh: unescaped pipes in the INT-019, INT-032 and INT-045 rows, DEC-15 missing from CLAUDE.md rule 8, and no NBK rows in the V2 table.
 
 ### Later

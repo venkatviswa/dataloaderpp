@@ -4,7 +4,7 @@
 - **SPEC IDs:** STD-01, STD-02, STD-03, STD-04, STD-05, STD-08, AC-34
 - **ADRs touched:** none (ADR-0012 model allowlist is enforced here)
 - **Size:** one to two days part-time
-- **Status:** in progress (green on Linux Dec 13, 2026 except the dependency audit, which the cloud workspace cannot reach; waiting on the Windows and macOS CI run)
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -71,8 +71,8 @@ Every later intent depends on one command that proves the code is safe to commit
 
 ## Done when
 
-- [ ] `uv sync --frozen` and `bash scripts/check.sh` pass on Windows x64 and macOS arm64 in CI, with `scripts/ain/scan_secrets.py --tracked` as one of its gates
+- [x] `uv sync --frozen` and `bash scripts/check.sh` pass on Windows x64 and macOS arm64 in CI, with `scripts/ain/scan_secrets.py --tracked` as one of its gates
 - [x] Each of the five tests above failed first (red run saved) and passes now
 - [x] `uv run dlpp` and `uv run dataloaderpp` start and exit 0 with a "not built yet" message
 - [x] ARCHITECTURE layer table matches `.importlinter`; TEST_PLAN §3 and §4 rows for INT-001 marked built
-- [ ] Intent ledger row INT-001 has the commit; CHANGELOG Unreleased lists the skeleton
+- [x] Intent ledger row INT-001 has the commit; CHANGELOG Unreleased lists the skeleton
