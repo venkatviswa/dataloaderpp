@@ -53,7 +53,7 @@ Part 2, `data.duckdb`:
 
 ## Open questions
 
-- [ ] May DuckDB be added as a runtime dependency for part 2?
+- [x] May DuckDB be added as a runtime dependency for part 2? Yes: Venkat, Dec 13, 2026, "Add both" (DuckDB and Polars).
 
 ## Files that change
 
@@ -78,7 +78,8 @@ Part 2, `data.duckdb`:
 
 ## Departures
 
-- None.
+- Polars moved to the runtime dependencies with DuckDB, on the same answer ("Add both"); INT-009 onward use it.
+- DuckDB can read and write files only inside the workspace's own `artifacts/` and `tmp/` (`allowed_directories`, then external access off and configuration locked). Polars and DuckDB hand tables to each other through Parquet files there, because in-memory exchange needs pyarrow, which is not a dependency.
 
 ## Tests first
 
@@ -94,12 +95,12 @@ Part 2, `data.duckdb`:
 
 ## Done when
 
-- [ ] Workspaces live in `clients/<client-uuid>/workspaces/<workspace-uuid>/` with owner-only permissions, under `DLPP_DATA_DIR` when set, and a custom location returns the STO-09 warning
-- [ ] Each workspace has its own `state.sqlite` with its own schema version, and open refuses a folder whose workspace ID or client disagrees with the index
-- [ ] One client cannot list, open or read another client's workspaces or artifacts (isolation test)
-- [ ] ENC-01 volume check warns when encryption is not confirmed; delete-on-close removes artifacts and `tmp/` on close
-- [ ] `state.sqlite` holds no planted value or secret pattern after a session
-- [ ] One `data.duckdb` per workspace with spill in its `tmp/`, no attach of another database, orphaned spill files removed on open (part 2)
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Workspaces live in `clients/<client-uuid>/workspaces/<workspace-uuid>/` with owner-only permissions, under `DLPP_DATA_DIR` when set, and a custom location returns the STO-09 warning
+- [x] Each workspace has its own `state.sqlite` with its own schema version, and open refuses a folder whose workspace ID or client disagrees with the index
+- [x] One client cannot list, open or read another client's workspaces or artifacts (isolation test)
+- [x] ENC-01 volume check warns when encryption is not confirmed; delete-on-close removes artifacts and `tmp/` on close
+- [x] `state.sqlite` holds no planted value or secret pattern after a session
+- [x] One `data.duckdb` per workspace with spill in its `tmp/`, no attach of another database, orphaned spill files removed on open (part 2)
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
