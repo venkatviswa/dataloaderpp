@@ -5,7 +5,7 @@
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
 - **Status:** in progress
-- **Mockup:** none (the confirm step on the import screen comes with the screen intents)
+- **Mockup:** none
 
 ## Why
 
