@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-04 (exact duplicates by row or business key; survivor and conflicts), §7.1 duplicate rule ("never silently discard a duplicate group with conflicting values"), §7.2 (the `deduplicate_exact` step in the recipe example), AC-02
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 11 of 49
-- **Done on Linux, Windows and macOS run owed:** none
+- **MVP intents done:** 12 of 49
+- **Done on Linux, Windows and macOS run owed:** INT-017
 - **Closed on local checks, CI run owed:** INT-017
 
 ## 0.1.0 Foundation (6 of 8 done)
@@ -22,7 +22,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (5 of 13 done)
+## 0.2.0 Offline studio (6 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 3 | INT-011 Profiling engine | Done | 2026-12-13 | 5e654ac |  |
 | 4 | INT-015 Transform operations | Done | 2026-12-13 | abd50fd |  |
 | 5 | INT-016 Recipe model | Done | 2026-12-13 | 96acde2 |  |
-| 6 | INT-017 Exact duplicates | In progress |  |  |  |
+| 6 | INT-017 Exact duplicates | Done | 2026-12-13 | b64d75a |  |
 | 7 | INT-019 Export, drop/null fields and offline CLI | Not started |  |  |  |
 | 8 | INT-010 XLSX import | Not started |  |  |  |
 | 9 | INT-048 GUI test harness | Not started |  |  |  |
