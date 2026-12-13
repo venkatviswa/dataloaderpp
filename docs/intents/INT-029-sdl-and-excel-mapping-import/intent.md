@@ -17,29 +17,33 @@ Most people moving from Salesforce Data Loader already have `.sdl` mapping files
   - `ImportProblem(code, line)` with the codes below; `MappingImport(mapping, problems, skipped_rows)`.
   - `HeaderMap`: which sheet header stands for each template header, for a sheet that does not use the template's headers; a small JSON file the user writes once and passes again.
   - The Excel template headers: Source Column, Target Object, Target Field, Transform, Constant, Lookup/Translation Key, Notes.
-- `src/dataloaderpp/engines/sdl_import.py`: `parse_sdl(data, *, mapping_id, object, operation, direction, describe=None)`:
+- `src/dataloaderpp/engines/sdl_import.py`: `parse_sdl(data, options, *, describe=None)`, where `ImportOptions` holds the mapping ID, object, operation, upsert key and direction:
   - Java properties lines as Data Loader writes them: `#` and `!` comments, `=` or `:` as the separator, backslash escapes (`\ `, `\:`, `\=`, `\\`, `\t`, `\n`, `\uXXXX`).
   - Import files have the source on the left; `direction="export"` reads the reverse.
   - A source in double quotes is a constant; a constant may fill several comma-separated fields.
-  - A target written as `Relationship:Field` or `Relationship.Field` (Data Loader's external ID syntax) becomes the reference field with a `lookup`, when a describe is given and the relationship has one parent object.
-- `src/dataloaderpp/engines/mapping_sheet.py`: `read_mapping_sheet(source, *, mapping_id, object, operation, headers=None, sheet=None, describe=None)`: one entry per row whose Target Object is the chosen object or blank; rows for other objects are skipped and counted. Values only (formulas read as their saved values), through INT-010's guarded workbook reader; macros are never run.
+  - A target written as `Relationship:Field`, or `Object:Relationship.Field` for a field that can point to several objects (Data Loader's external ID syntax), becomes the reference field with a `lookup` when a describe is given.
+- `src/dataloaderpp/engines/mapping_sheet.py`: `read_mapping_sheet(source, options, *, headers=None, sheet=None)`: one entry per row whose Target Object is the chosen object or blank; rows for other objects are skipped and counted. Values only (formulas read as their saved values), through INT-010's guarded workbook reader; macros are never run.
 - `src/dataloaderpp/engines/xlsx_import.py`: the guarded workbook reader is made public for the sheet import (no behaviour change).
-- `src/dataloaderpp/cli/commands/mapping.py`, `cli/main.py`: `dlpp mapping import FILE --object NAME --operation OP --out MAPPING.json [--format sdl|xlsx] [--direction import|export] [--sheet NAME] [--headers FILE] [--external-id-field NAME] [--mapping-id ID]`. Writes the mapping file to `--out` (never to stdout, since constants can be record values) and prints the entry count, the skipped rows and each problem as its code and line number. Exits 1 when any problem was reported. `cli/exit_codes.py` gains the new errors.
+- `src/dataloaderpp/cli/commands/mapping.py`, `cli/main.py`: `dlpp mapping import FILE --object NAME --operation OP --out MAPPING.json [--format sdl|xlsx] [--direction import|export] [--sheet NAME] [--headers FILE] [--external-id-field NAME] [--mapping-id ID]` (format from the file's suffix unless given; mapping ID defaults to the object and operation, such as `account-insert`). Writes the mapping file to `--out` (never to stdout, since constants can be record values) and prints the entry count, the skipped rows and each problem as its code and line number. Exits 1 when any problem was reported; writes nothing and exits 1 when no entry could be imported. Never overwrites a file. `cli/exit_codes.py` gains the new errors.
 
-Problems (code: meaning; the line or row is left out):
+Errors (nothing is imported): a sheet without a Target Field header or without both Source Column and Constant headers, or with a header matched twice (`mapping_headers_missing`); an `.sdl` file over 1 MiB (`mapping_too_large`); more than 2,000 entries (`mapping_import_too_large`); an output file that already exists (`mapping_out_exists`).
+
+Problems (code: meaning; the line or row is left out, and its number is the file's line or the sheet's row as Excel shows it):
 
 | Code | Meaning |
 |---|---|
 | `line_invalid` | No separator, an empty side, a bad escape or a continued line (`.sdl`) |
 | `name_invalid` | A target or relationship that is not an API name |
 | `columns_to_many_fields` | A column (not a constant) mapped to several comma-separated fields; the spec allows this for constants only |
-| `relationship_unresolved` | `Relationship:Field` with no describe given, an unknown relationship, or a polymorphic one |
+| `relationship_unresolved` | `Relationship:Field` with no describe given, an unknown relationship, a polymorphic one without its object, or an object it cannot point to |
+| `constant_invalid` | An `.sdl` constant with no letter or digit (Data Loader requires one) |
+| `constant_not_allowed` | A constant in a delete mapping (constants are for insert, update and upsert) |
+| `entry_invalid` | An entry the mapping contract refuses: a column named like the lineage column, a name or constant over its length limit |
 | `source_and_constant` | A sheet row with both Source Column and Constant |
 | `no_source` | A sheet row with a target but neither Source Column nor Constant |
 | `no_target` | A sheet row with a source or constant but no Target Field |
 | `transform_not_imported` | A sheet row with a Transform; transforms belong in recipes and are not guessed |
 | `lookup_key_invalid` | A Lookup/Translation Key not written as `Object.Field` |
-| `headers_missing` | The sheet lacks Target Field or Source Column under the template or the given header map (the import stops) |
 
 ## Out of scope
 
@@ -47,6 +51,7 @@ Problems (code: meaning; the line or row is left out):
 - Translation-table keys beyond `Object.Field` (owners, record types): INT-030.
 - Writing a header map from the GUI: INT-031.
 - `.sdl` files from other tools than Salesforce Data Loader; `.xls` (no reader, as decided for INT-010).
+- Reading a describe from the CLI: until INT-032 gives `dlpp mapping` a connected environment and its schema cache, the command imports without one and relationship targets are reported as `relationship_unresolved`. The engines take a describe now.
 
 ## Constraints
 

@@ -163,9 +163,10 @@ def _choose(infos: tuple[SheetInfo, ...], options: XlsxOptions) -> SheetInfo:
     return found[0]
 
 
-def _used_block(rows: list[Sequence[object]]) -> list[list[object]]:
+def _used_block(rows: list[Sequence[object]]) -> tuple[int, list[list[object]]]:
     """The rows between the first and last non-empty ones, cut to the columns between the
-    first and last non-empty ones, every row padded to the same width."""
+    first and last non-empty ones, every row padded to the same width; with the 1-based
+    sheet row the block starts on."""
     filled = [[index for index, value in enumerate(row) if value is not None] for row in rows]
     used = [index for index, cells in enumerate(filled) if cells]
     if not used:
@@ -178,7 +179,7 @@ def _used_block(rows: list[Sequence[object]]) -> list[list[object]]:
     for row in rows[first_row : last_row + 1]:
         cut = list(row[left:right])
         block.append(cut + [None] * (width - len(cut)))
-    return block
+    return first_row + 1, block
 
 
 def _read_rows(book: Any, sheet: SheetInfo) -> list[Sequence[object]]:
@@ -186,6 +187,21 @@ def _read_rows(book: Any, sheet: SheetInfo) -> list[Sequence[object]]:
     # A workbook's stated dimension can be wrong; read every row it holds instead.
     worksheet.reset_dimensions()
     return [tuple(row) for row in worksheet.iter_rows(values_only=True)]
+
+
+def read_used_block(
+    source: Path,
+    options: XlsxOptions,
+    *,
+    max_uncompressed: int = MAX_XLSX_UNCOMPRESSED,
+) -> tuple[SheetInfo, int, list[list[str | None]]]:
+    """The chosen sheet's used block as text, read with the same guards as ``parse_xlsx``,
+    with the 1-based sheet row its first row is on (INT-029 reads mapping sheets with it)."""
+    with _workbook(source, max_uncompressed) as book:
+        sheet = _choose(_infos(book), options)
+        rows = _read_rows(book, sheet)
+    first_row, block = _used_block(rows)
+    return sheet, first_row, [[cell_text(value) for value in row] for row in block]
 
 
 def parse_xlsx(
@@ -200,7 +216,7 @@ def parse_xlsx(
         with _workbook(source, max_uncompressed) as book:
             sheet = _choose(_infos(book), options)
             rows = _read_rows(book, sheet)
-        block = _used_block(rows)
+        _, block = _used_block(rows)
         texts = [[cell_text(value) for value in row] for row in block]
         if options.header:
             header, data = texts[0], texts[1:]
