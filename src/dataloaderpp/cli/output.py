@@ -58,3 +58,27 @@ def write_error(*, exit_code: int, error: str, message: str, json_output: bool) 
 def emit_result(ctx: typer.Context, result: Mapping[str, object], *, text: str) -> None:
     """Print a command's result in the format the global options chose."""
     write_result(result, text=text, json_output=_state(ctx).json_output)
+
+
+def emit_findings(
+    ctx: typer.Context, result: Mapping[str, object], *, text: str, message: str
+) -> None:
+    """Print a result that found problems (exit 1): with ``--json`` one document with
+    ``ok`` false, ``error`` ``findings``, the message and the result; otherwise the text on
+    stdout."""
+    if _state(ctx).json_output:
+        doc = {
+            "ok": False,
+            "exit_code": 1,
+            "error": "findings",
+            "message": message,
+            "result": dict(result),
+        }
+        sys.stdout.write(json.dumps(doc, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(text + "\n")
+
+
+def plural(count: int, noun: str) -> str:
+    """``count`` and ``noun``, with an s unless the count is one: "1 row", "2 rows"."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"

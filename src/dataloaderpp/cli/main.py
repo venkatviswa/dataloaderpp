@@ -20,7 +20,17 @@ from typing import Annotated
 import typer
 
 from dataloaderpp.bootstrap import build_cli_services
-from dataloaderpp.cli.commands import clients, environments, workspaces
+from dataloaderpp.cli.commands import (
+    clients,
+    diffs,
+    environments,
+    exports,
+    imports,
+    profiles,
+    recipes,
+    validate,
+    workspaces,
+)
 from dataloaderpp.cli.exit_codes import ExitCode, exit_code_for
 from dataloaderpp.cli.output import CliState, write_error, write_result
 from dataloaderpp.core.errors import DataLoaderError
@@ -90,6 +100,12 @@ def build_app() -> typer.Typer:
     app.add_typer(clients.app, name="client")
     app.add_typer(environments.app, name="env")
     app.add_typer(workspaces.app, name="workspace")
+    app.command("import")(imports.import_file)
+    app.command("profile")(profiles.profile_table)
+    app.add_typer(recipes.app, name="recipe")
+    app.command("validate")(validate.validate)
+    app.command("diff")(diffs.diff)
+    app.command("export")(exports.export)
     return app
 
 

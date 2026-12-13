@@ -70,6 +70,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "export_folder_missing": ExitCode.REFUSED,
     "export_no_columns": ExitCode.REFUSED,
     "export_column_type": ExitCode.REFUSED,
+    "diff_not_a_table": ExitCode.REFUSED,
+    "diff_lineage": ExitCode.REFUSED,
 }
 
 

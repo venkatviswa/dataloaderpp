@@ -12,11 +12,13 @@ from typing import Annotated, Final
 
 import typer
 
-from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.cli.commands._shared import (
+    ClientOpt,
+    UnassignedOpt,
     confirm_archive,
     find_client,
     find_workspace,
+    scope_of,
     workspaces,
 )
 from dataloaderpp.cli.output import emit_result, state_of
@@ -29,21 +31,9 @@ VISIBLE_WARNING: Final = (
 
 app = typer.Typer(help="Workspaces of a client, or of Unassigned.", no_args_is_help=True)
 
-ClientOpt = Annotated[
-    str | None, typer.Option("--client", help="Client ID, or the exact name of an active client.")
-]
-UnassignedOpt = Annotated[
-    bool, typer.Option("--unassigned", help="Workspaces that belong to no client.")
-]
 WorkspaceArg = Annotated[
     str, typer.Argument(help="Workspace ID, or the exact name of an active workspace.")
 ]
-
-
-def _scope(service: RegistryService, client_ref: str | None, unassigned: bool) -> str | None:
-    if (client_ref is None) == (not unassigned):
-        raise typer.BadParameter("Give exactly one of --client and --unassigned.")
-    return None if client_ref is None else find_client(service, client_ref).id
 
 
 def _line(workspace: Workspace) -> str:
@@ -74,7 +64,7 @@ def create(
     """Create a workspace."""
     retention = Retention.DELETE_ON_CLOSE if delete_on_close else Retention.KEEP
     with workspaces(ctx) as (registry, service):
-        client_id = _scope(registry, client_ref, unassigned)
+        client_id = scope_of(registry, client_ref, unassigned)
         created = service.create(client_id, name, folder=path, retention=retention)
     warnings = [w.value for w in created.warnings]
     if (
@@ -100,7 +90,7 @@ def list_workspaces(
 ) -> None:
     """List the workspaces of one scope."""
     with workspaces(ctx) as (registry, service):
-        client_id = _scope(registry, client_ref, unassigned)
+        client_id = scope_of(registry, client_ref, unassigned)
         found = service.list(client_id, include_archived=include_archived)
     text = "\n".join(_line(w) for w in found) if found else "No workspaces."
     emit_result(ctx, {"workspaces": [w.model_dump(mode="json") for w in found]}, text=text)
@@ -115,7 +105,7 @@ def show(
 ) -> None:
     """Show one workspace and its folder."""
     with workspaces(ctx) as (registry, service):
-        client_id = _scope(registry, client_ref, unassigned)
+        client_id = scope_of(registry, client_ref, unassigned)
         workspace = find_workspace(service, workspace_ref, client_id, include_archived=True)
     emit_result(ctx, _one(workspace), text=f"{_line(workspace)}\n{workspace.folder}")
 
@@ -130,7 +120,7 @@ def archive(
 ) -> None:
     """Archive a workspace. Its folder and files stay where they are."""
     with workspaces(ctx) as (registry, service):
-        client_id = _scope(registry, client_ref, unassigned)
+        client_id = scope_of(registry, client_ref, unassigned)
         workspace = find_workspace(service, workspace_ref, client_id)
         confirm_archive(ctx, kind="workspace", name=workspace.display_name, yes=yes)
         archived = service.archive(workspace.id, active_client=client_id)

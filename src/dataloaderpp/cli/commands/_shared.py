@@ -1,6 +1,9 @@
 """Helpers the command groups share (INT-047): opening services, finding a record by ID
 or name, and typed confirmation.
 
+The data commands (INT-050) name a workspace and its scope the same way as `dlpp
+workspace`: ``--workspace`` with exactly one of ``--client`` and ``--unassigned``.
+
 A record on the command line is its ID or the exact name of an active one, compared by the
 registry's name key. An unknown name refuses with the registry's own not-found error, which
 names the kind of record and never the name typed.
@@ -11,13 +14,19 @@ from __future__ import annotations
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Final
+from pathlib import Path
+from typing import Annotated, Final
 
 import typer
 
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.workspaces import WorkspaceService
-from dataloaderpp.bootstrap import registry_service, workspace_services
+from dataloaderpp.bootstrap import (
+    OfflineServices,
+    offline_services,
+    registry_service,
+    workspace_services,
+)
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import state_of, write_error
 from dataloaderpp.core.registry import (
@@ -33,6 +42,17 @@ _CLIENT_PREFIX: Final = "client_"
 _FAMILY_PREFIX: Final = "family_"
 _ENV_PREFIX: Final = "env_"
 _WORKSPACE_PREFIX: Final = "ws_"
+
+ClientOpt = Annotated[
+    str | None, typer.Option("--client", help="Client ID, or the exact name of an active client.")
+]
+UnassignedOpt = Annotated[
+    bool, typer.Option("--unassigned", help="Workspaces that belong to no client.")
+]
+WorkspaceOpt = Annotated[
+    str,
+    typer.Option("--workspace", help="Workspace ID, or the exact name of an active workspace."),
+]
 
 
 @contextmanager
@@ -117,6 +137,32 @@ def find_workspace(
         if workspace.active and name_key(workspace.display_name) == key:
             return workspace
     raise WorkspaceNotFoundError
+
+
+def scope_of(service: RegistryService, client_ref: str | None, unassigned: bool) -> str | None:
+    """The client ID that ``--client`` names, or None for ``--unassigned``; exactly one of
+    the two must be given."""
+    if (client_ref is None) == (not unassigned):
+        raise typer.BadParameter("Give exactly one of --client and --unassigned.")
+    return None if client_ref is None else find_client(service, client_ref).id
+
+
+@contextmanager
+def offline(
+    ctx: typer.Context, workspace_ref: str, client_ref: str | None, unassigned: bool
+) -> Iterator[tuple[OfflineServices, Workspace, str | None]]:
+    """Every offline service, the workspace the options name and its client ID."""
+    with offline_services(state_of(ctx).environ) as services:
+        client_id = scope_of(services.registry, client_ref, unassigned)
+        workspace = find_workspace(services.workspaces, workspace_ref, client_id)
+        yield services, workspace, client_id
+
+
+def read_limited(path: Path, limit: int) -> bytes:
+    """At most ``limit`` + 1 bytes of ``path``, so a file over the limit is refused by its
+    reader without being read whole."""
+    with path.open("rb") as handle:
+        return handle.read(limit + 1)
 
 
 def is_terminal() -> bool:

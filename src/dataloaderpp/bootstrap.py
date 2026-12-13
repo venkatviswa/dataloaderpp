@@ -9,6 +9,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from dataloaderpp.application.diffs import DiffService
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
@@ -117,3 +118,43 @@ def export_service(environ: Mapping[str, str] | None = None) -> Iterator[ExportS
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield ExportService(workspaces, files)
+
+
+@contextmanager
+def diff_service(environ: Mapping[str, str] | None = None) -> Iterator[DiffService]:
+    """Open the registry and yield the diff service over the data folder; closes on exit."""
+    with offline_services(environ) as services:
+        yield services.diffs
+
+
+@dataclass(frozen=True, slots=True)
+class OfflineServices:
+    """Every offline service over one registry connection, for the CLI's data commands
+    (INT-050) and the parity suite."""
+
+    registry: RegistryService
+    workspaces: WorkspaceService
+    imports: ImportService
+    profiles: ProfileService
+    recipes: RecipeService
+    exports: ExportService
+    diffs: DiffService
+
+
+@contextmanager
+def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[OfflineServices]:
+    """Open the registry once and yield every offline service; closes on exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(data_dir(env))
+        workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        yield OfflineServices(
+            registry=registry,
+            workspaces=workspaces,
+            imports=ImportService(workspaces, files),
+            profiles=ProfileService(workspaces, files),
+            recipes=RecipeService(workspaces, files),
+            exports=ExportService(workspaces, files),
+            diffs=DiffService(workspaces, files),
+        )
