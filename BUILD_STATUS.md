@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 16 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051
+- **MVP intents done:** 17 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -22,7 +22,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (10 of 15 done)
+## 0.2.0 Offline studio (11 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -36,7 +36,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 8 | INT-050 Offline CLI commands | Done | 2026-12-13 | 0845f44 |  |
 | 9 | INT-010 XLSX import | Done | 2026-12-13 | 2f39c35 |  |
 | 10 | INT-051 Delimiter guess and Parquet import | Done | 2026-12-13 | d2febc7 |  |
-| 11 | INT-048 GUI test harness | Not started |  |  |  |
+| 11 | INT-048 GUI test harness | Done | 2026-12-13 | 5179071 |  |
 | 12 | INT-012 Desktop shell | Not started |  |  | Mockup 01 |
 | 13 | INT-013 Environment Manager dock (offline) | Not started |  |  | Mockup 02 |
 | 14 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
