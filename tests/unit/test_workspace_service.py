@@ -15,7 +15,12 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import workspace_services
 from dataloaderpp.core.models import Artifact, Classification, new_id
 from dataloaderpp.core.redaction import Redactor, configure_logging
-from dataloaderpp.core.registry import RecentKind, RegistryArchivedError, RegistryStatus
+from dataloaderpp.core.registry import (
+    RecentKind,
+    RegistryArchivedError,
+    RegistryConflictError,
+    RegistryStatus,
+)
 from dataloaderpp.core.workspace import (
     Retention,
     VolumeStatus,
@@ -246,3 +251,59 @@ def test_bootstrap_wires_the_data_folder(tmp_path: Path) -> None:
     assert Path(workspace.folder).is_relative_to(tmp_path / "clients")
     with workspace_services(environ) as (_, workspaces):
         assert workspaces.list(client.id) == [workspace]
+
+
+# INT-047: assign (ENV-09)
+
+
+def test_assign_moves_a_default_workspace(setup: Setup) -> None:
+    client = setup.registry.create_client("Acme")
+    created = setup.service.create(None, "Offline")
+    content = b"x\n"
+    artifact = _artifact(content)
+    setup.service.add_artifact(created.workspace.id, artifact, content, active_client=None)
+    moved = setup.service.assign(created.workspace.id, client.id)
+    assert moved.client_id == client.id
+    assert moved.folder == setup.store.default_folder(client.id, created.workspace.id)
+    assert not Path(created.workspace.folder).exists()
+    assert setup.service.list(None) == []
+    assert setup.service.list(client.id) == [moved]
+    opened = setup.service.open(moved.id, active_client=client.id)
+    assert opened.workspace == moved
+    assert setup.service.read_artifact(moved.id, artifact.id, active_client=client.id) == content
+
+
+def test_assign_keeps_a_custom_folder(setup: Setup, tmp_path: Path) -> None:
+    client = setup.registry.create_client("Acme")
+    folder = str(tmp_path / "chosen")
+    created = setup.service.create(None, "Offline", folder=folder)
+    moved = setup.service.assign(created.workspace.id, client.id)
+    assert moved.folder == created.workspace.folder
+    assert setup.store.read_state(moved.folder).client_id == client.id
+
+
+def test_assign_refuses_assigned_archived_and_bad_clients(setup: Setup) -> None:
+    a = setup.registry.create_client("A")
+    b = setup.registry.create_client("B")
+    owned = setup.service.create(a.id, "Q4").workspace
+    with pytest.raises(WorkspaceScopeError):
+        setup.service.assign(owned.id, b.id)
+    loose = setup.service.create(None, "Loose").workspace
+    setup.registry.archive_client(b.id)
+    with pytest.raises(RegistryArchivedError):
+        setup.service.assign(loose.id, b.id)
+    setup.service.archive(loose.id, active_client=None)
+    with pytest.raises(RegistryArchivedError):
+        setup.service.assign(loose.id, a.id)
+
+
+def test_assign_rolls_back_on_a_name_clash(setup: Setup) -> None:
+    client = setup.registry.create_client("Acme")
+    setup.service.create(client.id, "Q4")
+    loose = setup.service.create(None, "q4").workspace
+    with pytest.raises(RegistryConflictError):
+        setup.service.assign(loose.id, client.id)
+    assert Path(loose.folder).is_dir()
+    assert setup.store.read_state(loose.folder).client_id is None
+    assert setup.service.list(None) == [loose]
+    assert setup.service.open(loose.id, active_client=None).workspace == loose

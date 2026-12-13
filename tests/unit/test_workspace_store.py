@@ -195,3 +195,49 @@ def test_state_rows_are_never_deleted(store: FileWorkspaceStore, state: Workspac
     store.put_artifact(str(folder), _artifact(b"one"), b"one")
     with closing(sqlite3.connect(folder / STATE_FILE)) as raw, pytest.raises(sqlite3.Error):
         raw.execute("DELETE FROM artifacts")
+
+
+# INT-047: reassign moves an Unassigned workspace to a client (ENV-09)
+
+
+def test_reassign_moves_the_folder_and_state(store: FileWorkspaceStore) -> None:
+    workspace_id = new_workspace_id()
+    client_id = new_client_id()
+    old = store.default_folder(None, workspace_id)
+    store.create(old, WorkspaceState(workspace_id=workspace_id, client_id=None, schema_version=1))
+    content = b"a,b\n1,2\n"
+    artifact = _artifact(content)
+    store.put_artifact(old, artifact, content)
+    new = store.default_folder(client_id, workspace_id)
+    store.reassign(old, client_id, new)
+    assert not Path(old).exists()
+    assert store.read_state(new).client_id == client_id
+    assert store.read_artifact(new, artifact.id) == content
+    if POSIX:
+        assert stat.S_IMODE(Path(new).parent.stat().st_mode) == 0o700
+
+
+def test_reassign_in_place(store: FileWorkspaceStore, tmp_path: Path) -> None:
+    workspace_id = new_workspace_id()
+    client_id = new_client_id()
+    folder = str(tmp_path / "chosen")
+    store.create(
+        folder, WorkspaceState(workspace_id=workspace_id, client_id=None, schema_version=1)
+    )
+    store.reassign(folder, client_id, None)
+    assert store.read_state(folder).client_id == client_id
+    store.reassign(folder, None, None)
+    assert store.read_state(folder).client_id is None
+
+
+def test_reassign_refuses_a_taken_target(store: FileWorkspaceStore, tmp_path: Path) -> None:
+    workspace_id = new_workspace_id()
+    old = store.default_folder(None, workspace_id)
+    store.create(old, WorkspaceState(workspace_id=workspace_id, client_id=None, schema_version=1))
+    taken = tmp_path / "taken"
+    taken.mkdir()
+    with pytest.raises(FileExistsError):
+        store.reassign(old, new_client_id(), str(taken))
+    assert store.read_state(old).client_id is None
+    with pytest.raises(FileNotFoundError):
+        store.reassign(str(tmp_path / "missing"), new_client_id(), None)

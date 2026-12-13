@@ -123,9 +123,7 @@ class FileWorkspaceStore:
         if root.exists() and any(root.iterdir()):
             msg = "The chosen folder is not empty."
             raise FileExistsError(msg)
-        for parent in reversed(root.parents):
-            if parent.is_relative_to(self._root) and not parent.exists():
-                _owner_only_dir(parent)
+        self._make_parents(root)
         _owner_only_dir(root)
         _owner_only_dir(root / ARTIFACTS)
         _owner_only_dir(root / TMP)
@@ -158,6 +156,36 @@ class FileWorkspaceStore:
             msg = "The workspace state file is empty."
             raise FileNotFoundError(msg)
         return WorkspaceState(workspace_id=row[0], client_id=row[1], schema_version=version)
+
+    def _make_parents(self, root: Path) -> None:
+        for parent in reversed(root.parents):
+            if parent.is_relative_to(self._root) and not parent.exists():
+                _owner_only_dir(parent)
+
+    def _set_client(self, folder: Path, client_id: str | None) -> None:
+        with _connect(folder / STATE_FILE) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute("UPDATE workspace SET client_id = ? WHERE id = 1", (client_id,))
+
+    def reassign(self, folder: str, client_id: str | None, new_folder: str | None) -> None:
+        """Record ``client_id`` in the folder's state, moving the folder to ``new_folder``
+        first when one is given. A failed state write moves the folder back."""
+        source = Path(folder)
+        self._state_path(folder)
+        target = source if new_folder is None else Path(new_folder)
+        if target != source:
+            if target.exists():
+                msg = "The workspace's new folder already exists."
+                raise FileExistsError(msg)
+            self._make_parents(target)
+            source.rename(target)
+        try:
+            self._set_client(target, client_id)
+        except BaseException:
+            if target != source:
+                target.rename(source)
+            raise
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP

@@ -143,6 +143,10 @@ class WorkspaceService:
         )
         return CreatedWorkspace(workspace, warnings)
 
+    def get(self, workspace_id: str, *, active_client: str | None) -> Workspace:
+        """One workspace of the active client (or of Unassigned)."""
+        return self._scoped(workspace_id, active_client)
+
     def list(self, client_id: str | None, *, include_archived: bool = False) -> list[Workspace]:
         """Workspaces of the active client only (or of Unassigned)."""
         return self._index.list_workspaces(client_id, include_archived=include_archived)
@@ -207,6 +211,34 @@ class WorkspaceService:
         )
         self._log("closed", workspace_id=workspace.id, removed=removed)
         return removed
+
+    def assign(self, workspace_id: str, client_id: str) -> Workspace:
+        """Give an Unassigned workspace to a client (ENV-09). A workspace in the default
+        location moves under the client's folder; a chosen folder stays where it is. A
+        workspace that already has a client is refused as if it did not exist."""
+        workspace = self._active(workspace_id, None)
+        self._check_client(client_id)
+        state = self._store.read_state(workspace.folder)
+        if state.workspace_id != workspace.id or state.client_id is not None:
+            raise WorkspaceMismatchError
+        new_folder = (
+            self._store.default_folder(client_id, workspace.id)
+            if workspace.location is WorkspaceLocation.DEFAULT
+            else None
+        )
+        assigned = parse_contract(
+            Workspace,
+            workspace.model_dump()
+            | {"client_id": client_id, "folder": new_folder or workspace.folder},
+        )
+        self._store.reassign(workspace.folder, client_id, new_folder)
+        try:
+            self._index.assign_workspace(assigned)
+        except BaseException:
+            self._store.reassign(assigned.folder, None, workspace.folder if new_folder else None)
+            raise
+        self._log("assigned", workspace_id=workspace.id, client_id=client_id)
+        return assigned
 
     def archive(self, workspace_id: str, *, active_client: str | None) -> Workspace:
         """Archive keeps the folder and its files; the workspace leaves the list."""

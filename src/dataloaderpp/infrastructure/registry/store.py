@@ -407,6 +407,18 @@ class SqliteRegistry:
         if changed == 0:
             raise WorkspaceNotFoundError
 
+    def assign_workspace(self, workspace: Workspace) -> None:
+        """Give an Unassigned workspace its client and folder (ENV-09). A workspace that
+        already has a client is never moved, so it reads as not found here."""
+        changed = self._write(
+            "client",
+            "UPDATE workspaces SET client_id = :client_id, scope_key = :scope_key, "
+            "folder = :folder WHERE id = :id AND client_id IS NULL",
+            self._workspace_params(workspace),
+        )
+        if changed == 0:
+            raise WorkspaceNotFoundError
+
     _WORKSPACE_COLUMNS: Final = (
         "id, client_id, display_name, location, folder, retention, status, created_at, archived_at"
     )

@@ -16,7 +16,8 @@ from typing import Final
 import typer
 
 from dataloaderpp.application.environments import RegistryService
-from dataloaderpp.bootstrap import registry_service
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.bootstrap import registry_service, workspace_services
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import state_of, write_error
 from dataloaderpp.core.registry import (
@@ -26,10 +27,12 @@ from dataloaderpp.core.registry import (
     RegistryNotFoundError,
     name_key,
 )
+from dataloaderpp.core.workspace import Workspace, WorkspaceNotFoundError
 
 _CLIENT_PREFIX: Final = "client_"
 _FAMILY_PREFIX: Final = "family_"
 _ENV_PREFIX: Final = "env_"
+_WORKSPACE_PREFIX: Final = "ws_"
 
 
 @contextmanager
@@ -37,6 +40,13 @@ def registry(ctx: typer.Context) -> Iterator[RegistryService]:
     """The registry service over the data folder ``main`` was given."""
     with registry_service(state_of(ctx).environ) as service:
         yield service
+
+
+@contextmanager
+def workspaces(ctx: typer.Context) -> Iterator[tuple[RegistryService, WorkspaceService]]:
+    """The registry and workspace services over the data folder ``main`` was given."""
+    with workspace_services(state_of(ctx).environ) as services:
+        yield services
 
 
 def _is_id(ref: str, prefix: str) -> bool:
@@ -93,6 +103,20 @@ def find_environment(service: RegistryService, refs: list[str]) -> Environment:
         if name_key(environment.alias) == key:
             return environment
     raise RegistryNotFoundError("environment")
+
+
+def find_workspace(
+    service: WorkspaceService, ref: str, client_id: str | None, *, include_archived: bool = False
+) -> Workspace:
+    """The workspace with ID ``ref`` in this scope, or its active workspace named ``ref``.
+    A workspace of another scope is refused as if it did not exist (ENV-09)."""
+    if _is_id(ref, _WORKSPACE_PREFIX):
+        return service.get(ref, active_client=client_id)
+    key = name_key(ref)
+    for workspace in service.list(client_id, include_archived=include_archived):
+        if workspace.active and name_key(workspace.display_name) == key:
+            return workspace
+    raise WorkspaceNotFoundError
 
 
 def is_terminal() -> bool:

@@ -425,3 +425,42 @@ def test_unknown_workspace(store: SqliteRegistry) -> None:
         store.get_workspace("ws_" + "0" * 32)
     with pytest.raises(WorkspaceNotFoundError):
         store.update_workspace(_workspace(None))
+
+
+# INT-047: assigning an Unassigned workspace to a client (ENV-09)
+
+
+def test_assign_workspace_moves_scope_and_folder(store: SqliteRegistry) -> None:
+    client = _client("Acme")
+    store.add_client(client)
+    workspace = _workspace(None, "Offline")
+    store.add_workspace(workspace)
+    moved = workspace.model_copy(update={"client_id": client.id, "folder": "/data/moved"})
+    store.assign_workspace(moved)
+    assert store.get_workspace(workspace.id) == moved
+    assert store.list_workspaces(None, include_archived=False) == []
+    assert store.list_workspaces(client.id, include_archived=False) == [moved]
+
+
+def test_assign_refuses_an_assigned_workspace(store: SqliteRegistry) -> None:
+    a = _client("A")
+    b = _client("B")
+    store.add_client(a)
+    store.add_client(b)
+    workspace = _workspace(a.id)
+    store.add_workspace(workspace)
+    with pytest.raises(WorkspaceNotFoundError):
+        store.assign_workspace(workspace.model_copy(update={"client_id": b.id}))
+    assert store.get_workspace(workspace.id).client_id == a.id
+
+
+def test_assign_keeps_names_unique(store: SqliteRegistry) -> None:
+    client = _client("Acme")
+    store.add_client(client)
+    store.add_workspace(_workspace(client.id, "Q4"))
+    workspace = _workspace(None, "q4")
+    store.add_workspace(workspace)
+    with pytest.raises(RegistryConflictError):
+        store.assign_workspace(workspace.model_copy(update={"client_id": client.id}))
+    with pytest.raises(RegistryNotFoundError):
+        store.assign_workspace(workspace.model_copy(update={"client_id": new_client_id()}))

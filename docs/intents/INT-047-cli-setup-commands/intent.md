@@ -85,12 +85,12 @@ Part 2:
 
 ## Done when
 
-- [ ] `dlpp client`, `dlpp env` and `dlpp workspace` work in text and JSON over the same services, with parity tests
-- [ ] Archive asks for typed confirmation in a terminal, needs `--yes` otherwise, and never cascades
-- [ ] A second active production in one org family is refused from the CLI with exit 3
-- [ ] `dlpp env list` shows connection state, verified org ID and the production or read-only marking, and never a token or secret reference
-- [ ] `dlpp workspace list` is client-scoped, `assign` moves an Unassigned workspace to a client, and `--path` prints the STO-09 warning
-- [ ] The AC-38 two-client scan passes
+- [x] `dlpp client`, `dlpp env` and `dlpp workspace` work in text and JSON over the same services, with parity tests
+- [x] Archive asks for typed confirmation in a terminal, needs `--yes` otherwise, and never cascades
+- [x] A second active production in one org family is refused from the CLI with exit 3
+- [x] `dlpp env list` shows connection state, verified org ID and the production or read-only marking, and never a token or secret reference
+- [x] `dlpp workspace list` is client-scoped, `assign` moves an Unassigned workspace to a client, and `--path` prints the STO-09 warning
+- [x] The AC-38 two-client scan passes
 - [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
