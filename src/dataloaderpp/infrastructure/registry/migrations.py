@@ -1,0 +1,98 @@
+"""Schema migrations for registry.sqlite (INT-006, STO-05).
+
+Each entry upgrades the file by one version and runs in one transaction with the
+``PRAGMA user_version`` change. Entries are never edited once released; a change is a new
+entry. A file newer than this list is refused, never downgraded.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+_ACTIVE = "status = 'active'"
+
+V1: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE clients (
+        id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        archived_at TEXT,
+        CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+    ) STRICT
+    """,
+    f"CREATE UNIQUE INDEX clients_active_name ON clients (name_key) WHERE {_ACTIVE}",
+    """
+    CREATE TABLE org_families (
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL REFERENCES clients (id) ON DELETE RESTRICT,
+        display_name TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        archived_at TEXT,
+        CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+    ) STRICT
+    """,
+    "CREATE INDEX org_families_client ON org_families (client_id)",
+    "CREATE UNIQUE INDEX org_families_active_name "
+    f"ON org_families (client_id, name_key) WHERE {_ACTIVE}",
+    """
+    CREATE TABLE environments (
+        id TEXT PRIMARY KEY,
+        org_family_id TEXT NOT NULL REFERENCES org_families (id) ON DELETE RESTRICT,
+        alias TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        expected_type TEXT NOT NULL
+            CHECK (expected_type IN ('production', 'sandbox', 'developer', 'scratch')),
+        access_policy TEXT NOT NULL CHECK (access_policy IN ('read_only', 'read_write')),
+        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        archived_at TEXT,
+        CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+    ) STRICT
+    """,
+    "CREATE INDEX environments_family ON environments (org_family_id)",
+    "CREATE UNIQUE INDEX environments_active_name "
+    f"ON environments (org_family_id, name_key) WHERE {_ACTIVE}",
+    # ENV-02: at most one active production leaf per org family.
+    "CREATE UNIQUE INDEX environments_one_production ON environments (org_family_id) "
+    f"WHERE expected_type = 'production' AND {_ACTIVE}",
+    # ENV-10: registry rows are archived, never deleted.
+    *(
+        f"CREATE TRIGGER {table}_never_deleted BEFORE DELETE ON {table} "
+        "BEGIN SELECT RAISE(ABORT, 'registry rows are archived, never deleted'); END"
+        for table in ("clients", "org_families", "environments")
+    ),
+    # STO-08: client-scoped recents; scope_key is the client ID or '' for Unassigned.
+    """
+    CREATE TABLE recents (
+        id TEXT PRIMARY KEY,
+        scope_key TEXT NOT NULL,
+        client_id TEXT REFERENCES clients (id) ON DELETE RESTRICT,
+        kind TEXT NOT NULL CHECK (kind IN ('workspace', 'artifact', 'source_file')),
+        ref_id TEXT,
+        source_path TEXT,
+        ref_key TEXT NOT NULL,
+        opened_at TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        CHECK (scope_key = coalesce(client_id, '')),
+        CHECK ((kind = 'source_file') = (source_path IS NOT NULL)),
+        CHECK ((kind = 'source_file') = (ref_id IS NULL))
+    ) STRICT
+    """,
+    "CREATE UNIQUE INDEX recents_item ON recents (scope_key, kind, ref_key)",
+    """
+    CREATE TABLE app_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        remember_recents INTEGER NOT NULL DEFAULT 1 CHECK (remember_recents IN (0, 1))
+    ) STRICT
+    """,
+    "INSERT INTO app_settings (id) VALUES (1)",
+)
+
+#: Every migration in order; the schema version is its length.
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1,)
+SCHEMA_VERSION: Final = len(MIGRATIONS)

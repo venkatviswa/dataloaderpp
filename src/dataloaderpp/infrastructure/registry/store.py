@@ -1,0 +1,366 @@
+"""``SqliteRegistry``: the only code that opens registry.sqlite (INT-006, STO-05, ENV-02, ENV-10).
+
+Foreign keys are on for every connection, each public method is one transaction, and the
+schema rules live in the database: case-blind unique names among active siblings, at
+most one active production environment per family, and triggers that refuse to delete a
+registry row. Errors name the kind of record and the rule, never a name.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import sqlite3
+import sys
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final, Self
+
+from dataloaderpp.core.registry import (
+    Client,
+    Environment,
+    OrgFamily,
+    RecentEntry,
+    RegistryConflictError,
+    RegistryNotFoundError,
+    RegistryVersionError,
+    name_key,
+)
+from dataloaderpp.infrastructure.locations import data_dir
+from dataloaderpp.infrastructure.registry.migrations import MIGRATIONS, SCHEMA_VERSION
+
+REGISTRY_FILE: Final = "registry.sqlite"
+
+_CONFLICTS: Final = {
+    "environments_one_production": "This org family already has an active production "
+    "environment. Archive it first, or choose another type.",
+    "clients.name_key": "Another active client already has this name.",
+    "org_families.client_id, org_families.name_key": "Another active org family of this "
+    "client already has this name.",
+    "environments.org_family_id, environments.name_key": "Another active environment in "
+    "this org family already has this alias.",
+}
+
+
+def registry_path(environ: Mapping[str, str]) -> Path:
+    """``registry.sqlite`` in the user data folder (or ``DLPP_DATA_DIR``)."""
+    return data_dir(environ) / REGISTRY_FILE
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return None if moment is None else moment.astimezone(UTC).isoformat()
+
+
+def _conflict_message(error: sqlite3.IntegrityError) -> str:
+    text = str(error)
+    if "environments.org_family_id" in text and "name_key" not in text:
+        return _CONFLICTS["environments_one_production"]
+    for key, message in _CONFLICTS.items():
+        if text.endswith(key):
+            return message
+    return "The change breaks a registry rule."
+
+
+def _create_owner_only(path: Path) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.exists():
+        handle = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(handle)
+    if sys.platform != "win32":
+        path.chmod(0o600)
+
+
+class SqliteRegistry:
+    """The registry store over one ``registry.sqlite`` file."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._db = connection
+
+    @classmethod
+    def open(cls, path: Path) -> Self:
+        """Open or create the file and bring it to the current schema version."""
+        _create_owner_only(path)
+        connection = sqlite3.connect(path, isolation_level=None)
+        try:
+            connection.execute("PRAGMA foreign_keys = ON")
+            store = cls(connection)
+            store._migrate()
+        except BaseException:
+            connection.close()
+            raise
+        return store
+
+    def close(self) -> None:
+        self._db.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def schema_version(self) -> int:
+        return int(self._db.execute("PRAGMA user_version").fetchone()[0])
+
+    def _migrate(self) -> None:
+        found = self.schema_version()
+        if found > SCHEMA_VERSION:
+            raise RegistryVersionError(found, SCHEMA_VERSION)
+        for version in range(found, SCHEMA_VERSION):
+            with self._transaction():
+                for statement in MIGRATIONS[version]:
+                    self._db.execute(statement)
+                self._db.execute(f"PRAGMA user_version = {version + 1}")
+
+    @contextlib.contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            yield self._db
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+        self._db.execute("COMMIT")
+
+    def _write(self, kind: str, sql: str, params: Mapping[str, Any]) -> int:
+        try:
+            with self._transaction() as db:
+                return db.execute(sql, params).rowcount
+        except sqlite3.IntegrityError as error:
+            if "FOREIGN KEY" in str(error):
+                raise RegistryNotFoundError(kind) from None
+            raise RegistryConflictError(_conflict_message(error)) from None
+
+    def _rows(self, sql: str, params: Mapping[str, Any]) -> list[dict[str, Any]]:
+        cursor = self._db.execute(sql, params)
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+    def _one(self, kind: str, sql: str, params: Mapping[str, Any]) -> dict[str, Any]:
+        rows = self._rows(sql, params)
+        if not rows:
+            raise RegistryNotFoundError(kind)
+        return rows[0]
+
+    # Clients
+
+    @staticmethod
+    def _client_params(client: Client) -> dict[str, Any]:
+        return {
+            "id": client.id,
+            "display_name": client.display_name,
+            "name_key": name_key(client.display_name),
+            "status": client.status.value,
+            "created_at": _iso(client.created_at),
+            "archived_at": _iso(client.archived_at),
+        }
+
+    def add_client(self, client: Client) -> None:
+        self._write(
+            "client",
+            "INSERT INTO clients VALUES "
+            "(:id, :display_name, :name_key, :status, :created_at, :archived_at)",
+            self._client_params(client),
+        )
+
+    def update_client(self, client: Client) -> None:
+        changed = self._write(
+            "client",
+            "UPDATE clients SET display_name = :display_name, name_key = :name_key, "
+            "status = :status, archived_at = :archived_at WHERE id = :id",
+            self._client_params(client),
+        )
+        if changed == 0:
+            raise RegistryNotFoundError("client")
+
+    _CLIENT_COLUMNS: Final = "id, display_name, status, created_at, archived_at"
+
+    def get_client(self, client_id: str) -> Client:
+        row = self._one(
+            "client",
+            f"SELECT {self._CLIENT_COLUMNS} FROM clients WHERE id = :id",  # noqa: S608 - fixed columns
+            {"id": client_id},
+        )
+        return Client.model_validate(row)
+
+    def list_clients(self, *, include_archived: bool) -> list[Client]:
+        rows = self._rows(
+            f"SELECT {self._CLIENT_COLUMNS} FROM clients "  # noqa: S608 - fixed columns
+            "WHERE :all OR status = 'active' ORDER BY name_key, created_at",
+            {"all": include_archived},
+        )
+        return [Client.model_validate(row) for row in rows]
+
+    # Org families
+
+    @staticmethod
+    def _family_params(family: OrgFamily) -> dict[str, Any]:
+        return {
+            "id": family.id,
+            "client_id": family.client_id,
+            "display_name": family.display_name,
+            "name_key": name_key(family.display_name),
+            "status": family.status.value,
+            "created_at": _iso(family.created_at),
+            "archived_at": _iso(family.archived_at),
+        }
+
+    def add_family(self, family: OrgFamily) -> None:
+        self._write(
+            "client",
+            "INSERT INTO org_families VALUES "
+            "(:id, :client_id, :display_name, :name_key, :status, :created_at, :archived_at)",
+            self._family_params(family),
+        )
+
+    def update_family(self, family: OrgFamily) -> None:
+        changed = self._write(
+            "org family",
+            "UPDATE org_families SET display_name = :display_name, name_key = :name_key, "
+            "status = :status, archived_at = :archived_at "
+            "WHERE id = :id AND client_id = :client_id",
+            self._family_params(family),
+        )
+        if changed == 0:
+            raise RegistryNotFoundError("org family")
+
+    _FAMILY_COLUMNS: Final = "id, client_id, display_name, status, created_at, archived_at"
+
+    def get_family(self, family_id: str) -> OrgFamily:
+        row = self._one(
+            "org family",
+            f"SELECT {self._FAMILY_COLUMNS} FROM org_families WHERE id = :id",  # noqa: S608 - fixed columns
+            {"id": family_id},
+        )
+        return OrgFamily.model_validate(row)
+
+    def list_families(self, client_id: str, *, include_archived: bool) -> list[OrgFamily]:
+        rows = self._rows(
+            f"SELECT {self._FAMILY_COLUMNS} FROM org_families "  # noqa: S608 - fixed columns
+            "WHERE client_id = :client_id AND (:all OR status = 'active') "
+            "ORDER BY name_key, created_at",
+            {"client_id": client_id, "all": include_archived},
+        )
+        return [OrgFamily.model_validate(row) for row in rows]
+
+    # Environments
+
+    @staticmethod
+    def _environment_params(environment: Environment) -> dict[str, Any]:
+        return {
+            "id": environment.id,
+            "org_family_id": environment.org_family_id,
+            "alias": environment.alias,
+            "name_key": name_key(environment.alias),
+            "expected_type": environment.expected_type.value,
+            "access_policy": environment.access_policy.value,
+            "status": environment.status.value,
+            "created_at": _iso(environment.created_at),
+            "archived_at": _iso(environment.archived_at),
+        }
+
+    def add_environment(self, environment: Environment) -> None:
+        self._write(
+            "org family",
+            "INSERT INTO environments VALUES (:id, :org_family_id, :alias, :name_key, "
+            ":expected_type, :access_policy, :status, :created_at, :archived_at)",
+            self._environment_params(environment),
+        )
+
+    def update_environment(self, environment: Environment) -> None:
+        changed = self._write(
+            "environment",
+            "UPDATE environments SET alias = :alias, name_key = :name_key, "
+            "expected_type = :expected_type, access_policy = :access_policy, "
+            "status = :status, archived_at = :archived_at "
+            "WHERE id = :id AND org_family_id = :org_family_id",
+            self._environment_params(environment),
+        )
+        if changed == 0:
+            raise RegistryNotFoundError("environment")
+
+    _ENVIRONMENT_COLUMNS: Final = (
+        "id, org_family_id, alias, expected_type, access_policy, status, created_at, archived_at"
+    )
+
+    def get_environment(self, environment_id: str) -> Environment:
+        row = self._one(
+            "environment",
+            f"SELECT {self._ENVIRONMENT_COLUMNS} FROM environments WHERE id = :id",  # noqa: S608 - fixed columns
+            {"id": environment_id},
+        )
+        return Environment.model_validate(row)
+
+    def list_environments(self, family_id: str, *, include_archived: bool) -> list[Environment]:
+        rows = self._rows(
+            f"SELECT {self._ENVIRONMENT_COLUMNS} FROM environments "  # noqa: S608 - fixed columns
+            "WHERE org_family_id = :family_id AND (:all OR status = 'active') "
+            "ORDER BY name_key, created_at",
+            {"family_id": family_id, "all": include_archived},
+        )
+        return [Environment.model_validate(row) for row in rows]
+
+    # Recents (STO-08)
+
+    def put_recent(self, entry: RecentEntry, *, keep: int) -> None:
+        """Add or refresh one entry, then keep only the newest ``keep`` in its scope."""
+        scope = entry.client_id or ""
+        params = {
+            "id": entry.id,
+            "scope_key": scope,
+            "client_id": entry.client_id,
+            "kind": entry.kind.value,
+            "ref_id": entry.ref_id,
+            "source_path": entry.source_path,
+            "ref_key": entry.ref_key,
+            "opened_at": _iso(entry.opened_at),
+            "keep": keep,
+        }
+        try:
+            with self._transaction() as db:
+                db.execute(
+                    "INSERT INTO recents VALUES (:id, :scope_key, :client_id, :kind, :ref_id, "
+                    ":source_path, :ref_key, :opened_at, "
+                    "(SELECT coalesce(max(seq), 0) + 1 FROM recents)) "
+                    "ON CONFLICT (scope_key, kind, ref_key) DO UPDATE SET "
+                    "opened_at = excluded.opened_at, seq = excluded.seq",
+                    params,
+                )
+                db.execute(
+                    "DELETE FROM recents WHERE scope_key = :scope_key AND id NOT IN "
+                    "(SELECT id FROM recents WHERE scope_key = :scope_key "
+                    "ORDER BY opened_at DESC, seq DESC LIMIT :keep)",
+                    params,
+                )
+        except sqlite3.IntegrityError:
+            raise RegistryNotFoundError("client") from None
+
+    def list_recents(self, client_id: str | None) -> list[RecentEntry]:
+        rows = self._rows(
+            "SELECT id, client_id, kind, ref_id, source_path, opened_at FROM recents "
+            "WHERE scope_key = :scope_key ORDER BY opened_at DESC, seq DESC",
+            {"scope_key": client_id or ""},
+        )
+        return [RecentEntry.model_validate(row) for row in rows]
+
+    def clear_recents(self, client_id: str | None) -> int:
+        with self._transaction() as db:
+            return db.execute(
+                "DELETE FROM recents WHERE scope_key = :scope_key", {"scope_key": client_id or ""}
+            ).rowcount
+
+    def clear_all_recents(self) -> int:
+        with self._transaction() as db:
+            return db.execute("DELETE FROM recents").rowcount
+
+    def remember_recents(self) -> bool:
+        row = self._db.execute("SELECT remember_recents FROM app_settings WHERE id = 1").fetchone()
+        return bool(row[0])
+
+    def set_remember_recents(self, *, enabled: bool) -> None:
+        with self._transaction() as db:
+            db.execute(
+                "UPDATE app_settings SET remember_recents = :enabled WHERE id = 1",
+                {"enabled": int(enabled)},
+            )

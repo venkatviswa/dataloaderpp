@@ -20,25 +20,27 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-import platformdirs
 import tomli_w
 
 from dataloaderpp.core.errors import ContractError, parse_contract
 from dataloaderpp.core.preferences import Preferences
+from dataloaderpp.infrastructure.locations import APP_FOLDER, config_dir
 
-APP_FOLDER: Final = "DataLoaderPP"
+__all__ = [
+    "APP_FOLDER",
+    "PREFERENCES_FILE",
+    "LoadedPreferences",
+    "PreferencesStore",
+    "preferences_path",
+]
+
 PREFERENCES_FILE: Final = "preferences.toml"
-DATA_DIR_VARIABLE: Final = "DLPP_DATA_DIR"
 
 
 def preferences_path(environ: Mapping[str, str]) -> Path:
     """Where ``preferences.toml`` lives: under ``DLPP_DATA_DIR`` when set, otherwise the
     platform user config folder (local, not roaming, on Windows). Nothing is created."""
-    override = environ.get(DATA_DIR_VARIABLE)
-    if override:
-        return Path(override) / PREFERENCES_FILE
-    folder = platformdirs.user_config_path(APP_FOLDER, appauthor=False, roaming=False)
-    return folder / PREFERENCES_FILE
+    return config_dir(environ) / PREFERENCES_FILE
 
 
 @dataclass(frozen=True, slots=True)

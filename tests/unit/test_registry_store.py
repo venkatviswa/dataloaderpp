@@ -1,0 +1,345 @@
+"""INT-006: registry.sqlite (STO-05, ENV-02, ENV-10, §5.1.1)."""
+
+import sqlite3
+import sys
+from collections.abc import Iterator
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dataloaderpp.core.registry import (
+    AccessPolicy,
+    Client,
+    Environment,
+    ExpectedType,
+    OrgFamily,
+    RecentEntry,
+    RecentKind,
+    RegistryConflictError,
+    RegistryNotFoundError,
+    RegistryStatus,
+    RegistryVersionError,
+    new_client_id,
+    new_environment_id,
+    new_family_id,
+    new_recent_id,
+)
+from dataloaderpp.infrastructure.registry import (
+    REGISTRY_FILE,
+    SCHEMA_VERSION,
+    SqliteRegistry,
+    registry_path,
+)
+
+NOW = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / REGISTRY_FILE
+
+
+@pytest.fixture
+def store(path: Path) -> Iterator[SqliteRegistry]:
+    registry = SqliteRegistry.open(path)
+    try:
+        yield registry
+    finally:
+        registry.close()
+
+
+def _client(name: str = "Acme") -> Client:
+    return Client(id=new_client_id(), display_name=name, created_at=NOW)
+
+
+def _family(client: Client, name: str = "Core CRM") -> OrgFamily:
+    return OrgFamily(id=new_family_id(), client_id=client.id, display_name=name, created_at=NOW)
+
+
+def _env(family: OrgFamily, alias: str, kind: ExpectedType = ExpectedType.SANDBOX) -> Environment:
+    policy = AccessPolicy.READ_ONLY if kind is ExpectedType.PRODUCTION else AccessPolicy.READ_WRITE
+    return Environment(
+        id=new_environment_id(),
+        org_family_id=family.id,
+        alias=alias,
+        expected_type=kind,
+        access_policy=policy,
+        created_at=NOW,
+    )
+
+
+def _archived[T: (Client, OrgFamily, Environment)](record: T) -> T:
+    return record.model_copy(update={"status": RegistryStatus.ARCHIVED, "archived_at": NOW})
+
+
+def test_path_under_the_data_folder(tmp_path: Path) -> None:
+    assert registry_path({"DLPP_DATA_DIR": str(tmp_path)}) == tmp_path / "registry.sqlite"
+
+
+def test_fresh_file_is_migrated(store: SqliteRegistry, path: Path) -> None:
+    assert path.exists()
+    assert store.schema_version() == SCHEMA_VERSION >= 1
+    with closing(sqlite3.connect(path)) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+
+
+def test_reopen_keeps_data(path: Path) -> None:
+    client = _client()
+    first = SqliteRegistry.open(path)
+    first.add_client(client)
+    first.close()
+    second = SqliteRegistry.open(path)
+    try:
+        assert second.get_client(client.id) == client
+    finally:
+        second.close()
+
+
+def test_newer_file_is_refused(path: Path) -> None:
+    SqliteRegistry.open(path).close()
+    with closing(sqlite3.connect(path)) as raw:
+        raw.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    with pytest.raises(RegistryVersionError):
+        SqliteRegistry.open(path)
+
+
+def test_foreign_keys_are_on(store: SqliteRegistry) -> None:
+    orphan = OrgFamily(
+        id=new_family_id(), client_id=new_client_id(), display_name="Lost", created_at=NOW
+    )
+    with pytest.raises(RegistryNotFoundError):
+        store.add_family(orphan)
+
+
+def test_round_trip_of_each_record(store: SqliteRegistry) -> None:
+    client = _client()
+    family = _family(client)
+    env = _env(family, "Prod", ExpectedType.PRODUCTION)
+    store.add_client(client)
+    store.add_family(family)
+    store.add_environment(env)
+    assert store.get_client(client.id) == client
+    assert store.get_family(family.id) == family
+    assert store.get_environment(env.id) == env
+    assert store.list_clients(include_archived=False) == [client]
+    assert store.list_families(client.id, include_archived=False) == [family]
+    assert store.list_environments(family.id, include_archived=False) == [env]
+
+
+def test_missing_record(store: SqliteRegistry) -> None:
+    for getter in (store.get_client, store.get_family, store.get_environment):
+        with pytest.raises(RegistryNotFoundError):
+            getter("client_" + "0" * 32)
+
+
+def test_update_writes_rename_and_archive(store: SqliteRegistry) -> None:
+    client = _client()
+    store.add_client(client)
+    renamed = client.model_copy(update={"display_name": "Acme Holdings"})
+    store.update_client(renamed)
+    assert store.get_client(client.id).display_name == "Acme Holdings"
+    store.update_client(_archived(renamed))
+    assert store.list_clients(include_archived=False) == []
+    assert store.list_clients(include_archived=True)[0].status is RegistryStatus.ARCHIVED
+
+
+def test_update_of_a_missing_record(store: SqliteRegistry) -> None:
+    with pytest.raises(RegistryNotFoundError):
+        store.update_client(_client())
+
+
+def test_active_sibling_names_clash_case_blind(store: SqliteRegistry) -> None:
+    store.add_client(_client("Acme"))
+    with pytest.raises(RegistryConflictError):
+        store.add_client(_client("  ACME "))
+
+
+def test_archived_name_can_be_reused(store: SqliteRegistry) -> None:
+    old = _client("Acme")
+    store.add_client(old)
+    store.update_client(_archived(old))
+    store.add_client(_client("Acme"))
+    assert len(store.list_clients(include_archived=True)) == 2
+
+
+def test_same_name_in_different_parents_is_fine(store: SqliteRegistry) -> None:
+    a, b = _client("A"), _client("B")
+    store.add_client(a)
+    store.add_client(b)
+    store.add_family(_family(a, "Core"))
+    store.add_family(_family(b, "Core"))
+    family = _family(a, "Service")
+    store.add_family(family)
+    store.add_environment(_env(family, "UAT"))
+    with pytest.raises(RegistryConflictError):
+        store.add_environment(_env(family, "uat"))
+
+
+def test_rename_into_a_clash(store: SqliteRegistry) -> None:
+    store.add_client(_client("Acme"))
+    other = _client("Globex")
+    store.add_client(other)
+    with pytest.raises(RegistryConflictError):
+        store.update_client(other.model_copy(update={"display_name": "acme"}))
+    assert store.get_client(other.id).display_name == "Globex"
+
+
+def test_one_active_production_per_family(store: SqliteRegistry) -> None:
+    client = _client()
+    family = _family(client)
+    store.add_client(client)
+    store.add_family(family)
+    prod = _env(family, "Prod", ExpectedType.PRODUCTION)
+    store.add_environment(prod)
+    with pytest.raises(RegistryConflictError) as caught:
+        store.add_environment(_env(family, "Prod 2", ExpectedType.PRODUCTION))
+    assert "production" in caught.value.message
+    store.add_environment(_env(family, "UAT"))
+    store.update_environment(_archived(prod))
+    store.add_environment(_env(family, "New Prod", ExpectedType.PRODUCTION))
+
+
+def test_retyping_into_a_second_production_is_refused(store: SqliteRegistry) -> None:
+    client = _client()
+    family = _family(client)
+    store.add_client(client)
+    store.add_family(family)
+    store.add_environment(_env(family, "Prod", ExpectedType.PRODUCTION))
+    uat = _env(family, "UAT")
+    store.add_environment(uat)
+    with pytest.raises(RegistryConflictError):
+        store.update_environment(uat.model_copy(update={"expected_type": ExpectedType.PRODUCTION}))
+
+
+def test_zero_production_is_fine(store: SqliteRegistry) -> None:
+    client = _client()
+    family = _family(client, "Scratch only")
+    store.add_client(client)
+    store.add_family(family)
+    store.add_environment(_env(family, "Scratch 1", ExpectedType.SCRATCH))
+    store.add_environment(_env(family, "Dev 1", ExpectedType.DEVELOPER))
+
+
+@pytest.mark.parametrize("table", ["clients", "org_families", "environments"])
+def test_rows_are_never_deleted(store: SqliteRegistry, path: Path, table: str) -> None:
+    client = _client()
+    family = _family(client)
+    store.add_client(client)
+    store.add_family(family)
+    store.add_environment(_env(family, "UAT"))
+    store.close()
+    with closing(sqlite3.connect(path)) as raw, pytest.raises(sqlite3.DatabaseError):
+        raw.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table names
+
+
+def test_store_has_no_delete_for_registry_rows() -> None:
+    import inspect
+
+    import dataloaderpp.infrastructure.registry.store as module
+
+    source = inspect.getsource(module).upper()
+    for table in ("CLIENTS", "ORG_FAMILIES", "ENVIRONMENTS"):
+        assert "DELETE FROM " + table not in source  # noqa: S608 - searches source text, runs no SQL
+
+
+def test_failed_change_leaves_nothing(store: SqliteRegistry) -> None:
+    store.add_client(_client("Acme"))
+    with pytest.raises(RegistryConflictError):
+        store.add_client(_client("acme"))
+    assert len(store.list_clients(include_archived=True)) == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_file_is_owner_only(store: SqliteRegistry, path: Path) -> None:
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_lists_are_ordered_by_name(store: SqliteRegistry) -> None:
+    for name in ("globex", "Acme", "initech"):
+        store.add_client(_client(name))
+    assert [c.display_name for c in store.list_clients(include_archived=False)] == [
+        "Acme",
+        "globex",
+        "initech",
+    ]
+
+
+# Recents (STO-08)
+
+
+def _recent(client: Client | None, ref: str, at: datetime) -> RecentEntry:
+    return RecentEntry(
+        id=new_recent_id(),
+        client_id=client.id if client else None,
+        kind=RecentKind.WORKSPACE,
+        ref_id=ref,
+        opened_at=at,
+    )
+
+
+def _ref(n: int) -> str:
+    return f"ws_{n:032x}"
+
+
+def test_recents_are_scoped(store: SqliteRegistry) -> None:
+    a, b = _client("A"), _client("B")
+    store.add_client(a)
+    store.add_client(b)
+    store.put_recent(_recent(a, _ref(1), NOW), keep=20)
+    store.put_recent(_recent(b, _ref(2), NOW), keep=20)
+    store.put_recent(_recent(None, _ref(3), NOW), keep=20)
+    assert [r.ref_id for r in store.list_recents(a.id)] == [_ref(1)]
+    assert [r.ref_id for r in store.list_recents(b.id)] == [_ref(2)]
+    assert [r.ref_id for r in store.list_recents(None)] == [_ref(3)]
+
+
+def test_recents_newest_first_reopen_moves_up_and_cap(store: SqliteRegistry) -> None:
+    client = _client()
+    store.add_client(client)
+    for n in range(5):
+        store.put_recent(_recent(client, _ref(n), NOW + timedelta(minutes=n)), keep=3)
+    assert [r.ref_id for r in store.list_recents(client.id)] == [_ref(4), _ref(3), _ref(2)]
+    store.put_recent(_recent(client, _ref(2), NOW + timedelta(hours=1)), keep=3)
+    assert [r.ref_id for r in store.list_recents(client.id)] == [_ref(2), _ref(4), _ref(3)]
+
+
+def test_source_file_recents_dedupe_by_path(store: SqliteRegistry) -> None:
+    for minute in (1, 2):
+        store.put_recent(
+            RecentEntry(
+                id=new_recent_id(),
+                client_id=None,
+                kind=RecentKind.SOURCE_FILE,
+                source_path="/data/in.csv",
+                opened_at=NOW + timedelta(minutes=minute),
+            ),
+            keep=20,
+        )
+    assert len(store.list_recents(None)) == 1
+
+
+def test_clear_recents_per_scope_and_all(store: SqliteRegistry) -> None:
+    a, b = _client("A"), _client("B")
+    store.add_client(a)
+    store.add_client(b)
+    store.put_recent(_recent(a, _ref(1), NOW), keep=20)
+    store.put_recent(_recent(b, _ref(2), NOW), keep=20)
+    store.put_recent(_recent(None, _ref(3), NOW), keep=20)
+    assert store.clear_recents(a.id) == 1
+    assert store.list_recents(b.id)
+    assert store.clear_all_recents() == 2
+    assert store.list_recents(b.id) == []
+    assert store.list_recents(None) == []
+
+
+def test_remember_recents_setting(store: SqliteRegistry, path: Path) -> None:
+    assert store.remember_recents() is True
+    store.set_remember_recents(enabled=False)
+    store.close()
+    again = SqliteRegistry.open(path)
+    try:
+        assert again.remember_recents() is False
+    finally:
+        again.close()
