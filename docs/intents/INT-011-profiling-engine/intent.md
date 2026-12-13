@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-03, EXP-04, EXP-05 (labels only), EXP-06, §6, §14 (dataset scale), ENC-06
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the engine and service, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
