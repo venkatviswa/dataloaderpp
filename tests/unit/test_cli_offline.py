@@ -112,6 +112,7 @@ def test_import_in_json(cli: Cli) -> None:
     assert result["dataset_id"]
     assert len(result["table_sha256"]) == 64
     assert result["rejected"] == []
+    assert result["format"] == "csv"
 
 
 def test_import_in_text(cli: Cli) -> None:
@@ -140,14 +141,101 @@ def test_malformed_lines_refuse_unless_skipped(cli: Cli, tmp_path: Path) -> None
     assert all(set(r) == {"line", "reason"} for r in result["rejected"])
 
 
-@pytest.mark.parametrize("suffix", [".xlsx", ".xlsm", ".xls"])
-def test_spreadsheets_wait_for_int_010(cli: Cli, tmp_path: Path, suffix: str) -> None:
-    book = tmp_path / f"book{suffix}"
-    book.write_bytes(b"PK\x03\x04")
+def _book(tmp_path: Path, name: str = "book.xlsx") -> Path:
+    from tests.unit._xlsx import workbook
+
+    return workbook(
+        tmp_path / name,
+        [("Notes", [["Note"], ["n"]]), ("Accounts", [["Id", "Name"], ["001", "Ann"]])],
+        hidden=["Notes"],
+    )
+
+
+@pytest.mark.parametrize("suffix", [".xlsx", ".xlsm"])
+def test_import_a_workbook_in_json(cli: Cli, tmp_path: Path, suffix: str) -> None:
+    result = cli.result("import", str(_book(tmp_path, f"book{suffix}")), *SCOPE)
+    assert result["format"] == "xlsx"
+    assert result["sheet"] == {"number": 2, "name": "Accounts"}
+    assert result["rows"] == 1
+    assert result["columns"] == ["Id", "Name"]
+    assert result["rejected"] == []
+    assert cli.artifacts() == 2
+
+
+def test_import_a_workbook_in_text_with_sheet_options(cli: Cli, tmp_path: Path) -> None:
+    book = _book(tmp_path)
+    code, out, _ = cli.run("import", str(book), *SCOPE, "--sheet", "Notes")
+    assert code == 0
+    assert "1 row" in out
+    assert "sheet 1" in out
+    result = cli.result("import", str(book), *SCOPE, "--sheet-number", "2", "--no-header")
+    assert result["rows"] == 2
+    assert result["columns"] == ["column0", "column1"]
+
+
+def test_missing_sheet_is_refused(cli: Cli, tmp_path: Path) -> None:
+    doc = cli.json(
+        "import", str(_book(tmp_path)), *SCOPE, "--sheet-number", "5", code=ExitCode.REFUSED
+    )
+    assert doc["error"] == "xlsx_sheet_not_found"
+    assert "Accounts" not in json.dumps(doc)
+    assert cli.artifacts() == 0
+
+
+def test_old_excel_files_are_refused(cli: Cli, tmp_path: Path) -> None:
+    book = tmp_path / "book.xls"
+    book.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + bytes(512))
     code, _, err = cli.run("import", str(book), *SCOPE)
     assert code == ExitCode.USAGE
-    assert "CSV" in err
+    assert ".xlsx" in err
     assert cli.artifacts() == 0
+
+
+@pytest.mark.parametrize(
+    "option",
+    [["--delimiter", ";"], ["--quote", "'"], ["--encoding", "latin-1"], ["--skip-malformed"]],
+)
+def test_csv_options_with_a_workbook_are_refused(
+    cli: Cli, tmp_path: Path, option: list[str]
+) -> None:
+    code, _, err = cli.run("import", str(_book(tmp_path)), *SCOPE, *option)
+    assert code == ExitCode.USAGE
+    assert "CSV files only" in err
+    assert cli.artifacts() == 0
+
+
+@pytest.mark.parametrize("option", [["--sheet", "Accounts"], ["--sheet-number", "1"]])
+def test_sheet_options_with_a_csv_are_refused(cli: Cli, option: list[str]) -> None:
+    code, _, err = cli.run("import", str(cli.csv), *SCOPE, *option)
+    assert code == ExitCode.USAGE
+    assert "workbooks only" in err
+    assert cli.artifacts() == 0
+
+
+def test_sheet_name_and_number_together_are_refused(cli: Cli, tmp_path: Path) -> None:
+    code, _, err = cli.run(
+        "import", str(_book(tmp_path)), *SCOPE, "--sheet", "Accounts", "--sheet-number", "2"
+    )
+    assert code == ExitCode.USAGE
+    assert "--sheet" in err
+
+
+def test_sheets_lists_a_workbook(cli: Cli, tmp_path: Path) -> None:
+    result = cli.result("sheets", str(_book(tmp_path)))
+    assert result["sheets"] == [
+        {"number": 1, "name": "Notes", "visible": False},
+        {"number": 2, "name": "Accounts", "visible": True},
+    ]
+    code, out, _ = cli.run("sheets", str(_book(tmp_path)))
+    assert code == 0
+    assert "1  Notes (hidden)" in out
+    assert "2  Accounts" in out
+    assert cli.artifacts() == 0
+
+
+def test_sheets_refuses_a_file_that_is_not_a_workbook(cli: Cli) -> None:
+    doc = cli.json("sheets", str(cli.csv), code=ExitCode.REFUSED)
+    assert doc["error"] == "xlsx_invalid"
 
 
 @pytest.mark.parametrize(

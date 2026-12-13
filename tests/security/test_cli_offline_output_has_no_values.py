@@ -70,16 +70,27 @@ def test_no_planted_value_reaches_the_terminal(
     for name, data in (("recipe", RECIPE), ("blocking", BLOCKING), ("broken", BROKEN)):
         files[name] = tmp_path / f"{name}.json"
         files[name].write_text(json.dumps(data), encoding="utf-8")
+    from tests.unit._xlsx import workbook
+
+    book = workbook(
+        tmp_path / "accounts.xlsx",
+        [("Accounts", [["Id", "Name"], ["001", "PlantedRecordValue"], ["002", 1.25]])],
+    )
     capsys.readouterr()
     scope = ["--workspace", "Q4", "--client", "Acme"]
 
     assert main(["--json", "import", str(source), *scope], environ=env) == 0
     table = json.loads(capsys.readouterr().out)["result"]["table_id"]
+    assert main(["--json", "import", str(book), *scope], environ=env) == 0
+    capsys.readouterr()
     assert main(["--json", "recipe", "run", str(files["recipe"]), table, *scope], environ=env) == 0
     cleaned = json.loads(capsys.readouterr().out)["result"]["table_id"]
 
     runs = [
         ["import", str(source), *scope],
+        ["import", str(book), *scope],
+        ["import", str(book), *scope, "--sheet-number", "4"],
+        ["sheets", str(book)],
         ["profile", table, *scope],
         ["recipe", "run", str(files["recipe"]), table, *scope],
         ["recipe", "run", str(files["recipe"]), table, *scope, "--dry-run"],

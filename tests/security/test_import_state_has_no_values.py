@@ -47,3 +47,36 @@ def test_state_holds_no_planted_text(tmp_path: Path) -> None:
     for planted in (*RECORD_VALUES, *COLUMN_NAMES, FILE_NAME, "canary-file-name"):
         assert planted not in dump
     assert state.read_bytes().find(COLUMN_NAMES[0].encode()) == -1
+
+
+SHEET_NAME = "CanarySheetPayroll"
+BOOK_NAME = "canary-book-name-payroll.xlsx"
+
+
+def test_state_holds_no_planted_text_after_xlsx_imports(tmp_path: Path) -> None:
+    """INT-010: no sheet name, column name, value or file name in state.sqlite."""
+    from dataloaderpp.core.imports import XlsxOptions
+    from tests.unit._xlsx import workbook
+
+    book = workbook(
+        tmp_path / BOOK_NAME,
+        [(SHEET_NAME, [list(COLUMN_NAMES), *([value, value] for value in RECORD_VALUES)])],
+    )
+    store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
+    try:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(tmp_path / "data")
+        workspaces = WorkspaceService(store, registry, files, _Volume())
+        client = registry.create_client("Acme")
+        workspace = workspaces.create(client.id, "Q4").workspace
+        imports = ImportService(workspaces, files)
+        imports.import_xlsx(workspace.id, book, XlsxOptions(), active_client=client.id)
+        imports.import_xlsx(
+            workspace.id, book, XlsxOptions(sheet_name=SHEET_NAME), active_client=client.id
+        )
+    finally:
+        store.close()
+    with closing(sqlite3.connect(Path(workspace.folder) / STATE_FILE)) as db:
+        dump = "\n".join(db.iterdump())
+    for planted in (*RECORD_VALUES, *COLUMN_NAMES, SHEET_NAME, BOOK_NAME):
+        assert planted not in dump, planted

@@ -1,9 +1,12 @@
-"""CSV import contracts (INT-009, EXP-01, SPEC §5.2).
+"""CSV and XLSX import contracts (INT-009, INT-010, EXP-01, SPEC §5.2, T-06).
 
 A CSV becomes two immutable artifacts: the source bytes and a parsed table in which every
 value stays text exactly as written. An unquoted empty field is null, a quoted empty field
 is an empty string. Errors and results name line numbers and reason codes, never a line,
 a value, a column name or the file name (§13 Logging).
+
+An XLSX import reads one sheet of a workbook into the same two artifacts. Nothing in a
+workbook runs, and ``state.sqlite`` keeps the sheet's number, never its name.
 
 ``ImportStore`` is the port to the workspace's database, scratch folder and import records;
 only ``infrastructure`` implements it.
@@ -14,7 +17,7 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal, Protocol, Self
+from typing import Any, Final, Literal, Protocol, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -22,6 +25,9 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Artifact, Count, EntityId, Sha256
 
 Encoding = Literal["utf-8", "utf-16", "latin-1"]
+MAX_XLSX_UNCOMPRESSED: Final = 1024 * 1024 * 1024
+MAX_XLSX_ENTRIES: Final = 10_000
+_SHEET_NAME = 31
 _ONE_CHAR = Field(min_length=1, max_length=1)
 _LINE_BREAKS = frozenset("\r\n")
 _SHOWN_LINES = 5
@@ -144,6 +150,112 @@ class CsvReservedColumnError(DataLoaderError):
         super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
 
 
+# XLSX (INT-010)
+
+
+class XlsxOptions(_Contract):
+    """Which sheet to read, by name or 1-based number (hidden sheets counted), never both;
+    neither means the first visible sheet. Every value is read as text."""
+
+    sheet_name: str | None = Field(default=None, min_length=1, max_length=_SHEET_NAME)
+    sheet_number: int | None = Field(default=None, ge=1)
+    header: bool = True
+
+    @model_validator(mode="after")
+    def _one_sheet(self) -> Self:
+        if self.sheet_name is not None and self.sheet_number is not None:
+            msg = "Choose a sheet by name or by number, not both."
+            raise ValueError(msg)
+        return self
+
+
+class SheetInfo(_Contract):
+    """One sheet of a workbook: its 1-based position, name and whether it is visible."""
+
+    number: int = Field(ge=1)
+    name: str = Field(min_length=1, max_length=_SHEET_NAME)
+    visible: bool
+
+
+class ParsedXlsx(_Contract):
+    """What the engine read: the sheet, row count and column names."""
+
+    sheet: SheetInfo
+    rows: Count
+    columns: tuple[str, ...]
+
+
+class XlsxImport(_Contract):
+    """The result of one XLSX import."""
+
+    dataset_id: EntityId
+    source: Artifact
+    table: Artifact
+    sheet: SheetInfo
+    rows: Count
+    columns: tuple[str, ...]
+
+
+class XlsxImportRecord(_Contract):
+    """What ``state.sqlite`` keeps about an XLSX import: no file, sheet or column name."""
+
+    source_artifact_id: EntityId
+    table_artifact_id: EntityId
+    source_sha256: Sha256
+    sheet_number: int = Field(ge=1)
+    header: bool
+    column_count: Count
+    step_version: str = Field(min_length=1, max_length=64)
+    created_at: AwareDatetime
+
+
+class XlsxInvalidError(DataLoaderError):
+    code = "xlsx_invalid"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The file is not a workbook DataLoader++ can read. Excel 97-2003 (.xls) and "
+            "password-protected workbooks are not supported; save the file as .xlsx "
+            "without a password."
+        )
+
+
+class XlsxTooLargeError(DataLoaderError):
+    code = "xlsx_too_large"
+
+    def __init__(self) -> None:
+        super().__init__(
+            f"The workbook unpacks to more than {MAX_XLSX_UNCOMPRESSED // (1024 * 1024)} MiB "
+            f"or holds more than {MAX_XLSX_ENTRIES} parts; nothing was read."
+        )
+
+
+class XlsxSheetNotFoundError(DataLoaderError):
+    code = "xlsx_sheet_not_found"
+
+    def __init__(self, sheet_count: int) -> None:
+        self.sheet_count = sheet_count
+        noun = "sheet" if sheet_count == 1 else "sheets"
+        super().__init__(
+            f"The workbook has no such sheet; it has {sheet_count} {noun}. "
+            "Run dlpp sheets to list them."
+        )
+
+
+class XlsxEmptySheetError(DataLoaderError):
+    code = "xlsx_empty_sheet"
+
+    def __init__(self) -> None:
+        super().__init__("The sheet is empty.")
+
+
+class XlsxReservedColumnError(DataLoaderError):
+    code = "xlsx_reserved_column"
+
+    def __init__(self) -> None:
+        super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
+
+
 # Port
 
 
@@ -154,3 +266,5 @@ class ImportStore(Protocol):
     def scratch(self, folder: str) -> Path: ...
     def record_import(self, folder: str, record: ImportRecord) -> None: ...
     def list_imports(self, folder: str) -> list[ImportRecord]: ...
+    def record_xlsx_import(self, folder: str, record: XlsxImportRecord) -> None: ...
+    def list_xlsx_imports(self, folder: str) -> list[XlsxImportRecord]: ...

@@ -28,6 +28,7 @@ from dataloaderpp.cli.commands import (
     imports,
     profiles,
     recipes,
+    sheets,
     validate,
     workspaces,
 )
@@ -101,6 +102,7 @@ def build_app() -> typer.Typer:
     app.add_typer(environments.app, name="env")
     app.add_typer(workspaces.app, name="workspace")
     app.command("import")(imports.import_file)
+    app.command("sheets")(sheets.sheets)
     app.command("profile")(profiles.profile_table)
     app.add_typer(recipes.app, name="recipe")
     app.command("validate")(validate.validate)

@@ -62,6 +62,7 @@ Many Salesforce load files arrive as Excel workbooks. This imports one sheet of 
 - src/dataloaderpp/application/imports/*
 - src/dataloaderpp/infrastructure/workspace/*
 - src/dataloaderpp/bootstrap.py
+- .importlinter
 - src/dataloaderpp/cli/*
 - BUILD_STATUS.md
 - tests/unit/test_core_imports.py
@@ -78,7 +79,11 @@ Many Salesforce load files arrive as Excel workbooks. This imports one sheet of 
 
 ## Departures
 
-- None.
+- `.importlinter`: the engines contract's name now lists openpyxl; no rule changed.
+- `src/dataloaderpp/bootstrap.py`, `tests/unit/test_workspace_service.py`, `tests/unit/test_cli_exit_codes.py`: listed but untouched. The exit-code test already walks every error class in `core.imports`, and the service test reads `STATE_SCHEMA_VERSION` by name.
+- `ImportService.list_sheets` is a static method, so `dlpp sheets` lists a workbook without opening the registry.
+- Sheet numbers count worksheets only; chart sheets hold no data and are left out.
+- Tests changed after the red run: two fixtures in `test_xlsx_engine.py` built the wrong workbook (openpyxl writes an empty string as a cell with no text, and the hidden-sheet rewrite added a second `state` attribute), and three `cell_text` cases (a duration with fractions, a negative one, a type with no rule) were added for branch coverage. The terminal scan in `test_cli_offline_output_has_no_values.py` gained a check that the workbook import succeeds, so it cannot pass by refusing; its red run is recorded separately.
 
 ## Tests first
 

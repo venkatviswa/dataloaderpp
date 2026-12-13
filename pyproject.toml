@@ -7,6 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
     "duckdb>=2.0",
+    "openpyxl>=3.1",
     "platformdirs>=4.5",
     "polars>=2.2",
     "pydantic>=2.12",
@@ -67,6 +68,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]   # assert, and fake credentials in tests
+"tests/unit/test_xlsx_engine.py" = ["S101", "DTZ001"]   # Excel date-times have no zone
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -84,6 +86,11 @@ files = ["src"]
 mypy_path = "src"
 enable_error_code = ["ignore-without-code"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# openpyxl ships no type hints; only engines/xlsx_import.py imports it (INT-010).
+module = ["openpyxl", "openpyxl.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 branch = true

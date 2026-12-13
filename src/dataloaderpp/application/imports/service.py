@@ -1,4 +1,5 @@
-"""The import service (INT-009): a CSV becomes two immutable artifacts.
+"""The import service (INT-009, INT-010): a CSV or one sheet of a workbook becomes two
+immutable artifacts.
 
 The file is copied into the workspace's scratch folder, so the parse reads a copy that
 cannot change under it, and the workspace database never reads outside its own folder.
@@ -20,13 +21,24 @@ from typing import Final
 
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
-from dataloaderpp.core.imports import CsvImport, CsvOptions, ImportRecord, ImportStore
+from dataloaderpp.core.imports import (
+    CsvImport,
+    CsvOptions,
+    ImportRecord,
+    ImportStore,
+    SheetInfo,
+    XlsxImport,
+    XlsxImportRecord,
+    XlsxOptions,
+)
 from dataloaderpp.core.models import Artifact, Classification, new_id
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN, parse_csv
+from dataloaderpp.engines.xlsx_import import parse_xlsx, read_sheets
 
 STEP_VERSION: Final = "csv_import/1"
+XLSX_STEP_VERSION: Final = "xlsx_import/1"
 _LOGGER = logging.getLogger("dataloaderpp.imports")
 
 
@@ -82,35 +94,15 @@ class ImportService:
             finally:
                 copy.unlink(missing_ok=True)
                 table_path.unlink(missing_ok=True)
-        dataset_id = new_id("ds")
-        source = parse_contract(
-            Artifact,
-            {
-                "id": new_id("art"),
-                "dataset_id": dataset_id,
-                "classification": Classification.RAW_RESTRICTED,
-                "sha256": hashlib.sha256(content).hexdigest(),
-                "schema_hash": _schema_hash(parsed.columns),
-                "row_count": parsed.rows,
-                "created_at": self._now(),
-            },
+        source, table = self._store_pair(
+            workspace.id,
+            content,
+            table_bytes,
+            parsed.columns,
+            parsed.rows,
+            STEP_VERSION,
+            active_client=active_client,
         )
-        table = parse_contract(
-            Artifact,
-            {
-                "id": new_id("art"),
-                "dataset_id": dataset_id,
-                "classification": Classification.RAW_RESTRICTED,
-                "sha256": hashlib.sha256(table_bytes).hexdigest(),
-                "schema_hash": _schema_hash((LINEAGE_COLUMN, *parsed.columns)),
-                "row_count": parsed.rows,
-                "parent_id": source.id,
-                "step_version": STEP_VERSION,
-                "created_at": self._now(),
-            },
-        )
-        self._workspaces.add_artifact(workspace.id, source, content, active_client=active_client)
-        self._workspaces.add_artifact(workspace.id, table, table_bytes, active_client=active_client)
         self._store.record_import(
             folder,
             parse_contract(
@@ -143,10 +135,131 @@ class ImportService:
             rejected=len(parsed.rejected),
         )
         return CsvImport(
-            dataset_id=dataset_id,
+            dataset_id=source.dataset_id,
             source=source,
             table=table,
             rows=parsed.rows,
             columns=parsed.columns,
             rejected=parsed.rejected,
+        )
+
+    def _store_pair(
+        self,
+        workspace_id: str,
+        content: bytes,
+        table_bytes: bytes,
+        columns: tuple[str, ...],
+        rows: int,
+        step_version: str,
+        *,
+        active_client: str | None,
+    ) -> tuple[Artifact, Artifact]:
+        """Store the source bytes and the parsed table as two artifacts of one dataset."""
+        dataset_id = new_id("ds")
+        source = parse_contract(
+            Artifact,
+            {
+                "id": new_id("art"),
+                "dataset_id": dataset_id,
+                "classification": Classification.RAW_RESTRICTED,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "schema_hash": _schema_hash(columns),
+                "row_count": rows,
+                "created_at": self._now(),
+            },
+        )
+        table = parse_contract(
+            Artifact,
+            {
+                "id": new_id("art"),
+                "dataset_id": dataset_id,
+                "classification": Classification.RAW_RESTRICTED,
+                "sha256": hashlib.sha256(table_bytes).hexdigest(),
+                "schema_hash": _schema_hash((LINEAGE_COLUMN, *columns)),
+                "row_count": rows,
+                "parent_id": source.id,
+                "step_version": step_version,
+                "created_at": self._now(),
+            },
+        )
+        self._workspaces.add_artifact(workspace_id, source, content, active_client=active_client)
+        self._workspaces.add_artifact(workspace_id, table, table_bytes, active_client=active_client)
+        return source, table
+
+    @staticmethod
+    def list_sheets(source_path: Path) -> tuple[SheetInfo, ...]:
+        """The workbook's sheets, read in place; nothing is stored and no workspace is
+        needed."""
+        return read_sheets(source_path)
+
+    def import_xlsx(
+        self,
+        workspace_id: str,
+        source_path: Path,
+        options: XlsxOptions,
+        *,
+        active_client: str | None,
+    ) -> XlsxImport:
+        """Read one sheet of the workbook at ``source_path`` and store it in the workspace.
+        A refused workbook stores nothing."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        folder = workspace.folder
+        token = new_id("imp")
+        with self._store.database(folder):
+            scratch = self._store.scratch(folder)
+            copy = scratch / f"{token}.xlsx"
+            table_path = scratch / f"{token}.parquet"
+            try:
+                shutil.copyfile(source_path, copy)
+                content = copy.read_bytes()
+                parsed = parse_xlsx(copy, table_path, options)
+                table_bytes = table_path.read_bytes()
+            finally:
+                copy.unlink(missing_ok=True)
+                table_path.unlink(missing_ok=True)
+        source, table = self._store_pair(
+            workspace.id,
+            content,
+            table_bytes,
+            parsed.columns,
+            parsed.rows,
+            XLSX_STEP_VERSION,
+            active_client=active_client,
+        )
+        self._store.record_xlsx_import(
+            folder,
+            parse_contract(
+                XlsxImportRecord,
+                {
+                    "source_artifact_id": source.id,
+                    "table_artifact_id": table.id,
+                    "source_sha256": source.sha256,
+                    "sheet_number": parsed.sheet.number,
+                    "header": options.header,
+                    "column_count": len(parsed.columns),
+                    "step_version": XLSX_STEP_VERSION,
+                    "created_at": self._now(),
+                },
+            ),
+        )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "import.xlsx_imported",
+            workspace_id=workspace.id,
+            source_artifact_id=source.id,
+            table_artifact_id=table.id,
+            sheet_number=parsed.sheet.number,
+            rows=parsed.rows,
+            columns=len(parsed.columns),
+        )
+        return XlsxImport(
+            dataset_id=source.dataset_id,
+            source=source,
+            table=table,
+            sheet=parsed.sheet,
+            rows=parsed.rows,
+            columns=parsed.columns,
         )

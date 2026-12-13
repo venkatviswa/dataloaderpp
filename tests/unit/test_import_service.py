@@ -208,3 +208,138 @@ def test_state_file_has_imports_table(setup: Setup) -> None:
 def test_bootstrap_builds_the_service(tmp_path: Path) -> None:
     with import_service({"DLPP_DATA_DIR": str(tmp_path)}) as service:
         assert isinstance(service, ImportService)
+
+
+# INT-010: XLSX import
+
+
+def _workbook(setup: Setup, name: str = "accounts.xlsx") -> Path:
+    from tests.unit._xlsx import workbook
+
+    return workbook(
+        setup.tmp / name,
+        [("Hidden", [["H"], ["h"]]), ("Accounts", [["Id", "Name"], ["001", "Ann"], ["002", None]])],
+        hidden=["Hidden"],
+    )
+
+
+def test_xlsx_import_stores_source_and_table(setup: Setup) -> None:
+    from dataloaderpp.core.imports import SheetInfo, XlsxOptions
+
+    path = _workbook(setup)
+    result = setup.imports.import_xlsx(
+        setup.workspace.id, path, XlsxOptions(), active_client=setup.client.id
+    )
+    assert result.rows == 2
+    assert result.columns == ("Id", "Name")
+    assert result.sheet == SheetInfo(number=2, name="Accounts", visible=True)
+    artifacts = {
+        a.id: a
+        for a in setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id)
+    }
+    source, table = artifacts[result.source.id], artifacts[result.table.id]
+    assert source.classification is Classification.RAW_RESTRICTED
+    assert table.classification is Classification.RAW_RESTRICTED
+    assert table.parent_id == source.id
+    assert table.step_version == "xlsx_import/1"
+    assert source.dataset_id == table.dataset_id == result.dataset_id
+    stored = setup.workspaces.read_artifact(
+        setup.workspace.id, source.id, active_client=setup.client.id
+    )
+    assert (
+        hashlib.sha256(stored).hexdigest()
+        == source.sha256
+        == hashlib.sha256(path.read_bytes()).hexdigest()
+    )
+    table_bytes = setup.workspaces.read_artifact(
+        setup.workspace.id, table.id, active_client=setup.client.id
+    )
+    frame = pl.read_parquet(io.BytesIO(table_bytes))
+    assert frame.columns == [LINEAGE_COLUMN, "Id", "Name"]
+    assert frame["Name"].to_list() == ["Ann", None]
+    assert _tmp_files(setup) == []
+
+
+def test_xlsx_import_record_is_kept(setup: Setup) -> None:
+    from dataloaderpp.core.imports import XlsxImportRecord, XlsxOptions
+
+    result = setup.imports.import_xlsx(
+        setup.workspace.id,
+        _workbook(setup),
+        XlsxOptions(sheet_number=2, header=False),
+        active_client=setup.client.id,
+    )
+    (record,) = setup.store.list_xlsx_imports(setup.workspace.folder)
+    assert isinstance(record, XlsxImportRecord)
+    assert record.table_artifact_id == result.table.id
+    assert record.source_artifact_id == result.source.id
+    assert record.source_sha256 == result.source.sha256
+    assert record.sheet_number == 2
+    assert record.header is False
+    assert record.column_count == 2
+    assert record.step_version == "xlsx_import/1"
+    assert result.rows == 3
+
+
+def test_xlsx_refusal_stores_nothing(setup: Setup) -> None:
+    from dataloaderpp.core.imports import XlsxOptions, XlsxSheetNotFoundError
+
+    with pytest.raises(XlsxSheetNotFoundError):
+        setup.imports.import_xlsx(
+            setup.workspace.id,
+            _workbook(setup),
+            XlsxOptions(sheet_number=9),
+            active_client=setup.client.id,
+        )
+    assert setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id) == []
+    assert setup.store.list_xlsx_imports(setup.workspace.folder) == []
+    assert _tmp_files(setup) == []
+
+
+def test_xlsx_scope_and_archive_refused(setup: Setup) -> None:
+    from dataloaderpp.core.imports import XlsxOptions
+
+    other = setup.registry.create_client("Globex")
+    with pytest.raises((WorkspaceNotFoundError, WorkspaceScopeError)):
+        setup.imports.import_xlsx(
+            setup.workspace.id, _workbook(setup), XlsxOptions(), active_client=other.id
+        )
+    setup.workspaces.archive(setup.workspace.id, active_client=setup.client.id)
+    with pytest.raises(RegistryArchivedError):
+        setup.imports.import_xlsx(
+            setup.workspace.id, _workbook(setup), XlsxOptions(), active_client=setup.client.id
+        )
+
+
+def test_xlsx_logs_carry_ids_and_counts_only(tmp_path: Path) -> None:
+    from dataloaderpp.core.imports import XlsxOptions
+
+    stream = io.StringIO()
+    logger = logging.getLogger("test.imports.xlsx")
+    configure_logging(stream, Redactor(), logger=logger)
+    s = Setup(tmp_path, logger=logger)
+    try:
+        result = s.imports.import_xlsx(
+            s.workspace.id, _workbook(s), XlsxOptions(), active_client=s.client.id
+        )
+    finally:
+        s.registry_store.close()
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    imported = [e for e in events if e.get("event") == "import.xlsx_imported"]
+    assert imported
+    fields = imported[0]["fields"]
+    assert fields["table_artifact_id"] == result.table.id
+    assert fields["rows"] == 2
+    assert fields["sheet_number"] == 2
+    text = stream.getvalue()
+    for word in ("accounts.xlsx", "Accounts", "Ann", "Name", str(tmp_path)):
+        assert word not in text
+
+
+def test_list_sheets(setup: Setup) -> None:
+    from dataloaderpp.core.imports import SheetInfo
+
+    assert setup.imports.list_sheets(_workbook(setup)) == (
+        SheetInfo(number=1, name="Hidden", visible=False),
+        SheetInfo(number=2, name="Accounts", visible=True),
+    )

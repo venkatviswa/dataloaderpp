@@ -255,7 +255,7 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
     folder = _created(store, state)
     source, output = new_id("art"), new_id("art")
     with closing(sqlite3.connect(folder / STATE_FILE, isolation_level=None)) as raw:
-        for name in ("transforms", "recipe_runs", "exports"):
+        for name in ("transforms", "recipe_runs", "exports", "xlsx_imports"):
             raw.execute(f"DROP TRIGGER {name}_never_deleted")
             raw.execute(f"DROP TABLE {name}")
         for statement in (*V3, *V4):
@@ -287,7 +287,7 @@ def test_migration_6_adds_an_exports_table(
     path, a column name or a value. Rows are never deleted."""
     from dataloaderpp.core.exports import ExportRecord
 
-    assert STATE_SCHEMA_VERSION == 6
+    assert STATE_SCHEMA_VERSION >= 6
     folder = _created(store, state)
     artifact = _artifact(b"table bytes")
     store.put_artifact(str(folder), artifact, b"table bytes")
@@ -319,3 +319,44 @@ def test_migration_6_adds_an_exports_table(
         ]
         with pytest.raises(sqlite3.DatabaseError):
             raw.execute("DELETE FROM exports")
+
+
+def test_migration_7_adds_an_xlsx_imports_table(
+    store: FileWorkspaceStore, state: WorkspaceState
+) -> None:
+    """INT-010: one row per XLSX import; artifact IDs, checksum, sheet number and counts,
+    never a sheet name, column name or value. Rows are never deleted."""
+    from dataloaderpp.core.imports import XlsxImportRecord
+
+    assert STATE_SCHEMA_VERSION == 7
+    folder = _created(store, state)
+    source, table = _artifact(b"source bytes"), _artifact(b"table bytes")
+    store.put_artifact(str(folder), source, b"source bytes")
+    store.put_artifact(str(folder), table, b"table bytes")
+    record = XlsxImportRecord(
+        source_artifact_id=source.id,
+        table_artifact_id=table.id,
+        source_sha256=source.sha256,
+        sheet_number=2,
+        header=False,
+        column_count=3,
+        step_version="xlsx_import/1",
+        created_at=NOW,
+    )
+    store.record_xlsx_import(str(folder), record)
+    assert store.list_xlsx_imports(str(folder)) == [record]
+    assert store.list_imports(str(folder)) == []
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(xlsx_imports)")]
+        assert columns == [
+            "table_artifact_id",
+            "source_artifact_id",
+            "source_sha256",
+            "sheet_number",
+            "header",
+            "column_count",
+            "step_version",
+            "created_at",
+        ]
+        with pytest.raises(sqlite3.DatabaseError):
+            raw.execute("DELETE FROM xlsx_imports")

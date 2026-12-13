@@ -31,7 +31,7 @@ from typing import Any, Final
 import duckdb
 
 from dataloaderpp.core.exports import ExportRecord
-from dataloaderpp.core.imports import ImportRecord
+from dataloaderpp.core.imports import ImportRecord, XlsxImportRecord
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
@@ -255,6 +255,38 @@ class FileWorkspaceStore:
                 row | {"header": bool(row["header"]), "skip_malformed": bool(row["skip_malformed"])}
             )
             for row in rows
+        ]
+
+    _XLSX_IMPORT_COLUMNS: Final = (
+        "table_artifact_id, source_artifact_id, source_sha256, sheet_number, header, "
+        "column_count, step_version, created_at"
+    )
+
+    def record_xlsx_import(self, folder: str, record: XlsxImportRecord) -> None:
+        params = record.model_dump() | {"created_at": _iso(record.created_at)}
+        placeholders = ", ".join(
+            f":{name.strip()}" for name in self._XLSX_IMPORT_COLUMNS.split(",")
+        )
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO xlsx_imports ({self._XLSX_IMPORT_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_xlsx_imports(self, folder: str) -> list[XlsxImportRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._XLSX_IMPORT_COLUMNS} FROM xlsx_imports "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, table_artifact_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [
+            XlsxImportRecord.model_validate(row | {"header": bool(row["header"])}) for row in rows
         ]
 
     _TRANSFORM_COLUMNS: Final = (

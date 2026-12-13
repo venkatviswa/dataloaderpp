@@ -24,7 +24,7 @@ forbidden_modules =
     keyring
 
 [importlinter:contract:engines]
-name = engines import only core, Polars and DuckDB from the package
+name = engines import only core, Polars, DuckDB and openpyxl from the package
 type = forbidden
 source_modules =
     dataloaderpp.engines

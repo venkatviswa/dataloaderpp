@@ -27,6 +27,7 @@ from dataloaderpp.core.imports import (
     RejectedLine,
     RejectReason,
 )
+from dataloaderpp.engines._names import unique_names
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
 _TABLE: Final = "__dlpp_import"
@@ -49,19 +50,6 @@ def _literal(text: str) -> str:
 _PYTHON_CODEC: Final = {"utf-8": "utf-8-sig", "utf-16": "utf-16", "latin-1": "latin-1"}
 
 
-def _unique(names: list[str]) -> tuple[str, ...]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for index, raw in enumerate(names):
-        name = raw.strip() or f"column{index}"
-        candidate, n = name, 1
-        while candidate in seen:
-            candidate, n = f"{name}_{n}", n + 1
-        seen.add(candidate)
-        result.append(candidate)
-    return tuple(result)
-
-
 def _header(source: Path, options: CsvOptions) -> tuple[str, ...]:
     """Column names from the first record, or column0, column1 … without a header."""
     with source.open("rb") as raw:
@@ -78,7 +66,7 @@ def _header(source: Path, options: CsvOptions) -> tuple[str, ...]:
     if not first:
         raise CsvEmptyError
     if options.header:
-        return _unique(first)
+        return unique_names(first)
     return tuple(f"column{index}" for index in range(len(first)))
 
 

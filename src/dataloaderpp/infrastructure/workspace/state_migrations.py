@@ -137,5 +137,24 @@ V6: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6)
+V7: Final[tuple[str, ...]] = (
+    # INT-010: one row per XLSX import. The sheet's number, never its name; no file name,
+    # column name or value.
+    """
+    CREATE TABLE xlsx_imports (
+        table_artifact_id TEXT PRIMARY KEY REFERENCES artifacts (id),
+        source_artifact_id TEXT NOT NULL REFERENCES artifacts (id),
+        source_sha256 TEXT NOT NULL,
+        sheet_number INTEGER NOT NULL CHECK (sheet_number >= 1),
+        header INTEGER NOT NULL CHECK (header IN (0, 1)),
+        column_count INTEGER NOT NULL CHECK (column_count >= 0),
+        step_version TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE TRIGGER xlsx_imports_never_deleted BEFORE DELETE ON xlsx_imports "
+    "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
