@@ -127,3 +127,56 @@ def test_xlsx_import_record_keeps_no_names() -> None:
         "step_version",
         "created_at",
     }
+
+
+# INT-051: delimiter guess and Parquet import
+
+
+def test_delimiter_guess_contract() -> None:
+    from dataloaderpp.core.imports import DelimiterGuess
+
+    guess = DelimiterGuess(delimiter="|", consistent=True, records_checked=3)
+    assert guess.delimiter == "|"
+    for bad in ({"delimiter": "||"}, {"delimiter": ""}, {"records_checked": -1}):
+        fields: dict[str, object] = {"delimiter": ",", "consistent": True, "records_checked": 1}
+        fields.update(bad)
+        with pytest.raises(ContractError):
+            parse_contract(DelimiterGuess, fields)
+
+
+def test_parquet_errors_have_codes_and_quote_no_name() -> None:
+    from dataloaderpp.core.imports import (
+        MAX_PARQUET_UNCOMPRESSED,
+        ParquetInvalidError,
+        ParquetReservedColumnError,
+        ParquetTooLargeError,
+        ParquetUnsupportedColumnError,
+    )
+
+    cases = [
+        (ParquetInvalidError(), "parquet_invalid"),
+        (ParquetTooLargeError(), "parquet_too_large"),
+        (ParquetUnsupportedColumnError((2,)), "parquet_unsupported_column"),
+        (ParquetReservedColumnError(), "parquet_reserved_column"),
+    ]
+    for error, code in cases:
+        assert error.code == code
+    assert MAX_PARQUET_UNCOMPRESSED == 1024 * 1024 * 1024
+    assert str(ParquetUnsupportedColumnError((4,))) == (
+        "Column 4 holds binary or nested values, which can't be imported as text."
+    )
+    assert "Columns 1 and 3 hold" in str(ParquetUnsupportedColumnError((1, 3)))
+    assert "1024 MiB" in str(ParquetTooLargeError())
+
+
+def test_parquet_import_record_keeps_no_names() -> None:
+    from dataloaderpp.core.imports import ParquetImportRecord
+
+    assert set(ParquetImportRecord.model_fields) == {
+        "source_artifact_id",
+        "table_artifact_id",
+        "source_sha256",
+        "column_count",
+        "step_version",
+        "created_at",
+    }

@@ -255,7 +255,7 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
     folder = _created(store, state)
     source, output = new_id("art"), new_id("art")
     with closing(sqlite3.connect(folder / STATE_FILE, isolation_level=None)) as raw:
-        for name in ("transforms", "recipe_runs", "exports", "xlsx_imports"):
+        for name in ("transforms", "recipe_runs", "exports", "xlsx_imports", "parquet_imports"):
             raw.execute(f"DROP TRIGGER {name}_never_deleted")
             raw.execute(f"DROP TABLE {name}")
         for statement in (*V3, *V4):
@@ -328,7 +328,7 @@ def test_migration_7_adds_an_xlsx_imports_table(
     never a sheet name, column name or value. Rows are never deleted."""
     from dataloaderpp.core.imports import XlsxImportRecord
 
-    assert STATE_SCHEMA_VERSION == 7
+    assert STATE_SCHEMA_VERSION >= 7
     folder = _created(store, state)
     source, table = _artifact(b"source bytes"), _artifact(b"table bytes")
     store.put_artifact(str(folder), source, b"source bytes")
@@ -360,3 +360,40 @@ def test_migration_7_adds_an_xlsx_imports_table(
         ]
         with pytest.raises(sqlite3.DatabaseError):
             raw.execute("DELETE FROM xlsx_imports")
+
+
+def test_migration_8_adds_a_parquet_imports_table(
+    store: FileWorkspaceStore, state: WorkspaceState
+) -> None:
+    """INT-051: one row per Parquet import; artifact IDs, checksum and column count, never a
+    column name or value. Rows are never deleted."""
+    from dataloaderpp.core.imports import ParquetImportRecord
+
+    assert STATE_SCHEMA_VERSION == 8
+    folder = _created(store, state)
+    source, table = _artifact(b"source bytes"), _artifact(b"table bytes")
+    store.put_artifact(str(folder), source, b"source bytes")
+    store.put_artifact(str(folder), table, b"table bytes")
+    record = ParquetImportRecord(
+        source_artifact_id=source.id,
+        table_artifact_id=table.id,
+        source_sha256=source.sha256,
+        column_count=3,
+        step_version="parquet_import/1",
+        created_at=NOW,
+    )
+    store.record_parquet_import(str(folder), record)
+    assert store.list_parquet_imports(str(folder)) == [record]
+    assert store.list_xlsx_imports(str(folder)) == []
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(parquet_imports)")]
+        assert columns == [
+            "table_artifact_id",
+            "source_artifact_id",
+            "source_sha256",
+            "column_count",
+            "step_version",
+            "created_at",
+        ]
+        with pytest.raises(sqlite3.DatabaseError):
+            raw.execute("DELETE FROM parquet_imports")

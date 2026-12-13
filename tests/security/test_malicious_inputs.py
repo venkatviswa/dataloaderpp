@@ -1,4 +1,5 @@
-"""INT-010, T-06: hostile workbooks are refused, and nothing in a workbook runs.
+"""INT-010, INT-051, T-06: hostile workbooks and Parquet files are refused, and nothing in
+a workbook runs.
 
 Every refusal is a typed error that quotes nothing from the file: no value, sheet name,
 part name or parser message.
@@ -137,3 +138,66 @@ def test_macro_part_never_reaches_the_table(tmp_path: Path) -> None:
     assert parsed.rows == 1
     assert CANARY.encode() not in target.read_bytes()
     assert pl.read_parquet(target)["A"].to_list() == ["1"]
+
+
+# INT-051: hostile Parquet files
+
+
+def _refused_parquet(
+    tmp_path: Path, source: Path, error: type[DataLoaderError], **kwargs: int
+) -> DataLoaderError:
+    import duckdb
+
+    from dataloaderpp.engines.parquet_import import parse_parquet
+
+    target = tmp_path / "out.parquet"
+    with pytest.raises(error) as caught:
+        parse_parquet(duckdb.connect(), source, target, **kwargs)
+    assert not target.exists()
+    message = str(caught.value)
+    assert CANARY not in message
+    assert str(source) not in message
+    return caught.value
+
+
+def _canary_parquet(tmp_path: Path) -> Path:
+    path = tmp_path / "base.parquet"
+    pl.DataFrame({CANARY: [CANARY * 50] * 2000}).write_parquet(path)
+    return path
+
+
+def test_parquet_that_is_not_parquet_refused(tmp_path: Path) -> None:
+    from dataloaderpp.core.imports import ParquetInvalidError
+
+    path = tmp_path / "in.parquet"
+    path.write_bytes(b"PAR1" + CANARY.encode() + b"PAR1")
+    _refused_parquet(tmp_path, path, ParquetInvalidError)
+
+
+def test_truncated_parquet_refused(tmp_path: Path) -> None:
+    from dataloaderpp.core.imports import ParquetInvalidError
+
+    whole = _canary_parquet(tmp_path)
+    cut = tmp_path / "cut.parquet"
+    cut.write_bytes(whole.read_bytes()[:-100])
+    _refused_parquet(tmp_path, cut, ParquetInvalidError)
+
+
+def test_corrupted_footer_refused(tmp_path: Path) -> None:
+    from dataloaderpp.core.imports import ParquetInvalidError
+
+    data = bytearray(_canary_parquet(tmp_path).read_bytes())
+    length = int.from_bytes(data[-8:-4], "little")
+    for offset in range(len(data) - 8 - length, len(data) - 8, 7):
+        data[offset] ^= 0xFF
+    bad = tmp_path / "footer.parquet"
+    bad.write_bytes(bytes(data))
+    _refused_parquet(tmp_path, bad, ParquetInvalidError)
+
+
+def test_parquet_size_bomb_refused_before_writing(tmp_path: Path) -> None:
+    from dataloaderpp.core.imports import ParquetTooLargeError
+
+    _refused_parquet(
+        tmp_path, _canary_parquet(tmp_path), ParquetTooLargeError, max_uncompressed=64 * 1024
+    )

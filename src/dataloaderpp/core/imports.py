@@ -1,4 +1,5 @@
-"""CSV and XLSX import contracts (INT-009, INT-010, EXP-01, SPEC §5.2, T-06).
+"""CSV, XLSX and Parquet import contracts (INT-009, INT-010, INT-051, EXP-01, EXP-07, SPEC
+§5.2, T-06).
 
 A CSV becomes two immutable artifacts: the source bytes and a parsed table in which every
 value stays text exactly as written. An unquoted empty field is null, a quoted empty field
@@ -7,6 +8,9 @@ a value, a column name or the file name (§13 Logging).
 
 An XLSX import reads one sheet of a workbook into the same two artifacts. Nothing in a
 workbook runs, and ``state.sqlite`` keeps the sheet's number, never its name.
+
+A Parquet import reads every column as text by fixed rules. A CSV's delimiter can be guessed
+from its first lines; the guess holds no value.
 
 ``ImportStore`` is the port to the workspace's database, scratch folder and import records;
 only ``infrastructure`` implements it.
@@ -27,6 +31,10 @@ from dataloaderpp.core.models import Artifact, Count, EntityId, Sha256
 Encoding = Literal["utf-8", "utf-16", "latin-1"]
 MAX_XLSX_UNCOMPRESSED: Final = 1024 * 1024 * 1024
 MAX_XLSX_ENTRIES: Final = 10_000
+MAX_PARQUET_UNCOMPRESSED: Final = 1024 * 1024 * 1024
+DELIMITER_CANDIDATES: Final = (",", "\t", ";", "|", "~", "^")
+GUESS_SAMPLE_BYTES: Final = 64 * 1024
+GUESS_MAX_RECORDS: Final = 100
 _SHEET_NAME = 31
 _ONE_CHAR = Field(min_length=1, max_length=1)
 _LINE_BREAKS = frozenset("\r\n")
@@ -256,6 +264,86 @@ class XlsxReservedColumnError(DataLoaderError):
         super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
 
 
+# Delimiter guess and Parquet (INT-051)
+
+
+class DelimiterGuess(_Contract):
+    """The delimiter picked from a CSV's first lines: whether every record checked split into
+    the same number of fields, and how many records were checked. Never a value."""
+
+    delimiter: str = _ONE_CHAR
+    consistent: bool
+    records_checked: Count
+
+
+class ParsedParquet(_Contract):
+    """What the engine read: row count and column names."""
+
+    rows: Count
+    columns: tuple[str, ...]
+
+
+class ParquetImport(_Contract):
+    """The result of one Parquet import."""
+
+    dataset_id: EntityId
+    source: Artifact
+    table: Artifact
+    rows: Count
+    columns: tuple[str, ...]
+
+
+class ParquetImportRecord(_Contract):
+    """What ``state.sqlite`` keeps about a Parquet import: no file or column name."""
+
+    source_artifact_id: EntityId
+    table_artifact_id: EntityId
+    source_sha256: Sha256
+    column_count: Count
+    step_version: str = Field(min_length=1, max_length=64)
+    created_at: AwareDatetime
+
+
+class ParquetInvalidError(DataLoaderError):
+    code = "parquet_invalid"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The file is not a Parquet file DataLoader++ can read. Encrypted Parquet, "
+            "partitioned datasets and files with no columns are not supported."
+        )
+
+
+class ParquetTooLargeError(DataLoaderError):
+    code = "parquet_too_large"
+
+    def __init__(self) -> None:
+        super().__init__(
+            f"The Parquet file unpacks to more than {MAX_PARQUET_UNCOMPRESSED // (1024 * 1024)} "
+            "MiB; nothing was read."
+        )
+
+
+class ParquetUnsupportedColumnError(DataLoaderError):
+    code = "parquet_unsupported_column"
+
+    def __init__(self, positions: tuple[int, ...]) -> None:
+        self.positions = positions
+        numbers = [str(position) for position in positions]
+        if len(numbers) == 1:
+            named = f"Column {numbers[0]} holds"
+        else:
+            named = f"Columns {', '.join(numbers[:-1])} and {numbers[-1]} hold"
+        super().__init__(f"{named} binary or nested values, which can't be imported as text.")
+
+
+class ParquetReservedColumnError(DataLoaderError):
+    code = "parquet_reserved_column"
+
+    def __init__(self) -> None:
+        super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
+
+
 # Port
 
 
@@ -268,3 +356,5 @@ class ImportStore(Protocol):
     def list_imports(self, folder: str) -> list[ImportRecord]: ...
     def record_xlsx_import(self, folder: str, record: XlsxImportRecord) -> None: ...
     def list_xlsx_imports(self, folder: str) -> list[XlsxImportRecord]: ...
+    def record_parquet_import(self, folder: str, record: ParquetImportRecord) -> None: ...
+    def list_parquet_imports(self, folder: str) -> list[ParquetImportRecord]: ...

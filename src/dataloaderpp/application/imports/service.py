@@ -1,11 +1,12 @@
-"""The import service (INT-009, INT-010): a CSV or one sheet of a workbook becomes two
-immutable artifacts.
+"""The import service (INT-009, INT-010, INT-051): a CSV, one sheet of a workbook or a
+Parquet file becomes two immutable artifacts.
 
 The file is copied into the workspace's scratch folder, so the parse reads a copy that
 cannot change under it, and the workspace database never reads outside its own folder.
 The source bytes and the parsed table are stored as ``RAW_RESTRICTED`` artifacts, the
 table's parent being the source. ``state.sqlite`` keeps the options, checksum and counts,
 never the file name, a column name or a value (ENC-06). Log events carry IDs and counts.
+A CSV's delimiter can be guessed first from its opening lines; the guess stores nothing.
 """
 
 from __future__ import annotations
@@ -24,8 +25,12 @@ from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.imports import (
     CsvImport,
     CsvOptions,
+    DelimiterGuess,
+    Encoding,
     ImportRecord,
     ImportStore,
+    ParquetImport,
+    ParquetImportRecord,
     SheetInfo,
     XlsxImport,
     XlsxImportRecord,
@@ -35,10 +40,13 @@ from dataloaderpp.core.models import Artifact, Classification, new_id
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN, parse_csv
+from dataloaderpp.engines.delimiter_guess import guess_delimiter
+from dataloaderpp.engines.parquet_import import parse_parquet
 from dataloaderpp.engines.xlsx_import import parse_xlsx, read_sheets
 
 STEP_VERSION: Final = "csv_import/1"
 XLSX_STEP_VERSION: Final = "xlsx_import/1"
+PARQUET_STEP_VERSION: Final = "parquet_import/1"
 _LOGGER = logging.getLogger("dataloaderpp.imports")
 
 
@@ -52,7 +60,7 @@ def _schema_hash(columns: tuple[str, ...]) -> str:
 
 
 class ImportService:
-    """Import CSV files into a workspace of the active client."""
+    """Import CSV, XLSX and Parquet files into a workspace of the active client."""
 
     def __init__(
         self,
@@ -260,6 +268,76 @@ class ImportService:
             source=source,
             table=table,
             sheet=parsed.sheet,
+            rows=parsed.rows,
+            columns=parsed.columns,
+        )
+
+    @staticmethod
+    def guess_delimiter(source_path: Path, *, encoding: Encoding, quote: str) -> DelimiterGuess:
+        """Guess the CSV delimiter from the file's first lines, read in place; nothing is
+        stored and no workspace is needed. The import screen shows the guess to confirm or
+        change; the CLI uses it unless ``--delimiter`` is given."""
+        return guess_delimiter(source_path, encoding=encoding, quote=quote)
+
+    def import_parquet(
+        self, workspace_id: str, source_path: Path, *, active_client: str | None
+    ) -> ParquetImport:
+        """Read the Parquet file at ``source_path`` with every value as text and store it in
+        the workspace. A refused file stores nothing."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        folder = workspace.folder
+        token = new_id("imp")
+        with self._store.database(folder) as con:
+            scratch = self._store.scratch(folder)
+            copy = scratch / f"{token}.source.parquet"
+            table_path = scratch / f"{token}.parquet"
+            try:
+                shutil.copyfile(source_path, copy)
+                content = copy.read_bytes()
+                parsed = parse_parquet(con, copy, table_path)
+                table_bytes = table_path.read_bytes()
+            finally:
+                copy.unlink(missing_ok=True)
+                table_path.unlink(missing_ok=True)
+        source, table = self._store_pair(
+            workspace.id,
+            content,
+            table_bytes,
+            parsed.columns,
+            parsed.rows,
+            PARQUET_STEP_VERSION,
+            active_client=active_client,
+        )
+        self._store.record_parquet_import(
+            folder,
+            parse_contract(
+                ParquetImportRecord,
+                {
+                    "source_artifact_id": source.id,
+                    "table_artifact_id": table.id,
+                    "source_sha256": source.sha256,
+                    "column_count": len(parsed.columns),
+                    "step_version": PARQUET_STEP_VERSION,
+                    "created_at": self._now(),
+                },
+            ),
+        )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "import.parquet_imported",
+            workspace_id=workspace.id,
+            source_artifact_id=source.id,
+            table_artifact_id=table.id,
+            rows=parsed.rows,
+            columns=len(parsed.columns),
+        )
+        return ParquetImport(
+            dataset_id=source.dataset_id,
+            source=source,
+            table=table,
             rows=parsed.rows,
             columns=parsed.columns,
         )

@@ -343,3 +343,116 @@ def test_list_sheets(setup: Setup) -> None:
         SheetInfo(number=1, name="Hidden", visible=False),
         SheetInfo(number=2, name="Accounts", visible=True),
     )
+
+
+# INT-051: delimiter guess and Parquet import
+
+
+def _parquet(setup: Setup, name: str = "accounts.parquet") -> Path:
+    path = setup.tmp / name
+    pl.DataFrame(
+        {"Id": ["001", "002"], "Name": ["Ann", None], "Active": [True, False]}
+    ).write_parquet(path)
+    return path
+
+
+def test_guess_delimiter_reads_the_users_file(setup: Setup) -> None:
+    from dataloaderpp.core.imports import DelimiterGuess
+
+    path = setup.source(b"Id|Name\n001|Ann\n")
+    assert ImportService.guess_delimiter(path, encoding="utf-8", quote='"') == DelimiterGuess(
+        delimiter="|", consistent=True, records_checked=2
+    )
+    assert setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id) == []
+
+
+def test_parquet_import_stores_source_and_table(setup: Setup) -> None:
+    path = _parquet(setup)
+    result = setup.imports.import_parquet(setup.workspace.id, path, active_client=setup.client.id)
+    assert result.rows == 2
+    assert result.columns == ("Id", "Name", "Active")
+    artifacts = {
+        a.id: a
+        for a in setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id)
+    }
+    source, table = artifacts[result.source.id], artifacts[result.table.id]
+    assert source.classification is Classification.RAW_RESTRICTED
+    assert table.classification is Classification.RAW_RESTRICTED
+    assert table.parent_id == source.id
+    assert table.step_version == "parquet_import/1"
+    assert source.dataset_id == table.dataset_id == result.dataset_id
+    stored = setup.workspaces.read_artifact(
+        setup.workspace.id, source.id, active_client=setup.client.id
+    )
+    assert hashlib.sha256(stored).hexdigest() == hashlib.sha256(path.read_bytes()).hexdigest()
+    frame = pl.read_parquet(
+        io.BytesIO(
+            setup.workspaces.read_artifact(
+                setup.workspace.id, table.id, active_client=setup.client.id
+            )
+        )
+    )
+    assert frame.columns == [LINEAGE_COLUMN, "Id", "Name", "Active"]
+    assert frame["Active"].to_list() == ["TRUE", "FALSE"]
+    assert _tmp_files(setup) == []
+
+
+def test_parquet_import_record_is_kept(setup: Setup) -> None:
+    from dataloaderpp.core.imports import ParquetImportRecord
+
+    result = setup.imports.import_parquet(
+        setup.workspace.id, _parquet(setup), active_client=setup.client.id
+    )
+    (record,) = setup.store.list_parquet_imports(setup.workspace.folder)
+    assert isinstance(record, ParquetImportRecord)
+    assert record.table_artifact_id == result.table.id
+    assert record.source_artifact_id == result.source.id
+    assert record.source_sha256 == result.source.sha256
+    assert record.column_count == 3
+    assert record.step_version == "parquet_import/1"
+
+
+def test_parquet_refusal_stores_nothing(setup: Setup) -> None:
+    from dataloaderpp.core.imports import ParquetInvalidError
+
+    with pytest.raises(ParquetInvalidError):
+        setup.imports.import_parquet(
+            setup.workspace.id,
+            setup.source(b"not parquet", "bad.parquet"),
+            active_client=setup.client.id,
+        )
+    assert setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id) == []
+    assert setup.store.list_parquet_imports(setup.workspace.folder) == []
+    assert _tmp_files(setup) == []
+
+
+def test_parquet_scope_and_archive_refused(setup: Setup) -> None:
+    other = setup.registry.create_client("Globex")
+    with pytest.raises((WorkspaceNotFoundError, WorkspaceScopeError)):
+        setup.imports.import_parquet(setup.workspace.id, _parquet(setup), active_client=other.id)
+    setup.workspaces.archive(setup.workspace.id, active_client=setup.client.id)
+    with pytest.raises(RegistryArchivedError):
+        setup.imports.import_parquet(
+            setup.workspace.id, _parquet(setup), active_client=setup.client.id
+        )
+
+
+def test_parquet_logs_carry_ids_and_counts_only(tmp_path: Path) -> None:
+    stream = io.StringIO()
+    logger = logging.getLogger("test.imports.parquet")
+    configure_logging(stream, Redactor(), logger=logger)
+    s = Setup(tmp_path, logger=logger)
+    try:
+        result = s.imports.import_parquet(s.workspace.id, _parquet(s), active_client=s.client.id)
+    finally:
+        s.registry_store.close()
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    imported = [e for e in events if e.get("event") == "import.parquet_imported"]
+    assert imported
+    fields = imported[0]["fields"]
+    assert fields["table_artifact_id"] == result.table.id
+    assert fields["rows"] == 2
+    assert fields["columns"] == 3
+    text = stream.getvalue()
+    for word in ("accounts.parquet", "Ann", "Name", str(tmp_path)):
+        assert word not in text

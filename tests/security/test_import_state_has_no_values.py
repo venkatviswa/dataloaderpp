@@ -80,3 +80,41 @@ def test_state_holds_no_planted_text_after_xlsx_imports(tmp_path: Path) -> None:
         dump = "\n".join(db.iterdump())
     for planted in (*RECORD_VALUES, *COLUMN_NAMES, SHEET_NAME, BOOK_NAME):
         assert planted not in dump, planted
+
+
+PARQUET_NAME = "canary-parquet-name-payroll.parquet"
+
+
+def test_state_holds_no_planted_text_after_parquet_and_guessed_imports(tmp_path: Path) -> None:
+    """INT-051: no column name, value or file name in state.sqlite after a Parquet import and
+    a CSV import with a guessed delimiter."""
+    import polars as pl
+
+    parquet = tmp_path / PARQUET_NAME
+    pl.DataFrame({name: list(RECORD_VALUES) for name in COLUMN_NAMES}).write_parquet(parquet)
+    piped = tmp_path / FILE_NAME
+    rows = "\n".join(f"{value}|{value}" for value in RECORD_VALUES if "|" not in value)
+    piped.write_text("|".join(COLUMN_NAMES) + "\n" + rows + "\n", encoding="utf-8")
+    store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
+    try:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(tmp_path / "data")
+        workspaces = WorkspaceService(store, registry, files, _Volume())
+        client = registry.create_client("Acme")
+        workspace = workspaces.create(client.id, "Q4").workspace
+        imports = ImportService(workspaces, files)
+        imports.import_parquet(workspace.id, parquet, active_client=client.id)
+        guess = ImportService.guess_delimiter(piped, encoding="utf-8", quote='"')
+        imports.import_csv(
+            workspace.id,
+            piped,
+            CsvOptions(delimiter=guess.delimiter, skip_malformed=True),
+            active_client=client.id,
+        )
+    finally:
+        store.close()
+    assert guess.delimiter == "|"
+    with closing(sqlite3.connect(Path(workspace.folder) / STATE_FILE)) as db:
+        dump = "\n".join(db.iterdump())
+    for planted in (*RECORD_VALUES, *COLUMN_NAMES, PARQUET_NAME, FILE_NAME):
+        assert planted not in dump, planted

@@ -141,6 +141,100 @@ def test_malformed_lines_refuse_unless_skipped(cli: Cli, tmp_path: Path) -> None
     assert all(set(r) == {"line", "reason"} for r in result["rejected"])
 
 
+@pytest.mark.parametrize(
+    ("delimiter", "name"),
+    [("|", "pipe"), ("\t", "tab"), (";", "semicolon"), ("~", "tilde"), ("^", "caret")],
+)
+def test_import_guesses_the_delimiter(cli: Cli, tmp_path: Path, delimiter: str, name: str) -> None:
+    source = tmp_path / "guess.csv"
+    source.write_text(f"Id{delimiter}Name\n001{delimiter}Ann\n002{delimiter}Bo\n", encoding="utf-8")
+    result = cli.result("import", str(source), *SCOPE)
+    assert result["columns"] == ["Id", "Name"]
+    assert result["delimiter"] == {"used": delimiter, "guessed": True, "consistent": True}
+    code, out, _ = cli.run("import", str(source), *SCOPE)
+    assert code == 0
+    assert f"Delimiter: {name}, guessed from the first 3 lines; --delimiter changes it" in out
+
+
+def test_comma_file_is_guessed_as_comma(cli: Cli) -> None:
+    result = cli.result("import", str(cli.csv), *SCOPE, "--skip-malformed")
+    assert result["delimiter"] == {"used": ",", "guessed": True, "consistent": True}
+    code, out, _ = cli.run("import", str(cli.csv), *SCOPE, "--delimiter", "auto")
+    assert code == 0
+    assert "Delimiter: comma, guessed" in out
+
+
+def test_typed_delimiter_overrides_the_guess(cli: Cli, tmp_path: Path) -> None:
+    source = tmp_path / "pipes.csv"
+    source.write_text("Id|Name\n001|Ann\n", encoding="utf-8")
+    result = cli.result("import", str(source), *SCOPE, "--delimiter", ",")
+    assert result["columns"] == ["Id|Name"]
+    assert result["delimiter"] == {"used": ",", "guessed": False, "consistent": None}
+    code, out, _ = cli.run("import", str(source), *SCOPE, "--delimiter", "#")
+    assert code == 0
+    assert "Delimiter: #" in out
+    assert "guessed" not in out
+
+
+def test_disagreeing_lines_are_reported(cli: Cli, tmp_path: Path) -> None:
+    source = tmp_path / "ragged.csv"
+    source.write_text("a|b|c\n1|2|3\n4|5\n", encoding="utf-8")
+    doc = cli.json("import", str(source), *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "csv_malformed"
+    result = cli.result("import", str(source), *SCOPE, "--skip-malformed")
+    assert result["delimiter"] == {"used": "|", "guessed": True, "consistent": False}
+    code, out, _ = cli.run("import", str(source), *SCOPE, "--skip-malformed")
+    assert code == 0
+    assert "lines split differently; check the table or give --delimiter" in out
+
+
+def _parquet(tmp_path: Path, name: str = "accounts.parquet") -> Path:
+    import polars as pl
+
+    path = tmp_path / name
+    pl.DataFrame({"Id": ["001", "002"], "Amount": [1.5, None]}).write_parquet(path)
+    return path
+
+
+def test_import_a_parquet_file(cli: Cli, tmp_path: Path) -> None:
+    result = cli.result("import", str(_parquet(tmp_path)), *SCOPE)
+    assert result["format"] == "parquet"
+    assert result["rows"] == 2
+    assert result["columns"] == ["Id", "Amount"]
+    assert result["rejected"] == []
+    assert "delimiter" not in result
+    assert cli.artifacts() == 2
+    code, out, _ = cli.run("import", str(_parquet(tmp_path, "A.PARQUET")), *SCOPE)
+    assert code == 0
+    assert "Imported 2 rows and 2 columns as table art_" in out
+
+
+@pytest.mark.parametrize(
+    ("option", "message"),
+    [
+        (["--delimiter", ";"], "CSV files only"),
+        (["--skip-malformed"], "CSV files only"),
+        (["--sheet", "S"], "workbooks only"),
+        (["--no-header"], "--no-header doesn't apply to Parquet files"),
+    ],
+)
+def test_options_with_a_parquet_file_are_refused(
+    cli: Cli, tmp_path: Path, option: list[str], message: str
+) -> None:
+    code, _, err = cli.run("import", str(_parquet(tmp_path)), *SCOPE, *option)
+    assert code == ExitCode.USAGE
+    assert message in err
+    assert cli.artifacts() == 0
+
+
+def test_a_bad_parquet_file_is_refused(cli: Cli, tmp_path: Path) -> None:
+    bad = tmp_path / "bad.parquet"
+    bad.write_bytes(b"PAR1 nothing here")
+    doc = cli.json("import", str(bad), *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "parquet_invalid"
+    assert cli.artifacts() == 0
+
+
 def _book(tmp_path: Path, name: str = "book.xlsx") -> Path:
     from tests.unit._xlsx import workbook
 

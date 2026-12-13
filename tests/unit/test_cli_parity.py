@@ -137,3 +137,42 @@ def test_services_and_cli_agree(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert by_services == by_cli
     assert _sha(by_cli) == cli_export["file_sha256"]
     assert b"Id" not in by_cli.splitlines()[0]
+
+
+def test_guessed_delimiter_and_parquet_import_agree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """INT-051: the CLI's guessed import equals the service's with the delimiter it reports,
+    and a Parquet import gives the same table both ways."""
+    import polars as pl
+
+    from dataloaderpp.application.imports import ImportService
+
+    piped = tmp_path / "piped.csv"
+    piped.write_text(CSV.replace(",", "|"), encoding="utf-8")
+    parquet = tmp_path / "accounts.parquet"
+    pl.DataFrame({"Id": ["001", "002"], "Active": [True, None]}).write_parquet(parquet)
+
+    guess = ImportService.guess_delimiter(piped, encoding="utf-8", quote='"')
+    with offline_services({"DLPP_DATA_DIR": str(tmp_path / "a")}) as services:
+        client = services.registry.create_client("Acme")
+        workspace = services.workspaces.create(client.id, "Q4").workspace
+        csv_import = services.imports.import_csv(
+            workspace.id, piped, CsvOptions(delimiter=guess.delimiter), active_client=client.id
+        )
+        parquet_import = services.imports.import_parquet(
+            workspace.id, parquet, active_client=client.id
+        )
+
+    env = {"DLPP_DATA_DIR": str(tmp_path / "b")}
+    assert main(["client", "create", "Acme"], environ=env) == 0
+    assert main(["workspace", "create", "Q4", "--client", "Acme"], environ=env) == 0
+    capsys.readouterr()
+    scope = ["--workspace", "Q4", "--client", "Acme"]
+    cli_csv = _cli(env, capsys, "import", str(piped), *scope)
+    cli_parquet = _cli(env, capsys, "import", str(parquet), *scope)
+
+    assert cli_csv["delimiter"]["used"] == guess.delimiter == "|"
+    assert cli_csv["table_sha256"] == csv_import.table.sha256
+    assert cli_parquet["table_sha256"] == parquet_import.table.sha256
+    assert cli_parquet["columns"] == list(parquet_import.columns)

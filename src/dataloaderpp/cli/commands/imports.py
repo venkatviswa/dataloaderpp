@@ -1,8 +1,9 @@
-"""`dlpp import` (INT-050, INT-010, CLI-02): bring a CSV file or one sheet of a workbook
-into a workspace.
+"""`dlpp import` (INT-050, INT-010, INT-051, CLI-02): bring a CSV file, one sheet of a
+workbook or a Parquet file into a workspace.
 
-The output gives IDs, counts, column names, the sheet's number and name and the numbers of
-skipped lines with their reasons, never a line's content or a value (CLI-08).
+A CSV's delimiter is guessed from its first lines unless ``--delimiter`` gives one. The
+output gives IDs, counts, column names, the delimiter used, the sheet's number and name and
+the numbers of skipped lines with their reasons, never a line's content or a value (CLI-08).
 """
 
 from __future__ import annotations
@@ -12,13 +13,24 @@ from typing import Annotated, Any, Final
 
 import typer
 
+from dataloaderpp.application.imports import ImportService
 from dataloaderpp.cli.commands._shared import ClientOpt, UnassignedOpt, WorkspaceOpt, offline
 from dataloaderpp.cli.output import emit_result, plural
 from dataloaderpp.core.errors import ContractError, parse_contract
-from dataloaderpp.core.imports import CsvOptions, XlsxOptions
+from dataloaderpp.core.imports import CsvOptions, DelimiterGuess, XlsxOptions
 
 WORKBOOKS: Final = frozenset({".xlsx", ".xlsm"})
 OLD_EXCEL: Final = ".xls"
+PARQUET: Final = ".parquet"
+AUTO: Final = "auto"
+_DELIMITER_NAMES: Final = {
+    ",": "comma",
+    "\t": "tab",
+    ";": "semicolon",
+    "|": "pipe",
+    "~": "tilde",
+    "^": "caret",
+}
 _CSV_ONLY: Final = {
     "delimiter": "--delimiter",
     "quote": "--quote",
@@ -62,7 +74,10 @@ def import_file(
     workspace_ref: WorkspaceOpt,
     client_ref: ClientOpt = None,
     unassigned: UnassignedOpt = False,
-    delimiter: Annotated[str, typer.Option("--delimiter", help="CSV: one character.")] = ",",
+    delimiter: Annotated[
+        str,
+        typer.Option("--delimiter", help="CSV: one character, or auto to guess from the file."),
+    ] = AUTO,
     quote: Annotated[str, typer.Option("--quote", help="CSV: one character.")] = '"',
     encoding: Annotated[
         str, typer.Option("--encoding", help="CSV: utf-8, utf-16 or latin-1.")
@@ -82,7 +97,8 @@ def import_file(
         typer.Option("--sheet-number", help="Workbook: the sheet's position, from 1."),
     ] = None,
 ) -> None:
-    """Import a CSV file, or one sheet of a workbook, into a workspace as a new table."""
+    """Import a CSV file, one sheet of a workbook or a Parquet file into a workspace as a new
+    table."""
     suffix = file.suffix.lower()
     if suffix == OLD_EXCEL:
         raise typer.BadParameter(
@@ -103,16 +119,27 @@ def import_file(
         return
     if refused := _given(ctx, _WORKBOOK_ONLY):
         raise typer.BadParameter(f"{', '.join(refused)} applies to workbooks only.")
-    options = _options(
-        CsvOptions,
-        {
-            "delimiter": delimiter,
-            "quote": quote,
-            "encoding": encoding,
-            "header": not no_header,
-            "skip_malformed": skip_malformed,
-        },
-    )
+    if suffix == PARQUET:
+        if refused := _given(ctx, _CSV_ONLY):
+            raise typer.BadParameter(f"{', '.join(refused)} applies to CSV files only.")
+        if no_header:
+            raise typer.BadParameter("--no-header doesn't apply to Parquet files.")
+        _import_parquet(ctx, file, (workspace_ref, client_ref, unassigned))
+        return
+    fields: dict[str, Any] = {
+        "quote": quote,
+        "encoding": encoding,
+        "header": not no_header,
+        "skip_malformed": skip_malformed,
+    }
+    guess = None
+    if delimiter == AUTO:
+        # Check the quote and the encoding first, with a stand-in delimiter that differs
+        # from the quote, so a bad option is a usage error before the file is read.
+        checked = _options(CsvOptions, fields | {"delimiter": "," if quote != "," else "\t"})
+        guess = ImportService.guess_delimiter(file, encoding=checked.encoding, quote=checked.quote)
+        delimiter = guess.delimiter
+    options = _options(CsvOptions, fields | {"delimiter": delimiter})
     with offline(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         imported = services.imports.import_csv(workspace.id, file, options, active_client=client)
     rejected = [{"line": r.line, "reason": r.reason.value} for r in imported.rejected]
@@ -120,6 +147,7 @@ def import_file(
         f"Imported {plural(imported.rows, 'row')} and {plural(len(imported.columns), 'column')} "
         f"as table {imported.table.id}"
     ]
+    lines.append(_delimiter_line(options.delimiter, guess))
     lines += [f"Skipped line {r['line']}: {r['reason']}" for r in rejected]
     emit_result(
         ctx,
@@ -131,9 +159,50 @@ def import_file(
             "table_sha256": imported.table.sha256,
             "rows": imported.rows,
             "columns": list(imported.columns),
+            "delimiter": {
+                "used": options.delimiter,
+                "guessed": guess is not None,
+                "consistent": guess.consistent if guess is not None else None,
+            },
             "rejected": rejected,
         },
         text="\n".join(lines),
+    )
+
+
+def _delimiter_line(delimiter: str, guess: DelimiterGuess | None) -> str:
+    name = _DELIMITER_NAMES.get(delimiter, delimiter)
+    if guess is None:
+        return f"Delimiter: {name}"
+    noun = "line" if guess.records_checked == 1 else "lines"
+    line = (
+        f"Delimiter: {name}, guessed from the first {guess.records_checked} {noun}; "
+        "--delimiter changes it"
+    )
+    if not guess.consistent:
+        line += ". The lines split differently; check the table or give --delimiter"
+    return line
+
+
+def _import_parquet(ctx: typer.Context, file: Path, scope: tuple[str, str | None, bool]) -> None:
+    with offline(ctx, *scope) as (services, workspace, client):
+        imported = services.imports.import_parquet(workspace.id, file, active_client=client)
+    emit_result(
+        ctx,
+        {
+            "format": "parquet",
+            "dataset_id": imported.dataset_id,
+            "source_id": imported.source.id,
+            "table_id": imported.table.id,
+            "table_sha256": imported.table.sha256,
+            "rows": imported.rows,
+            "columns": list(imported.columns),
+            "rejected": [],
+        },
+        text=(
+            f"Imported {plural(imported.rows, 'row')} and "
+            f"{plural(len(imported.columns), 'column')} as table {imported.table.id}"
+        ),
     )
 
 

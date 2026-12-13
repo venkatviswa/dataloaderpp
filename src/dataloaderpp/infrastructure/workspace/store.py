@@ -31,7 +31,7 @@ from typing import Any, Final
 import duckdb
 
 from dataloaderpp.core.exports import ExportRecord
-from dataloaderpp.core.imports import ImportRecord, XlsxImportRecord
+from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
@@ -288,6 +288,36 @@ class FileWorkspaceStore:
         return [
             XlsxImportRecord.model_validate(row | {"header": bool(row["header"])}) for row in rows
         ]
+
+    _PARQUET_IMPORT_COLUMNS: Final = (
+        "table_artifact_id, source_artifact_id, source_sha256, column_count, step_version, "
+        "created_at"
+    )
+
+    def record_parquet_import(self, folder: str, record: ParquetImportRecord) -> None:
+        params = record.model_dump() | {"created_at": _iso(record.created_at)}
+        placeholders = ", ".join(
+            f":{name.strip()}" for name in self._PARQUET_IMPORT_COLUMNS.split(",")
+        )
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO parquet_imports ({self._PARQUET_IMPORT_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_parquet_imports(self, folder: str) -> list[ParquetImportRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._PARQUET_IMPORT_COLUMNS} FROM parquet_imports "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, table_artifact_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [ParquetImportRecord.model_validate(row) for row in rows]
 
     _TRANSFORM_COLUMNS: Final = (
         "output_artifact_id, input_artifact_id, quarantine_artifact_id, operation, "
