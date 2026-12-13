@@ -5,31 +5,31 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 10 of 49
+- **MVP intents done:** 11 of 49
 - **Done on Linux, Windows and macOS run owed:** none
 
 ## 0.1.0 Foundation (6 of 8 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
-| 1 | INT-001 Repo skeleton and gates | Done |  | 7e1a8c6 |  |
-| 2 | INT-002 Spike: wheels and packaging | Done |  | 9699fef |  |
+| 1 | INT-001 Repo skeleton and gates | Done | 2026-12-13 | 7e1a8c6 |  |
+| 2 | INT-002 Spike: wheels and packaging | Done | 2026-12-13 | 9699fef |  |
 | 3 | INT-003 Spike: sign-in | Waiting on Venkat |  |  | the two sign-in script reports (`probe_sf_cli.py`, `pkce_loopback.py`) run against his Developer Edition org |
-| 4 | INT-005 Core contracts and redacting logger | Done |  | 9dfa900 |  |
-| 5 | INT-008 CLI skeleton and exit codes | Done |  | 85edf7c |  |
-| 6 | INT-006 Registry persistence | Done |  | 07d7a2e |  |
-| 7 | INT-007 Client-scoped workspace and artifact store | Done |  | a696e56 |  |
+| 4 | INT-005 Core contracts and redacting logger | Done | 2026-12-13 | 9dfa900 |  |
+| 5 | INT-008 CLI skeleton and exit codes | Done | 2026-12-13 | 85edf7c |  |
+| 6 | INT-006 Registry persistence | Done | 2026-12-13 | 07d7a2e |  |
+| 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (4 of 13 done)
+## 0.2.0 Offline studio (5 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
-| 1 | INT-047 CLI setup commands | Done |  | 3f5ea91 |  |
-| 2 | INT-009 CSV import | Done |  | 4012c54 |  |
-| 3 | INT-011 Profiling engine | Done |  | 5e654ac |  |
-| 4 | INT-015 Transform operations | Done |  | abd50fd |  |
-| 5 | INT-016 Recipe model | In progress |  |  |  |
+| 1 | INT-047 CLI setup commands | Done | 2026-12-13 | 3f5ea91 |  |
+| 2 | INT-009 CSV import | Done | 2026-12-13 | 4012c54 |  |
+| 3 | INT-011 Profiling engine | Done | 2026-12-13 | 5e654ac |  |
+| 4 | INT-015 Transform operations | Done | 2026-12-13 | abd50fd |  |
+| 5 | INT-016 Recipe model | Done | 2026-12-13 | 96acde2 |  |
 | 6 | INT-017 Exact duplicates | Not started |  |  |  |
 | 7 | INT-019 Export, drop/null fields and offline CLI | Not started |  |  |  |
 | 8 | INT-010 XLSX import | Not started |  |  |  |
