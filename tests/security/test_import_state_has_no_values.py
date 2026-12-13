@@ -1,0 +1,49 @@
+"""INT-009: after CSV imports, state.sqlite holds no value, column name or file name (ENC-06)."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.imports import ImportService
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.imports import CsvOptions
+from dataloaderpp.core.workspace import VolumeStatus
+from dataloaderpp.infrastructure.registry import SqliteRegistry
+from dataloaderpp.infrastructure.workspace import STATE_FILE, FileWorkspaceStore
+from tests.security._planted import RECORD_VALUES
+
+COLUMN_NAMES = ("CanaryColumnSsn", "CanaryColumnSalary")
+FILE_NAME = "canary-file-name-payroll.csv"
+
+
+class _Volume:
+    def check(self, folder: Path) -> VolumeStatus:
+        return VolumeStatus.ENCRYPTED
+
+
+def test_state_holds_no_planted_text(tmp_path: Path) -> None:
+    header = ",".join(COLUMN_NAMES)
+    rows = "\n".join(f'"{value}","{value}"' for value in RECORD_VALUES)
+    source = tmp_path / FILE_NAME
+    source.write_text(f"{header}\n{rows}\n", encoding="utf-8")
+    store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
+    try:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(tmp_path / "data")
+        workspaces = WorkspaceService(store, registry, files, _Volume())
+        client = registry.create_client("Acme")
+        workspace = workspaces.create(client.id, "Q4").workspace
+        imports = ImportService(workspaces, files)
+        imports.import_csv(workspace.id, source, CsvOptions(), active_client=client.id)
+        imports.import_csv(
+            workspace.id, source, CsvOptions(skip_malformed=True), active_client=client.id
+        )
+    finally:
+        store.close()
+    state = Path(workspace.folder) / STATE_FILE
+    with closing(sqlite3.connect(state)) as db:
+        dump = "\n".join(db.iterdump())
+    for planted in (*RECORD_VALUES, *COLUMN_NAMES, FILE_NAME, "canary-file-name"):
+        assert planted not in dump
+    assert state.read_bytes().find(COLUMN_NAMES[0].encode()) == -1

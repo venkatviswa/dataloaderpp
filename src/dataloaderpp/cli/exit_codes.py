@@ -27,7 +27,7 @@ class ExitCode(IntEnum):
 
 
 #: Exit code for each typed error, by its stable ``code``. A test checks every
-#: ``DataLoaderError`` subclass in ``core.errors`` and ``core.preferences`` appears here.
+#: ``DataLoaderError`` subclass in ``core`` appears here.
 EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "dataloader_error": ExitCode.INTERNAL,
     "contract_invalid": ExitCode.REFUSED,
@@ -45,6 +45,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "artifact_not_found": ExitCode.REFUSED,
     "artifact_exists": ExitCode.REFUSED,
     "artifact_integrity": ExitCode.REFUSED,
+    "csv_malformed": ExitCode.REFUSED,
+    "csv_encoding": ExitCode.REFUSED,
+    "csv_empty": ExitCode.REFUSED,
+    "csv_reserved_column": ExitCode.REFUSED,
 }
 
 

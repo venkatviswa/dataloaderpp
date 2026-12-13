@@ -5,7 +5,7 @@ import inspect
 import pytest
 
 from dataloaderpp.cli.exit_codes import EXIT_FOR_ERROR, ExitCode, exit_code_for
-from dataloaderpp.core import errors, preferences, registry, workspace
+from dataloaderpp.core import errors, imports, preferences, registry, workspace
 from dataloaderpp.core.errors import (
     ApprovalMismatchError,
     ContractError,
@@ -34,7 +34,7 @@ def test_table_matches_adr_0020() -> None:
 def test_every_typed_error_has_an_exit_code() -> None:
     classes = [
         cls
-        for module in (errors, preferences, registry, workspace)
+        for module in (errors, imports, preferences, registry, workspace)
         for _, cls in inspect.getmembers(module, inspect.isclass)
         if issubclass(cls, DataLoaderError)
     ]

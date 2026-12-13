@@ -28,6 +28,7 @@ from typing import Any, Final
 
 import duckdb
 
+from dataloaderpp.core.imports import ImportRecord
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.workspace import (
     ArtifactExistsError,
@@ -205,6 +206,48 @@ class FileWorkspaceStore:
             if target != source:
                 target.rename(source)
             raise
+
+    def scratch(self, folder: str) -> Path:
+        """The workspace's ``tmp/`` folder, for files that live only during one step. It is
+        emptied each time the workspace database opens."""
+        self._state_path(folder)
+        tmp = Path(folder) / TMP
+        _owner_only_dir(tmp)
+        return tmp
+
+    _IMPORT_COLUMNS: Final = (
+        "source_artifact_id, table_artifact_id, source_sha256, encoding, delimiter, quote, "
+        "header, skip_malformed, column_count, rejected_count, step_version, created_at"
+    )
+
+    def record_import(self, folder: str, record: ImportRecord) -> None:
+        params = record.model_dump() | {"created_at": _iso(record.created_at)}
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO imports ({self._IMPORT_COLUMNS}) VALUES "  # noqa: S608 - fixed columns
+                    "(:source_artifact_id, :table_artifact_id, :source_sha256, :encoding, "
+                    ":delimiter, :quote, :header, :skip_malformed, :column_count, "
+                    ":rejected_count, :step_version, :created_at)",
+                    params,
+                )
+
+    def list_imports(self, folder: str) -> list[ImportRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._IMPORT_COLUMNS} FROM imports "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, table_artifact_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [
+            ImportRecord.model_validate(
+                row | {"header": bool(row["header"]), "skip_malformed": bool(row["skip_malformed"])}
+            )
+            for row in rows
+        ]
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP

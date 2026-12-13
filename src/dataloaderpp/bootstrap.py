@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
@@ -52,3 +53,15 @@ def workspace_services(
             registry,
             WorkspaceService(store, registry, FileWorkspaceStore(data_dir(env)), OsVolumeProbe()),
         )
+
+
+@contextmanager
+def import_service(environ: Mapping[str, str] | None = None) -> Iterator[ImportService]:
+    """Open the registry and yield the CSV import service over the data folder; closes on
+    exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(data_dir(env))
+        workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        yield ImportService(workspaces, files)

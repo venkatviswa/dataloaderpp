@@ -25,7 +25,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
 | 1 | INT-047 CLI setup commands | Done | 2026-12-13 | 3f5ea91 |  |
-| 2 | INT-009 CSV import | Not started |  |  |  |
+| 2 | INT-009 CSV import | In progress |  |  |  |
 | 3 | INT-011 Profiling engine | Not started |  |  |  |
 | 4 | INT-015 Transform operations | Not started |  |  |  |
 | 5 | INT-016 Recipe model | Not started |  |  |  |

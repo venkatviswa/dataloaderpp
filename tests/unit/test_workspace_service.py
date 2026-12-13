@@ -32,7 +32,7 @@ from dataloaderpp.core.workspace import (
     WorkspaceWarning,
 )
 from dataloaderpp.infrastructure.registry import SqliteRegistry
-from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
+from dataloaderpp.infrastructure.workspace import STATE_SCHEMA_VERSION, FileWorkspaceStore
 
 
 class Clock:
@@ -104,7 +104,7 @@ def test_create_in_default_location(setup: Setup) -> None:
     assert "Acme" not in workspace.folder
     assert "Q4" not in workspace.folder
     assert setup.store.read_state(workspace.folder) == WorkspaceState(
-        workspace_id=workspace.id, client_id=client.id, schema_version=1
+        workspace_id=workspace.id, client_id=client.id, schema_version=STATE_SCHEMA_VERSION
     )
 
 

@@ -40,5 +40,28 @@ V1: Final[tuple[str, ...]] = (
     ),
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1,)
+V2: Final[tuple[str, ...]] = (
+    # INT-009: one row per CSV import. Options, checksum and counts only: no file name,
+    # column name or value.
+    """
+    CREATE TABLE imports (
+        table_artifact_id TEXT PRIMARY KEY REFERENCES artifacts (id),
+        source_artifact_id TEXT NOT NULL REFERENCES artifacts (id),
+        source_sha256 TEXT NOT NULL,
+        encoding TEXT NOT NULL,
+        delimiter TEXT NOT NULL,
+        quote TEXT NOT NULL,
+        header INTEGER NOT NULL CHECK (header IN (0, 1)),
+        skip_malformed INTEGER NOT NULL CHECK (skip_malformed IN (0, 1)),
+        column_count INTEGER NOT NULL CHECK (column_count >= 0),
+        rejected_count INTEGER NOT NULL CHECK (rejected_count >= 0),
+        step_version TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE TRIGGER imports_never_deleted BEFORE DELETE ON imports "
+    "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
