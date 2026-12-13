@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-04 (lookup references against the target, bounded set-based queries, resolve by configured target external keys), VAL-05 (ambiguous target external IDs, no guessing), VAL-06 (relationship warnings), §10 readiness states
 - **ADRs touched:** none
 - **Size:** two to three days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
