@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 12 of 49
-- **Done on Linux, Windows and macOS run owed:** INT-017
-- **Closed on local checks, CI run owed:** INT-017
+- **MVP intents done:** 13 of 50
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019
+- **Closed on local checks, CI run owed:** INT-017, INT-019
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -22,7 +22,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (6 of 13 done)
+## 0.2.0 Offline studio (7 of 14 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -32,13 +32,14 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 4 | INT-015 Transform operations | Done | 2026-12-13 | abd50fd |  |
 | 5 | INT-016 Recipe model | Done | 2026-12-13 | 96acde2 |  |
 | 6 | INT-017 Exact duplicates | Done | 2026-12-13 | b64d75a |  |
-| 7 | INT-019 Export, drop/null fields and offline CLI | Not started |  |  |  |
-| 8 | INT-010 XLSX import | Not started |  |  |  |
-| 9 | INT-048 GUI test harness | Not started |  |  |  |
-| 10 | INT-012 Desktop shell | Not started |  |  | Mockup 01 |
-| 11 | INT-013 Environment Manager dock (offline) | Not started |  |  | Mockup 02 |
-| 12 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
-| 13 | INT-018 Prepare screen | Not started |  |  | Mockup 03 |
+| 7 | INT-019 Export and whole-field handling | Done | 2026-12-13 | 06b6aed |  |
+| 8 | INT-050 Offline CLI commands | Not started |  |  |  |
+| 9 | INT-010 XLSX import | Not started |  |  |  |
+| 10 | INT-048 GUI test harness | Not started |  |  |  |
+| 11 | INT-012 Desktop shell | Not started |  |  | Mockup 01 |
+| 12 | INT-013 Environment Manager dock (offline) | Not started |  |  | Mockup 02 |
+| 13 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
+| 14 | INT-018 Prepare screen | Not started |  |  | Mockup 03 |
 
 ## 0.3.0 Connected read (0 of 13 done)
 
