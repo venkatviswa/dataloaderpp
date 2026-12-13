@@ -26,7 +26,7 @@ Mapping, validation, the Load Advisor and the SOQL workbench all need to know ea
   - `client.py`: `HttpGet` protocol (the transport the sign-in intents supply), `DescribeClient(http, api_version)` implementing `SchemaSource` over `/services/data/vNN.0/sobjects/`, `.../sobjects/{name}/describe/` and `.../ui-api/object-info/{name}/picklist-values/{recordTypeId}`; object names and record type IDs are checked before they go into a path; HTTP 404, 401 and 403, and other failures map to the typed errors.
 - `src/dataloaderpp/application/schema/service.py`: `SchemaService(source, cache, key)`: `objects()`, `describe(name)`, `picklists(name, record_type_id)` read the cache first and fetch on a miss, an unreadable entry or `refresh=True`; `dependent_values(...)`; `unknown_metadata(name)`; `clear_cache()`. It refuses an API version below the minimum. Logs carry counts and the API version, never object, field or picklist names.
 - `docs/SUPPORT_MATRIX.md`: minimum API version 60.0.
-- The on-disk `SchemaCache` adapter in `infrastructure`, once the open question is answered.
+- The on-disk `SchemaCache` adapter in `infrastructure/schema_cache/` (`FileSchemaCache`) and `locations.schema_cache_dir`: `<data folder>/cache/schema/env_<id>/<org id>-v<NN>/<hash>.json`, owner-only, written by temp file and replace, with no object name in any path.
 
 ## Out of scope
 
@@ -54,13 +54,16 @@ Mapping, validation, the Load Advisor and the SOQL workbench all need to know ea
 
 ## Open questions
 
-- [ ] Where does the schema cache live on disk? Asked Venkat on Dec 13: a cache folder in the data folder named by environment ID (suggested), or a table in `registry.sqlite`.
+- [x] Where does the schema cache live on disk? Asked Venkat on Dec 13: a cache folder in the data folder named by environment ID (suggested), or a table in `registry.sqlite`. Answered Dec 13: the cache folder in the data folder (`<data folder>/cache/schema`, one folder per environment, org and API version, owner-only, safe to delete).
 
 ## Files that change
 
 - src/dataloaderpp/core/schema.py
 - src/dataloaderpp/connectors/salesforce/schema/**
 - src/dataloaderpp/application/schema/**
+- src/dataloaderpp/infrastructure/schema_cache/**
+- src/dataloaderpp/infrastructure/locations.py
+- tests/unit/test_schema_cache.py
 - tests/unit/test_core_schema.py
 - tests/unit/test_schema_parse.py
 - tests/unit/test_describe_client.py

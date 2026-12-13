@@ -1,0 +1,16 @@
+{
+  "encoding": "UTF-8",
+  "maxBatchSize": 200,
+  "sobjects": [
+    {"name": "Account", "label": "Account", "labelPlural": "Accounts", "keyPrefix": "001", "custom": false,
+     "createable": true, "updateable": true, "deletable": true, "queryable": true, "retrieveable": true},
+    {"name": "Case", "label": "Case", "labelPlural": "Cases", "keyPrefix": "500", "custom": false,
+     "createable": true, "updateable": true, "deletable": true, "queryable": true, "retrieveable": true},
+    {"name": "Synthetic_Widget__c", "label": "Synthetic Widget", "labelPlural": "Synthetic Widgets",
+     "keyPrefix": "a01", "custom": true, "createable": true, "updateable": true, "deletable": false,
+     "queryable": true, "retrieveable": true},
+    {"name": "AccountHistory", "label": "Account History", "labelPlural": "Account History",
+     "keyPrefix": "017", "custom": false, "createable": false, "updateable": false, "deletable": false,
+     "queryable": true}
+  ]
+}

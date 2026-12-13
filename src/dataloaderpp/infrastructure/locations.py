@@ -34,3 +34,8 @@ def config_dir(environ: Mapping[str, str]) -> Path:
     return _override(environ) or platformdirs.user_config_path(
         APP_FOLDER, appauthor=False, roaming=False
     )
+
+
+def schema_cache_dir(environ: Mapping[str, str]) -> Path:
+    """The schema cache folder, inside the data folder (INT-024): safe to delete anytime."""
+    return data_dir(environ) / "cache" / "schema"

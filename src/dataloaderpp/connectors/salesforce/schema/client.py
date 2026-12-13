@@ -1,0 +1,97 @@
+"""Fetch describe and UI API answers over a GET-only transport (INT-024).
+
+The transport (``HttpGet``) comes from the sign-in intents (INT-021, INT-022); this client
+only builds paths, checks names before they go into a path and maps HTTP failures to
+typed errors that never quote the response body.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Final, Protocol
+
+from dataloaderpp.connectors.salesforce.schema.parse import (
+    parse_global_describe,
+    parse_object_describe,
+    parse_picklist_values,
+)
+from dataloaderpp.core.schema import (
+    MIN_API_VERSION,
+    NAME_PATTERN,
+    RECORD_TYPE_ID_PATTERN,
+    ApiVersion,
+    GlobalDescribe,
+    ObjectDescribe,
+    RecordTypePicklists,
+    SchemaAccessDeniedError,
+    SchemaFetchError,
+    SchemaNameInvalidError,
+    SchemaObjectNotFoundError,
+    UnsupportedApiVersionError,
+)
+
+_NAME: Final = re.compile(NAME_PATTERN.removeprefix("^").removesuffix("$"))
+_RECORD_TYPE_ID: Final = re.compile(RECORD_TYPE_ID_PATTERN.removeprefix("^").removesuffix("$"))
+
+
+@dataclass(frozen=True, slots=True)
+class HttpReply:
+    status: int
+    body: bytes
+
+
+class HttpGet(Protocol):
+    """GET a path on the signed-in instance, such as ``/services/data/v62.0/sobjects/``."""
+
+    def get(self, path: str) -> HttpReply: ...
+
+
+class DescribeClient:
+    """``SchemaSource`` over REST describe and the UI API for one API version."""
+
+    def __init__(self, http: HttpGet, api_version: str) -> None:
+        version = ApiVersion(api_version)
+        if version < ApiVersion(MIN_API_VERSION):
+            raise UnsupportedApiVersionError(
+                f"API version {version} is older than the minimum supported version "
+                f"{MIN_API_VERSION}."
+            )
+        self._http = http
+        self._base = f"/services/data/v{version}"
+
+    def global_describe(self) -> GlobalDescribe:
+        return parse_global_describe(self._get(f"{self._base}/sobjects/"))
+
+    def object_describe(self, object_name: str) -> ObjectDescribe:
+        name = _checked_name(object_name)
+        return parse_object_describe(self._get(f"{self._base}/sobjects/{name}/describe/"))
+
+    def record_type_picklists(self, object_name: str, record_type_id: str) -> RecordTypePicklists:
+        name = _checked_name(object_name)
+        if not isinstance(record_type_id, str) or not _RECORD_TYPE_ID.fullmatch(record_type_id):
+            raise SchemaNameInvalidError("A record type ID must be a 15 or 18 character 012 ID.")
+        path = f"{self._base}/ui-api/object-info/{name}/picklist-values/{record_type_id}"
+        return parse_picklist_values(self._get(path), name, record_type_id)
+
+    def _get(self, path: str) -> bytes:
+        reply = self._http.get(path)
+        if reply.status == 200:
+            return reply.body
+        if reply.status == 404:
+            raise SchemaObjectNotFoundError("Salesforce has no such object in this org.")
+        if reply.status in (401, 403):
+            raise SchemaAccessDeniedError(
+                "Salesforce refused to describe this object for the signed-in user."
+            )
+        raise SchemaFetchError(
+            f"Salesforce answered the describe request with HTTP {reply.status}."
+        )
+
+
+def _checked_name(name: str) -> str:
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise SchemaNameInvalidError(
+            "An object API name must start with a letter and hold only letters, digits and _."
+        )
+    return name

@@ -1,0 +1,63 @@
+{
+ "picklistFieldValues": {
+  "Type": {
+   "controllerValues": {},
+   "defaultValue": {
+    "attributes": null,
+    "label": "Partner",
+    "validFor": [],
+    "value": "Partner"
+   },
+   "url": "/services/data/v62.0/ui-api/object-info/Account/picklist-values/012Dn0000000SynAAA/Type",
+   "values": [
+    {
+     "attributes": null,
+     "label": "Partner",
+     "validFor": [],
+     "value": "Partner"
+    },
+    {
+     "attributes": null,
+     "label": "Prospect",
+     "validFor": [],
+     "value": "Prospect"
+    }
+   ]
+  },
+  "Sub_Type__c": {
+   "controllerValues": {
+    "Partner": 0,
+    "Prospect": 1
+   },
+   "defaultValue": null,
+   "url": "/services/data/v62.0/ui-api/object-info/Account/picklist-values/012Dn0000000SynAAA/Sub_Type__c",
+   "values": [
+    {
+     "attributes": null,
+     "label": "Reseller",
+     "validFor": [
+      0
+     ],
+     "value": "Reseller"
+    },
+    {
+     "attributes": null,
+     "label": "Lead",
+     "validFor": [
+      1
+     ],
+     "value": "Lead"
+    },
+    {
+     "attributes": null,
+     "label": "Any",
+     "validFor": [
+      0,
+      1
+     ],
+     "value": "Any"
+    }
+   ]
+  }
+ }
+}
