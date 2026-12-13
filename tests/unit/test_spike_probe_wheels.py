@@ -27,8 +27,10 @@ class _FakeFrame:
 
 
 class _FakeRelation:
-    def fetchone(self) -> tuple[int]:
-        return (42,)
+    """DuckDB 2.0 relations have fetchall() but no fetchone() (found by the INT-002 CI run)."""
+
+    def fetchall(self) -> list[tuple[int]]:
+        return [(42,)]
 
 
 class FileBackend:
@@ -102,3 +104,12 @@ def test_main_exits_zero_when_every_package_works(
     monkeypatch.setattr(probe, "_import_module", _importer())
     assert probe.main([]) == 0
     assert json.loads(capsys.readouterr().out)["packages"]["polars"]["ok"] is True
+
+
+def test_version_falls_back_to_package_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    probe = _probe()
+    fakes = dict(FAKES)
+    fakes["keyring"] = SimpleNamespace(get_keyring=FileBackend)
+    monkeypatch.setattr(probe, "_distribution_version", lambda name: f"meta-{name}")
+    report = probe.probe(import_module=fakes.__getitem__)
+    assert report["packages"]["keyring"]["version"] == "meta-keyring"

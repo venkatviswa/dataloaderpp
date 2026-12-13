@@ -68,3 +68,14 @@ FAILED tests/unit/test_spike_spec.py::test_windows_builds_no_app_bundle - Failed
 FAILED tests/unit/test_spike_spec.py::test_console_analysis_leaves_pyside6_out - Failed: spikes/int002/dataloaderpp.spec is missing
 21 failed in 0.10s
 ```
+
+## Second red run, after the first CI run
+
+The first spike run (Actions run 49115587836) failed the probe on both targets: DuckDB 2.0.1 removed `Relation.fetchone()`, and keyring has no `__version__`. The tests were changed first to match, and failed:
+
+```text
+E   AssertionError: assert None == 'select=42'
+E   AssertionError: assert 1 == 0
+E   AttributeError: <module '_int002_probe_wheels' from '/home/user/dlpp-repo/spikes/int002/probe_wheels.py'> has no attribute '_distribution_version'
+3 failed, 2 passed in 0.07s
+```

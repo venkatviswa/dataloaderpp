@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.metadata
 import json
 import platform
 import sys
@@ -20,6 +21,13 @@ PACKAGES = ("PySide6", "polars", "duckdb", "keyring")
 _import_module: Callable[[str], Any] = importlib.import_module
 
 
+def _distribution_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
 def _check_pyside6(module: Any, import_module: Callable[[str], Any]) -> str:
     return f"Qt {import_module('PySide6.QtCore').qVersion()}"
 
@@ -29,7 +37,8 @@ def _check_polars(module: Any, import_module: Callable[[str], Any]) -> str:
 
 
 def _check_duckdb(module: Any, import_module: Callable[[str], Any]) -> str:
-    return f"select={module.sql('select 42').fetchone()[0]}"
+    # DuckDB 2.0 removed Relation.fetchone(); fetchall() runs the query once.
+    return f"select={module.sql('select 42').fetchall()[0][0]}"
 
 
 def _check_keyring(module: Any, import_module: Callable[[str], Any]) -> str:
@@ -52,7 +61,8 @@ def probe(import_module: Callable[[str], Any] | None = None) -> dict[str, Any]:
         entry: dict[str, Any] = {"ok": False, "version": None, "check": None, "error": None}
         try:
             module = importer(name)
-            entry["version"] = str(getattr(module, "__version__", "unknown"))
+            version = getattr(module, "__version__", None)
+            entry["version"] = str(version) if version else _distribution_version(name)
             entry["check"] = CHECKS[name](module, importer)
             entry["ok"] = True
         except Exception as exc:  # noqa: BLE001 - the spike reports every failure kind
