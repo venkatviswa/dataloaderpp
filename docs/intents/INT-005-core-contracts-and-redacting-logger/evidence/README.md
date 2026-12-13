@@ -1,6 +1,6 @@
 # INT-005 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit `9dfa900`. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

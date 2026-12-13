@@ -4,7 +4,7 @@
 - **SPEC IDs:** §5.1, §5.2, §11.2, §13 Logging, CLI-08, REL-02, AC-17
 - **ADRs touched:** none
 - **Size:** one or two days part-time (three modules in `core`)
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -88,8 +88,8 @@ Every later intent passes datasets, artifacts, plans, jobs and approvals between
 
 ## Done when
 
-- [ ] The five contracts, the job state table and the three typed errors exist in `core`, frozen and strict, with branch coverage of at least 90%
-- [ ] The redaction canary passes with every planted value in `tests/security/_planted.py`, and none of them appears in stdout, stderr or the log stream
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The five contracts, the job state table and the three typed errors exist in `core`, frozen and strict, with branch coverage of at least 90%
+- [x] The redaction canary passes with every planted value in `tests/security/_planted.py`, and none of them appears in stdout, stderr or the log stream
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
