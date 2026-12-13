@@ -242,3 +242,39 @@ def test_reassign_refuses_a_taken_target(store: FileWorkspaceStore, tmp_path: Pa
     assert store.read_state(old).client_id is None
     with pytest.raises(FileNotFoundError):
         store.reassign(str(tmp_path / "missing"), new_client_id(), None)
+
+
+def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
+    store: FileWorkspaceStore, state: WorkspaceState
+) -> None:
+    """INT-017: a workspace written at version 4 keeps its transform and recipe rows, which
+    read back with ``rows_deduplicated`` 0."""
+    from dataloaderpp.infrastructure.workspace.state_migrations import V3, V4
+
+    assert STATE_SCHEMA_VERSION == 5
+    folder = _created(store, state)
+    source, output = new_id("art"), new_id("art")
+    with closing(sqlite3.connect(folder / STATE_FILE, isolation_level=None)) as raw:
+        for name in ("transforms", "recipe_runs"):
+            raw.execute(f"DROP TRIGGER {name}_never_deleted")
+            raw.execute(f"DROP TABLE {name}")
+        for statement in (*V3, *V4):
+            raw.execute(statement)
+        raw.execute("PRAGMA user_version = 4")
+        raw.execute(
+            "INSERT INTO transforms VALUES (?, ?, NULL, 'trim', 1, ?, NULL, 2, 2, 0, 0, 0, ?)",
+            (output, source, "0" * 64, NOW.isoformat()),
+        )
+        raw.execute(
+            "INSERT INTO recipe_runs VALUES (?, ?, ?, 1, 2, 2, 0, 0, 0, ?)",
+            (output, source, "1" * 64, NOW.isoformat()),
+        )
+    (transform,) = store.list_transforms(str(folder))
+    (recipe_run,) = store.list_recipe_runs(str(folder))
+    assert transform.rows_deduplicated == 0
+    assert recipe_run.rows_deduplicated == 0
+    with closing(sqlite3.connect(folder / STATE_FILE)) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone() == (5,)
+        for name in ("transforms", "recipe_runs"):
+            columns = [row[1] for row in raw.execute(f"PRAGMA table_info({name})")]
+            assert "rows_deduplicated" in columns

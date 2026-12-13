@@ -102,6 +102,24 @@ def _step_def(name: str) -> str:
     return "".join(part.title() for part in name.split("_")) + "Step"
 
 
+def test_the_spec_deduplicate_step_parses_and_round_trips() -> None:
+    step = {
+        "id": "deduplicate",
+        "op": "deduplicate_exact",
+        "version": 1,
+        "keys": ["LegacyContactKey"],
+        "survivor": "latest_by",
+        "order_by": "SourceUpdatedAt",
+        "on_conflict": "block",
+    }
+    steps = [*EXAMPLE["steps"][:2], step, EXAMPLE["steps"][2]]  # type: ignore[index]
+    recipe = _recipe(steps=steps)
+    assert [s.op for s in recipe.steps] == ["trim", "cast", "deduplicate_exact", "exclude"]
+    assert parse_recipe(dump_recipe(recipe)) == recipe
+    with pytest.raises(ContractError):
+        _recipe(steps=[{**step, "order_by": None}])
+
+
 def test_bytes_parse_the_same_as_text() -> None:
     assert parse_recipe(json.dumps(EXAMPLE).encode("utf-8")) == _recipe()
 

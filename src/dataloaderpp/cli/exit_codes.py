@@ -51,6 +51,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "csv_reserved_column": ExitCode.REFUSED,
     "profile_not_a_table": ExitCode.REFUSED,
     "transform_blocked": ExitCode.VALIDATION_BLOCKED,
+    "transform_duplicate_conflict": ExitCode.VALIDATION_BLOCKED,
     "recipe_blocked": ExitCode.VALIDATION_BLOCKED,
     "recipe_too_large": ExitCode.REFUSED,
     "recipe_not_found": ExitCode.REFUSED,

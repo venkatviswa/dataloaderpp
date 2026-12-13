@@ -108,5 +108,14 @@ V4: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4)
+V5: Final[tuple[str, ...]] = (
+    # INT-017: identical copies removed by exact duplicate steps. Rows written before this
+    # read as 0, which is right: no earlier operation removed duplicates.
+    "ALTER TABLE transforms ADD COLUMN rows_deduplicated INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (rows_deduplicated >= 0)",
+    "ALTER TABLE recipe_runs ADD COLUMN rows_deduplicated INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (rows_deduplicated >= 0)",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

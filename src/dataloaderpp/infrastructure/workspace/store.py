@@ -259,7 +259,7 @@ class FileWorkspaceStore:
     _TRANSFORM_COLUMNS: Final = (
         "output_artifact_id, input_artifact_id, quarantine_artifact_id, operation, "
         "operation_version, operation_sha256, on_error, rows_in, rows_out, rows_quarantined, "
-        "rows_skipped, rows_filtered, created_at"
+        "rows_skipped, rows_filtered, rows_deduplicated, created_at"
     )
 
     def record_transform(self, folder: str, record: TransformRecord) -> None:
@@ -325,7 +325,7 @@ class FileWorkspaceStore:
 
     _RECIPE_RUN_COLUMNS: Final = (
         "output_artifact_id, input_artifact_id, recipe_sha256, step_count, rows_in, rows_out, "
-        "rows_quarantined, rows_skipped, rows_filtered, created_at"
+        "rows_quarantined, rows_skipped, rows_filtered, rows_deduplicated, created_at"
     )
 
     def record_recipe_run(self, folder: str, record: RecipeRunRecord) -> None:

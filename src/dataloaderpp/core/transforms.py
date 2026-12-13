@@ -1,4 +1,4 @@
-"""Transform operations (INT-015, PREP-01 to 03, PREP-05, SPEC §7.2).
+"""Transform operations (INT-015, PREP-01 to 03, PREP-05; INT-017, PREP-04; SPEC §7.2).
 
 Each operation is a typed command with a version, the columns it reads and writes, its
 parameters and, where a value can fail to convert, an error strategy: ``block`` (the
@@ -327,6 +327,32 @@ class MapValues(_Failing):
         return self
 
 
+# PREP-04 exact duplicates
+
+
+class DeduplicateExact(_Operation):
+    """Remove identical copies of a row. ``keys`` names the business key columns; none
+    means the whole row is the key. Rows that share a key but differ elsewhere are a
+    conflict: ``block`` refuses the run, ``quarantine`` sets the whole group aside and
+    ``keep_survivor`` keeps the row ``survivor`` picks and sets aside the rows that differ
+    from it. Ties go to the earliest row, so the result is deterministic (§7.1)."""
+
+    op: Literal["deduplicate_exact"] = "deduplicate_exact"
+    keys: Columns | None = None
+    survivor: Literal["first", "last", "latest_by", "earliest_by", "most_complete"] = "first"
+    order_by: ColumnName | None = None
+    on_conflict: Literal["block", "quarantine", "keep_survivor"] = "block"
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        ordered = self.survivor in {"latest_by", "earliest_by"}
+        if ordered and self.order_by is None:
+            raise ValueError("this survivor rule needs order_by")
+        if not ordered and self.order_by is not None:
+            raise ValueError("order_by applies only to latest_by and earliest_by")
+        return self
+
+
 Operation = Annotated[
     Trim
     | CollapseWhitespace
@@ -347,7 +373,8 @@ Operation = Annotated[
     | ParseDatetime
     | ConvertTimeZone
     | ParseDecimal
-    | MapValues,
+    | MapValues
+    | DeduplicateExact,
     Field(discriminator="op"),
 ]
 
@@ -372,6 +399,7 @@ _CLASSES: Final[tuple[type[_Operation], ...]] = (
     ConvertTimeZone,
     ParseDecimal,
     MapValues,
+    DeduplicateExact,
 )
 OPERATION_NAMES: Final[tuple[str, ...]] = tuple(
     str(cls.model_fields["op"].default) for cls in _CLASSES
@@ -388,18 +416,22 @@ def can_fail(name: str) -> bool:
 
 class TransformResult(_Contract):
     """Counts for one run. ``cells_changed`` counts cells in existing columns whose text
-    form changed, plus non-null cells in new columns."""
+    form changed, plus non-null cells in new columns. ``rows_deduplicated`` counts identical
+    copies removed (INT-017)."""
 
     rows_in: Count
     rows_out: Count
     rows_quarantined: Count
     rows_skipped: Count
     rows_filtered: Count
+    rows_deduplicated: Count = 0
     cells_changed: Count
 
     @model_validator(mode="after")
     def _adds_up(self) -> Self:
-        gone = self.rows_quarantined + self.rows_skipped + self.rows_filtered
+        gone = (
+            self.rows_quarantined + self.rows_skipped + self.rows_filtered + self.rows_deduplicated
+        )
         if self.rows_out + gone != self.rows_in:
             raise ValueError("row counts do not add up")
         return self
@@ -421,6 +453,7 @@ class TransformRecord(_Contract):
     rows_quarantined: Count
     rows_skipped: Count
     rows_filtered: Count
+    rows_deduplicated: Count = 0
     created_at: AwareDatetime
 
 
@@ -493,6 +526,23 @@ class TransformBlockedError(DataLoaderError):
     def __init__(self, count: int, rows: list[int]) -> None:
         super().__init__(
             f"{count} row(s) have values the operation cannot convert; nothing was written."
+        )
+        self.count = count
+        self.rows = rows[:10]
+
+
+class TransformDuplicateConflictError(TransformBlockedError):
+    """Rows share a key but differ elsewhere and the strategy is ``block``; nothing was
+    written. ``count`` is the number of rows in conflicting groups; ``rows`` holds up to 10
+    of their lineage row numbers, never a key or value."""
+
+    code = "transform_duplicate_conflict"
+
+    def __init__(self, count: int, rows: list[int]) -> None:
+        DataLoaderError.__init__(
+            self,
+            f"{count} row(s) share a key with rows that hold different values; "
+            "nothing was written.",
         )
         self.count = count
         self.rows = rows[:10]

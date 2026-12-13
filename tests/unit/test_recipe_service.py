@@ -50,7 +50,7 @@ CSV = (
     b'003,cy,fox,30,"3,10",2024-02-02,2024-03-11 10:00,2024-03-11 10:00,c,z,1\n'
 )
 
-# One step of every INT-015 operation type.
+# One step of every INT-015 and INT-017 operation type.
 EVERY_OPERATION: list[dict[str, Any]] = [
     {"op": "trim", "columns": ["First", "Last"]},
     {"op": "collapse_whitespace", "columns": ["Notes"]},
@@ -86,6 +86,7 @@ EVERY_OPERATION: list[dict[str, Any]] = [
         "grouping_separator": ".",
     },
     {"op": "map_values", "columns": ["Flag"], "mapping": {"yes": "true", "no": "false"}},
+    {"op": "deduplicate_exact", "keys": ["FullName"]},
 ]
 ADAPTER: TypeAdapter[Operation] = TypeAdapter(Operation)
 
@@ -255,6 +256,24 @@ def test_run_is_recorded_without_ids_from_the_recipe(setup: Setup) -> None:
     assert record.step_count == len(EVERY_OPERATION)
     assert (record.rows_in, record.rows_out, record.rows_quarantined) == (3, 1, 1)
     assert (record.rows_skipped, record.rows_filtered) == (0, 1)
+    assert record.rows_deduplicated == 0
+
+
+def test_deduplicated_rows_are_counted_and_recorded(setup: Setup) -> None:
+    others = ["Id", "First", "Last", "Amount", "Price", "Born", "Seen", "Stamp", "Notes", "Flag"]
+    run = setup.run(
+        _recipe(
+            [
+                {"op": "map_values", "columns": ["Code"], "mapping": {"b": "a"}},
+                {"op": "exclude", "columns": others},
+                {"op": "deduplicate_exact"},
+            ]
+        )
+    )
+    assert setup.read(run.table.id)["Code"].to_list() == ["a", "c"]
+    assert (run.rows_in, run.rows_out, run.rows_deduplicated) == (3, 2, 1)
+    (record,) = setup.files.list_recipe_runs(setup.workspace.folder)
+    assert record.rows_deduplicated == 1
 
 
 def test_block_stores_nothing(setup: Setup) -> None:
@@ -372,6 +391,7 @@ def test_log_holds_ids_hash_and_counts(tmp_path: Path) -> None:
         "rows_quarantined": 1,
         "rows_skipped": 0,
         "rows_filtered": 1,
+        "rows_deduplicated": 0,
     }
 
 

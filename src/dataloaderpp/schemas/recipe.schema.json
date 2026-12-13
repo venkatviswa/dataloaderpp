@@ -378,6 +378,89 @@
       "title": "ConvertTimeZoneStep",
       "type": "object"
     },
+    "DeduplicateExactStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "keys": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keys"
+        },
+        "on_conflict": {
+          "default": "block",
+          "enum": [
+            "block",
+            "quarantine",
+            "keep_survivor"
+          ],
+          "title": "On Conflict",
+          "type": "string"
+        },
+        "op": {
+          "const": "deduplicate_exact",
+          "default": "deduplicate_exact",
+          "title": "Op",
+          "type": "string"
+        },
+        "order_by": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Order By"
+        },
+        "survivor": {
+          "default": "first",
+          "enum": [
+            "first",
+            "last",
+            "latest_by",
+            "earliest_by",
+            "most_complete"
+          ],
+          "title": "Survivor",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "title": "DeduplicateExactStep",
+      "type": "object"
+    },
     "DeriveCopyStep": {
       "additionalProperties": false,
       "properties": {
@@ -1166,6 +1249,7 @@
             "collapse_whitespace": "#/$defs/CollapseWhitespaceStep",
             "concatenate": "#/$defs/ConcatenateStep",
             "convert_time_zone": "#/$defs/ConvertTimeZoneStep",
+            "deduplicate_exact": "#/$defs/DeduplicateExactStep",
             "derive_copy": "#/$defs/DeriveCopyStep",
             "exclude": "#/$defs/ExcludeStep",
             "fill_null": "#/$defs/FillNullStep",
@@ -1243,6 +1327,9 @@
           },
           {
             "$ref": "#/$defs/MapValuesStep"
+          },
+          {
+            "$ref": "#/$defs/DeduplicateExactStep"
           }
         ]
       },

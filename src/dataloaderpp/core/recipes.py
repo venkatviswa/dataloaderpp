@@ -31,6 +31,7 @@ from dataloaderpp.core.transforms import (
     CollapseWhitespace,
     Concatenate,
     ConvertTimeZone,
+    DeduplicateExact,
     DeriveCopy,
     ErrorStrategy,
     Exclude,
@@ -148,6 +149,10 @@ class MapValuesStep(_Identified, MapValues):
     pass
 
 
+class DeduplicateExactStep(_Identified, DeduplicateExact):
+    pass
+
+
 Step = Annotated[
     TrimStep
     | CollapseWhitespaceStep
@@ -168,7 +173,8 @@ Step = Annotated[
     | ParseDatetimeStep
     | ConvertTimeZoneStep
     | ParseDecimalStep
-    | MapValuesStep,
+    | MapValuesStep
+    | DeduplicateExactStep,
     Field(discriminator="op"),
 ]
 
@@ -475,6 +481,7 @@ class RecipeRunRecord(BaseModel):
     rows_quarantined: Count
     rows_skipped: Count
     rows_filtered: Count
+    rows_deduplicated: Count = 0
     created_at: AwareDatetime
 
 

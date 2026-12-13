@@ -66,6 +66,7 @@ class RecipeRun:
     rows_quarantined: int
     rows_skipped: int
     rows_filtered: int
+    rows_deduplicated: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +218,7 @@ class RecipeService:
                     "rows_quarantined": outcome.rows_quarantined,
                     "rows_skipped": outcome.rows_skipped,
                     "rows_filtered": outcome.rows_filtered,
+                    "rows_deduplicated": outcome.rows_deduplicated,
                     "created_at": output.created_at,
                 },
             ),
@@ -236,6 +238,7 @@ class RecipeService:
             rows_quarantined=outcome.rows_quarantined,
             rows_skipped=outcome.rows_skipped,
             rows_filtered=outcome.rows_filtered,
+            rows_deduplicated=outcome.rows_deduplicated,
         )
         return RecipeRun(
             table=output,
@@ -246,6 +249,7 @@ class RecipeService:
             rows_quarantined=outcome.rows_quarantined,
             rows_skipped=outcome.rows_skipped,
             rows_filtered=outcome.rows_filtered,
+            rows_deduplicated=outcome.rows_deduplicated,
         )
 
     def dry_run(

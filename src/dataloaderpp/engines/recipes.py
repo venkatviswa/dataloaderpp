@@ -49,6 +49,10 @@ class RecipeOutcome:
     def rows_filtered(self) -> int:
         return sum(step.result.rows_filtered for step in self.steps)
 
+    @property
+    def rows_deduplicated(self) -> int:
+        return sum(step.result.rows_deduplicated for step in self.steps)
+
 
 def _blocked(position: int, error: DataLoaderError) -> RecipeBlockedError:
     if isinstance(error, TransformBlockedError):

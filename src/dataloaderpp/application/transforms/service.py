@@ -156,6 +156,7 @@ class TransformService:
                     "rows_quarantined": result.rows_quarantined,
                     "rows_skipped": result.rows_skipped,
                     "rows_filtered": result.rows_filtered,
+                    "rows_deduplicated": result.rows_deduplicated,
                     "created_at": output.created_at,
                 },
             ),
@@ -175,6 +176,7 @@ class TransformService:
             rows_quarantined=result.rows_quarantined,
             rows_skipped=result.rows_skipped,
             rows_filtered=result.rows_filtered,
+            rows_deduplicated=result.rows_deduplicated,
         )
         return TransformRun(table=output, quarantine=quarantined, result=result)
 

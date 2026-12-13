@@ -1,4 +1,4 @@
-"""The transform engine (INT-015, PREP-01 to 03, PREP-05, §7.2).
+"""The transform engine (INT-015, PREP-01 to 03, PREP-05; INT-017, PREP-04; §7.2).
 
 ``apply_operation`` reads a parsed table from Parquet, applies one operation with Polars and
 writes a new Parquet file. The lineage column ``__dlpp_row`` stays first and is never
@@ -7,6 +7,10 @@ with its conversion: a non-blank value whose conversion is null has failed. Unde
 ``block`` nothing is written; under ``quarantine`` failing rows, as they were, go to a
 second file with the first failing column's name and a reason code; under ``skip`` they
 are dropped and counted. Nulls and blank text never fail.
+
+Exact duplicates (INT-017) never drop a row that differs from the one kept: identical
+copies are removed and counted, and rows that share a key but differ elsewhere either block
+the run or go to the quarantine file with their group's survivor row number.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from dataloaderpp.core.transforms import (
     CollapseWhitespace,
     Concatenate,
     ConvertTimeZone,
+    DeduplicateExact,
     DeriveCopy,
     ErrorStrategy,
     Exclude,
@@ -49,6 +54,7 @@ from dataloaderpp.core.transforms import (
     TransformColumnExistsError,
     TransformColumnMissingError,
     TransformColumnTypeError,
+    TransformDuplicateConflictError,
     TransformFillTypeError,
     TransformResult,
     Trim,
@@ -57,7 +63,11 @@ from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 
 FAILED_COLUMN: Final = "__dlpp_failed_column"
 REASON_COLUMN: Final = "__dlpp_reason"
+GROUP_COLUMN: Final = "__dlpp_duplicate_group"
 _REASON_PREFIX: Final = "__dlpp_reason_"
+_VARIANT: Final = "__dlpp_variant"
+_RANK: Final = "__dlpp_rank"
+_FILLED: Final = "__dlpp_filled"
 _INTEGER: Final = r"^[+-]?[0-9]+$"
 
 
@@ -92,6 +102,18 @@ def apply_operation(
     if not frame.columns or frame.columns[0] != LINEAGE_COLUMN:
         raise TransformColumnMissingError(LINEAGE_COLUMN)
     rows_in = frame.height
+    if isinstance(operation, DeduplicateExact):
+        kept, quarantined, deduplicated = _deduplicated(frame, operation, quarantine)
+        kept.write_parquet(target)
+        return TransformResult(
+            rows_in=rows_in,
+            rows_out=kept.height,
+            rows_quarantined=quarantined,
+            rows_skipped=0,
+            rows_filtered=0,
+            rows_deduplicated=deduplicated,
+            cells_changed=0,
+        )
     quarantined = skipped = 0
     if isinstance(operation, Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues):
         outcome, quarantined, skipped = _converted(frame, operation, quarantine)
@@ -485,3 +507,88 @@ def schema_hash(path: Path) -> str:
     schema = pl.read_parquet_schema(path)
     listing = [[name, str(dtype)] for name, dtype in schema.items()]
     return hashlib.sha256(json.dumps(listing).encode("utf-8")).hexdigest()
+
+
+# PREP-04 exact duplicates
+
+
+def _survivor_order(operation: DeduplicateExact) -> tuple[list[str], list[bool]]:
+    """Sort columns and directions that put each group's survivor first; lineage breaks
+    every tie."""
+    if operation.order_by is not None:
+        # The model allows order_by only with latest_by and earliest_by.
+        return [operation.order_by, LINEAGE_COLUMN], [operation.survivor == "latest_by", False]
+    if operation.survivor == "last":
+        return [LINEAGE_COLUMN], [True]
+    if operation.survivor == "most_complete":
+        return [_FILLED, LINEAGE_COLUMN], [True, False]
+    return [LINEAGE_COLUMN], [False]
+
+
+def _deduplicated(
+    frame: pl.DataFrame, operation: DeduplicateExact, quarantine: Path
+) -> tuple[pl.DataFrame, int, int]:
+    """Return the kept rows in input order, the number set aside and the number of
+    identical copies removed."""
+    data = [name for name in frame.columns if name != LINEAGE_COLUMN]
+    keys = list(operation.keys) if operation.keys is not None else data
+    _require(frame, keys)
+    if operation.order_by is not None:
+        _require(frame, [operation.order_by])
+        dtype = frame.schema[operation.order_by]
+        if not (dtype.is_numeric() or dtype.is_temporal()):
+            raise TransformColumnTypeError(operation.order_by)
+    if not data or frame.height == 0:
+        return frame, 0, 0
+    keyed = (
+        pl.all_horizontal(pl.col(name).is_not_null() for name in keys)
+        if operation.keys is not None
+        else pl.lit(value=True)
+    )
+    by, descending = _survivor_order(operation)
+    first = pl.col(_RANK) == 0
+    ranked = (
+        frame.filter(keyed)
+        .with_columns(
+            pl.struct(data).rank("dense").alias(_VARIANT),
+            pl.sum_horizontal(pl.col(name).is_not_null() for name in data).alias(_FILLED),
+        )
+        .sort(by, descending=descending, nulls_last=True)
+        .with_columns(pl.int_range(pl.len()).over(keys).alias(_RANK))
+        .with_columns(
+            pl.col(LINEAGE_COLUMN).filter(first).first().over(keys).alias(GROUP_COLUMN),
+            (pl.col(_VARIANT).n_unique().over(keys) > 1).alias("__dlpp_conflict"),
+            (pl.col(_VARIANT) == pl.col(_VARIANT).filter(first).first().over(keys)).alias(
+                "__dlpp_same"
+            ),
+            pl.coalesce(
+                [
+                    pl.when(pl.col(name).n_unique().over(keys) > 1).then(pl.lit(name))
+                    for name in data
+                ]
+            ).alias(FAILED_COLUMN),
+        )
+        .sort(LINEAGE_COLUMN)
+    )
+    conflict = pl.col("__dlpp_conflict")
+    conflicting = ranked.filter(conflict)
+    if conflicting.height and operation.on_conflict == "block":
+        rows = conflicting[LINEAGE_COLUMN].head(10).to_list()
+        raise TransformDuplicateConflictError(conflicting.height, rows)
+    if operation.on_conflict == "quarantine":
+        aside = conflict
+        kept = first & ~conflict
+        reason = "duplicate_conflict"
+    else:
+        aside = conflict & ~pl.col("__dlpp_same")
+        kept = first
+        reason = "duplicate_not_survivor"
+    held = ranked.filter(aside)
+    if held.height:
+        held.with_columns(pl.lit(reason).alias(REASON_COLUMN)).select(
+            [*frame.columns, FAILED_COLUMN, REASON_COLUMN, GROUP_COLUMN]
+        ).write_parquet(quarantine)
+    out = pl.concat([frame.filter(~keyed), ranked.filter(kept).select(frame.columns)]).sort(
+        LINEAGE_COLUMN
+    )
+    return out, held.height, frame.height - out.height - held.height

@@ -1,5 +1,5 @@
 """INT-015: transform operations are typed commands with a version and an error strategy
-(PREP-01 to 03, PREP-05, §7.2)."""
+(PREP-01 to 03, PREP-05, §7.2). INT-017 adds exact duplicates (PREP-04)."""
 
 import json
 
@@ -10,6 +10,7 @@ from dataloaderpp.core.transforms import (
     OPERATION_NAMES,
     Cast,
     ConvertTimeZone,
+    DeduplicateExact,
     ErrorStrategy,
     FilterRows,
     MapValues,
@@ -25,6 +26,7 @@ from dataloaderpp.core.transforms import (
     TransformColumnExistsError,
     TransformColumnMissingError,
     TransformColumnTypeError,
+    TransformDuplicateConflictError,
     TransformFillTypeError,
     TransformNotATableError,
     TransformResult,
@@ -60,12 +62,13 @@ EXAMPLES: dict[str, dict[str, object]] = {
     "convert_time_zone": {"columns": ["A"], "to_zone": "Europe/Paris"},
     "parse_decimal": {"columns": ["A"], "decimal_separator": ","},
     "map_values": {"columns": ["A"], "mapping": {"y": "Yes"}},
+    "deduplicate_exact": {"keys": ["A"]},
 }
 
 
 def test_every_operation_has_an_example() -> None:
     assert set(EXAMPLES) == set(OPERATION_NAMES)
-    assert len(OPERATION_NAMES) == 20
+    assert len(OPERATION_NAMES) == 21
 
 
 @pytest.mark.parametrize("name", sorted(EXAMPLES))
@@ -178,11 +181,43 @@ def test_filter_condition_value_rules() -> None:
     assert rows.keep is True
 
 
+def test_deduplicate_defaults_and_order_by_rules() -> None:
+    whole = DeduplicateExact()
+    assert whole.keys is None
+    assert whole.survivor == "first"
+    assert whole.on_conflict == "block"
+    latest = DeduplicateExact(keys=["Id"], survivor="latest_by", order_by="Modified")
+    assert latest.order_by == "Modified"
+    for survivor in ("latest_by", "earliest_by"):
+        with pytest.raises(ValidationError):
+            DeduplicateExact(keys=["Id"], survivor=survivor)
+    for survivor in ("first", "last", "most_complete"):
+        with pytest.raises(ValidationError):
+            DeduplicateExact(keys=["Id"], survivor=survivor, order_by="Modified")
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python({"op": "deduplicate_exact", "on_conflict": "skip"})
+    with pytest.raises(ValidationError):
+        DeduplicateExact(keys=["__dlpp_row"])
+    with pytest.raises(ValidationError):
+        DeduplicateExact(keys=["Id", "Id"])
+
+
 def test_result_counts_must_add_up() -> None:
     result = TransformResult(
         rows_in=10, rows_out=7, rows_quarantined=2, rows_skipped=0, rows_filtered=1, cells_changed=3
     )
     assert result.rows_out == 7
+    assert result.rows_deduplicated == 0
+    deduplicated = TransformResult(
+        rows_in=10,
+        rows_out=6,
+        rows_quarantined=1,
+        rows_skipped=0,
+        rows_filtered=0,
+        rows_deduplicated=3,
+        cells_changed=0,
+    )
+    assert deduplicated.rows_deduplicated == 3
     with pytest.raises(ValidationError):
         TransformResult(
             rows_in=10,
@@ -207,3 +242,8 @@ def test_error_codes_and_messages_hold_no_values() -> None:
     assert TransformBadPatternError().code == "transform_bad_pattern"
     assert TransformFillTypeError("Amount").code == "transform_fill_type"
     assert TransformNotATableError().code == "transform_not_a_table"
+    conflict = TransformDuplicateConflictError(count=4, rows=[3, 1, 2])
+    assert conflict.code == "transform_duplicate_conflict"
+    assert isinstance(conflict, TransformBlockedError)
+    assert conflict.rows == [3, 1, 2]
+    assert "4" in str(conflict)

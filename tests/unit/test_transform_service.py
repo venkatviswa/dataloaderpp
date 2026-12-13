@@ -1,5 +1,5 @@
 """INT-015: TransformService stores each run as a new artifact with lineage (PREP-01 to 05,
-§7.2)."""
+§7.2). INT-017: exact duplicates are counted, stored and logged."""
 
 import hashlib
 import io
@@ -245,7 +245,56 @@ def test_log_holds_ids_and_counts(tmp_path: Path) -> None:
         "rows_quarantined": 1,
         "rows_skipped": 0,
         "rows_filtered": 0,
+        "rows_deduplicated": 0,
     }
+
+
+def test_deduplicate_stores_the_table_the_review_rows_and_the_count(setup: Setup) -> None:
+    operation = ADAPTER.validate_python(
+        {"op": "deduplicate_exact", "keys": ["Name"], "on_conflict": "keep_survivor"}
+    )
+    result = setup.transforms.apply(
+        setup.workspace.id, setup.imported.table.id, operation, active_client=setup.client.id
+    )
+    assert result.table.step_version == "transform/deduplicate_exact/1"
+    assert setup.read(result.table.id)[LINEAGE_COLUMN].to_list() == [1, 2]
+    assert result.quarantine is not None
+    assert result.quarantine.step_version == "quarantine/deduplicate_exact/1"
+    assert setup.read(result.quarantine.id)[LINEAGE_COLUMN].to_list() == [3]
+    (record,) = setup.files.list_transforms(setup.workspace.folder)
+    assert record.on_error is None
+    assert record.rows_quarantined == 1
+    assert record.rows_deduplicated == 0
+
+
+def test_identical_copies_are_recorded_as_deduplicated(tmp_path: Path) -> None:
+    stream = io.StringIO()
+    logger = logging.getLogger("test.transform.dedup")
+    configure_logging(stream, Redactor(), logger=logger)
+    setup = Setup(tmp_path, logger=logger)
+    try:
+        trimmed = setup.transforms.apply(
+            setup.workspace.id,
+            setup.imported.table.id,
+            ADAPTER.validate_python({"op": "exclude", "columns": ["Id", "Amount"]}),
+            active_client=setup.client.id,
+        )
+        result = setup.transforms.apply(
+            setup.workspace.id,
+            trimmed.table.id,
+            ADAPTER.validate_python({"op": "deduplicate_exact"}),
+            active_client=setup.client.id,
+        )
+        records = setup.files.list_transforms(setup.workspace.folder)
+    finally:
+        setup.registry_store.close()
+    assert result.result.rows_deduplicated == 1
+    assert result.quarantine is None
+    assert [r.rows_deduplicated for r in records] == [0, 1]
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    applied = [e for e in events if e["event"] == "transform.applied"]
+    assert applied[-1]["fields"]["rows_deduplicated"] == 1
+    assert applied[-1]["fields"]["on_error"] is None
 
 
 def test_bootstrap_wiring(tmp_path: Path) -> None:
