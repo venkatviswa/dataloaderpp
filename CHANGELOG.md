@@ -33,12 +33,13 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 - Profiling (INT-011): each column of an imported table gets its row, null and blank counts, the type its text looks like, distinct and duplicate counts, lengths, number and date ranges, and flags for columns that look empty, constant, mixed-format or like an ID. Figures computed on a sample say so, with the sample size; row, null and blank counts are always exact. By default a profile holds no record values; most-common values appear only when you ask. Profiling 1M rows by 30 columns took 17 to 35 seconds and under 1.7 GB of memory on the Windows and Mac test machines.
 - Setup commands (INT-047): `dlpp client`, `dlpp env` and `dlpp workspace` create, list, show, rename and archive clients, org families, environments and workspaces, in text or JSON, over the same services the app will use. Archive asks you to type the name back, or needs `--yes` in scripts, and never touches what sits under it. `dlpp workspace assign` gives a workspace that belongs to no client to one client; assigned workspaces never move. A test runs a two-client session and finds no name, ID or path in `preferences.toml`.
 - XLSX import (INT-010): `dlpp import` takes `.xlsx` and `.xlsm` workbooks as well as CSV, one sheet at a time, chosen with `--sheet` or `--sheet-number` (the first visible sheet otherwise); `dlpp sheets FILE` lists a workbook's sheets. Every value is kept as text, a formula as the value Excel last saved, and macros never run. Old `.xls` files, password-protected workbooks and files that unpack too large are refused with a clear message.
+- Delimiter guess and Parquet import (INT-051): `dlpp import` works out a CSV's delimiter from its first lines (comma, tab, semicolon, pipe, tilde or caret) and says which it used; `--delimiter` still sets it. Parquet files import directly, every value kept as text (true and false as TRUE and FALSE, date-times with a time zone in UTC); columns holding binary data or lists are refused, as are files that would unpack too large.
 - Documentation set and coding standards (profiles A and D).
 - ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 
 ### Changed
 
-- Nothing yet.
+- `dlpp import` guesses a CSV's delimiter by default (INT-051); before, it assumed a comma unless `--delimiter` was given. Comma files import as before.
 
 ### Fixed
 

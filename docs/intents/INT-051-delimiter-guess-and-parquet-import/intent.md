@@ -13,13 +13,14 @@ Venkat, Dec 13: "Yes add guessing and also include parquet in mvp". Load files a
 
 ## Scope
 
-- `src/dataloaderpp/core/imports.py`: `DelimiterGuess` (the delimiter, whether every sampled record split the same way, how many records were checked; never a value), `DELIMITER_CANDIDATES` (comma, tab, semicolon, pipe, tilde, caret, in that order of preference), `ParquetImport`, `ParquetImportRecord` (artifact IDs, source checksum, column count, step version, time; never a column name, value or file name), `MAX_PARQUET_UNCOMPRESSED` and typed errors `ParquetInvalidError`, `ParquetTooLargeError`, `ParquetUnsupportedColumnError` (column positions only), `ParquetEmptyError`, `ParquetReservedColumnError`; `ImportStore` gains `record_parquet_import` and `list_parquet_imports`.
+- `src/dataloaderpp/core/imports.py`: `DelimiterGuess` (the delimiter, whether every sampled record split the same way, how many records were checked; never a value), `DELIMITER_CANDIDATES` (comma, tab, semicolon, pipe, tilde, caret, in that order of preference), `ParquetImport`, `ParquetImportRecord` (artifact IDs, source checksum, column count, step version, time; never a column name, value or file name), `MAX_PARQUET_UNCOMPRESSED` and typed errors `ParquetInvalidError`, `ParquetTooLargeError`, `ParquetUnsupportedColumnError` (column positions only), `ParquetReservedColumnError`; `ImportStore` gains `record_parquet_import` and `list_parquet_imports`.
 - `src/dataloaderpp/engines/delimiter_guess.py`: `guess_delimiter(source, encoding, quote)` reads at most 64 KiB, decodes with the chosen encoding, drops a record cut off by the sample's end, and splits up to 100 records with each candidate using the chosen quote. The pick is the first candidate, in order of preference, that splits every sampled record into the same number of fields, two or more. If none does, the pick is the candidate whose most common field count (two or more) covers the most records, marked not consistent; if no candidate splits any record, the pick is comma (one column), marked consistent.
-- `src/dataloaderpp/engines/parquet_import.py`: `parse_parquet(con, source, target, *, max_uncompressed)` with the workspace's locked DuckDB: the file's declared uncompressed size is checked from its metadata first, then every column becomes text by fixed rules (below) and the table is written as Parquet with the `__dlpp_row` lineage column in file order.
+- `src/dataloaderpp/engines/parquet_import.py`: `parse_parquet(con, source, target, *, max_uncompressed)` with the workspace's locked DuckDB: the file's declared uncompressed size is checked from its metadata first, then the size of the text the table would hold is counted in one streaming pass, then every column becomes text by fixed rules (below) and the table is written as Parquet with the `__dlpp_row` lineage column in file order.
 - `src/dataloaderpp/application/imports/service.py`: `ImportService.guess_delimiter(source_path, *, encoding, quote)` (static, reads the user's file, no workspace) and `ImportService.import_parquet(workspace_id, source_path, *, active_client)` (same scope, archive, scratch-copy, artifact and logging rules as the other imports, step version `parquet_import/1`).
 - `src/dataloaderpp/infrastructure/workspace/`: state migration 8 adds the `parquet_imports` table (never deleted); `FileWorkspaceStore.record_parquet_import` and `list_parquet_imports`.
 - `src/dataloaderpp/cli/commands/imports.py`: `--delimiter` defaults to `auto`, which guesses; a typed delimiter overrides. A CSV result gains `delimiter` (`used`, `guessed`, `consistent`) and the text names it ("comma", "tab", "semicolon", "pipe", "tilde", "caret" or the character) and says that `--delimiter` changes it. `.parquet` files import with no options: CSV-only, workbook-only and `--no-header` flags are refused. The result's `format` is `parquet`.
 - `src/dataloaderpp/cli/exit_codes.py`: the new error codes.
+- `pyproject.toml`: a ruff per-file ignore for the Parquet engine test, whose fixtures are SQL built from test literals.
 
 ## Value-to-text rules for Parquet
 
@@ -47,6 +48,14 @@ Venkat, Dec 13: "Yes add guessing and also include parquet in mvp". Load files a
 - `state.sqlite` keeps no column name, value or file name (ENC-06); errors and logs quote none of them.
 - Existing CSV behaviour is unchanged when `--delimiter` is typed; the default changes from comma to `auto`, which still picks comma for a comma file.
 
+## Departures
+
+- `ParquetEmptyError` was dropped: DuckDB refuses a Parquet file with no columns before any column can be listed, so it is refused as `parquet_invalid`, whose text names that case; a file with columns and no rows imports as zero rows.
+- A second size check was added: dictionary encoding lets a small file repeat one long value in every row, so the declared uncompressed size can be tiny while the text is huge. The engine counts the text the table would hold (DuckDB `strlen` over every converted column, streamed) and refuses it past the same 1 GiB limit before writing anything.
+- Floating-point text is DuckDB's own shortest round trip; Parquet has no 128-bit integer, so DuckDB's `HUGEINT` is written as a double and is not a case.
+- `ImportService.guess_delimiter` is static, like `list_sheets`. The CLI checks the quote and the encoding before reading the file, so a bad option stays a usage error.
+- Tests changed after the red run: the 128-bit integer case was replaced by the lowest 64-bit integer (written as a quoted literal, since DuckDB parses `-9223372036854775808::BIGINT` as a negation that overflows); the refused-column test used a column named `bin`, which the word "binary" in the message contains, and now uses a distinctive name; the size bomb in the malicious-input tests is dictionary-encoded, so it is caught by the text size check and its name says "before writing"; a dictionary-encoding case was added to the engine tests.
+
 ## Tests first
 
 - `tests/unit/test_delimiter_guess.py`: each candidate found; comma preferred on a tie; quoted delimiters ignored; a value with decimal commas in a semicolon file; colons in times never chosen; one-column file gives comma; disagreeing lines give not consistent; a record cut at 64 KiB dropped; a multibyte character cut at the boundary; UTF-16 and latin-1; wrong encoding refused without values; the guess holds no value.
@@ -57,10 +66,10 @@ Venkat, Dec 13: "Yes add guessing and also include parquet in mvp". Load files a
 
 ## Done when
 
-- [ ] `dlpp import` guesses the delimiter by default, reports it, and `--delimiter` overrides
-- [ ] A Parquet file imports into a source artifact and a table artifact, both immutable and `RAW_RESTRICTED`, every value as text by the rules above
-- [ ] Malformed, oversized and unsupported Parquet files refused with fixed texts
-- [ ] `state.sqlite` keeps no column name, value or file name after Parquet imports
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, THREAT_MODEL test path, intent ledger and CHANGELOG Unreleased updated
+- [x] `dlpp import` guesses the delimiter by default, reports it, and `--delimiter` overrides
+- [x] A Parquet file imports into a source artifact and a table artifact, both immutable and `RAW_RESTRICTED`, every value as text by the rules above
+- [x] Malformed, oversized and unsupported Parquet files refused with fixed texts
+- [x] `state.sqlite` keeps no column name, value or file name after Parquet imports
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, THREAT_MODEL test path, intent ledger and CHANGELOG Unreleased updated
