@@ -5,10 +5,13 @@ into the clients. The CLI and, from INT-012, the desktop shell build their servi
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 
+from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
+from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,3 +25,11 @@ def build_cli_services(environ: Mapping[str, str] | None = None) -> CliServices:
     """Build the CLI's services for this environment."""
     env = os.environ if environ is None else environ
     return CliServices(preferences=PreferencesStore(preferences_path(env)))
+
+
+@contextmanager
+def registry_service(environ: Mapping[str, str] | None = None) -> Iterator[RegistryService]:
+    """Open registry.sqlite in the data folder and yield its service; closes on exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        yield RegistryService(store)

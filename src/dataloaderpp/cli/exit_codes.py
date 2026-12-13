@@ -34,6 +34,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "job_transition_invalid": ExitCode.INTERNAL,
     "approval_mismatch": ExitCode.APPROVAL_REQUIRED,
     "setting_invalid": ExitCode.USAGE,
+    "registry_conflict": ExitCode.REFUSED,
+    "registry_not_found": ExitCode.REFUSED,
+    "registry_archived": ExitCode.REFUSED,
+    "registry_version": ExitCode.INTERNAL,
 }
 
 
