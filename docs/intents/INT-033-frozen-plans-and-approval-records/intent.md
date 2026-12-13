@@ -41,7 +41,7 @@ Before any record is written to Salesforce, the user should see exactly what wil
 - Core imports stdlib and Pydantic only; application imports core only (stores come in through the protocol). No new library.
 - `state.sqlite` keeps IDs, hashes, setting names and values, the operation and times. Never a record value, a file name or a query literal (ENC-06). `approved_by` is the name the UI or terminal gives (the signed-in OS user), kept for attribution (AC-24).
 - Logs carry IDs, the plan hash and counts only; never settings values or the approver's name.
-- Tests that must not change: all existing tests. Assertions that may change: `tests/unit/test_core_models.py` builds `ExecutionPlan` and needs the new `mapping_sha256` field.
+- Tests that must not change: all existing tests. Assertions that may change: `tests/unit/test_core_models.py` builds `ExecutionPlan` and needs the new `mapping_sha256` field; `tests/unit/test_workspace_store.py` pins the schema version and rebuilds an old schema, so it learns about schema 9.
 
 ## Decisions made before starting
 
@@ -65,15 +65,19 @@ Before any record is written to Salesforce, the user should see exactly what wil
 - src/dataloaderpp/infrastructure/workspace/store.py
 - src/dataloaderpp/cli/exit_codes.py
 - tests/unit/test_core_models.py
+- tests/unit/test_workspace_store.py
+- tests/plan_setup.py
 - tests/unit/test_core_plans.py
 - tests/unit/test_plan_service.py
-- tests/integration/test_plan_store.py
+- tests/unit/test_plan_store.py
 - tests/security/test_write_requires_approval.py
 - tests/security/test_production_read_only.py
 
 ## Departures
 
-- None yet.
+- `tests/unit/test_workspace_store.py`: the migration-8 check now asks for schema 8 or later rather than exactly 8, and the test that rebuilds a version-4 file also drops the two new tables. Neither changes what those tests prove.
+- `tests/plan_setup.py` (new) holds the setup the three plan test files share.
+- The gate returns the newest approval that covers the plan when there are several.
 
 ## Tests first
 
@@ -81,16 +85,16 @@ Before any record is written to Salesforce, the user should see exactly what wil
 |---|---|---|
 | `tests/unit/test_core_plans.py` | request contract; confirmation phrase for sandbox and production; hash changes with each bound field and not with ID or time | module missing |
 | `tests/unit/test_plan_service.py` | create, show, approve with the right and wrong phrase, archived or other-client environment, missing artifact, restart keeps plans and approvals | module missing |
-| `tests/integration/test_plan_store.py` | schema 9 migration; rows never deleted or updated; round trip | store methods missing |
+| `tests/unit/test_plan_store.py` | schema 9 migration; rows never deleted or updated; round trip | store methods missing |
 | `tests/security/test_write_requires_approval.py` | gate refuses with no approval, and after a change to artifact, mapping, settings, translation version, binding, profile, operation or API version | module missing |
 | `tests/security/test_production_read_only.py` | production refuses plans by default; read-only refuses at create, approve and gate; read-write production needs the alias typed | module missing |
 
 ## Done when
 
-- [ ] Plan hash covers artifact, mapping, settings, translation version and binding (tests)
-- [ ] Approval bound to the hash; any change voids it (security test)
-- [ ] Production read-only by default; read-only refuses at create, approve and gate (security test)
-- [ ] Plans and approvals kept in `state.sqlite`, never deleted or updated, and survive a restart
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Plan hash covers artifact, mapping, settings, translation version and binding (tests)
+- [x] Approval bound to the hash; any change voids it (security test)
+- [x] Production read-only by default; read-only refuses at create, approve and gate (security test)
+- [x] Plans and approvals kept in `state.sqlite`, never deleted or updated, and survive a restart
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
