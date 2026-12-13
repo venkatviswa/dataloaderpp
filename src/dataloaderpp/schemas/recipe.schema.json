@@ -1,0 +1,1262 @@
+{
+  "$defs": {
+    "BlankToNullStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "blank_to_null",
+          "default": "blank_to_null",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "BlankToNullStep",
+      "type": "object"
+    },
+    "CastStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "false_values": {
+          "default": [
+            "false",
+            "no",
+            "0"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "False Values",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "cast",
+          "default": "cast",
+          "title": "Op",
+          "type": "string"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "maximum": 18,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scale"
+        },
+        "to": {
+          "enum": [
+            "text",
+            "integer",
+            "decimal",
+            "boolean"
+          ],
+          "title": "To",
+          "type": "string"
+        },
+        "true_values": {
+          "default": [
+            "true",
+            "yes",
+            "1"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "True Values",
+          "type": "array"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op",
+        "to"
+      ],
+      "title": "CastStep",
+      "type": "object"
+    },
+    "ChangeCaseStep": {
+      "additionalProperties": false,
+      "properties": {
+        "case": {
+          "enum": [
+            "upper",
+            "lower",
+            "title"
+          ],
+          "title": "Case",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "change_case",
+          "default": "change_case",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "case",
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "ChangeCaseStep",
+      "type": "object"
+    },
+    "CollapseWhitespaceStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "collapse_whitespace",
+          "default": "collapse_whitespace",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "CollapseWhitespaceStep",
+      "type": "object"
+    },
+    "ConcatenateStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 2,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "into": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Into",
+          "type": "string"
+        },
+        "nulls": {
+          "default": "skip",
+          "enum": [
+            "skip",
+            "null"
+          ],
+          "title": "Nulls",
+          "type": "string"
+        },
+        "op": {
+          "const": "concatenate",
+          "default": "concatenate",
+          "title": "Op",
+          "type": "string"
+        },
+        "separator": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Separator",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "into",
+        "op"
+      ],
+      "title": "ConcatenateStep",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "test": {
+          "enum": [
+            "is_null",
+            "not_null",
+            "equals",
+            "not_equals",
+            "matches",
+            "not_matches"
+          ],
+          "title": "Test",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "column",
+        "test"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "ConvertTimeZoneStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "convert_time_zone",
+          "default": "convert_time_zone",
+          "title": "Op",
+          "type": "string"
+        },
+        "to_zone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "To Zone",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op",
+        "to_zone"
+      ],
+      "title": "ConvertTimeZoneStep",
+      "type": "object"
+    },
+    "DeriveCopyStep": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "into": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Into",
+          "type": "string"
+        },
+        "op": {
+          "const": "derive_copy",
+          "default": "derive_copy",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "column",
+        "id",
+        "into",
+        "op"
+      ],
+      "title": "DeriveCopyStep",
+      "type": "object"
+    },
+    "ErrorStrategy": {
+      "description": "What happens to a value that cannot be converted (§7.2).",
+      "enum": [
+        "block",
+        "quarantine",
+        "skip"
+      ],
+      "title": "ErrorStrategy",
+      "type": "string"
+    },
+    "ExcludeStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "exclude",
+          "default": "exclude",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "ExcludeStep",
+      "type": "object"
+    },
+    "FillNullStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "fill_null",
+          "default": "fill_null",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 10000,
+          "title": "Value",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op",
+        "value"
+      ],
+      "title": "FillNullStep",
+      "type": "object"
+    },
+    "FilterRowsStep": {
+      "additionalProperties": false,
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Conditions",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "join": {
+          "default": "all",
+          "enum": [
+            "all",
+            "any"
+          ],
+          "title": "Join",
+          "type": "string"
+        },
+        "keep": {
+          "default": true,
+          "title": "Keep",
+          "type": "boolean"
+        },
+        "op": {
+          "const": "filter_rows",
+          "default": "filter_rows",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conditions",
+        "id",
+        "op"
+      ],
+      "title": "FilterRowsStep",
+      "type": "object"
+    },
+    "MapValuesStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mapping": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxProperties": 10000,
+          "minProperties": 1,
+          "title": "Mapping",
+          "type": "object"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "map_values",
+          "default": "map_values",
+          "title": "Op",
+          "type": "string"
+        },
+        "unmapped": {
+          "default": "keep",
+          "enum": [
+            "keep",
+            "null",
+            "error"
+          ],
+          "title": "Unmapped",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "mapping",
+        "op"
+      ],
+      "title": "MapValuesStep",
+      "type": "object"
+    },
+    "ParseDateStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "formats": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Formats",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "parse_date",
+          "default": "parse_date",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "formats",
+        "id",
+        "op"
+      ],
+      "title": "ParseDateStep",
+      "type": "object"
+    },
+    "ParseDatetimeStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "formats": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Formats",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "parse_datetime",
+          "default": "parse_datetime",
+          "title": "Op",
+          "type": "string"
+        },
+        "source_zone": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Zone"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "formats",
+        "id",
+        "op"
+      ],
+      "title": "ParseDatetimeStep",
+      "type": "object"
+    },
+    "ParseDecimalStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "decimal_separator": {
+          "default": ".",
+          "enum": [
+            ".",
+            ","
+          ],
+          "title": "Decimal Separator",
+          "type": "string"
+        },
+        "grouping_separator": {
+          "default": "",
+          "enum": [
+            "",
+            ",",
+            ".",
+            " ",
+            "'"
+          ],
+          "title": "Grouping Separator",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "parse_decimal",
+          "default": "parse_decimal",
+          "title": "Op",
+          "type": "string"
+        },
+        "scale": {
+          "default": 2,
+          "maximum": 18,
+          "minimum": 0,
+          "title": "Scale",
+          "type": "integer"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "ParseDecimalStep",
+      "type": "object"
+    },
+    "RegexReplaceStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "regex_replace",
+          "default": "regex_replace",
+          "title": "Op",
+          "type": "string"
+        },
+        "pattern": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Pattern",
+          "type": "string"
+        },
+        "replace_with": {
+          "maxLength": 1000,
+          "title": "Replace With",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op",
+        "pattern",
+        "replace_with"
+      ],
+      "title": "RegexReplaceStep",
+      "type": "object"
+    },
+    "RenameStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mapping": {
+          "additionalProperties": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxProperties": 1000,
+          "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 255,
+            "minLength": 1
+          },
+          "title": "Mapping",
+          "type": "object"
+        },
+        "op": {
+          "const": "rename",
+          "default": "rename",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "mapping",
+        "op"
+      ],
+      "title": "RenameStep",
+      "type": "object"
+    },
+    "ReorderStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "reorder",
+          "default": "reorder",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "ReorderStep",
+      "type": "object"
+    },
+    "ReplaceStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "find": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Find",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "replace",
+          "default": "replace",
+          "title": "Op",
+          "type": "string"
+        },
+        "replace_with": {
+          "maxLength": 1000,
+          "title": "Replace With",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "find",
+        "id",
+        "op",
+        "replace_with"
+      ],
+      "title": "ReplaceStep",
+      "type": "object"
+    },
+    "SplitStep": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "into": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 2,
+          "title": "Into",
+          "type": "array"
+        },
+        "op": {
+          "const": "split",
+          "default": "split",
+          "title": "Op",
+          "type": "string"
+        },
+        "separator": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Separator",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "column",
+        "id",
+        "into",
+        "op",
+        "separator"
+      ],
+      "title": "SplitStep",
+      "type": "object"
+    },
+    "TrimStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "const": "trim",
+          "default": "trim",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "TrimStep",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A versioned list of steps (§7.2).",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "recipe_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "title": "Recipe Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "steps": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "blank_to_null": "#/$defs/BlankToNullStep",
+            "cast": "#/$defs/CastStep",
+            "change_case": "#/$defs/ChangeCaseStep",
+            "collapse_whitespace": "#/$defs/CollapseWhitespaceStep",
+            "concatenate": "#/$defs/ConcatenateStep",
+            "convert_time_zone": "#/$defs/ConvertTimeZoneStep",
+            "derive_copy": "#/$defs/DeriveCopyStep",
+            "exclude": "#/$defs/ExcludeStep",
+            "fill_null": "#/$defs/FillNullStep",
+            "filter_rows": "#/$defs/FilterRowsStep",
+            "map_values": "#/$defs/MapValuesStep",
+            "parse_date": "#/$defs/ParseDateStep",
+            "parse_datetime": "#/$defs/ParseDatetimeStep",
+            "parse_decimal": "#/$defs/ParseDecimalStep",
+            "regex_replace": "#/$defs/RegexReplaceStep",
+            "rename": "#/$defs/RenameStep",
+            "reorder": "#/$defs/ReorderStep",
+            "replace": "#/$defs/ReplaceStep",
+            "split": "#/$defs/SplitStep",
+            "trim": "#/$defs/TrimStep"
+          },
+          "propertyName": "op"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/TrimStep"
+          },
+          {
+            "$ref": "#/$defs/CollapseWhitespaceStep"
+          },
+          {
+            "$ref": "#/$defs/ChangeCaseStep"
+          },
+          {
+            "$ref": "#/$defs/ReplaceStep"
+          },
+          {
+            "$ref": "#/$defs/RegexReplaceStep"
+          },
+          {
+            "$ref": "#/$defs/SplitStep"
+          },
+          {
+            "$ref": "#/$defs/ConcatenateStep"
+          },
+          {
+            "$ref": "#/$defs/RenameStep"
+          },
+          {
+            "$ref": "#/$defs/ReorderStep"
+          },
+          {
+            "$ref": "#/$defs/ExcludeStep"
+          },
+          {
+            "$ref": "#/$defs/DeriveCopyStep"
+          },
+          {
+            "$ref": "#/$defs/CastStep"
+          },
+          {
+            "$ref": "#/$defs/BlankToNullStep"
+          },
+          {
+            "$ref": "#/$defs/FillNullStep"
+          },
+          {
+            "$ref": "#/$defs/FilterRowsStep"
+          },
+          {
+            "$ref": "#/$defs/ParseDateStep"
+          },
+          {
+            "$ref": "#/$defs/ParseDatetimeStep"
+          },
+          {
+            "$ref": "#/$defs/ConvertTimeZoneStep"
+          },
+          {
+            "$ref": "#/$defs/ParseDecimalStep"
+          },
+          {
+            "$ref": "#/$defs/MapValuesStep"
+          }
+        ]
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "recipe_id",
+    "name",
+    "steps"
+  ],
+  "title": "Recipe",
+  "type": "object"
+}

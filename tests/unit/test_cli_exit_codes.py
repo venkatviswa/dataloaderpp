@@ -10,6 +10,7 @@ from dataloaderpp.core import (
     imports,
     preferences,
     profiling,
+    recipes,
     registry,
     transforms,
     workspace,
@@ -42,7 +43,16 @@ def test_table_matches_adr_0020() -> None:
 def test_every_typed_error_has_an_exit_code() -> None:
     classes = [
         cls
-        for module in (errors, imports, preferences, profiling, registry, transforms, workspace)
+        for module in (
+            errors,
+            imports,
+            preferences,
+            profiling,
+            recipes,
+            registry,
+            transforms,
+            workspace,
+        )
         for _, cls in inspect.getmembers(module, inspect.isclass)
         if issubclass(cls, DataLoaderError)
     ]

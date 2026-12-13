@@ -37,13 +37,16 @@ from dataloaderpp.core.transforms import (
 from dataloaderpp.engines.transforms import apply_operation, schema_hash
 
 STEP_PREFIX: Final = "transform/"
+RECIPE_PREFIX: Final = "recipe/"
 _QUARANTINE_PREFIX: Final = "quarantine/"
 _LOGGER = logging.getLogger("dataloaderpp.transforms")
 
 
 def is_table(step_version: str | None) -> bool:
-    """Whether an artifact made by this step is a table: an import or a transform."""
-    return step_version == IMPORT_STEP or (step_version or "").startswith(STEP_PREFIX)
+    """Whether an artifact made by this step is a table: an import, a transform or a recipe
+    run."""
+    step = step_version or ""
+    return step == IMPORT_STEP or step.startswith((STEP_PREFIX, RECIPE_PREFIX))
 
 
 def _utc_now() -> datetime:

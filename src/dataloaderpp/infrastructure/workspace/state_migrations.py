@@ -87,5 +87,26 @@ V3: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3)
+V4: Final[tuple[str, ...]] = (
+    # INT-016: one row per recipe run. Artifact IDs, the recipe's hash, its step count and
+    # row counts only: never the recipe ID, a step ID, a parameter or a value.
+    """
+    CREATE TABLE recipe_runs (
+        output_artifact_id TEXT PRIMARY KEY REFERENCES artifacts (id),
+        input_artifact_id TEXT NOT NULL REFERENCES artifacts (id),
+        recipe_sha256 TEXT NOT NULL,
+        step_count INTEGER NOT NULL CHECK (step_count >= 1),
+        rows_in INTEGER NOT NULL CHECK (rows_in >= 0),
+        rows_out INTEGER NOT NULL CHECK (rows_out >= 0),
+        rows_quarantined INTEGER NOT NULL CHECK (rows_quarantined >= 0),
+        rows_skipped INTEGER NOT NULL CHECK (rows_skipped >= 0),
+        rows_filtered INTEGER NOT NULL CHECK (rows_filtered >= 0),
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE TRIGGER recipe_runs_never_deleted BEFORE DELETE ON recipe_runs "
+    "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

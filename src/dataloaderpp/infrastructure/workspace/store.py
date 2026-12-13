@@ -7,6 +7,7 @@ Layout under the data folder (STO-09)::
         state.sqlite   identity and artifact index, no values (STO-06, ENC-06)
         data.duckdb    working tables, joins and staging (STO-07)
         artifacts/     one file per artifact, named by its ID, read-only once written
+        recipes/       one JSON file per recipe, named by its slug (§5.3)
         tmp/           spill files; emptied when the workspace opens (STO-07)
 
 Folders are owner-only (0700) and files 0600 on macOS and Linux; on Windows the user
@@ -18,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -30,6 +32,7 @@ import duckdb
 
 from dataloaderpp.core.imports import ImportRecord
 from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
 from dataloaderpp.core.workspace import (
     ArtifactExistsError,
@@ -45,6 +48,9 @@ from dataloaderpp.infrastructure.workspace.state_migrations import MIGRATIONS, S
 STATE_FILE: Final = "state.sqlite"
 STATE_SCHEMA_VERSION: Final = SCHEMA_VERSION
 ARTIFACTS: Final = "artifacts"
+RECIPES: Final = "recipes"
+_RECIPE_SUFFIX: Final = ".json"
+_SLUG: Final = re.compile(SLUG_PATTERN)
 TMP: Final = "tmp"
 
 _POSIX: Final = sys.platform != "win32"
@@ -278,6 +284,72 @@ class FileWorkspaceStore:
             names = [column[0] for column in cursor.description]
             rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
         return [TransformRecord.model_validate(row) for row in rows]
+
+    def _recipe_path(self, folder: str, recipe_id: str) -> Path:
+        self._state_path(folder)
+        if not _SLUG.fullmatch(recipe_id):
+            raise RecipeNotFoundError
+        return Path(folder) / RECIPES / f"{recipe_id}{_RECIPE_SUFFIX}"
+
+    def save_recipe(self, folder: str, recipe_id: str, text: str) -> None:
+        """Write ``recipes/<recipe_id>.json`` through a temporary file, replacing any file
+        of that name."""
+        target = self._recipe_path(folder, recipe_id)
+        _owner_only_dir(target.parent)
+        partial = target.with_suffix(".partial")
+        handle = os.open(partial, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if _POSIX:
+            partial.chmod(0o600)
+        partial.replace(target)
+
+    def load_recipe(self, folder: str, recipe_id: str) -> str:
+        path = self._recipe_path(folder, recipe_id)
+        if not path.is_file():
+            raise RecipeNotFoundError
+        return path.read_text(encoding="utf-8")
+
+    def list_recipes(self, folder: str) -> list[str]:
+        self._state_path(folder)
+        recipes = Path(folder) / RECIPES
+        if not recipes.is_dir():
+            return []
+        return sorted(
+            path.stem
+            for path in recipes.iterdir()
+            if path.suffix == _RECIPE_SUFFIX and path.is_file() and _SLUG.fullmatch(path.stem)
+        )
+
+    _RECIPE_RUN_COLUMNS: Final = (
+        "output_artifact_id, input_artifact_id, recipe_sha256, step_count, rows_in, rows_out, "
+        "rows_quarantined, rows_skipped, rows_filtered, created_at"
+    )
+
+    def record_recipe_run(self, folder: str, record: RecipeRunRecord) -> None:
+        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}
+        placeholders = ", ".join(f":{name.strip()}" for name in self._RECIPE_RUN_COLUMNS.split(","))
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO recipe_runs ({self._RECIPE_RUN_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_recipe_runs(self, folder: str) -> list[RecipeRunRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._RECIPE_RUN_COLUMNS} FROM recipe_runs "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, output_artifact_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [RecipeRunRecord.model_validate(row) for row in rows]
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP
