@@ -1,7 +1,7 @@
 """INT-015: each transform operation on a small table; lineage kept; block, quarantine and
 skip (PREP-01 to 03, PREP-05, §7.2)."""
 
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -60,6 +60,12 @@ class Run:
 
     def quarantined(self) -> pl.DataFrame:
         return pl.read_parquet(self.quarantine)
+
+
+def _stamps(series: pl.Series) -> list[str | None]:
+    """Zone-aware values as text, formatted by Polars: turning them into Python datetimes
+    needs the ``tzdata`` package on Windows, which the app does not install."""
+    return series.dt.strftime("%Y-%m-%dT%H:%M:%S%z").to_list()
 
 
 @pytest.fixture
@@ -313,7 +319,7 @@ def test_parse_datetime_in_a_named_zone_gives_utc(run: Run) -> None:
         on_error="quarantine",
     )
     assert str(run.out()["A"].dtype) == "Datetime(time_unit='us', time_zone='UTC')"
-    assert run.col("A") == [datetime(2026, 7, 1, 13, 0, tzinfo=UTC)]
+    assert _stamps(run.out()["A"]) == ["2026-07-01T13:00:00+0000"]
     reasons = run.quarantined()[REASON_COLUMN].to_list()
     assert reasons == ["time_not_in_zone", "time_ambiguous_in_zone", "parse_datetime"]
 
@@ -321,7 +327,7 @@ def test_parse_datetime_in_a_named_zone_gives_utc(run: Run) -> None:
 def test_parse_datetime_with_an_offset(run: Run) -> None:
     run.table({"A": ["2026-01-02T03:04:05+0100"]})
     run.apply("parse_datetime", columns=["A"], formats=["%Y-%m-%dT%H:%M:%S%z"])
-    assert run.col("A") == [datetime(2026, 1, 2, 2, 4, 5, tzinfo=UTC)]
+    assert _stamps(run.out()["A"]) == ["2026-01-02T02:04:05+0000"]
 
 
 def test_unknown_zone_refused(run: Run) -> None:
@@ -337,8 +343,8 @@ def test_convert_time_zone_and_wrong_type(run: Run) -> None:
     run.apply("parse_datetime", columns=["A"], formats=["%Y-%m-%d %H:%M"], source_zone="UTC")
     run.source.write_bytes(run.target.read_bytes())
     run.apply("convert_time_zone", columns=["A"], to_zone="Europe/Paris")
-    value = run.col("A")[0]
-    assert (value.hour, str(value.tzinfo)) == (15, "Europe/Paris")
+    assert str(run.out()["A"].dtype) == "Datetime(time_unit='us', time_zone='Europe/Paris')"
+    assert _stamps(run.out()["A"]) == ["2026-07-01T15:00:00+0200"]
     run.table({"A": ["text"]})
     with pytest.raises(TransformColumnTypeError):
         run.apply("convert_time_zone", columns=["A"], to_zone="Europe/Paris")

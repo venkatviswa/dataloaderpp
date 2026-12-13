@@ -124,6 +124,15 @@ def test_date_parse_then_format_returns_input(tmp_path: Path, seed: int, fmt: st
 ZONES = ["UTC", "America/New_York", "Europe/Paris", "Asia/Kolkata", "Australia/Lord_Howe"]
 
 
+def _again(tmp_path: Path, frame: pl.DataFrame, op: dict[str, Any]) -> pl.DataFrame:
+    """Apply ``op`` to a frame as it is, so zone-aware values stay in Polars: turning them
+    into Python datetimes needs the ``tzdata`` package on Windows."""
+    source, target = tmp_path / "again.parquet", tmp_path / "again-out.parquet"
+    frame.write_parquet(source)
+    apply_operation(source, target, tmp_path / "q.parquet", ADAPTER.validate_python(op))
+    return pl.read_parquet(target)
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("zone", ZONES)
 def test_utc_to_zone_and_back_is_identity(tmp_path: Path, seed: int, zone: str) -> None:
@@ -143,17 +152,8 @@ def test_utc_to_zone_and_back_is_identity(tmp_path: Path, seed: int, zone: str) 
             "source_zone": "UTC",
         },
     )
-    expected = utc["A"].to_list()
-    away = _apply(
-        tmp_path,
-        expected,
-        {"op": "convert_time_zone", "columns": ["A"], "to_zone": zone},
-        pl.Datetime("us", "UTC"),
-    )
-    back = _apply(
-        tmp_path,
-        away["A"].to_list(),
-        {"op": "convert_time_zone", "columns": ["A"], "to_zone": "UTC"},
-        pl.Datetime("us", zone),
-    )
-    assert back["A"].to_list() == expected
+    away = _again(tmp_path, utc, {"op": "convert_time_zone", "columns": ["A"], "to_zone": zone})
+    back = _again(tmp_path, away, {"op": "convert_time_zone", "columns": ["A"], "to_zone": "UTC"})
+    assert str(away["A"].dtype.time_zone) == zone  # type: ignore[attr-defined]
+    assert back["A"].dt.epoch("us").to_list() == utc["A"].dt.epoch("us").to_list()
+    assert back["A"].dt.strftime("%Y-%m-%d %H:%M").to_list() == stamps
