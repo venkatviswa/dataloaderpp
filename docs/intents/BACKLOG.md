@@ -10,3 +10,4 @@ Parked ideas. No IDs, no estimates, no commitment. An idea leaves this file only
 | Auto-update channel for signed releases | Fewer manual upgrades | After V1, SPEC §17 | Dec 9, 2026 |
 | Restore an archived client, org family or environment | Archive is one-way in INT-006; a mistaken archive needs a new entry | V1.x, SPEC ENV-02 | Dec 13, 2026 |
 | Recovery check for an interrupted workspace assign | A crash between the folder move and the index write leaves the index on the old folder; open refuses, but nothing repairs it | With INT-012 or the first workspace repair tool | Dec 13, 2026 |
+| Stream large CSV imports | INT-009 reads the whole file into memory to hash and store it; very large files need streaming | With the performance fixtures (SPEC §14) | Dec 13, 2026 |

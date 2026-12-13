@@ -66,7 +66,10 @@ Every offline flow starts with a file. This turns a CSV into two immutable artif
 
 ## Departures
 
-- None.
+- The header is read with Python's `csv` module and passed to DuckDB as explicit columns, with DuckDB's dialect sniffer off. The sniffer reported a broken quote as an encoding problem with no line number. Recorded in design.md.
+- The scope and archive refusals are WorkspaceService's own (`WorkspaceScopeError`, `RegistryArchivedError`), so an import is refused exactly as adding an artifact is.
+- `BUILD_STATUS.md`: regenerated when INT-009 started, so it rode along in the code commit.
+- `tests/unit/test_workspace_service.py` changed: the state schema version it reads is now `STATE_SCHEMA_VERSION` (2), not 1.
 
 ## Tests first
 
@@ -79,10 +82,10 @@ Every offline flow starts with a file. This turns a CSV into two immutable artif
 
 ## Done when
 
-- [ ] A CSV imports into a source artifact and a parsed table artifact, both immutable and `RAW_RESTRICTED`, with encoding, delimiter, quote and header controls
-- [ ] Leading zeros, IDs and blanks kept exactly; null and empty string stay different
-- [ ] Malformed files refused with line numbers and reasons, never a value; skip malformed imports the good lines and lists the rest
-- [ ] Source checksum, options, schema size and step version recorded in `state.sqlite`, which holds no value, column name or file name
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] A CSV imports into a source artifact and a parsed table artifact, both immutable and `RAW_RESTRICTED`, with encoding, delimiter, quote and header controls
+- [x] Leading zeros, IDs and blanks kept exactly; null and empty string stay different
+- [x] Malformed files refused with line numbers and reasons, never a value; skip malformed imports the good lines and lists the rest
+- [x] Source checksum, options, schema size and step version recorded in `state.sqlite`, which holds no value, column name or file name
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
