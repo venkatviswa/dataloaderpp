@@ -13,7 +13,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | a696e56 | v0.1.0 (planned) | done | Part 1 b856d5e, part 2 a696e56 |
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08, STO-02–04 | 85edf7c | v0.1.0 (planned) | done | Gate run 49120573044 green on Windows and macOS; Typer CLI, ADR-0020 exit codes, preferences.toml with STO-04 precedence |
 | INT-009 | CSV import | EXP-01, §5.2 | 4012c54 | v0.2.0 (planned) | done |  |
-| INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | planned | |
+| INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | in progress |  |
 | INT-011 | Profiling engine | EXP-03–06 | 5e654ac | v0.2.0 (planned) | done |  |
 | INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | planned | |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |

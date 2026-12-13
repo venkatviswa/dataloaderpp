@@ -34,7 +34,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 6 | INT-017 Exact duplicates | Done | 2026-12-13 | b64d75a |  |
 | 7 | INT-019 Export and whole-field handling | Done | 2026-12-13 | 06b6aed |  |
 | 8 | INT-050 Offline CLI commands | Done | 2026-12-13 | 0845f44 |  |
-| 9 | INT-010 XLSX import | Not started |  |  |  |
+| 9 | INT-010 XLSX import | In progress |  |  |  |
 | 10 | INT-051 Delimiter guess and Parquet import | Not started |  |  |  |
 | 11 | INT-048 GUI test harness | Not started |  |  |  |
 | 12 | INT-012 Desktop shell | Not started |  |  | Mockup 01 |
