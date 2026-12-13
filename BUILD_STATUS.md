@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 8 of 49
+- **MVP intents done:** 9 of 49
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -20,13 +20,13 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (2 of 13 done)
+## 0.2.0 Offline studio (3 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
 | 1 | INT-047 CLI setup commands | Done | 2026-12-13 | 3f5ea91 |  |
 | 2 | INT-009 CSV import | Done | 2026-12-13 | 4012c54 |  |
-| 3 | INT-011 Profiling engine | In progress |  |  |  |
+| 3 | INT-011 Profiling engine | Done | 2026-12-13 | 5e654ac |  |
 | 4 | INT-015 Transform operations | Not started |  |  |  |
 | 5 | INT-016 Recipe model | Not started |  |  |  |
 | 6 | INT-017 Exact duplicates | Not started |  |  |  |
