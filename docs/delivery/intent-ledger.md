@@ -18,7 +18,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | planned | |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |
 | INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
-| INT-015 | Transform operations | PREP-01–03, PREP-05 | — | v0.2.0 (planned) | planned | |
+| INT-015 | Transform operations | PREP-01–03, PREP-05 | — | v0.2.0 (planned) | in progress |  |
 | INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | — | v0.2.0 (planned) | planned | |
 | INT-017 | Exact duplicates | PREP-04 | — | v0.2.0 (planned) | planned | |
 | INT-018 | Prepare screen | PREP-01–06 | — | v0.2.0 (planned) | planned | |

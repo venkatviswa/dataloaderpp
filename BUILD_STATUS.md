@@ -27,7 +27,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 1 | INT-047 CLI setup commands | Done | 2026-12-13 | 3f5ea91 |  |
 | 2 | INT-009 CSV import | Done | 2026-12-13 | 4012c54 |  |
 | 3 | INT-011 Profiling engine | Done | 2026-12-13 | 5e654ac |  |
-| 4 | INT-015 Transform operations | Not started |  |  |  |
+| 4 | INT-015 Transform operations | In progress |  |  |  |
 | 5 | INT-016 Recipe model | Not started |  |  |  |
 | 6 | INT-017 Exact duplicates | Not started |  |  |  |
 | 7 | INT-019 Export, drop/null fields and offline CLI | Not started |  |  |  |

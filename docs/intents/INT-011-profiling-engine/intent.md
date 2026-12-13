@@ -9,7 +9,7 @@
 
 ## Why
 
-The Profile screen that shows this is INT-013.
+The grid and profile view that shows this is INT-014.
 
 After an import the first question is "what is in this file?". This answers it per column: how many rows, blanks and nulls, what type the text looks like, how many distinct values and duplicates, number and date ranges, and which columns look empty, constant, mixed or like an ID, with every figure marked exact or sampled.
 
