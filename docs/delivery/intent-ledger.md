@@ -27,7 +27,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
-| INT-024 | Schema service | §9.2, VAL-06 | — | v0.3.0 (planned) | planned | |
+| INT-024 | Schema service | §9.2, VAL-06 | — | v0.3.0 (planned) | in progress |  |
 | INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | planned | |
 | INT-026 | Mapping engine | VAL-01, VAL-02 | — | v0.3.0 (planned) | planned | |
 | INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | — | v0.3.0 (planned) | planned | |
