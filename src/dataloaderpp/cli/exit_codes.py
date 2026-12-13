@@ -49,6 +49,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "csv_encoding": ExitCode.REFUSED,
     "csv_empty": ExitCode.REFUSED,
     "csv_reserved_column": ExitCode.REFUSED,
+    "profile_not_a_table": ExitCode.REFUSED,
 }
 
 

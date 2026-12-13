@@ -1,0 +1,51 @@
+# INT-011 profiling at SPEC §14 scale: 1M rows by 30 mixed-type text columns, synthetic only.
+# A measurement, not a pass or fail gate: the report (seconds, peak memory) is printed to the
+# log and uploaded. Runs when the profiling engine or this script changes, or by hand.
+name: Performance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/dataloaderpp/engines/profiling.py"
+      - "scripts/measure_profile.py"
+      - ".github/workflows/performance.yml"
+permissions:
+  contents: read
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    name: Profile 1M rows (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile
+        run: uv sync --frozen
+      - name: Profile 1M rows by 30 columns
+        run: |
+          mkdir -p perf-evidence
+          uv run --frozen --no-sync python scripts/measure_profile.py --rows 1000000 --out "perf-evidence/profile-${{ runner.os }}.json"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: profile-${{ runner.os }}
+          path: perf-evidence/
+          if-no-files-found: warn
