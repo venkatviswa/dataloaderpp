@@ -6,7 +6,9 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
+    "duckdb>=2.0",
     "platformdirs>=4.5",
+    "polars>=2.2",
     "pydantic>=2.12",
     "tomli-w>=1.2",
     "typer>=0.20",
@@ -33,12 +35,11 @@ dev = [
     "import-linter",
     "pyyaml",
 ]
-# INT-002 packaging spike only; not installed by default. Polars, DuckDB and keyring move to
-# [project] dependencies when the intents that use them start.
+# INT-002 packaging spike only; not installed by default. Keyring moves to [project]
+# dependencies when the intent that uses it starts. Polars and DuckDB moved on Dec 13, 2026
+# (Venkat: "Add both").
 spike = [
     "pyinstaller>=6.22",
-    "polars>=2.2",
-    "duckdb>=2.0",
     "keyring>=25.7",
 ]
 

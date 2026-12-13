@@ -292,7 +292,9 @@ name = "dataloaderpp"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "duckdb" },
     { name = "platformdirs" },
+    { name = "polars" },
     { name = "pydantic" },
     { name = "tomli-w" },
     { name = "typer" },
@@ -313,15 +315,15 @@ dev = [
     { name = "ruff" },
 ]
 spike = [
-    { name = "duckdb" },
     { name = "keyring" },
-    { name = "polars" },
     { name = "pyinstaller" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "duckdb", specifier = ">=2.0" },
     { name = "platformdirs", specifier = ">=4.5" },
+    { name = "polars", specifier = ">=2.2" },
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pyside6-essentials", marker = "extra == 'gui'", specifier = ">=6.12" },
     { name = "tomli-w", specifier = ">=1.2" },
@@ -339,9 +341,7 @@ dev = [
     { name = "ruff" },
 ]
 spike = [
-    { name = "duckdb", specifier = ">=2.0" },
     { name = "keyring", specifier = ">=25.7" },
-    { name = "polars", specifier = ">=2.2" },
     { name = "pyinstaller", specifier = ">=6.22" },
 ]
 

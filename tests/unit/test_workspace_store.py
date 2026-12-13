@@ -21,6 +21,7 @@ from dataloaderpp.core.workspace import (
     new_workspace_id,
 )
 from dataloaderpp.infrastructure.workspace import (
+    DATA_FILE,
     STATE_FILE,
     STATE_SCHEMA_VERSION,
     FileWorkspaceStore,
@@ -80,7 +81,7 @@ def test_default_folder_uses_uuid_parts(store: FileWorkspaceStore, tmp_path: Pat
 
 def test_create_makes_the_layout(store: FileWorkspaceStore, state: WorkspaceState) -> None:
     folder = _created(store, state)
-    assert sorted(p.name for p in folder.iterdir()) == ["artifacts", STATE_FILE, "tmp"]
+    assert sorted(p.name for p in folder.iterdir()) == ["artifacts", DATA_FILE, STATE_FILE, "tmp"]
     assert store.read_state(str(folder)) == state
 
 

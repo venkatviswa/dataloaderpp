@@ -5,6 +5,7 @@ Layout under the data folder (STO-09)::
     clients/<client-uuid>/workspaces/<workspace-uuid>/
     unassigned/workspaces/<workspace-uuid>/
         state.sqlite   identity and artifact index, no values (STO-06, ENC-06)
+        data.duckdb    working tables, joins and staging (STO-07)
         artifacts/     one file per artifact, named by its ID, read-only once written
         tmp/           spill files; emptied when the workspace opens (STO-07)
 
@@ -25,6 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+import duckdb
+
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.workspace import (
     ArtifactExistsError,
@@ -34,6 +37,7 @@ from dataloaderpp.core.workspace import (
     WorkspaceVersionError,
     folder_part,
 )
+from dataloaderpp.infrastructure.workspace import duckdb_store
 from dataloaderpp.infrastructure.workspace.state_migrations import MIGRATIONS, SCHEMA_VERSION
 
 STATE_FILE: Final = "state.sqlite"
@@ -139,6 +143,21 @@ class FileWorkspaceStore:
                     "INSERT INTO workspace (id, workspace_id, client_id) VALUES (1, ?, ?)",
                     (state.workspace_id, state.client_id),
                 )
+        with self.database(folder):
+            pass
+
+    @contextlib.contextmanager
+    def database(self, folder: str) -> Iterator[duckdb.DuckDBPyConnection]:
+        """The workspace's ``data.duckdb``, locked to its own folder (STO-07). Orphaned
+        spill files are removed once the database is open, so a running session's files
+        are never touched."""
+        root = Path(folder)
+        self._state_path(folder)
+        tmp = root / TMP
+        _owner_only_dir(tmp)
+        with duckdb_store.connect(root, tmp=tmp, readable=(root / ARTIFACTS, tmp)) as db:
+            _empty(tmp)
+            yield db
 
     def _state_path(self, folder: str) -> Path:
         path = Path(folder) / STATE_FILE
@@ -272,8 +291,9 @@ class FileWorkspaceStore:
         return content
 
     def purge(self, folder: str) -> int:
-        """Delete-on-close: remove every artifact file and spill file, keep the index rows
-        marked deleted. Returns the number of artifacts removed."""
+        """Delete-on-close: remove every artifact file and spill file, reset ``data.duckdb``
+        to empty, keep the index rows marked deleted. Returns the number of artifacts
+        removed."""
         root = Path(folder)
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
@@ -289,4 +309,7 @@ class FileWorkspaceStore:
             else:
                 path.unlink()
         _empty(root / TMP)
+        duckdb_store.remove(root)
+        with self.database(folder):
+            pass
         return removed
