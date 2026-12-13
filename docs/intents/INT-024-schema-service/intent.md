@@ -3,8 +3,8 @@
 - **Release:** 0.3.0 (connected read)
 - **SPEC IDs:** §9.2, VAL-06, CON-04 (API version), STO-01
 - **ADRs touched:** none
-- **Size:** two days part-time, one commit for the code, one for the docs; the on-disk cache waits on Venkat's pick of where it lives
-- **Status:** in progress
+- **Size:** two days part-time, one commit for the code, one for the docs
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -73,7 +73,9 @@ Mapping, validation, the Load Advisor and the SOQL workbench all need to know ea
 
 ## Departures
 
-- None.
+- Scope grew by the on-disk cache adapter and `locations.schema_cache_dir`, once Venkat chose the cache folder in the data folder (Dec 13); its test file `tests/unit/test_schema_cache.py` joined the list.
+- After the red run, the two synthetic record type IDs in the fixtures were found to be 17 characters and were lengthened to 18; no test's meaning changed.
+- `unknown_metadata` also warns when an object's own create and update access are both unknown (`object_access_unknown`).
 
 ## Tests first
 
@@ -87,11 +89,11 @@ Mapping, validation, the Load Advisor and the SOQL workbench all need to know ea
 
 ## Done when
 
-- [ ] Describe and UI API responses parse into frozen models with unknown kept as unknown
-- [ ] Dependent picklist values resolve for picklist and checkbox controllers and per record type
-- [ ] The service reads from the cache, fetches on a miss or refresh, and keys entries by environment, org and API version
-- [ ] The on-disk cache adapter lives where Venkat chose, owner-only, with no client name in any path
-- [ ] SUPPORT_MATRIX records the minimum API version
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Describe and UI API responses parse into frozen models with unknown kept as unknown
+- [x] Dependent picklist values resolve for picklist and checkbox controllers and per record type
+- [x] The service reads from the cache, fetches on a miss or refresh, and keys entries by environment, org and API version
+- [x] The on-disk cache adapter lives where Venkat chose, owner-only, with no client name in any path
+- [x] SUPPORT_MATRIX records the minimum API version
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated

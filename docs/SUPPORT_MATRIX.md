@@ -20,6 +20,7 @@ Where each store lives per OS (SPEC §5.4, STO-01–10, ADR-0017). Folders come 
 | `preferences.toml` | User config folder under `%LOCALAPPDATA%` (local, not roaming); folder name TBC | User config folder under `~/Library/Application Support/`; folder name TBC | Global UI preferences only; owner-only permissions (STO-02, STO-03) |
 | `registry.sqlite` | User data folder under `%LOCALAPPDATA%`; folder name TBC | User data folder under `~/Library/Application Support/`; folder name TBC | Registry, workspace index, client-scoped recents; no record values or secrets (STO-05, STO-08) |
 | Workspace folder (`state.sqlite`, `data.duckdb`, `tmp/`, `artifacts/`) | Default `clients\<client-uuid>\workspaces\<workspace-uuid>\` under the user data folder | Default `clients/<client-uuid>/workspaces/<workspace-uuid>/` under the user data folder | Named by UUID; a user-chosen location warns that the folder name is visible to the OS and backups (STO-06, STO-07, STO-09); tests redirect the data folder with `DLPP_DATA_DIR` |
+| Schema cache | `cache\schema\env_<id>\<org id>-v<NN>\` under the user data folder | `cache/schema/env_<id>/<org id>-v<NN>/` under the user data folder | Describe and UI API answers per environment, org and API version, files named by hash so no object name shows; owner-only; safe to delete at any time; never in a support bundle (Venkat, Dec 13, 2026; INT-024) |
 | Secrets | Windows Credential Manager | macOS Keychain | Or a client-approved provider; namespaced by client, environment and profile |
 | Logs | Platform user log folder; path TBC | Platform user log folder; path TBC | Redacted events only; owner-only permissions |
 
@@ -61,7 +62,7 @@ Where the console `dlpp` lives per OS (SPEC CLI-16, ADR-0019). A windowed Window
 | GraphQL | No | Read-only explorer if justified | Writes later |
 | SOAP, Metadata, Tooling, Files, Pub/Sub | No | No | V1.x or V2+ |
 
-**API version:** pinned per release; the minimum supported version is TBC (INT-024). Features with known floors: Duplicate Rule header needs v52.0+ (SPEC [S21]); External Client App device flow and client credentials settings need v60.0+ (SPEC [S30]).
+**API version:** pinned per release; the minimum supported version is 60.0 (INT-024): the app picks the highest version the org offers at or below the pinned one, and refuses an org that offers nothing from 60.0 up. Features with known floors: Duplicate Rule header needs v52.0+ (SPEC [S21]); External Client App device flow and client credentials settings need v60.0+ (SPEC [S30]).
 
 ## Operations
 
