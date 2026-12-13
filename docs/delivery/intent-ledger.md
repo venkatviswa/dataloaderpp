@@ -29,7 +29,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
 | INT-024 | Schema service | §9.2, VAL-06 | 1a2fa4c | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | planned | |
-| INT-026 | Mapping engine | VAL-01, VAL-02 | — | v0.3.0 (planned) | in progress |  |
+| INT-026 | Mapping engine | VAL-01, VAL-02 | d38025b | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | — | v0.3.0 (planned) | planned | |
 | INT-028 | Lookup validation | VAL-04 | — | v0.3.0 (planned) | planned | |
 | INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | — | v0.3.0 (planned) | planned | |

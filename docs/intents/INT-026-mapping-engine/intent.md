@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-01, VAL-02, VAL-06 (mapped fields), §10 readiness states, CLI-15 (mapping schema)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
