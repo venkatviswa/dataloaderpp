@@ -5,9 +5,11 @@
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the engine and service, one for the docs
 - **Status:** in progress
-- **Mockup:** none (the Profile screen is INT-013)
+- **Mockup:** none
 
 ## Why
+
+The Profile screen that shows this is INT-013.
 
 After an import the first question is "what is in this file?". This answers it per column: how many rows, blanks and nulls, what type the text looks like, how many distinct values and duplicates, number and date ranges, and which columns look empty, constant, mixed or like an ID, with every figure marked exact or sampled.
 
@@ -80,10 +82,10 @@ After an import the first question is "what is in this file?". This answers it p
 
 ## Done when
 
-- [ ] Every non-lineage column gets counts, an inferred type, distinct and duplicate counts, lengths, numeric or date summaries where they apply, and flags
-- [ ] Exact and sampled figures are labelled; row, null and blank counts always exact
-- [ ] The profile is stored as a `DERIVED_RESTRICTED` artifact; without include values it holds no record value
-- [ ] 1M rows by 30 columns profiled on the Windows and macOS runners, wall time and peak memory recorded against the §14 target
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Every non-lineage column gets counts, an inferred type, distinct and duplicate counts, lengths, numeric or date summaries where they apply, and flags
+- [x] Exact and sampled figures are labelled; row, null and blank counts always exact
+- [x] The profile is stored as a `DERIVED_RESTRICTED` artifact; without include values it holds no record value
+- [x] 1M rows by 30 columns profiled on the Windows and macOS runners, wall time and peak memory recorded against the §14 target
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

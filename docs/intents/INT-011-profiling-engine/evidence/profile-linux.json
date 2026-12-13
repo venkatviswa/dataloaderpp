@@ -1,0 +1,13 @@
+{
+  "rows": 1000000,
+  "columns": 30,
+  "profiled_rows": 1000000,
+  "profiled_columns": 30,
+  "method": "exact",
+  "build_seconds": 2.65,
+  "seconds": 12.55,
+  "peak_memory_mb": 1673.0,
+  "platform": "Linux x86_64",
+  "python": "3.14.6",
+  "duckdb": "2.0.1"
+}
