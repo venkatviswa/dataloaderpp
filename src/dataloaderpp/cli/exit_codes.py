@@ -1,0 +1,44 @@
+"""Exit codes (INT-008, CLI-07, ADR-0020): the one place an error becomes an exit code.
+
+Profile A's 0 to 4 are kept; 10 and up are the distinct outcomes CLI-07 names. Changing a
+value is a breaking change for every script and CI job that calls `dlpp`.
+"""
+
+from __future__ import annotations
+
+from enum import IntEnum
+
+
+class ExitCode(IntEnum):
+    """Every exit code `dlpp` can return."""
+
+    SUCCESS = 0
+    FINDINGS = 1  # it ran and found problems
+    USAGE = 2  # unknown option, bad argument; Click's own code
+    REFUSED = 3  # a precondition failed and nothing was changed
+    INTERNAL = 4  # an unexpected error
+    VALIDATION_BLOCKED = 10
+    PRIVACY_GATE_BLOCKED = 11
+    IDENTITY_MISMATCH = 12
+    BUDGET_BLOCKED = 13
+    APPROVAL_REQUIRED = 14
+    PARTIAL = 20
+    UNKNOWN_OUTCOME = 21
+
+
+#: Exit code for each typed error, by its stable ``code``. A test checks every
+#: ``DataLoaderError`` subclass in ``core.errors`` appears here.
+EXIT_FOR_ERROR: dict[str, ExitCode] = {
+    "dataloader_error": ExitCode.INTERNAL,
+    "contract_invalid": ExitCode.REFUSED,
+    "job_transition_invalid": ExitCode.INTERNAL,
+    "approval_mismatch": ExitCode.APPROVAL_REQUIRED,
+}
+
+
+def exit_code_for(error: BaseException) -> ExitCode:
+    """Return the exit code for ``error``; anything unmapped is internal."""
+    code = getattr(error, "code", None)
+    if isinstance(code, str):
+        return EXIT_FOR_ERROR.get(code, ExitCode.INTERNAL)
+    return ExitCode.INTERNAL

@@ -1,0 +1,63 @@
+"""INT-008: the exit-code table is fixed and every typed error maps to a code (ADR-0020)."""
+
+import inspect
+
+import pytest
+
+from dataloaderpp.cli.exit_codes import EXIT_FOR_ERROR, ExitCode, exit_code_for
+from dataloaderpp.core import errors
+from dataloaderpp.core.errors import (
+    ApprovalMismatchError,
+    ContractError,
+    DataLoaderError,
+    InvalidTransitionError,
+)
+
+
+def test_table_matches_adr_0020() -> None:
+    assert {code.name: code.value for code in ExitCode} == {
+        "SUCCESS": 0,
+        "FINDINGS": 1,
+        "USAGE": 2,
+        "REFUSED": 3,
+        "INTERNAL": 4,
+        "VALIDATION_BLOCKED": 10,
+        "PRIVACY_GATE_BLOCKED": 11,
+        "IDENTITY_MISMATCH": 12,
+        "BUDGET_BLOCKED": 13,
+        "APPROVAL_REQUIRED": 14,
+        "PARTIAL": 20,
+        "UNKNOWN_OUTCOME": 21,
+    }
+
+
+def test_every_typed_error_has_an_exit_code() -> None:
+    classes = [
+        cls
+        for _, cls in inspect.getmembers(errors, inspect.isclass)
+        if issubclass(cls, DataLoaderError)
+    ]
+    assert classes
+    missing = [cls.__name__ for cls in classes if cls.code not in EXIT_FOR_ERROR]
+    assert missing == []
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (ContractError("Artifact", ()), ExitCode.REFUSED),
+        (ApprovalMismatchError("No approval."), ExitCode.APPROVAL_REQUIRED),
+        (InvalidTransitionError("Draft", "Running"), ExitCode.INTERNAL),
+        (DataLoaderError("Something failed."), ExitCode.INTERNAL),
+        (RuntimeError("anything"), ExitCode.INTERNAL),
+    ],
+)
+def test_exit_code_for(error: BaseException, expected: ExitCode) -> None:
+    assert exit_code_for(error) is expected
+
+
+def test_unmapped_error_code_is_internal() -> None:
+    class NewError(DataLoaderError):
+        code = "not_in_the_table"
+
+    assert exit_code_for(NewError("x")) is ExitCode.INTERNAL

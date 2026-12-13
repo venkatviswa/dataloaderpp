@@ -23,5 +23,6 @@ One file per decision, numbered in order. A change that makes or reverses a deci
 | [ADR-0017](0017-preferences-toml-storage-split.md) | Preferences in TOML, state in SQLite, data in DuckDB | Accepted (SPEC v0.6, DEC-17 decided by Venkat on December 12, 2026) |
 | [ADR-0018](0018-sql-console-not-jupyter.md) | Local SQL console instead of bundled Jupyter | Accepted (SPEC v0.6; console release set by DEC-16, decided by Venkat on December 12, 2026) |
 | [ADR-0019](0019-cli-without-gui.md) | CLI installable and shipped without the GUI | Accepted (SPEC v0.6) |
+| [ADR-0020](0020-cli-library-and-exit-codes.md) | Typer for the CLI, and its exit codes | Accepted (Typer chosen by Venkat on December 13, 2026; exit codes INT-008) |
 
 Template for a new ADR: copy any file, keep the headings (Status, Date, SPEC, Context, Decision, Consequences), and take the next number.
