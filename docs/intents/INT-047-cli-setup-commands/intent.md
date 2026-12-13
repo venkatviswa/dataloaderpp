@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-01, CLI-11, CLI-12, CLI-13, ENV-01, ENV-02, ENV-06, ENV-09, ENV-10, STO-09, AC-38
 - **ADRs touched:** ADR-0020 (no new codes expected; a refused confirmation uses `cancelled`, 3)
 - **Size:** two days part-time, in two commits: (1) `dlpp client` and `dlpp env`; (2) `dlpp workspace` with `assign`, and the AC-38 two-client scan
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -91,6 +91,6 @@ Part 2:
 - [x] `dlpp env list` shows connection state, verified org ID and the production or read-only marking, and never a token or secret reference
 - [x] `dlpp workspace list` is client-scoped, `assign` moves an Unassigned workspace to a client, and `--path` prints the STO-09 warning
 - [x] The AC-38 two-client scan passes
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
