@@ -1,0 +1,7 @@
+{
+  "platform": "Windows 2025Server AMD64",
+  "folders": {
+    "data": "not_encrypted",
+    "home": "not_encrypted"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "rows": 2000000,
+  "platform": "Windows AMD64",
+  "python": "3.14.6",
+  "duckdb": "2.0.1",
+  "polars": "2.2.0",
+  "crypto_module": "mbedtls-read-only",
+  "unsafe_flag": true,
+  "cases": [
+    {
+      "case": "database-plain",
+      "unsafe": false,
+      "status": "ok",
+      "rows_read": 2000000,
+      "bytes": 39596032,
+      "write_seconds": 1.7712,
+      "read_seconds": 0.0863,
+      "seconds_per_gb": 46.911,
+      "plaintext_found": true,
+      "leftover_files": 0
+    },
+    {
+      "case": "database-encrypted",
+      "unsafe": true,
+      "wrong_key_refused": true,
+      "status": "ok",
+      "rows_read": 2000000,
+      "bytes": 39596032,
+      "write_seconds": 2.5995,
+      "read_seconds": 0.6252,
+      "seconds_per_gb": 81.439,
+      "plaintext_found": false,
+      "leftover_files": 0
+    },
+    {
+      "case": "parquet-plain",
+      "unsafe": false,
+      "status": "ok",
+      "rows_read": 2000000,
+      "bytes": 73391331,
+      "write_seconds": 1.1904,
+      "read_seconds": 0.1338,
+      "seconds_per_gb": 18.044,
+      "plaintext_found": true,
+      "polars_reads": true
+    },
+    {
+      "case": "parquet-encrypted",
+      "unsafe": true,
+      "read_without_key_refused": true,
+      "status": "ok",
+      "rows_read": 2000000,
+      "bytes": 73394428,
+      "write_seconds": 2.827,
+      "read_seconds": 1.0894,
+      "seconds_per_gb": 53.36,
+      "plaintext_found": false,
+      "polars_reads": false
+    }
+  ]
+}

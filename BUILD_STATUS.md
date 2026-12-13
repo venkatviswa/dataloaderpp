@@ -18,7 +18,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 5 | INT-008 CLI skeleton and exit codes | Done | 2026-12-13 | 85edf7c |  |
 | 6 | INT-006 Registry persistence | Done | 2026-12-13 | 07d7a2e |  |
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
-| 8 | INT-004 Spike: encryption and volume detection | In progress |  |  |  |
+| 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
 ## 0.2.0 Offline studio (1 of 13 done)
 
