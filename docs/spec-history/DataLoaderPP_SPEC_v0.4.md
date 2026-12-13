@@ -1,0 +1,1434 @@
+# DataLoader++ — Product and Technical Specification
+
+> **Explore. Prepare. Protect. Validate. Migrate.**  
+> A local-first, open-source data engineering and privacy workbench for Salesforce.
+
+| Document control | Value |
+|---|---|
+| Version | 0.4 — sign-in fallback, cross-org translation, loader parity, API budget, sampling, Quick Load, headless CLI, encryption options and engineering standards |
+| Date | December 9, 2026 |
+| Status | Draft for architecture and implementation review; decisions in §19.1 are open |
+| Decision owner | Venkat (default owner for every open decision unless reassigned) |
+| Application name | DataLoader++ (working name; trademark review pending) |
+| Distribution | Windows EXE installer; macOS DMG |
+| Application license | Apache License 2.0; third-party licenses apply separately |
+| Primary implementation | Python, PySide6, Polars, DuckDB |
+| Intended audience | Product owner, architects, contributors, QA, security reviewers |
+
+## Contents
+
+0. [Change log](#0-change-log)
+1. [Product vision](#1-product-vision)
+2. [Scope and release boundaries](#2-scope-and-release-boundaries)
+3. [User experience](#3-user-experience)
+4. [Architecture](#4-architecture)
+5. [Workspace and data contracts](#5-workspace-and-data-contracts)
+6. [Data explorer and profiling](#6-data-explorer-and-profiling)
+7. [Data preparation and recipes](#7-data-preparation-and-recipes)
+8. [Privacy Studio](#8-privacy-studio)
+9. [Salesforce connectivity and schema intelligence](#9-salesforce-connectivity-and-schema-intelligence)
+10. [Mapping and preflight](#10-mapping-and-preflight)
+11. [Data loading and reconciliation](#11-data-loading-and-reconciliation)
+12. [Multi-object sandbox data preparation](#12-multi-object-sandbox-data-preparation)
+13. [Security, privacy and compliance](#13-security-privacy-and-compliance)
+14. [Non-functional requirements](#14-non-functional-requirements)
+15. [Implementation structure and stack](#15-implementation-structure-and-stack)
+16. [Testing and acceptance](#16-testing-and-acceptance)
+17. [Packaging and open-source governance](#17-packaging-and-open-source-governance)
+18. [Delivery roadmap](#18-delivery-roadmap)
+19. [Risks and architecture decisions](#19-risks-and-architecture-decisions)
+20. [References and glossary](#20-references-and-glossary)
+
+## 0. Change log
+
+### v0.3 → v0.4 (December 9, 2026)
+
+v0.4 folds in the v0.3 review. Nothing in v0.3's safety content was removed or weakened: every new path (CLI login reuse, JWT, Quick Load, headless CLI) goes through the same verified binding, frozen plan, privacy gate and production read-only default. Salesforce facts added in this version cite official documentation and vendor sources ([S14]–[S29]); anything not confirmed is marked **TBC** (to be confirmed) and tracked as a spike item.
+
+**From the review (approved for v0.4)**
+
+| # | Change | Where | New IDs |
+|---|---|---|---|
+| 1 | Sign-in fallback beside ECA: delegate to an existing Salesforce CLI (`sf`) login, and OAuth 2.0 JWT bearer for CI/headless; same verification, binding and keyring rules; connected-app usage restrictions surfaced, never worked around | §9.1, §5.1.1 ERD | CON-08, CON-09, CON-10; ADR-009; AC-25 |
+| 2 | Cross-org reference translation: Owner (User), Queue, RecordType, Pricebook, PricebookEntry, Product and similar mapped by stable keys, never raw source IDs | §10.1 (new) | XREF-01–09; ADR-013; AC-26 |
+| 3 | Data Loader parity load settings: assignment rule and duplicate rule headers, insert-nulls, date format and time zone, batch/partition size, Set Audit Fields (permission-gated), import of `.sdl` and Excel mapping sheets | §11.5 (new), §10 | LDS-01–10, VAL-09, VAL-10; AC-27, AC-28 |
+| 4 | API budget preflight: estimate API calls, Bulk batches and query jobs against `/limits` before approval, re-check at submit | §11.6 (new) | BUD-01–06; AC-29 |
+| 5 | Sandbox sampling strategy for the root population: explicit keys, filters, seeded random, stratified, relationship-closed subset, size caps | §12.3 (new) | SMP-01–09; AC-30 |
+| 6 | Quick Load: a five-step guided path for admins beside the full workbench, on the same services and gates | §3.4 (new) | QL-01–07; AC-31 |
+| 7 | Headless CLI from M1 (was V2+), sharing the application services; human approval bound to plan hash for writes | §15.1 (new), §4.1 diagram, §18 | CLI-01–09; ADR-010; AC-32 |
+| 8 | Concrete encryption-at-rest options with a recommendation, marked as a decision | §13.1 (new), §13, §15 | ENC-01–06; ADR-011; DEC-04; AC-33 |
+| 9 | Engineering standards: Python 3.14 minimum, uv, Venkat's Python 3.14 engineering standards (test-first, ruff, mypy, Pydantic); model provenance policy with no Chinese-origin models (no Qwen, BGE, GTE) for any optional NER or embedding model | §15.2 (new), §15 table | STD-01–08; ADR-012; AC-34 |
+| — | Small fixes: ADR-007 now precedes ADR-008; CON IDs in order; open decisions converted to a table with an owner field (default Venkat) | §9.1, §19 | DEC-01–14 |
+
+**Added beyond the review** (gaps found while editing; strike any you don't want)
+
+| # | Change | Where | Why |
+|---|---|---|---|
+| B1 | Native relationship-by-external-ID serialization (Bulk CSV `Relationship__r.ExternalId__c`, polymorphic `ObjectType:Relationship.Field`) as an alternative to query-then-rewrite | XREF-07 | Saves lookup queries and API budget when the parent has an indexed unique key [S18] |
+| B2 | Picklist value translation across orgs, including inactive and restricted values | XREF-08 | Values often differ between client orgs and sandboxes; a silent mismatch fails the load or stores the wrong value |
+| B3 | Always send an explicit assignment-rule choice on REST writes | LDS-01 | REST applies active assignment rules by default when `Sforce-Auto-Assign` is omitted [S19]; an implicit default would surprise users |
+| B4 | No silent truncation: over-length values block unless an explicit, reported truncation step is in the recipe | LDS-10 | Data Loader users expect a truncation option; making it explicit keeps lineage honest |
+| B5 | Read-only load-window checklist (automation bypass switches the client owns, sharing recalculation, sandbox email deliverability, integration users) shown before large writes | §11.7 (new) | Most failed migrations are runtime side effects, not mapping errors; the tool still never disables automation itself |
+| B6 | Loader-first MVP recorded as a roadmap option and a decision | §18, DEC-01 | Matches the review's estimate; lets the first usable release ship before the full privacy pillar |
+
+**Effect on effort:** items 1–9 add roughly 15–20 build steps to the v0.3 plan (most land in M3–M5). The estimate in §18 is updated.
+
+## 1. Product vision
+
+### 1.1 Problem
+
+Salesforce administrators and migration consultants often move between CSV files, spreadsheets, data-cleaning utilities, custom Python scripts, metadata tools and data loaders. Data quality problems are frequently discovered only after an API job fails. Teams that need representative sandbox data face an additional challenge: production identifiers and sensitive attributes cannot simply be copied into non-production environments.
+
+DataLoader++ unifies dataset exploration, repeatable transformation, sensitive-data discovery, privacy-preserving preparation, Salesforce-aware validation, loading and reconciliation in one desktop workspace. The product must be useful even without Salesforce access.
+
+### 1.2 Goals
+
+- Provide a practical alternative to routine native Data Loader workflows without sacrificing predictable execution or visibility into failures.
+- Prevent avoidable data quality and mapping errors before an API write.
+- Enable controlled preparation of representative, privacy-protected sandbox data before it is uploaded.
+- Preserve business relationships, unique keys and relevant test behavior where allowed by the selected privacy policy.
+- Support reusable, inspectable, version-controlled recipes rather than one-off spreadsheet edits.
+- Run local processing without a hosted application, mandatory account, external AI service or GPU.
+- Organize multiple client Salesforce estates in a persistent three-level environment registry, with explicitly scoped connections, workspaces and execution plans.
+- Ship self-contained installers for Windows and macOS; no separate Python or Java installation required.
+
+### 1.3 Users and jobs to be done
+
+| Persona | Primary job | Success outcome |
+|---|---|---|
+| Salesforce administrator | Prepare and load business records | Correct mapping, fewer errors, safe retry |
+| Migration consultant | Repeat migrations across environments | Reusable recipes, reproducible results, reconciliation |
+| QA / test-data engineer | Populate sandboxes with representative records | Privacy policy applied, relationships intact |
+| Privacy / security reviewer | Review handling of sensitive fields | Explicit policy, redacted evidence, fail-closed release gate |
+| Data engineer / analyst | Profile and clean a local dataset | Inspectable transformations, portable export |
+| Enterprise platform owner | Control org access and operations | Approved OAuth, least privilege, production safeguards |
+
+### 1.4 Operating modes
+
+| Mode | Salesforce required? | Output |
+|---|---|---|
+| Standalone preparation | No | Cleaned CSV, Parquet, privacy report, recipe |
+| Data Loader preparation | Optional for schema validation | Salesforce-compatible CSV and mapping artifact |
+| Connected loading | Yes | Insert/update/upsert/delete/export results and reconciliation |
+| Privacy-protected sandbox transfer | Yes for direct transfer; no for file-only masking | Masked dataset or controlled sandbox load |
+
+Privacy-protected transfer is a stricter execution profile, not a separate fork of the application. In-place masking of refreshed sandboxes is a later capability because the data already exists in the destination.
+
+### 1.5 Positioning and success measures
+
+The strongest differentiation is **metadata-aware data quality + local-first privacy + safe loading**, rather than generic EDA or a new loader UI alone. Compare against Salesforce Data Loader, Salesforce Data Mask, Dataloader.io, Salesforce Inspector Reloaded, OpenRefine and Power Query through an explicit competitor review before public launch. The differentiation hypothesis is not yet market-validated.
+
+Measure on a synthetic migration benchmark and pilot projects: time from import to validated payload, avoidable rejection rate, percentage of required masking rules completed, reconciliation completeness, repeated-run consistency, peak memory, and time to resolve common failures. No claim of HIPAA compliance, perfect PII discovery or universal superiority is permitted.
+
+## 2. Scope and release boundaries
+
+Priority terms: **P0** = required for the indicated release; **P1** = follow-up after that release's core is stable; **P2** = deferred. These are proposed sequencing decisions, not delivery commitments.
+
+| Capability | First useful preview | V1.0 target | Later |
+|---|---|---|---|
+| CSV/Excel import, grid, profiling | P0 | Robust, Parquet support | More formats and connectors |
+| Cleaning, filtering, exact duplicates, recipes | P0 | Joins, configurable survivor rules, fuzzy review | Visual DAG builder |
+| Privacy discovery, structured masking, policies | P0 in privacy preview | Structured policies and strict sandbox gate | Advanced privacy metrics |
+| Free-text handling | Drop/null/redact entire field | Fail-closed exclusion or reviewed redaction | Optional local NER, document scanning |
+| Multi-client Environment Manager | Registry and tree in foundation | Verified client / org family / environment hierarchy, connection profiles, isolation and safe switching | Optional approved discovery and shared templates |
+| Salesforce OAuth, metadata, SOQL | Connected preview | Supported query and metadata workflows | Extended object-specific support |
+| Field mapping and preflight | Connected preview | Operation-aware schema and lookup checks | More domain rules |
+| Bulk operations and results | Loader preview | Export, insert, update, upsert, soft delete via REST/Composite/Bulk 2.0 | Hard delete, additional compatibility adapters |
+| Differentiated API support | REST Describe, UI API | Composite Graph pilot; Bulk 1.0 serial and GraphQL read if justified | SOAP, GraphQL writes, CDC, Metadata/Tooling extensions |
+| Cross-object identity and references | Core contracts from day one | Explicitly configured parent-child migration with stable external keys | Complex graph orchestration and cyclic repair |
+| In-place masking | Not supported | Not required | V1.x, separately reviewed |
+| Quick Load guided path | No | Single-object insert/update/upsert on the same gates (§3.4) | Saved templates |
+| Headless CLI | Offline commands from M1 | Privacy, connected read, plan and approved-run commands (§15.1) | SDK / MCP |
+| Loader parity, API budget, cross-org translation | No | Load settings (§11.5), budget preflight (§11.6), translation tables (§10.1) | Advanced settings import |
+| Optional AI, scheduler, CDC | No | No | V2+ |
+
+**Non-goals for V1:** full ETL platform, data warehouse, automatic discovery of all business relationships, unattended migration daemon, generic Salesforce backup/restore, unrestricted production masking, automated legal compliance certification, and a universal all-object sandbox clone. Do not include hard delete in the initial public release.
+
+## 3. User experience
+
+### 3.1 Primary workflow
+
+```mermaid
+flowchart TD
+    A[Create or open workspace] --> B[Import file or query source org]
+    B --> C[Profile and inspect data]
+    C --> D[Build transformation recipe]
+    D --> E{Privacy policy required?}
+    E -- Yes --> F[Discover sensitive fields and approve policies]
+    F --> G[Mask and scan resulting dataset]
+    G --> H{Privacy gate passes?}
+    H -- No --> F
+    H -- Yes --> I[Map to target schema]
+    E -- No --> I
+    I --> J[Preflight validation]
+    J --> K{Blocking issues?}
+    K -- Yes --> D
+    K -- No --> L{Export or load?}
+    L -- Export --> M[Export prepared artifact]
+    L -- Load --> N[Review frozen plan and destination]
+    N --> O[Execute and monitor job]
+    O --> P[Reconcile success, failure and unprocessed rows]
+    P --> Q{Remediation needed?}
+    Q -- Yes --> R[Create reviewed retry plan]
+    R --> J
+    Q -- No --> S[Close job and export evidence]
+```
+
+For standalone export without a target, mapping and Salesforce-specific validation are skipped; strict privacy validation remains mandatory for artifacts designated as privacy-protected. Transformations may be iterated before the final artifact is frozen.
+
+### 3.2 Desktop shell
+
+Use a workbench layout with contextual tabs rather than a single linear wizard. Retain a guided workflow for new users.
+
+```mermaid
+flowchart TB
+    subgraph Shell[PySide6 desktop shell]
+        Header[Workspace selector | Client / Org / Environment | Activity]
+        EnvTree[Dockable Environment Manager]
+        Nav[Navigation: Data, Profile, Prepare, Privacy, Map, Validate, Jobs]
+        Center[Main pane: virtual data grid, charts, editor, results]
+        Inspector[Context pane: field details, issues, policy or applied steps]
+        Status[Status: worker progress, API state, local storage]
+        Header --> EnvTree
+        EnvTree --> Center
+        Header --> Nav
+        Header --> Center
+        Nav --> Center
+        Center --> Inspector
+        Center --> Status
+    end
+```
+
+| Screen | Key interactions |
+|---|---|
+| Home / Workspaces | Open/create workspace; recent projects; quick offline import |
+| Environment Manager | Collapsible client / org family / environment tree; search, CRUD, connect, verify, switch and pin source/target |
+| Connections | OAuth, delegated CLI and JWT profiles attached to environment leaves; verified identity and separate source/destination roles |
+| Data Explorer | Paginated/virtualized grid; filter, sort, search, explicit raw-view access |
+| Profile | Column statistics; distributions; anomaly and duplicate drill-down |
+| Prepare | Applied steps, preview diffs, reorder/edit steps, undo/redo |
+| Privacy Studio | Detection evidence, policy assignment, masked preview, coverage gate |
+| Mapping | Source/target columns, metadata, suggestions, transformations, exclusions |
+| Validation | Blocking errors, warnings, unverified rules, affected row filters |
+| Load / Export | Immutable plan, operation details, destination, counts and approval |
+| Quick Load | Five-step guided single-object load for admins on the same services and gates (§3.4) |
+| Jobs / Errors | Status, progress, server job IDs, result groups, reviewed retry |
+| Settings | Storage, proxy, limits, theme, credential policy, retention |
+
+Accessibility: keyboard navigation, accessible labels, color-independent issue severity, scalable fonts, dark/light/system themes. Never use color alone to indicate a production environment. Default previews in privacy mode mask sensitive values; revealing raw values is explicit, policy-controlled and not recorded as plaintext in logs.
+
+### 3.3 Environment Manager (P0)
+
+The Environment Manager is a persistent, dockable left-side connection explorer, independent of any individual migration workspace. It represents three levels, exactly: **Client → Org Family → Environment**. The UI calls the middle level **Org** for simplicity. An org family represents a logical Salesforce production landscape, not a Salesforce API object. Every actual production org and sandbox is a distinct Salesforce org with its own verified org ID. Names below are illustrative only, not assertions about a real client's infrastructure.
+
+```mermaid
+flowchart TD
+    C[Cigna - client] --> P[Pharmacy Benefits - org family]
+    C --> H[Health Insurance - org family]
+    C --> M[Provider Management - org family]
+    P --> PP[PROD]
+    P --> PD[DEV]
+    P --> PQ[QA]
+    P --> PU[UAT]
+    P --> PF[Full Copy]
+    H --> HP[PROD]
+    H --> HD[DEV]
+    H --> HU[UAT]
+    M --> MP[PROD]
+    M --> MS[SIT]
+    classDef prod fill:#fce8e6,stroke:#b91c1c,color:#7f1d1d
+    class PP,HP,MP prod
+```
+
+Illustrative tree layout:
+
+```text
+ENVIRONMENT MANAGER                     +  Search  Collapse
+  v Cigna
+    v Pharmacy Benefits
+      PROD       [Production | Read-only]
+      DEV        [Sandbox | Connected]
+      QA         [Sandbox | Disconnected]
+      SIT        [Sandbox | Disconnected]
+      UAT        [Sandbox | Connected]
+      Full Copy  [Sandbox | Refresh review required]
+    > Health Insurance
+    > Provider Management
+    ... up to 20+ org families for the client
+  > Client B
+  > Personal / Learning
+
+Active: Cigna / Pharmacy Benefits / DEV
+Source: Cigna / Pharmacy Benefits / PROD
+Target: Cigna / Pharmacy Benefits / DEV
+```
+
+| ID | Functional requirement |
+|---|---|
+| ENV-01 | Add, edit, archive and search clients; add/edit/archive org families and environments under the selected parent. Support at least 20 org families per client and multiple sandboxes per family without hard-coded names. |
+| ENV-02 | Allow one production environment per org family (zero while setting up, or for standalone developer/scratch-only families), enforced by the registry. DEV, QA, SIT, UAT, staging and other aliases are user-defined and not proof of environment type. |
+| ENV-03 | Use a PySide6 QDockWidget and QTreeView with a custom QAbstractItemModel, QSortFilterProxyModel with ancestor-aware filtering, context menus and accessible status icons/text. Support expand/collapse by node, expand/collapse all, hide/show entire dock, restore width and expanded nodes on restart. |
+| ENV-04 | Context actions: add child, rename, edit, archive, connect, disconnect, test connection, refresh metadata, view org details, set source, set target, open query editor and open a scoped workspace. Environment-specific actions only on leaf nodes. |
+| ENV-05 | Persist registry and non-secret display preferences locally. Use stable UUIDs, never names or tree paths as identifiers. Renaming a node must not break jobs, saved recipes or credential references. Export/import non-secret registry configuration only, requiring re-verification after import. |
+| ENV-06 | Display connection state (not configured, disconnected, connecting, verified, expired, identity mismatch, unavailable), verified org type, last verification and explicit production/read-only indicator. Do not connect to all orgs on startup or automatically authenticate on selection. |
+| ENV-07 | A leaf may have multiple named credential profiles for different authorized identities; profiles appear in its details panel, not as a fourth tree level. Each operation pins an explicit profile. Default production to read-only. |
+| ENV-08 | Selecting an environment updates browsing context only. Source and destination selectors are separate, display full client/org/environment breadcrumbs, and never silently retarget an existing job, mapping or workspace. Show both breadcrumbs and verified org IDs in write approval. |
+| ENV-09 | Client is an isolation boundary: scope workspaces, artifact storage, masking keys, secrets, caches, queries, job history and recents to a client; prohibit cross-client direct transfers and ordinary cross-client moves in V1. Offline unassigned workspaces require explicit assignment before connected use. Configuration-only reuse between clients requires explicit export/import and sanitization. |
+| ENV-10 | On archive, preserve historical IDs, plans and audit links; block new operations. Disconnect and revoke/delete local credential material only through explicit action. No silent cascading deletion of artifacts or active jobs. |
+| ENV-11 | Support manual registration and verified connection in V1. Optional authorized sandbox inventory discovery may be evaluated later; discovered leaves require confirmation and independent credentials/identity verification. Never infer a sandbox relationship from its name. |
+| ENV-12 | Sandbox refresh/recreation can invalidate org identity, credentials, metadata and target ID mappings. A changed org ID blocks existing plans and jobs from being retargeted. Require explicit rebind, new target binding version, metadata refresh, invalidation of stale lookup mappings and fresh approval. Preserve prior binding for history. Treat suspected refresh with unchanged identity as requiring review too. |
+
+### 3.4 Quick Load (new in v0.4)
+
+Quick Load is a short guided path for administrators who need a single-object import or update and do not want the full workbench. It is a different front door, not a different engine: every step calls the same application services, and every gate in the workbench applies unchanged.
+
+```mermaid
+flowchart LR
+    Q1[1. Target: environment, object, operation] --> Q2[2. File: pick CSV or XLSX]
+    Q2 --> Q3[3. Map: auto-suggest, review, save]
+    Q3 --> Q4[4. Check: preflight and API budget]
+    Q4 --> Q5[5. Approve and run: frozen plan, results]
+    Q4 -- blocking issue --> Q3
+    Q5 --> R[Results and retry file]
+    Q3 -. open in workbench .-> W[Full workbench with same artifacts]
+```
+
+| ID | Requirement | Priority |
+|---|---|---|
+| QL-01 | Five steps: target (environment leaf, object, operation), file, mapping, checks, approve and run. Each step shows the full client / org / environment breadcrumb and verified org ID. | P0 (M4) |
+| QL-02 | Operations: insert, update, upsert on one object. Delete, multi-object, Composite Graph and privacy-protected transfers are not offered in Quick Load; the user is sent to the workbench. | P0 |
+| QL-03 | Uses the same import, mapping (VAL-01–10), cross-org translation (§10.1), load settings (§11.5), API budget preflight (§11.6), frozen execution plan, job journal and reconciliation as the workbench. No shortcut skips approval, verification or production read-only defaults. | P0 |
+| QL-04 | If the workspace or client policy is strict privacy mode, Quick Load refuses to run and explains why; it never offers an unmasked path. | P0 |
+| QL-05 | Load settings shown as a short summary with safe defaults (explicit assignment-rule choice, no nulls written, no audit fields); "Advanced" expands the full LDS panel. | P0 |
+| QL-06 | "Open in workbench" at any step carries the same artifacts, mapping and plan draft; nothing is re-imported. | P1 |
+| QL-07 | Saved Quick Load templates (object, operation, mapping, settings) per environment, re-verified against current metadata on reuse. | P1 |
+
+## 4. Architecture
+
+### 4.1 Principles
+
+1. UI, business logic, processing engines and external systems are separate layers.
+2. Core engines import no PySide6 modules and are independently testable.
+3. Raw data is immutable; transformed versions and approved artifacts are separate.
+4. A privacy-protected artifact is released only through a policy gate. No silent fallback to an unmasked dataset.
+5. No implicit Salesforce writes; all writes use a reviewed, versioned execution plan.
+6. Persistent state enables safe restart, but credentials and sensitive mapping keys are not stored in application SQLite tables.
+7. The desktop UI and the headless CLI are two clients of the same application services; neither has a capability or a bypass the other lacks (CLI-01).
+
+```mermaid
+flowchart TB
+    UI[PySide6 desktop UI] --> APP[Application services and command handlers]
+    CLI[Headless CLI from M1] --> APP
+    SDK[Future SDK or MCP] -.-> APP
+    APP --> WORK[Workspace and artifact service]
+    APP --> REG[Client and environment registry]
+    REG --> META
+    REG --> KEYS
+    REG --> SF
+    APP --> JOB[Job orchestrator and event bus]
+    APP --> ENG[Core engines]
+    subgraph Core[UI-independent core]
+        ENG --> PROF[Profiling]
+        ENG --> TRANS[Transformation and recipes]
+        ENG --> PRIV[Privacy and identity mapping]
+        ENG --> MAP[Mapping and schema validation]
+        ENG --> REC[Reconciliation]
+    end
+    JOB --> SF[Salesforce connector]
+    MAP --> SF
+    SF --> API[Salesforce API router and adapters]
+    WORK --> STORE[Managed local artifact store]
+    JOB --> META[SQLite metadata and job journal]
+    WORK --> META
+    PROF --> DATA[Polars and DuckDB]
+    TRANS --> DATA
+    PRIV --> DATA
+    PRIV --> KEYS[OS keyring / approved secret provider]
+    SF --> KEYS
+    DATA --> STORE
+```
+
+### 4.2 Execution model
+
+Qt main thread handles rendering, commands and lightweight view models. Worker threads handle I/O; CPU-heavy work executes through bounded workers or separate processes when beneficial. A worker never manipulates widgets directly. Progress, failure, cancellation and result events cross a typed signal/event boundary. Long operations have resource limits and cooperative cancellation; cancellation does not imply rollback of remote writes.
+
+Data access uses lazy Polars scans and DuckDB for SQL-style queries and joins where justified. Avoid copying entire tables between engines. Define one primary representation per pipeline stage, using Arrow interchange only when necessary. Use a virtualized `QAbstractTableModel` with bounded page/cache sizes. Do not create one widget per cell.
+
+### 4.3 Trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph Source[Authorized source boundary]
+        SRC[Production or legacy system]
+        FILE[Approved local input file]
+    end
+    subgraph Host[Approved desktop host]
+        RAW[Restricted raw artifact]
+        ENGINE[Local privacy and transform engine]
+        KEY[Protected key store]
+        SAFE[Approved masked artifact]
+        GATE[Privacy and destination gate]
+        RAW --> ENGINE
+        KEY --> ENGINE
+        ENGINE --> SAFE
+        SAFE --> GATE
+    end
+    subgraph Target[Salesforce destination]
+        SB[Verified sandbox org]
+    end
+    SRC -->|Authorized extraction over TLS| RAW
+    FILE --> RAW
+    GATE -->|Approved masked payload only| SB
+    ENGINE --> AUDIT[Redacted audit metadata]
+```
+
+The application cannot make an unmanaged or compromised endpoint safe. Production extraction must be approved by the client; controlled host, access and retention are deployment prerequisites.
+
+## 5. Workspace and data contracts
+
+### 5.1 Workspace model
+
+Each workspace represents a migration or local data-preparation project. Connected workspaces belong to exactly one client; unassigned offline workspaces cannot execute connected operations. Environment registry entries are global to the local application installation but accessed through client-scoped services. Workspace metadata is stored in SQLite. Large datasets live in managed, separately protected artifacts. Use immutable artifact IDs, checksums, schema fingerprints and lineage to detect changes. Retain only the data necessary for the selected operation and retention policy.
+
+```mermaid
+erDiagram
+    CLIENT ||--o{ ORG_FAMILY : owns
+    ORG_FAMILY ||--o{ ENVIRONMENT : groups
+    ENVIRONMENT ||--o{ ENV_BINDING : versions
+    ENVIRONMENT ||--o{ CONNECTION_PROFILE : authorizes
+    CLIENT ||--o{ WORKSPACE : owns
+    WORKSPACE ||--o{ DATASET : contains
+    DATASET ||--o{ ARTIFACT : versions
+    WORKSPACE ||--o{ RECIPE : owns
+    RECIPE ||--o{ RECIPE_STEP : defines
+    WORKSPACE ||--o{ PRIVACY_POLICY : owns
+    WORKSPACE ||--o{ MAPPING : owns
+    WORKSPACE ||--o{ CONNECTION_REF : references
+    ARTIFACT ||--o{ VALIDATION_RUN : evaluated_by
+    WORKSPACE ||--o{ EXECUTION_PLAN : prepares
+    EXECUTION_PLAN ||--o{ JOB : creates
+    JOB ||--o{ JOB_RESULT : records
+    JOB ||--o{ AUDIT_EVENT : emits
+    WORKSPACE {
+        string id PK
+        string name
+        string classification
+        string retention_policy
+    }
+    ARTIFACT {
+        string id PK
+        string dataset_id FK
+        string classification
+        string sha256
+        string schema_hash
+    }
+    EXECUTION_PLAN {
+        string id PK
+        string artifact_id FK
+        string target_org_id
+        string target_environment_id FK
+        string target_binding_id FK
+        string target_profile_id FK
+        string operation
+        string plan_hash
+    }
+    JOB {
+        string id PK
+        string remote_job_id
+        string state
+        string plan_id FK
+    }
+```
+
+Entity relationships are conceptual; foreign-key and versioning details are implementation decisions. The job journal stores counts and references to protected result artifacts rather than raw record values.
+
+### 5.1.1 Environment registry contracts and persistence
+
+```mermaid
+erDiagram
+    CLIENT ||--o{ ORG_FAMILY : contains
+    ORG_FAMILY ||--o{ ENVIRONMENT : contains
+    ENVIRONMENT ||--o{ ENV_BINDING : versions
+    ENVIRONMENT ||--o{ CONNECTION_PROFILE : has
+    CLIENT ||--o{ WORKSPACE : owns
+    CLIENT {
+        uuid id PK
+        string display_name
+        string policy_ref
+        string status
+    }
+    ORG_FAMILY {
+        uuid id PK
+        uuid client_id FK
+        string display_name
+        string status
+    }
+    ENVIRONMENT {
+        uuid id PK
+        uuid org_family_id FK
+        string alias
+        string expected_type
+        string access_policy
+        string status
+    }
+    ENV_BINDING {
+        uuid id PK
+        uuid environment_id FK
+        string verified_salesforce_org_id
+        string verified_type
+        string instance_url
+        datetime verified_at
+        int version
+    }
+    CONNECTION_PROFILE {
+        uuid id PK
+        uuid environment_id FK
+        string auth_method
+        string oauth_registration_ref
+        string cli_alias_ref
+        string secret_ref
+        string verified_user_id
+        string status
+    }
+    WORKSPACE {
+        uuid id PK
+        uuid client_id FK
+        string display_name
+    }
+```
+
+SQLite registry tables use foreign keys, transactional changes, schema migrations, case-insensitive sibling alias uniqueness and a partial unique index enforcing at most one active production-designated leaf per org family. Once connected, also enforce the verified production-role constraint; a mismatch between declared and verified type blocks activation. Detect duplicate active org bindings within and across clients and require explicit resolution rather than silently creating an alias. Use canonical Salesforce IDs for comparison. The client hierarchy is an organizational model, not authoritative evidence of Salesforce sandbox ancestry.
+
+An environment's immutable binding history records the verified org identity and type. `auth_method` is one of `eca_pkce`, `connected_app_pkce`, `sf_cli_delegated` or `jwt_bearer` (CON-01, CON-08, CON-09); `cli_alias_ref` names the Salesforce CLI alias or username for delegated profiles and is not a credential. Credential profiles hold only opaque secret references; each live session validates the selected binding and authenticated user before use. Scope keyring references by client, environment and profile; masking identity keys are separately scoped by client and approved project/policy. Persist no credentials in the registry export. Archive operations keep historical execution metadata accessible under the same client policy.
+
+Plans capture source/target client, environment, binding, verified Salesforce org ID, profile, API version and policy version where applicable. Offline mode may omit source binding, but connected writes always require a target binding. Bind these into the immutable plan hash. API workers receive immutable connection contexts rather than reading global UI selection. A reconnect to the same verified binding may resume monitoring under the approved identity; changing org or identity requires a new approval/plan as appropriate. Never blindly replay an uncertain remote submission.
+
+### 5.2 Dataset semantics
+
+- Assign immutable local row lineage IDs at import; propagate or explicitly record lineage through filters, deduplication and joins. Never send internal IDs as unmapped Salesforce fields.
+- Keep raw lexical values for identifiers, leading zeros, CSV blanks and ambiguous types. Type inference proposes conversions rather than overwriting originals.
+- Distinguish missing column, empty string, null and explicitly clear-field intent. Serialize according to the selected API's documented semantics; do not treat these as interchangeable.
+- Store imported source file checksum, parsing options (encoding, delimiter, header, quote, locale), schema and version. Reject malformed records or place them into a quarantined artifact with diagnostics.
+- Label artifacts `RAW_RESTRICTED`, `DERIVED_RESTRICTED`, `MASKED_UNVERIFIED`, or `MASKED_APPROVED`. Classification does not prove anonymization.
+- Record source and output counts, row removal reason, step version and policy version. No raw values in default audit reports.
+
+### 5.3 Portable workspace contents
+
+```text
+workspace/
+  project.json               # non-secret settings and version references
+  recipes/                   # declarative transformation specifications
+  policies/                  # privacy rules, never secret keys
+  mappings/                  # field maps and schema fingerprints
+  state.sqlite               # metadata and job journal
+  artifacts/                 # restricted; managed storage abstraction
+  reports/                   # redacted reports unless explicitly authorized
+```
+
+A shareable workspace bundle contains configuration only by default, never raw files, result payloads, tokens, masking maps or secrets. Relative paths are validated against traversal. Importing a recipe or policy must not run arbitrary code, shell commands or network calls.
+
+## 6. Data explorer and profiling
+
+| ID | Requirement | Priority |
+|---|---|---|
+| EXP-01 | Import CSV and XLSX; sheet selection, encoding and delimiter controls; Parquet by V1 | P0 |
+| EXP-02 | Preview, search, filter, sort, column visibility; virtualized table | P0 |
+| EXP-03 | Counts, null/blank counts, inferred types, unique counts, duplicate counts | P0 |
+| EXP-04 | Numeric summaries, quantiles, categorical frequencies, string lengths, date range | P0 |
+| EXP-05 | Charts and issue drill-down to affected rows; clear sampled/exact labels | P0 |
+| EXP-06 | Detect all-null, constant, high-cardinality, suspiciously mixed-format and candidate ID columns | P0 |
+| EXP-07 | Outliers using configurable IQR or robust statistics; never auto-delete | P1 |
+| EXP-08 | Dataset comparison, correlations, drift and advanced summaries | P1 |
+
+A recommendation to exclude an empty or constant column is advisory: it may be a required field, business flag, integration key or explicit clearing instruction. A target field that is non-writable for the current operation can be excluded from the payload, without deleting the source column.
+
+Profile computes exact row and null counts for supported sources when feasible; approximate distinct counts or sampled distributions must be labeled with the method and sample size. Sensitive field distributions may themselves disclose values: default reports show redacted or aggregate data. Charts include histograms, missingness bars, categorical frequency, duplicate groups and before/after summaries; scatter/correlation are secondary.
+
+## 7. Data preparation and recipes
+
+### 7.1 Functional requirements
+
+| ID | Requirement | Priority |
+|---|---|---|
+| PREP-01 | Trim, normalize, case conversion, replace, regex, split, concatenate | P0 |
+| PREP-02 | Rename, reorder, exclude, derive and cast columns with explicit error policy | P0 |
+| PREP-03 | Null/blank handling, explicit fill values and row filters | P0 |
+| PREP-04 | Exact duplicates by row or configured business key; review survivor and conflicts | P0 |
+| PREP-05 | Dates, time zones, decimals, categorical value maps and locale controls | P0 |
+| PREP-06 | Applied steps, preview diff, edit/reorder, undo/redo, replay | P0 |
+| PREP-07 | Join / enrich with cardinality and unmatched-key diagnostics | P0 by V1 |
+| PREP-08 | Fuzzy duplicate candidates using blocking and similarity; human approval before merge/drop | P1 |
+| PREP-09 | Export clean CSV/Parquet and native-loader-compatible mapping where verified | P0 by V1 |
+
+Never silently discard a duplicate group with conflicting values. Survivor rules may select latest by configured timestamp, non-null priority, explicit source precedence or manual choice; ties require a defined deterministic rule. Fuzzy similarity identifies candidates, not truth.
+
+### 7.2 Recipe model
+
+Every transformation is a typed command with version, inputs, outputs, parameters, preconditions and error strategy (`block`, `quarantine`, or explicitly authorized `skip`). Re-running a recipe against new input produces a new immutable artifact and validation run. A changed step invalidates dependent previews, privacy approvals and execution plans.
+
+```yaml
+schema_version: 1
+recipe_id: contact-preparation
+name: Contact import preparation
+steps:
+  - id: trim-name
+    op: trim
+    version: 1
+    columns: [FirstName, LastName]
+  - id: email-format
+    op: normalize_email
+    version: 1
+    column: Email
+    on_error: quarantine
+  - id: deduplicate
+    op: deduplicate_exact
+    version: 1
+    keys: [LegacyContactKey]
+    survivor: latest_by
+    order_by: SourceUpdatedAt
+    on_conflict: block
+  - id: payload-exclusions
+    op: exclude_from_payload
+    version: 1
+    columns: [SourceUpdatedAt, LegacyAuditNote]
+```
+
+Email normalization must not assume that all local parts are case-insensitive; domain normalization and optional business-specific rules are separate. `exclude_from_payload` marks columns for export omission rather than physically deleting them from the internal dataset or lineage context.
+
+```mermaid
+flowchart LR
+    RAW[Immutable input] --> S1[Step 1: normalize]
+    S1 --> S2[Step 2: deduplicate]
+    S2 --> S3[Step 3: enrich]
+    S3 --> D[Versioned output]
+    S1 -.-> P[Preview and diagnostics]
+    S2 -.-> P
+    S3 -.-> P
+    R[Versioned recipe] --> S1
+    R --> S2
+    R --> S3
+```
+
+## 8. Privacy Studio
+
+Privacy Studio is a product pillar, not a cosmetic extension. Its purpose is to help authorized users produce safer, useful test data while preserving the relationships needed by business processes. The tool does not guarantee that masking makes data legally anonymous.
+
+### 8.1 Discovery and classification
+
+| ID | Requirement | Priority |
+|---|---|---|
+| PRV-01 | Detect candidate sensitive fields using column names, patterns and dictionaries | P0 |
+| PRV-02 | Incorporate available Salesforce sensitivity/compliance metadata | P0 by connected V1 |
+| PRV-03 | Display detection evidence, confidence, type and user classification override | P0 |
+| PRV-04 | Require classification and policy coverage for every outgoing field in strict mode | P0 |
+| PRV-05 | Full-output scan for supported structured detectors; do not rely solely on sampling | P0 |
+| PRV-06 | Free text: exclude, null, whole-field redact or explicitly approved handling; local NER later | P0 |
+| PRV-07 | Discover embedded PII/PHI using optional local NER and custom recognizers | P1 |
+
+Supported categories: names, SSN, TIN/EIN, ITIN, phone, email, postal address, birthdate, government identifiers, member/MRN/policy IDs, financial account numbers, usernames, IP addresses, URLs, geographic data, financial attributes and free-text narratives. Detection recognizes candidate formats, not whether an identifier is legally assigned. Country and field context are required for ambiguous identifiers. Unknown binary, encrypted, nested or unsupported content is blocked or excluded in strict mode; attachments are not supported in V1.
+
+A detector result contains `field_id`, category, detector ID/version, confidence, match count, scanned count, and redacted evidence. Users can add custom aliases and patterns with bounded runtime. Detection is not proof of absence of PII: even a full scan has false negatives. Classification decisions are reviewable and bound to schema and artifact versions.
+
+### 8.2 Masking strategies
+
+| Strategy | Example | Safeguards |
+|---|---|---|
+| Drop / null | Unneeded free text or identifier | Validate field requiredness; drop from payload where possible |
+| Fixed redaction | `[REDACTED]` | Not for unique fields unless constraints permit |
+| Synthetic substitution | Names, coherent address, test identity | Stable entity key; approved fixtures; avoid real contact channels |
+| Deterministic tokenization | Member ID / external ID | Keyed domain separation, collision handling, target uniqueness |
+| Format-aware synthetic ID | TIN, SSN, EIN, MRN | Client-approved non-assigned test fixtures or namespace; never claim random IDs are safe |
+| Date shifting | Admission and discharge dates | Same offset per defined entity; preserve chronology; not Safe Harbor by itself |
+| Generalization | Age band, year, region | Policy-specific granularity; evaluate rare combinations |
+| Numeric perturbation / bucketing | Income or claim amounts | Business constraints and explicit loss of statistical accuracy |
+| Shuffling | Selected non-identifier attributes | Deferred until privacy and relationship risks assessed |
+| Free-text redaction | Narrative or notes | Conservative fallback to dropping/nulling; local NER not a guarantee |
+
+### 8.3 US identifiers and contact safety
+
+A nine-digit number is not automatically a TIN. Use explicitly selected identifier subtypes and client-approved test values. Where a target validation rule requires realistic or checksum-valid values, the product must report an incompatibility if safe fixtures are unavailable, rather than generating arbitrary real-looking identifiers. Unique synthetic namespaces must be checked against target records where appropriate. Do not promise an unassigned TIN/EIN range unless independently verified for that subtype.
+
+Email should use reserved non-deliverable domains such as `example.invalid`, or an explicitly approved organization-controlled sink for testing delivery. Phone numbers should use an appropriate documented test range (for US fictional examples, only the reserved 555-0100 through 555-0199 range where suitable), approved sink or blank; do not generate random live numbers. Addresses use approved fictional/test fixtures and should remain internally consistent across street, city, state and ZIP when required. A plausible generated address can inadvertently correspond to a real location. Sandboxes must independently suppress outbound emails, SMS, calls, payment processing and production integrations; fake contact values alone are insufficient.
+
+### 8.4 Referentially consistent pseudonymization
+
+Masking scope is an explicit combination of client/project, policy version and identity namespace. Stable entities are resolved by an authoritative source ID, not by person name. Two people with the same name must not be treated as one identity. The same person across Contact, Case and Claim must receive consistent attributes where the policy requires that consistency.
+
+```mermaid
+flowchart LR
+    C[Contact: stable member key] --> R[Canonical identity resolution]
+    K[Case: member reference] --> R
+    P[Policy: member reference] --> R
+    CL[Claim: member reference] --> R
+    R --> ID[Scoped identity token]
+    SECRET[Secret key from key provider] --> ID
+    ID --> G[Versioned synthetic identity generator]
+    G --> MC[Masked Contact]
+    G --> MK[Masked Case]
+    G --> MP[Masked Policy]
+    G --> MCL[Masked Claim]
+```
+
+Algorithm contract:
+
+1. Canonicalize configured identifiers without losing semantic distinctions such as leading zeros. Reject missing/ambiguous identity keys for required cross-object policies.
+2. Resolve aliases and references using approved mapping data. Never infer cross-object identity solely from fuzzy names or addresses.
+3. Derive a domain-separated HMAC-SHA256 value using a high-entropy secret, namespace, entity key and strategy version. Use unambiguous length-prefixed or canonical encoding. A bare hash of an SSN/TIN is unacceptable.
+4. Derive synthetic attributes or allocate tokens using deterministic, versioned rules. Pin fixture/generator versions. Avoid global random state; execution order and thread count must not alter results within the declared scope.
+5. Detect truncation and token collisions. For fields with uniqueness requirements, use protected, persistent allocation state and deterministic collision handling. Block when the available domain is exhausted. Verify target namespace conflicts where applicable.
+6. Preserve references through explicit source-key to synthetic-key or target-ID mapping. Do not upload source Salesforce IDs as target lookup IDs across orgs.
+7. Keep secret keys and reversible/correlatable mapping state outside ordinary reports and bundles. Destroy or retain them only according to approved policy; rotation creates a new explicit namespace unless an approved migration strategy exists.
+
+HMAC-based stable tokens remain pseudonyms, can enable linkage, and may be vulnerable if secrets are exposed or an attacker can query the mapping. Do not advertise the result as irreversible anonymity. Separate clients and environments by default; sharing a namespace across sandbox refreshes requires a documented, approved use case.
+
+### 8.5 Example masking policy
+
+```yaml
+schema_version: 1
+policy_id: healthcare-sandbox
+policy_version: 1
+mode: strict_sandbox
+identity_namespace: client-project-qa-v1
+key_ref: workspace-keyring/qa-mask-v1
+unknown_field_action: block
+free_text_default: drop
+allow_raw_export: false
+objects:
+  Contact:
+    identity_key: LegacyMemberKey__c
+    fields:
+      LegacyMemberKey__c:
+        classification: sensitive_identifier
+        strategy: deterministic_token
+        token_domain: member
+        unique: true
+      FirstName:
+        classification: direct_identifier
+        strategy: synthetic_first_name
+      LastName:
+        classification: direct_identifier
+        strategy: synthetic_last_name
+      Tax_ID__c:
+        classification: government_identifier
+        strategy: approved_test_fixture
+        fixture_set: client-approved-tin-v1
+        on_exhaustion: block
+      Email:
+        classification: direct_identifier
+        strategy: synthetic_email
+        domain: example.invalid
+      Birthdate:
+        classification: quasi_identifier
+        strategy: date_shift
+        offset_days_min: -90
+        offset_days_max: 90
+      Description:
+        classification: unstructured_sensitive
+        strategy: drop
+      Member_Status__c:
+        classification: approved_business_attribute
+        strategy: keep
+  Case:
+    identity_key: LegacyMemberReference__c
+    fields:
+      LegacyMemberReference__c:
+        classification: sensitive_identifier
+        strategy: deterministic_token
+        token_domain: member
+      Description:
+        classification: unstructured_sensitive
+        strategy: drop
+```
+
+This is a partial illustrative policy; it cannot pass strict coverage until **all** outgoing fields, including relationship fields and record type mappings, are classified and required-field effects are resolved. Key references are opaque references, not key material. Date shifting is illustrative test-data masking, not a HIPAA Safe Harbor profile.
+
+### 8.6 Privacy gate and evidence
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unclassified
+    Unclassified --> Classified: review schema and detection
+    Classified --> PolicyApproved: approve complete policy
+    PolicyApproved --> MaskedUnverified: execute masking
+    MaskedUnverified --> Verified: full supported scan and checks pass
+    MaskedUnverified --> Blocked: failure or unknown content
+    Verified --> MaskedApproved: review evidence and freeze artifact
+    MaskedApproved --> Released: verify hash, policy and destination at execution
+    Blocked --> Classified: revise policy or input
+    MaskedApproved --> Classified: artifact or policy changed
+    Released --> [*]
+```
+
+The strict gate verifies artifact checksum, policy version, outgoing field coverage, masking execution completion, supported full-output checks, absence of unresolved required rules, uniqueness and configured referential constraints. Unexpected original-value matches are investigated with rules that account for legitimate non-sensitive overlaps; do not rely solely on string equality. Reports include counts by category, transformation status, unresolved findings, scan scope/limitations, exclusions, reviewer and policy fingerprint. A redacted report is not proof of regulatory compliance.
+
+Any edit, rejoin, lookup enrichment or retry after masking invalidates relevant approval unless performed against the frozen artifact without changing payload. Revalidate the final outgoing bytes, not just an earlier table version. Strict mode provides no one-click override that releases unreviewed raw data. Store the payload as an immutable approved artifact; prevent execution from substituting source paths.
+
+### 8.7 Industry starter policies
+
+Ship templates as editable proposals, disabled until reviewed: general CRM (Contact/Lead/Account), healthcare (patient/member, MRN, claims, notes), financial services (TIN, income, banking identifiers), insurance (policy/claim/beneficiary), public sector (citizen identifiers, household and eligibility data). Templates cannot infer a client's custom schema or regulatory requirements. Community contributions must use synthetic examples only.
+
+## 9. Salesforce connectivity and schema intelligence
+
+### 9.1 Authentication and connection profiles
+
+- CON-01: OAuth authorization code flow with PKCE through the system browser; use an approved redirect URI and validate state, issuer/instance and callback. Prefer client-managed External Client Apps (ECAs); existing approved Connected Apps may be supported. Salesforce restricts new Connected App creation beginning Spring '26 [S10]. Public desktop clients must not embed a confidential client secret. Validate loopback redirect support and org policies in an early integration spike; do not invent a bypass for MFA, SSO or device controls.
+- CON-02: Support named connection profiles under Environment Manager leaves, My Domain, production and sandbox login contexts; honor proxies and enterprise trust stores without disabling TLS validation.
+- CON-03: Store credentials via an OS-backed keyring or approved provider; fail securely if no secure backend is available. Use least-privilege scopes; revoke/disconnect and clear cached authentication on request. Never save passwords, session IDs or tokens in logs, project files or URLs displayed to users.
+- CON-04: Verify org ID, authenticated user, permissions, environment and API version after authentication. Determine sandbox status via a permitted authoritative org query (e.g., `Organization.IsSandbox`); do not trust hostname or profile label alone. Unknown environment blocks strict-mode writes. Default production to read-only; separately enable ordinary production writes with explicit policy and confirmation. Privacy masking writes to production remain disallowed.
+- CON-05: Discover supported versions using `/services/data/`, pin a tested version per connection/operation, use `/limits` and response limit headers where available. Capability registry includes object-level support, permissions, versions, operation, transaction scope, and serializer behavior. Never silently downgrade an API if semantics change.
+- CON-06: Read metadata with an org/user/API-version scoped cache; invalidate on refresh, schema drift or changed permissions. Revalidate critical schema and destination before submission.
+- CON-07: Pin an immutable client/environment/binding/profile context for each operation. A mismatch between expected and verified org type or ID must block execution; switching the UI context cannot change a running job. Implement explicit rebind and refresh invalidation per ENV-12.
+
+#### 9.1.1 Sign-in fallback (new in v0.4)
+
+An ECA must be created or installed by each client's admin, which often blocks a consultant on day one. Two additional authentication methods are therefore supported. Both produce an ordinary connection profile under an Environment Manager leaf and pass through the same verification (CON-04), binding (ENV-12, CON-07), keyring (CON-03) and production read-only (CON-04) rules. No method may bypass MFA, SSO, IP restrictions or connected-app policies.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CON-08 | **Delegated Salesforce CLI login.** A profile may reference an org the user has already authorized in the Salesforce CLI (`sf`), by alias or username. At session start DataLoader++ invokes the CLI as a subprocess to obtain a current access token and instance URL (e.g., `sf org auth show-access-token --target-org <alias> --json`, which exists for non-interactive use [S14]; exact command and output contract pinned per tested CLI version, TBC in M0 spike). The token is held in memory only for the session, never written to the keyring, workspace, logs or plan; refresh is delegated back to the CLI. DataLoader++ never reads or copies the CLI's own credential files or refresh tokens. After obtaining the token, CON-04 verification runs and the result must match the leaf's binding before any use. | P0 (M3) |
+| CON-09 | **JWT bearer for CI and headless runs.** A profile may use the OAuth 2.0 JWT bearer flow against a client-approved ECA with an uploaded certificate and admin pre-authorized users [S16]. The private key is referenced from the OS keyring or a CI secret store, never from the workspace, recipe, plan or command line. JWT profiles are labeled "non-interactive", are bound to one environment leaf and one verified username, and inherit production read-only. A JWT profile may only write where the client policy explicitly allows headless writes for that environment (CLI-06). | P1 (M3 read, M4 write) |
+| CON-10 | **Connected-app restrictions are surfaced, not worked around.** Since September 2025 Salesforce blocks most users from uninstalled connected apps unless the app is installed or the user holds "Approve Uninstalled Connected Apps" or "Use Any API Client" [S15]. This can affect the CLI's default connected app in client orgs. When authentication fails for this reason, show a plain message naming the likely cause and the admin action (install the app, or use an ECA profile); never suggest switching to another client ID to get around the policy. | P0 (M3) |
+
+Selection guidance shown in the connection dialog: ECA with PKCE where the client has installed one (preferred); delegated CLI login where the user already uses `sf` against that org and the client permits it; JWT only for CI or scheduled headless runs with an admin-configured ECA.
+
+```mermaid
+flowchart TD
+    A[Connection profile on a leaf] --> B{auth_method}
+    B -->|eca_pkce / connected_app_pkce| P["System browser PKCE, refresh token in OS keyring"]
+    B -->|sf_cli_delegated| C["Invoke sf CLI, access token in memory only"]
+    B -->|jwt_bearer| J[Sign assertion with key from keyring or CI secret]
+    P --> V[CON-04 verify org ID, user, type, API version]
+    C --> V
+    J --> V
+    V --> M{Matches leaf binding?}
+    M -->|No| X["Block: identity mismatch"]
+    M -->|Yes| S[Immutable connection context for the operation]
+```
+
+### 9.2 Object explorer and schema service
+
+Fetch REST global and object describe; show field API names, labels, data types, length/precision/scale, createability/updateability, nillability, defaults, external ID and uniqueness attributes, reference targets, relationships, picklist values and available sensitivity metadata. Enrich with UI API object info and record-type/dependent picklists where supported [S7]. UI rules and page-layout requiredness are not necessarily enforced by data APIs [S8]; label these as business-policy checks, distinct from server constraints. Display unknown permissions or unavailable metadata explicitly.
+
+SOQL workbench: read-only query editor, field/object autocomplete, safe parameter rendering for generated queries, query preview, pagination and streaming export. Support `query` and `queryAll` with explicit deleted/archived-record semantics; show selected fields, filter, expected scope, org and API. Reject non-query operations in the query UI; do not execute arbitrary Apex. Export selection, count, source query and artifact hash in a restricted manifest. Avoid unrestricted full-org exports by default.
+
+### 9.3 API portfolio and selection (research-backed decision)
+
+**Decision: REST-first, not SOAP-first.** The execution layer is a capability-aware API router, rather than a thin wrapper over one loader API. Salesforce recommends synchronous batched operations for smaller datasets and Bulk API 2.0 for large jobs (roughly over 2,000 records, a guideline rather than a fixed limit) [S1, S2]. Composite Graph is the major differentiator for connected test-data loading; GraphQL is a separate interface for exploration. Neither replaces bulk ingestion.
+
+Priorities in this section: P0 = core connected/loader release; P1 = differentiated extension, with Composite Graph targeted for V1 if the graph pilot passes; P2 = later/compatibility; Future = outside V1.
+
+| API / resource | Purpose in DataLoader++ | Priority | Constraints / design notes |
+|---|---|---|---|
+| REST sObject Rows, Describe, Query/QueryAll, Limits | Single-record changes, previews, schema and org capability discovery | P0 | Respect permissions, pagination, response size; single-record unit of work |
+| REST sObject Collections | Small flat batches, insert/update/upsert/delete | P0 | Up to 200 records per supported write request; upsert uses one object type and external-ID field; explicit `allOrNone` [S5] |
+| REST Composite | Related operations using reference IDs; small transactional units | P0 | Up to 25 subrequests; at most 5 query/queryAll/collections subrequests; nested transaction semantics require tests [S4] |
+| Bulk API 2.0 ingest + query | Large CSV jobs, export, insert/update/upsert/soft delete | P0 | Asynchronous; parallel server processing; partition by payload bytes and object limits; not globally atomic [S2, S6] |
+| UI API | Record types, dependent picklists and user-aware object information | P0 | Object coverage differs from REST; use as schema enrichment, not bulk transport [S7] |
+| REST Composite Graph | Parent-child transactional loading, graph preview, test-data bundles | P1 (V1 target) | Up to 500 nodes total per payload; up to 75 graphs; max depth 15; max 15 distinct endpoint/method/object/version combinations; graph-level rollback; supported sObject endpoints only [S3] |
+| Bulk API 1.0 | Explicit serial processing for lock-heavy jobs; compatibility for special supported operations | P1 | Client-managed batches; separate adapter and result mapping; Bulk 2.0 has no serial-mode setting [S6] |
+| GraphQL API | Selective multi-object exploration, nested preview, supported aggregates; optional controlled mutations | P1 read / P2 write | UI API object coverage, query/relationship limitations and versioned schema; mutations GA v66.0+, not bulk writes [S9] |
+| sObject Tree | Insert-only nested parent-child trees | P2 | Useful if a simpler tree workload justifies dedicated support; up to 200 records per request; do not confuse with graph [S5] |
+| REST Composite Batch | Independent heterogeneous requests | P2 | No transaction-wide rollback; not default for data migrations |
+| SOAP Partner API | Compatibility with verified legacy requirements | P2 | Do not implement solely for parity; use session/OAuth safely; assess specific header/operation needs and WSDL maintenance |
+| Metadata API / Tooling API (read-only) | Retrieve supported schema details, validation-rule and automation inventory, deployment diagnostics | P2 | Additional permissions and complex metadata semantics; not a record loader; no automatic rule disabling or metadata deployment |
+| Salesforce Files via REST / ContentVersion | Masked or synthetic attachment transfer | P2 | Separate binary scanning, multipart, access and retention design; unsupported in V1 privacy transfers |
+| Pub/Sub API + Change Data Capture | Future incremental replication / change feeds | Future | Event durability typically 72 hours; persist replay/checkpoints, handle gaps with full reconciliation [S11]; no always-on service in V1 |
+| Connect REST, Analytics, Data Cloud APIs, industry-specific APIs | Specialized workflows | Future / plugins | Only with validated use case and separate permissions/entitlements; not core CRM CRUD |
+
+Do not implement every API simply because it exists. REST/Collections/Composite/Bulk 2.0 cover the core. UI API improves validation, Composite Graph improves related-data loads, Bulk 1.0 solves a real locking constraint and GraphQL improves exploration. SOAP is optional. Hard delete remains out of initial public scope even if the adapter supports it.
+
+```mermaid
+flowchart TD
+    A[Validated operation plan] --> B{Read or write?}
+    B -->|Read| C{Purpose and volume}
+    C -->|Metadata and picklists| UI[REST Describe plus UI API]
+    C -->|Large extract| BQ[Bulk 2.0 Query]
+    C -->|Interactive relationship exploration| GQL[GraphQL if supported]
+    C -->|Ordinary SOQL or preview| RQ[REST Query]
+    B -->|Write| D{Dependent records with atomic unit?}
+    D -->|Yes| E{Fits Composite limits?}
+    E -->|Yes| CO[Composite]
+    E -->|No| F{Fits Graph limits and supported?}
+    F -->|Yes| GR[Composite Graph]
+    F -->|No| STOP[Block or redesign transaction scope]
+    D -->|No| H{Lock-heavy and serial required?}
+    H -->|Yes| V1[Bulk 1.0 serial or controlled synchronous batches]
+    H -->|No| I{Large independent dataset?}
+    I -->|Yes| V2[Bulk 2.0 ingest]
+    I -->|No| J{One record?}
+    J -->|Yes| ROW[REST sObject Rows]
+    J -->|No| COL[sObject Collections]
+```
+
+Router inputs: operation, selected objects, record count estimate and byte size, dependency DAG, required atomicity, external keys, supported API capabilities, API limits, expected locking, retry safety, connection restrictions and explicit override. The UI must explain the chosen API, expected calls/jobs, transaction boundary and trade-offs. A user override is accepted only if compatible with operation, policy, version, limits and required atomicity. If a graph is too large, never split an atomic business unit without approval; show alternative staged plan and its partial-commit risks. No silent API switch after ambiguous write outcomes.
+
+### 9.4 Composite Graph — differentiated sandbox seeding
+
+Use a graphical relationship plan to build independent business units, e.g., one synthetic household with members, policies and cases. Convert planned nodes to sObject REST subrequests, use stable local reference IDs to resolve dependent records, and return per-graph/per-node results. The scope of atomicity is one graph, not the entire envelope. Salesforce documents a halt threshold after 14 graph failures are exceeded; remaining graphs may be `PROCESSING_HALTED` [S3]. Classify these separately from failed and committed units.
+
+```mermaid
+sequenceDiagram
+    actor U as Consultant
+    participant P as Graph planner
+    participant V as Privacy and validation gate
+    participant S as Salesforce Composite Graph
+    participant J as Job journal
+    U->>P: Select masked household, contacts and cases
+    P->>P: Resolve dependencies and graph budget
+    P->>V: Freeze graph payload and destination
+    V-->>P: Approve or block
+    P->>J: Persist graph and node reference mapping
+    P->>S: POST composite/graph
+    S->>S: Resolve node references within each graph
+    S-->>P: Per-graph and per-node outcomes
+    P->>J: Record committed, rolled back or halted graphs
+    J-->>U: Show results and safe retry units
+```
+
+Graph planner must validate acyclic dependencies, operation support, limits, required external keys, graph-specific reference IDs and target permissions. Preflight does not execute remote writes. Cycles requiring multiple phases are not atomic across phases and are deferred until explicit repair design. Graph requests must be compiled from masked artifacts, not assembled from unclassified source data. Never retry individual nodes in a rolled-back graph as though they were independently committed.
+
+### 9.5 GraphQL explorer
+
+Offer an optional generated GraphQL query builder for supported relationship views (e.g., Account with Contacts), field selection and schema introspection. Normalize nested results into explicit tables or a relationship preview; do not flatten one-to-many relations implicitly or miscount records. Respect cursors, query limits and object coverage. Inspect GraphQL `errors` even on HTTP 200 and represent partial data. For v66.0+ mutations, add a separate feature flag only after version/capability and transaction tests; child relationship creation and other limitations mean GraphQL must not replace Composite Graph [S9]. No unrestricted query history containing raw sensitive literals.
+
+### 9.6 Connector interface and API contracts
+
+```mermaid
+classDiagram
+    class SalesforceAdapter {
+      <<interface>>
+      +capabilities(context) CapabilitySet
+      +validate(plan) ValidationResult
+      +submit(plan, artifact) JobHandle
+      +poll(handle) JobStatus
+      +collect(handle) ResultManifest
+      +cancel(handle) CancelResult
+    }
+    SalesforceAdapter <|.. RestAdapter
+    SalesforceAdapter <|.. CompositeAdapter
+    SalesforceAdapter <|.. GraphAdapter
+    SalesforceAdapter <|.. BulkV2Adapter
+    SalesforceAdapter <|.. BulkV1Adapter
+    SalesforceAdapter <|.. GraphQLAdapter
+    class ApiRouter {
+      +recommend(plan, capabilities) RoutingDecision
+    }
+    ApiRouter --> SalesforceAdapter
+```
+
+Keep read/schema clients separate from write adapters internally; synchronous adapters can return immediately terminal handles. Normalize results to lineage key, graph/unit ID, remote ID when available, operation, outcome, structured errors, retry eligibility and remote correlation ID. Preserve raw API results only in restricted storage. Define API-specific serializers (null semantics, external ID path encoding, CSV escaping, reference syntax, dates, precision). HTTP success alone is never proof of record success. Use HTTPX or equivalent direct HTTP clients for endpoints not covered by a reviewed SDK; optional `simple-salesforce` wrapper for proven calls. No dependency on Java Data Loader runtime.
+
+## 10. Mapping and preflight
+
+| ID | Requirement | Priority |
+|---|---|---|
+| VAL-01 | Map source columns to writable target fields; suggest by exact API name, label, aliases and type-aware similarity | P0 |
+| VAL-02 | Differentiate insert/update/upsert/delete/read semantics, required values, defaults, explicit clear intent and external IDs | P0 |
+| VAL-03 | Validate length, precision, dates, Boolean values, restricted picklists and available record-type rules | P0 |
+| VAL-04 | Validate lookup references against destination using bounded set-based queries; resolve by configured target external keys | P0 |
+| VAL-05 | Detect duplicate input keys and ambiguous target external IDs; do not guess matches | P0 |
+| VAL-06 | Warn on field-level access, unknown metadata, relationship or unsupported object/operation | P0 |
+| VAL-07 | Preview proposed changes and produce row/field rule diagnostics, readiness counts and clean export | P0 |
+| VAL-08 | Optional read-only inventory of validation rules, flows, triggers and duplicate rules; warn about runtime effects | P2 |
+| VAL-09 | Import an existing Data Loader `.sdl` mapping: one `source=destination` pair per line, constants in double quotes, one constant to several comma-separated fields, backslash-escaped spaces; import files have the source on the left, export files the reverse [S24]. Unparseable lines, unknown fields and constants on unsupported operations are reported, never guessed. The imported mapping is validated like any other and never executed directly. | P0 (M3) |
+| VAL-10 | Import an Excel mapping sheet using a documented template (Source Column, Target Object, Target Field, Transform, Constant, Lookup/Translation Key, Notes); a sheet with different headers is mapped once by the user and the header mapping saved. Formulas are read as values only; macros are never run. Same validation and reporting as VAL-09. | P0 (M3) |
+
+Field mapping approval persists source/target fingerprints and operation. Read-only and formula fields are suggested for exclusion, not silently removed. Preserve source column provenance. A mapping can use constants, field transforms and approved lookup tables. Never manufacture business-required values automatically. Record readiness states: `PASS_LOCAL`, `WARNING`, `BLOCKED`, `UNKNOWN`; unknown required checks block strict release. Allow explicit exclusion of invalid rows with manifest and audit trail. No universal Salesforce dry-run API is assumed: runtime validation rules, duplicate rules, automation, permissions, record locks and concurrent changes can still cause errors. A test load is a real write and requires separate authorization.
+
+### 10.1 Cross-org reference translation (new in v0.4)
+
+Record IDs differ in every org, including each sandbox of the same production org. Any reference to a configuration or reference record (owners, queues, record types, price books) must be translated by a stable key, not copied. v0.3 already forbids sending source IDs as target lookup IDs (§8.4 step 6, AC-13); this section defines how the translation is built and checked.
+
+| Reference | Default stable key | Notes |
+|---|---|---|
+| Owner → User | Username, with an optional per-environment username suffix rule; alternatives FederationIdentifier, Email, or an explicit map | Sandbox usernames commonly carry a sandbox suffix (TBC per org); Email is not unique and needs an ambiguity check |
+| Owner → Queue | Group with `Type = 'Queue'`, by `DeveloperName` | Owner is polymorphic on queue-enabled objects; detect from describe (`referenceTo` lists more than one type), not a hard-coded list |
+| RecordTypeId | `SobjectType` + `DeveloperName` | Never by label; labels are translatable and editable |
+| Pricebook2 | Name, or `IsStandard = true` for the standard price book | Explicit map when names differ |
+| PricebookEntry | Pricebook key + Product key + `CurrencyIsoCode` (multi-currency orgs) | Missing entry blocks the row |
+| Product2 | ProductCode or a configured external ID | ProductCode is not guaranteed unique; ambiguity blocks |
+| Other configuration lookups (BusinessHours, Entitlement processes, custom settings records, etc.) | Configured per object: name or external ID | Added through the same translation-table contract, not special code |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| XREF-01 | A translation table is a versioned workspace artifact per (source environment binding, target environment binding, reference type): source key, source ID (restricted), target ID, match method, status (`matched`, `ambiguous`, `missing`, `inactive`, `overridden`). | P0 (M3 build, M4 apply) |
+| XREF-02 | Build the table with bounded, set-based read-only queries against both orgs using the stable key; never by position, label or name similarity. | P0 |
+| XREF-03 | `ambiguous` and `missing` block the affected rows by default. Resolution options are explicit: map to a named target record, map to a configured default owner/queue (recorded in the plan), or exclude the rows. No silent fallback to the running user. | P0 |
+| XREF-04 | Inactive target users are flagged. Assigning records to inactive owners requires the org setting and the "Update Records with Inactive Owners" user permission [S17]; preflight reports whether the pinned profile appears to have it (TBC how to detect reliably) and blocks otherwise. | P0 |
+| XREF-05 | The translation table version is bound into the execution plan hash; a target rebind (ENV-12) or metadata refresh invalidates it. | P0 |
+| XREF-06 | File-only workflows (no source org) may load a translation table from CSV/XLSX keyed by the same stable keys; it is validated against the target before use. | P1 |
+| XREF-07 *(beyond review, B1)* | Where the target relationship supports it and the parent key is indexed and unique, the serializer may emit Salesforce's native relationship syntax instead of a looked-up ID: Bulk CSV header `Relationship__r.ExternalId__c`, and for polymorphic fields `ObjectType:RelationshipName.IndexedField` (object API name from API v57.0) [S18]. Preflight still checks the parent exists so failures are found before submission. REST/Collections equivalents use nested relationship objects (TBC per adapter). | P1 |
+| XREF-08 *(beyond review, B2)* | Picklist value translation: compare source values with the target's active values per record type; map, block or explicitly accept for unrestricted picklists. Inactive and restricted target values block. | P1 |
+| XREF-09 | Translation reports show counts by status and reference type; source IDs appear only in restricted artifacts, never in default reports. | P0 |
+
+## 11. Data loading and reconciliation
+
+### 11.1 Operations
+
+V1: REST/SOQL and Bulk 2.0 query/queryAll, insert, update, upsert, and soft delete (permission-controlled; disabled by default until explicitly enabled). Standalone export clean CSV/Parquet, native Data Loader-compatible mapping export if verified with official loader. No hard delete or unrestricted mass updates. Before any write, show target org/user, object, operation, estimated rows, API, atomicity, privacy status, payload checksum and expected side effects. Destructive operations require explicit typed confirmation and permission; no production write by default.
+
+### 11.2 Durable job state and cancellation
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Preflighted: validation and policy checks
+    Preflighted --> Approved: user confirms immutable plan
+    Approved --> Submitting: persist local intent
+    Submitting --> Running: remote handle saved
+    Submitting --> Unknown: response lost
+    Running --> Collecting: terminal remote status
+    Running --> CancelRequested: user cancels
+    CancelRequested --> Collecting: remote outcome known
+    CancelRequested --> Unknown: remote outcome uncertain
+    Unknown --> Collecting: reconcile remote state
+    Collecting --> Succeeded: all expected committed
+    Collecting --> Partial: some committed
+    Collecting --> Failed: no confirmed success and terminal failure
+    Collecting --> Unknown: missing or ambiguous evidence
+    Partial --> Draft: create new retry plan
+    Failed --> Draft: approved retry when safe
+    Succeeded --> [*]
+```
+
+Bulk 2.0: create job, persist remote ID, upload approved CSV, mark UploadComplete, poll, collect successful/failed/unprocessed results and reconcile. Query jobs: download all pages before marking complete; track locator/checkpoint and manifest. Set bounded polling, timeouts, backoff/jitter and honor rate-limit guidance. Enforce payload byte and job limits from current docs and supported version; use conservative configurable partitions. Salesforce cleans terminal bulk jobs after the documented retention period (see [S2]); collect results promptly. Closing the app must not imply a server job is canceled. Persist status and resume monitoring when reopened. No promises of exactly-once execution; an ambiguous submission is not automatically retried.
+
+### 11.3 Result lineage and error workbench
+
+Persist remote job IDs and per-unit correlation keys; match results using stable input identifiers supported by the operation, not assumed response order or a fabricated extra Salesforce field. For indistinguishable rows where reliable mapping is unavailable, report ambiguity and block automatic retries. Reconcile mutually exclusive outcomes: committed, failed, rolled back, unprocessed, excluded, unknown; every planned lineage unit must be accounted for. Group errors by object, field and code (e.g., `REQUIRED_FIELD_MISSING`, `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`, `UNABLE_TO_LOCK_ROW`). Preview corrections, make a new recipe version and regenerate a retry artifact. Re-run privacy gate for any changed bytes; retry only confirmed safe units. Prefer verified unique external IDs for replayable upsert; account for automation side effects even on upsert. Never blindly replay inserts or ambiguous timeouts.
+
+### 11.4 Recovery and verification
+
+Optional approved pre-update snapshot captures only required fields, with restricted storage and explicit retention. A compensating plan is not a transaction rollback; automation, deletes, cascades and later edits may make reversal unsafe or impossible. Show conflicts and require approval. Verify record counts, mapped keys, selected transformed attributes, orphan references and representative business invariants. Reports contain redacted totals, policy/schema/plan hashes, remote job references subject to policy, and unresolved outcomes. Full raw success/error CSVs are sensitive and never included in ordinary support bundles.
+
+### 11.5 Load settings — Data Loader parity (new in v0.4)
+
+Settings people expect from Data Loader, expressed per execution plan (not as global preferences), so that a plan's hash captures exactly how it will run. Where an API has no equivalent of a setting, the UI says so and the router takes it into account; no setting is silently ignored.
+
+| ID | Setting and requirement | API behavior (verified) | Priority |
+|---|---|---|---|
+| LDS-01 | **Assignment rules**: none, active rule, or a named rule. Always sent explicitly *(B3)*. | REST `Sforce-Auto-Assign`: `TRUE`, `FALSE` or an AssignmentRule ID; applies to Account, Case and Lead creates/updates; **defaults to TRUE when omitted** [S19]. Bulk API 2.0 job property `assignmentRuleId` for Case and Lead, API v49.0+ [S20]. Bulk 2.0 has no documented "off" value beyond omitting it, and no Account support (TBC). | P0 (M4) |
+| LDS-02 | **Duplicate rules**: allow save on alert, include record details, run as current user. | REST `Sforce-Duplicate-Rule-Header: allowSave=…; includeRecordDetails=…; runAsCurrentUser=…`, API v52.0+, applies to create, update, upsert [S21]. The Bulk 2.0 job definition documents no duplicate-rule option [S20]; whether and how duplicate rules run under Bulk is TBC in the M4 spike. Until confirmed, the router warns when a plan needs duplicate-rule control on Bulk. | P0 (M4) |
+| LDS-03 | **Insert nulls / clear fields**: off by default. When on, only fields the mapping marks as "clear intent" are cleared; blanks elsewhere stay "no change". | Bulk 2.0 CSV: `#N/A` sets null; an empty value does not clear on update [S22]. REST JSON: explicit `null`. Serializer owns this per §5.2 and §9.6. | P0 |
+| LDS-04 | **Date and time**: source time zone per mapping (IANA name, default the source system's declared zone, never the laptop's silently); day-first vs month-first parsing for ambiguous dates; preview of converted values; ambiguous or non-existent local times (DST) are flagged. | dateTime serialized as `yyyy-MM-ddTHH:mm:ss.SSS+/-HH:mm` or `…Z`; date as `yyyy-MM-dd`, no offset [S23]. Exports state that dateTime values are UTC. | P0 |
+| LDS-05 | **Batch and partition size** per adapter, bounded by documented limits, with conservative defaults. | Collections up to 200 records per request [S5]; Bulk API 1.0 client batches up to 10,000 records [S2]; Bulk 2.0 has no client batch size, the server splits every 10,000 records into a batch [S26]; per-job upload 150 MB, recommended ≤100 MB raw to allow for base64 [S2]. DataLoader++ exposes "records/bytes per job" for Bulk 2.0 instead of a batch size. | P0 |
+| LDS-06 | **Set Audit Fields**: allow mapping CreatedDate, CreatedById, LastModifiedDate, LastModifiedById on create only. Off by default; requires a per-plan toggle, a target that is not production unless production writes are separately enabled, and typed confirmation. | Requires the org-level UI setting and the "Set Audit Fields upon Record Creation" user permission; `SystemModstamp` cannot be set [S17]. Preflight checks whether the fields are createable for the pinned user via describe (TBC that describe reflects the permission; verify in M3 spike). User references in audit fields go through §10.1 translation. | P1 (M4) |
+| LDS-07 | **Serial processing** for lock-heavy loads. | Bulk 2.0 has no serial mode; use Bulk 1.0 serial or controlled synchronous batches [S6] (already in §9.3). | P1 |
+| LDS-08 | **CSV options** for Bulk: column delimiter and line ending. | Bulk 2.0 job properties `columnDelimiter` and `lineEnding` [S20]. | P0 |
+| LDS-09 | **Settings import**: read the relevant subset of a Data Loader configuration where present (batch size, Bulk/serial flags, insert nulls, time zone, date format) and propose equivalent plan settings for review. | Data Loader config keys are TBC against the current Data Loader repository; import is advisory only. | P2 |
+| LDS-10 *(B4)* | **No silent truncation**: values longer than the target length block. Truncation only through an explicit recipe step that reports affected rows. | — | P0 |
+
+Every plan's approval screen lists the effective settings in plain words ("Assignment rules: off", "Nulls: 3 fields will be cleared", "Time zone: America/New_York → UTC"). Settings are part of the plan hash; changing any setting creates a new plan version.
+
+### 11.6 API budget preflight (new in v0.4)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| BUD-01 | Before approval, read the target's `/limits` resource: `DailyApiRequests`, `DailyBulkApiBatches` (Bulk API and Bulk 2.0 ingest batches), `DailyBulkV2QueryJobs`, `DailyBulkV2QueryFileStorageMB`, each with maximum and remaining [S25]. | P0 (M4) |
+| BUD-02 | Estimate the plan's consumption per adapter: REST and Collections calls (records ÷ 200 plus describe, lookup, polling and result calls); Bulk 2.0 batches (one per 10,000 records per job [S26]); Bulk 2.0 query jobs and result storage; Composite and Graph requests. Show the estimate beside remaining allocation. | P0 |
+| BUD-03 | Account for documented ceilings: 15,000 Bulk batches per rolling 24 hours shared by Bulk API and Bulk 2.0 [S2]; 150,000,000 Bulk 2.0 ingest records per day, beyond which remaining data is not processed and the job fails [S26]; 10,000 Bulk 2.0 query jobs per 24 hours [S2]. | P0 |
+| BUD-04 | Configurable headroom (default: warn below 20% remaining after the plan, block below 5%; both per client policy). Other integrations share the org's allocation, so the estimate is a planning aid, not a guarantee. | P0 |
+| BUD-05 | Re-read `/limits` at submit; values can lag by up to five minutes [S25]. If remaining allocation dropped below the block threshold since approval, stop and ask for a new approval. | P0 |
+| BUD-06 | Record estimated vs actual consumption in the job journal to calibrate estimates; no raw values. Bulk results are retrievable for 7 days after completion [S2]; the jobs view warns before that window closes for uncollected results. | P1 |
+
+### 11.7 Load-window checklist (new in v0.4, beyond review B5)
+
+Before a large or multi-object write, show a read-only checklist the user ticks or dismisses with a reason, stored with the plan: automation bypass switches the client owns (custom settings, permission-based bypass) and who turns them on and off; sharing recalculation timing; sandbox email deliverability and outbound integrations suppressed (§8.3); integration or migration user in place; record locking risks on parents with many children. DataLoader++ never changes these settings itself (§13 "no automatic automation disabling"); the checklist only reminds and records. Priority P1 (M5).
+
+## 12. Multi-object sandbox data preparation
+
+### 12.1 V1 workflow and graph strategy
+
+Select a root population (e.g., approved sample of accounts), permitted related objects and bounded traversal criteria. Resolve a declared relationship DAG and identity namespace, extract only approved fields, stage securely, mask consistently, validate target schema and dependencies, create an execution plan, load and reconcile. V1 supports explicit parent-child relationships with stable source keys and target external-key or ID mapping. Auto-discovering all related objects is not a V1 requirement.
+
+```mermaid
+flowchart TD
+    A[Select authorized source and verified sandbox] --> B[Define population and relationship scope]
+    B --> C[Extract minimum necessary fields]
+    C --> D[Resolve identities and relationships]
+    D --> E[Apply versioned cross-object masking policy]
+    E --> F[Validate privacy, uniqueness and schema]
+    F --> G{Atomic household-sized unit?}
+    G -->|Yes| H[Composite or Composite Graph]
+    G -->|No| I[Topological parent-first Bulk or Collections stages]
+    H --> J[Reconcile units and target IDs]
+    I --> J
+    J --> K{All required relationships resolved?}
+    K -->|Yes| L[Redacted verification report]
+    K -->|No| M[Quarantine unresolved units and review]
+```
+
+Plan object order topologically; for high volumes persist target IDs after each parent stage and rewrite child references. Never confuse source IDs, pseudonymous external IDs and target IDs. Handle missing parents with explicit exclude/block policy. Many-to-many junctions, self-lookups, polymorphic references, multi-currency, Person Accounts and owner/record-type mapping require dedicated fixtures and capability flags; unsupported cases block rather than silently corrupt data. A staged migration is not globally atomic. Composite Graph is for bounded transactional units, not mass migration throughput by default.
+
+### 12.2 In-place sandbox masking (V1.x)
+
+Separate mode after a refresh: verify sandbox, approved isolation/outbound controls, extraction of selected fields, masking, update, post-scan and evidence. Production data already exists in the sandbox before this process; do not market it as pre-load protection. No in-place production masking. Consider object-specific dependencies, immutable fields, uniqueness and audit-retention policies. Require explicit client review; existing sandbox masking is not necessary to ship V1.
+
+### 12.3 Root population sampling (new in v0.4)
+
+§12.1 starts with "select a root population"; this section defines how. The goal is a subset that is representative enough to test business processes, closed under the relationships the plan needs, small enough for the target sandbox and API budget, reproducible, and no larger than necessary for privacy.
+
+```mermaid
+flowchart TD
+    A[Choose root object and selection mode] --> B[Preview counts with read-only COUNT queries]
+    B --> C[Apply caps: total, per object, per stratum, bytes]
+    C --> D[Upward closure: required parents of selected rows]
+    D --> E[Downward expansion: children per parent up to caps]
+    E --> F{Within caps and API budget?}
+    F -->|No| C
+    F -->|Yes| G[Freeze sample manifest: mode, seed, filters, keys, counts]
+    G --> H[Extract minimum necessary fields]
+```
+
+| ID | Requirement | Priority |
+|---|---|---|
+| SMP-01 | Selection modes for the root object: explicit key list (file or pasted), SOQL filter built in the query workbench (read-only), seeded random sample, and time window. | P0 (M5) |
+| SMP-02 | Stratified sampling: choose one or more stratum fields (e.g., record type, status, region), set per-stratum quota or proportional allocation and a minimum per stratum so rare but important cases are present. | P1 |
+| SMP-03 | Relationship closure: required parents of every selected record are pulled in (upward closure) so lookups resolve; children are expanded per declared relationship with a per-parent cap and a deterministic order rule (e.g., most recent N). Missing parents follow §12.1's exclude/block policy. | P0 |
+| SMP-04 | Size caps: total records, per object, per stratum, estimated bytes, and target sandbox storage where known (`DataStorageMB` from `/limits` [S25]). Caps are hard limits; the preview shows which cap binds. | P0 |
+| SMP-05 | Reproducibility: random and stratified modes use a recorded seed over a canonical ordering of stable source keys; the frozen sample manifest records mode, seed, filters, caps, closures, keys (restricted) and counts. The same manifest against the same source state gives the same sample. | P0 |
+| SMP-06 | Preview before extraction: counts per object and stratum from read-only aggregate queries, plus API budget estimate (§11.6). No record values are extracted until the manifest is approved. | P0 |
+| SMP-07 | Privacy check on the sample: warn when a stratum or combination of quasi-identifiers yields very small groups that make individuals easier to single out; offer merging strata or generalization (§8.2). | P1 |
+| SMP-08 | Exclusion lists: keys or filters that must never be sampled (e.g., VIP, legal hold, opted-out records), applied before sampling and recorded in the manifest. | P0 |
+| SMP-09 | Partial Copy sandbox templates are a Salesforce-side alternative for some cases; DataLoader++ sampling does not depend on them and does not claim equivalence. | — |
+
+## 13. Security, privacy and compliance
+
+| Control | Mandatory behavior |
+|---|---|
+| Threat model | Consider malicious workspace files, compromised endpoint, confused target org, token leakage, insider access, raw results, temp/spill files, unsafe retries and dependency supply chain |
+| Network | TLS validation on; only approved Salesforce and authentication destinations by default; no telemetry, analytics or remote AI unless separately enabled |
+| Storage | Restrict permissions; require encryption at rest for strict regulated mode per §13.1 (ENC-01–06); include DuckDB spill, caches, swap, crash dumps, artifacts, logs and backup locations in deployment threat model |
+| Secrets | OS keyring or client-approved secret backend; never plaintext fallback; key rotation, revocation, namespace isolation; encryption keys separate from data |
+| Logging | Structured redacted logs by default; no payloads, SOQL literals, auth headers, raw identifiers or plaintext exception bodies; sanitize remote error strings |
+| Data lifecycle | Explicit retention per raw/derived/results/mapping artifact; cleanup on cancellation, logout and startup recovery; cannot guarantee physical erasure on SSDs, snapshots or backups |
+| UI | Mask sensitive previews by default in strict mode; explicit authorized reveal where policy allows; protect clipboard and export actions; screen capture remains an OS risk |
+| Supply chain | Lock dependencies, SBOM, vulnerability scanning, signed releases, dependency/license notices; no arbitrary plugin execution in V1 |
+| Policy governance | Versioned policy and reviewer evidence, optional organizational signatures later; distinguish local user approval from independent compliance approval |
+| Client isolation | Client-scoped repositories, artifact roots, keyring namespaces, cache keys and job queries; no cross-client direct transfer; local grouping is not a substitute for OS-level isolation or enterprise RBAC |
+| Target safety | Verify sandbox at submit, enforce masked approved bytes, no raw fallback, no automatic automation disabling, require independent outbound suppression |
+
+HIPAA Safe Harbor and Expert Determination are distinct paths; a general masking recipe, HMAC token or date shift alone does not establish either [S12]. Other regulations and contractual controls require client-specific legal/security review. DataLoader++ is a technical aid, not a certification authority. A local-first design still transmits data to the selected Salesforce endpoint. Raw data may not be permitted on a user workstation at all; use an approved VDI or managed execution host where required. SQLite audit state is not a tamper-proof regulated audit system. Exports are review evidence, not regulatory attestation.
+
+### 13.1 Encryption at rest (new in v0.4; decision DEC-04 for Venkat)
+
+v0.3 said "approved encrypted storage" without naming a mechanism. The options below were checked against current documentation; the recommendation is a proposal, not a decision.
+
+| Option | What it protects | Strengths | Limits |
+|---|---|---|---|
+| A. DuckDB encrypted database files | Working tables, joins, staging; WAL and temp/spill files when an encrypted database is attached | Built in since DuckDB 1.4: AES-GCM-256 (default, authenticated) or AES-CTR-256; `ATTACH … (ENCRYPTION_KEY …)`; WAL encrypted; temp files encrypted automatically for encrypted databases [S27] | Not yet NIST-validated [S27]; key management is ours; temp files after a crash are unreadable leftovers that need cleanup [S27] |
+| B. Parquet modular encryption | Managed and exported Parquet artifacts, per column | DuckDB reads and writes encrypted Parquet [S27, S28]; per-column keys allow encrypting only sensitive columns | Polars' native Parquet reader does not appear to support modular encryption (TBC); encrypted artifacts would be read through DuckDB, which affects the "one primary representation per stage" rule (§4.2) |
+| C. OS volume encryption | Everything on disk, including swap, crash dumps, logs and caches the app cannot control | BitLocker / FileVault are standard on managed laptops; covers what A and B cannot | Protects against lost devices, not against other processes of the signed-in user; the app can detect but not enforce it |
+| D. SQLCipher for `state.sqlite` | Metadata and job journal | Mature, transparent SQLite encryption | Extra native dependency in both installers; unnecessary if `state.sqlite` holds no sensitive values (which §5.1 already requires) |
+| E. App-level AES-GCM envelope (`cryptography`) for opaque artifacts | Raw imports, result CSVs, snapshots | Simple, auditable, uses a standard library already in the stack | Files must be decrypted to a temp location or streamed for processing; more code to own |
+
+**Recommendation:** layer C + A + B, with E for non-tabular artifacts, and no SQLCipher.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| ENC-01 | Strict regulated mode checks that the workspace and artifact roots sit on an OS-encrypted volume (BitLocker on Windows, FileVault on macOS) and blocks if it cannot confirm it; standard mode warns. Detection method per OS is TBC in M0. | P0 |
+| ENC-02 | Restricted and approved tabular data at rest lives in DuckDB databases attached with AES-GCM-256 and one data-encryption key per client and workspace; temp-file encryption is on. Startup recovery removes orphaned encrypted temp files. | P0 (V1) |
+| ENC-03 | Managed Parquet artifacts classified `RAW_RESTRICTED`, `DERIVED_RESTRICTED` or `MASKED_UNVERIFIED` use Parquet modular encryption; `MASKED_APPROVED` exports follow the client policy. | P1 |
+| ENC-04 | Non-tabular restricted artifacts (raw imports, result CSVs, snapshots) use AES-GCM envelope encryption via `cryptography`. | P0 (V1) |
+| ENC-05 | Data-encryption keys are generated per client/workspace, wrapped by a key-encryption key held in the OS keyring (or client-approved provider), separate from masking HMAC keys (§8.4). Rotation re-encrypts by copy (DuckDB `COPY FROM DATABASE` [S27]); losing the key means losing the data, and the UI says so. | P0 (V1) |
+| ENC-06 | `state.sqlite` stays plain SQLite and is tested to contain no record values, secrets or keys (AC-17); revisit SQLCipher only if that rule has to change. | P0 |
+
+Data in memory (Polars frames, Qt models) and anything the OS swaps is outside A, B and E; option C is the only cover for swap and crash dumps, which is why ENC-01 is a gate in strict mode.
+
+## 14. Non-functional requirements
+
+Provisional engineering targets, to be validated on Windows and macOS baseline (8 logical CPU cores, 16 GB RAM, SSD; synthetic data only). Publish exact test setup, dataset width and distribution; no performance claim until measured.
+
+| NFR | Target / test |
+|---|---|
+| Responsiveness | Grid first page within 3 seconds for indexed/cached 100k-row dataset; long tasks off UI thread; visible progress and cancel |
+| Dataset scale | Profile 1M rows x 30 mixed-type columns; peak process-tree RAM target <= 4 GB under configured spill; 2 GB CSV stress case without out-of-memory on baseline |
+| Processing correctness | Row and lineage counts exact; bounded approximate statistics explicitly labeled; no approximate validation of strict constraints |
+| Reproducibility | Same input, policy, mapping and pinned engine versions produce same canonical output in declared scope; hash excludes nonsemantic runtime timestamps |
+| Reliability | Recover local workspace and known remote jobs after forced termination; no automatic duplicate writes |
+| Accessibility | Keyboard navigation, focus states, accessible labels, color-independent status, dark/light themes, HiDPI support |
+| Compatibility | Test supported macOS Apple Silicon and Windows x64; evaluate Intel Mac/Windows ARM demand separately; pin documented Python and dependency versions |
+| Usability | New admin can import, identify issue, approve fix, validate and export without writing Python |
+| Security | No plaintext secrets in workspace/logs; strict-mode tests for every outbound path; no network during offline preparation except explicitly requested approved features |
+
+## 15. Implementation structure and stack
+
+```text
+dataloaderpp/
+  pyproject.toml
+  src/dataloaderpp/
+    core/                 # contracts, typed errors, policy, lineage
+    engines/
+      profiling/          # Polars, streaming statistics
+      transform/          # declarative operations, recipes
+      privacy/            # detection, strategies, identity vault, gate
+      mapping/            # suggestions and approved mappings
+      validation/         # operation-aware checks
+      reconciliation/     # normalized job and record outcomes
+    application/          # commands, workflows, routing, orchestration
+      environments/       # registry commands, scope checks, binding lifecycle
+    connectors/salesforce/
+      auth/               # OAuth and connection profiles
+      schema/             # Describe, UI API, cache
+      adapters/           # REST, Collections, Composite, BulkV2, Graph, etc.
+      serialization/      # versioned API-specific data semantics
+    infrastructure/       # keyring, workspace, SQLite, artifact store
+      registry/           # client-scoped repository, migrations and binding history
+    ui/                   # PySide6 models, views, workers, accessible widgets
+    cli/                  # headless CLI over application services (no PySide6 import)
+  tests/{unit,contract,integration,e2e,security,performance}/
+  fixtures/synthetic/
+  examples/{recipes,policies,mappings}/
+  docs/
+  packaging/{windows,macos}/
+  .github/workflows/
+  LICENSE
+  NOTICE
+```
+
+| Area | Proposed technology and rationale |
+|---|---|
+| Runtime / environment | Python 3.14 minimum (STD-01); uv with a committed `uv.lock` (STD-02). PySide6 6.10 supported up to Python 3.13, with 3.14 planned for 6.11 [S29]; pin the first PySide6 release with 3.14 wheels on both targets and confirm Polars, DuckDB and keyring wheels in the M0 spike |
+| Desktop | PySide6 Qt Widgets, model/view architecture, PyQtGraph or Qt-compatible plotting (license review required) |
+| Processing | Polars lazy scans; DuckDB SQL/joins and bounded spilling; Arrow interchange only as needed |
+| Import/export | Polars CSV/Parquet; OpenPyXL read-only Excel or compatible tested reader; preserve lexical IDs; no macro execution |
+| Configuration | Pydantic v2 versioned models, JSON/YAML safe parsing, JSON Schema export; TOML for app settings |
+| Local state | SQLite for transactional metadata/journal (no record values, ENC-06); encrypted DuckDB databases and managed Parquet artifacts per §13.1; OS volume encryption checked in strict mode |
+| Privacy | HMAC via standard library, cryptography for envelope encryption, Faker with controlled fixtures, optional Presidio later with an approved spaCy pipeline; any optional NER or embedding model must pass the model provenance policy (STD-06–08); no generative LLM dependency |
+| CLI | Typer or argparse per the Python standards; JSON output mode; no PySide6 import (§15.1) |
+| Matching | RapidFuzz for suggestions, deterministic joins for identity, NetworkX or simple DAG library for dependency planning |
+| HTTP / auth | HTTPX, vetted OAuth client, OS keyring; `simple-salesforce` selectively if contract tests pass |
+| Tests | pytest, pytest-qt, property-based tests (Hypothesis), mock HTTP fixtures, gated scratch/sandbox integration |
+| Packaging | PyInstaller on each target OS, Windows installer via reviewed tool, macOS .app + DMG, GitHub Actions |
+
+Do not make the UI a dependency of core engines. Favor small typed interfaces over a plugin framework until real integrations justify it. Do not create a shared monorepo with other projects until actual reuse is demonstrated. Optional AI later may suggest mappings/recipes with structured output, no autonomous execution or unrestricted data access; explicit opt-in and approved local/enterprise endpoints only.
+
+### 15.1 Headless CLI (new in v0.4; moved from V2+ to M1)
+
+The CLI is the second client of the application services, built from M1 so recipes, policies and plans can run in CI and so every service has a non-GUI test harness. It grows milestone by milestone with the services it wraps. Working command name `dlpp` (TBC with the product name review).
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CLI-01 | The CLI calls the same application services and command handlers as the UI. No business rule, gate or check exists only in the CLI or only in the UI; contract tests run the same scenarios through both. | P0 (M1) |
+| CLI-02 | Offline commands from M1: import, profile, run a recipe to a new artifact, validate a recipe file, diff two artifacts, export. | P0 (M1) |
+| CLI-03 | Privacy commands from M2: scan, check policy coverage, run masking, run the privacy gate and write the redacted gate report. | P0 (M2) |
+| CLI-04 | Connected read commands from M3: list environments, verify a profile, pull schema, check a mapping, build a translation table, estimate API budget. | P0 (M3) |
+| CLI-05 | Write commands from M4: create a plan (frozen, hashed), show a plan, and run an approved plan. A run requires an approval record bound to the exact plan hash, created by a human in the UI or with an interactive typed confirmation in the terminal. `--yes`-style flags never approve a write. | P0 (M4) |
+| CLI-06 | Unattended runs (CI) may execute only plans whose approval record was created in advance for that plan hash, against an environment whose client policy allows headless writes, never production by default, and only with a JWT or delegated profile bound to that leaf. Any change to artifact, mapping, settings, translation table or binding invalidates the approval. | P1 (M4) |
+| CLI-07 | Machine-readable output (`--json`) and documented exit codes: 0 success, distinct codes for validation blocked, privacy gate blocked, identity mismatch, budget blocked, partial, unknown outcome. | P0 |
+| CLI-08 | Same logging and redaction rules as the UI; no secrets, tokens or record values on stdout, stderr or in arguments. Secrets are never accepted as command-line arguments. | P0 |
+| CLI-09 | Recipes, policies and mapping files are data, not code; the CLI never executes shell commands or Python from them (§5.3). | P0 |
+
+### 15.2 Engineering standards and model policy (new in v0.4)
+
+| ID | Standard | Priority |
+|---|---|---|
+| STD-01 | Python 3.14 minimum, in `pyproject.toml` (`requires-python = ">=3.14"`) and CI. | P0 |
+| STD-02 | uv for environments, locking and running (`uv.lock` committed, `uv sync --frozen` in CI and packaging). | P0 |
+| STD-03 | Venkat's Python 3.14 engineering standards (AGENTS.md core plus on-demand standards documents) are the coding standard for the repository and for coding agents working on it. | P0 |
+| STD-04 | Test-first: each build step starts with failing tests; pytest, pytest-qt, Hypothesis; coverage thresholds per the standards. | P0 |
+| STD-05 | ruff for lint and format, mypy in strict mode for `core`, `engines`, `application` and `connectors`; Pydantic v2 for all persisted and exchanged models. All gates must pass before a commit. | P0 |
+| STD-06 | **Model provenance policy.** Any optional ML model (NER, classification, embeddings, rerankers) is default-deny and needs an approval record: publisher, country of origin of the publisher, license, source repository, checksum and intended use. Models from Chinese-origin publishers are not allowed, including the Qwen, BGE and GTE families and their fine-tunes. | P0 |
+| STD-07 | Fine-tuned or community checkpoints inherit the base model's provenance; a checkpoint whose base model is unknown is not allowed. GLiNER-style and Presidio pipelines are assessed per checkpoint, not per library. | P0 |
+| STD-08 | The model allowlist is a versioned file in the repository; packaging and CI fail if a bundled or downloadable model is not on it. No model downloads at runtime unless the user starts them and the model is on the allowlist. | P0 |
+
+## 16. Testing and acceptance
+
+### 16.1 Test strategy
+
+CLI and UI scenario parity tests run the same suites through both clients (CLI-01). Unit/property tests cover parser, transformations, lineage, deterministic keying, uniqueness collisions, null semantics and mapping rules. Golden tests compare canonical payloads and results across adapters. Contract tests model pagination, API limits, errors, partial failures, token refresh, graph rollback, halted graphs, Bulk 2.0 lifecycle and unknown submissions. Integration tests use authorized sandbox/scratch orgs only with synthetic data; never rely on production customer samples. UI tests exercise keyboard workflows, cancel, retry, close/reopen and user approvals. Security tests inject raw fields, secrets, malicious recipes, alternate payloads, stale org metadata and unsupported binaries. Performance fixtures include 100k, 1M and wide/large-file datasets. Require CI for both OS packaging, offline and connected modes.
+
+### 16.2 V1 release acceptance criteria
+
+| Test | Expected outcome |
+|---|---|
+| AC-01 Import CSV with leading-zero IDs, malformed rows and blanks | Raw lexical values preserved; invalid rows reported; exact counts |
+| AC-02 Transform, undo and replay recipe | Raw artifact unchanged; repeatable result and provenance |
+| AC-03 Deduplicate conflicting external keys | Preview and explicit survivor selection; no silent loss |
+| AC-04 Mask names, TIN, DOB, addresses, phone and email | Approved strategies applied; safe fixture exhaustion blocks; no live contact channel generated intentionally |
+| AC-05 Same member across Contact and Case | Same scoped pseudonym; unique members with identical names remain distinct; separate project keys isolate outputs |
+| AC-06 Missing field policy, unsupported content or altered artifact | Strict upload blocked across every adapter and retry path |
+| AC-07 Try strict upload to production or unknown environment | No remote write; verify org identity at submit |
+| AC-08 Validate record-type picklists, missing required values and read-only fields | Correct diagnostics; label UI policy vs data API constraints |
+| AC-09 Load via REST Collections and Bulk 2.0 | Normalized outcomes match actual committed records; account for all input units |
+| AC-10 HTTP success with per-record failures, timeout after submit | Partial/unknown states correct; no blind replay |
+| AC-11 Restart during bulk job | Recover handle and monitor without resubmission |
+| AC-12 Correct and retry a confirmed failure | New version approved; only safe units sent; privacy gate re-run |
+| AC-13 Cross-org parent-child transfer | Target references correct; source org IDs not used as target lookup IDs |
+| AC-14 Composite Graph pilot (if shipped) | Test 500-node boundary, graph failure rollback, independent success, halted graph, invalid depth and unsupported resource; no atomicity-breaking split |
+| AC-15 Bulk 1.0 serial pilot (if shipped) | Explicit serial job; lock recovery and result correlation validated |
+| AC-16 GraphQL pilot (if shipped) | Version/object coverage, pagination, partial errors, nested output semantics; mutations gated separately |
+| AC-17 Scan logs, temp files and support bundle | No plaintext secrets or uncontrolled raw artifacts; cleanup behavior verified |
+| AC-18 Install on clean supported OS hosts | Signed installer, launch without separate Python/Java, upgrade and uninstall tested; retention choice clear |
+| AC-19 Performance benchmark | Document timing, memory and known constraints; do not publish unmeasured claims |
+| AC-20 Environment registry scale and persistence | Create two clients, 20 org families in one client and 6+ environments per family; search, expand/collapse, rename, restart and restore selection without credential leakage; reject a second production leaf |
+| AC-21 Verify and switch environments | Mismatched org/type blocks connection activation; switching tree selection never changes an existing plan or active job; approval displays pinned source and destination breadcrumbs and IDs |
+| AC-22 Client isolation | Deny cross-client source/target plans, artifact access, stale cache use and credential reuse through UI and application-service tests; no other-client results in recents or search of scoped data |
+| AC-23 Sandbox refresh and rebind | Simulate changed org identity and stale target references; prior plan cannot run against replacement org; rebind creates new version, invalidates cache/mappings and requires reapproval |
+| AC-24 Archive and registry export | Historical jobs remain attributable; archived nodes cannot launch new jobs; configuration export excludes secrets, data and masking maps; imported entries are unverified |
+| AC-25 Sign-in fallback (CON-08–10) | Delegated CLI profile and JWT profile each verify org ID and user against the leaf binding; mismatch blocks; no token appears in keyring, workspace, logs, plan or process arguments; JWT profile cannot write to production; a simulated uninstalled-connected-app refusal shows the plain admin message |
+| AC-26 Cross-org translation (XREF) | Owners by username with suffix rule, queues and record types by DeveloperName, price book entries by composite key resolve correctly; ambiguous and missing block; inactive owner blocks without permission; rebind invalidates the table; no source ID reaches a target payload |
+| AC-27 Load settings (LDS) | Assignment-rule choice is always sent explicitly on REST; duplicate-rule header values reach REST requests; `#N/A` only for clear-intent fields on Bulk; date/time conversions match fixtures including DST edges; audit fields blocked without permission; over-length values block |
+| AC-28 Mapping import (VAL-09–10) | Sample `.sdl` files (constants, multi-field constants, escaped spaces, export direction) and an Excel template import to equivalent mappings; malformed lines reported; nothing executes |
+| AC-29 API budget (BUD) | Estimates for Collections and Bulk 2.0 fixtures match the documented formulas; plan blocks below threshold; a drop in remaining allocation between approval and submit stops the run |
+| AC-30 Sampling (SMP) | Same manifest and seed reproduce the same sample; upward closure leaves no orphan lookups; caps bind as previewed; exclusion list honored; small-group warning fires on a crafted fixture |
+| AC-31 Quick Load (QL) | An admin completes a single-object upsert in five steps on a sandbox; strict privacy workspace refuses Quick Load; production stays read-only; the plan and journal are identical in form to a workbench plan |
+| AC-32 Headless CLI (CLI) | The same scenario suite passes through UI services and CLI; a write without a matching approval record fails with the documented exit code; changed artifact invalidates approval; no secrets in arguments or output |
+| AC-33 Encryption at rest (ENC, after DEC-04) | Strict mode blocks on an unencrypted volume; DuckDB files, temp files and restricted artifacts are unreadable without keys; key loss is reported plainly; `state.sqlite` holds no record values |
+| AC-34 Standards and model policy (STD) | CI enforces Python 3.14, `uv sync --frozen`, ruff, mypy and tests; packaging fails when a model not on the allowlist is bundled or referenced |
+
+Pilot with a synthetic regulated-industry dataset: 10k accounts, 30k contacts, 50k cases, with intentional duplicates, missing values, invalid picklists, reference orphans, sensitive structured fields and risky narratives. Separate small graph fixture for atomic household seeding. Track baseline native loader workflow against DataLoader++ for preparation time and errors, not merely raw throughput.
+
+## 17. Packaging and open-source governance
+
+Application source Apache License 2.0, including contribution and patent terms; dependencies have separate obligations. PySide6/Qt may be LGPLv3, GPLv3 or commercially licensed depending on modules/distribution [S13]. Review chosen Qt modules, dynamic linking/relinkability, notices, license text, corresponding source obligations and installer restrictions with qualified counsel. Do not claim a fully Apache-only binary distribution. Verify license of optional models, fixture datasets, installer tools and all transitive dependencies. No proprietary Salesforce code or trademarks presented as endorsement; review working name before launch.
+
+Windows: native x64 executable installer (PyInstaller bundle with an installer builder), Authenticode signing; macOS: architecture-specific signed .app in notarized DMG, Gatekeeper test and Apple Silicon support first. Build on target OS; CI matrix includes smoke tests, dependency scan, SBOM, checksums, release provenance and third-party notices. Signing credentials kept in protected CI secrets; no keys in repository. Prefer one-folder bundles where needed for license compliance, diagnostics and startup; no assumption that one-file bundling is appropriate. Install with least privilege. No mandatory auto-updater in V1; verified releases and explicit upgrade path, transactional schema migrations and recovery.
+
+Public repo includes README, quickstart, architecture decisions, synthetic demo, contributor guide, code of conduct, SECURITY.md private vulnerability channel, issue templates, roadmap and release notes. No customer org screenshots, real PII or production credentials in issues. Check trademark use and publish independent-project disclaimer. Pilot with admin, consultant, QA and security reviewer cohorts.
+
+## 18. Delivery roadmap
+
+Milestones are sequential capability gates, not fixed dates. Parallelize UI and engines after interfaces stabilize. Use short architecture spikes before committing to library or API choices.
+
+| Milestone | Deliverables | Exit gate |
+|---|---|---|
+| M0 — foundation | Repo on Python 3.14 + uv + standards (STD-01–05), model allowlist file (STD-08), registry contracts, client-scoped storage, synthetic fixtures, Qt packaging spike incl. PySide6/Polars/DuckDB 3.14 wheels, auth spike (ECA PKCE, delegated `sf` CLI, JWT), encryption spike (DuckDB encryption, Parquet encryption read path, volume detection), security threat model | Signed packaging feasibility and real permitted auth flow demonstrated; DEC-02, DEC-03, DEC-04 decided; architecture decisions recorded |
+| M1 — offline studio | Import, virtual grid, profiling, transformations, recipes, clean export, headless CLI offline commands (CLI-01, 02, 07–09) | AC-01–03, AC-32 (offline part), AC-34 and baseline performance |
+| M2 — privacy studio | Structured detection, policies, synthetic fixtures, deterministic identities, protected artifacts, privacy gate, encryption at rest (ENC), CLI privacy commands | AC-04–07, AC-33 offline/connector contract tests |
+| M3 — Salesforce intelligence | Collapsible Environment Manager, verified bindings, named profiles incl. delegated CLI and JWT read (CON-08–10), Describe/UI API, SOQL, field mapping, `.sdl` and Excel mapping import, translation tables (XREF build), operation-aware validation, CLI read commands | AC-08, AC-20–26, AC-28 plus auth/security and schema contract tests |
+| M4 — loader core | REST Rows, Collections, Composite, Bulk 2.0 query/ingest, load settings (LDS), API budget preflight (BUD), XREF applied in payloads, Quick Load, job journal, errors/reconciliation, CLI plan/run with approval records | AC-09–12, AC-27, AC-29, AC-31, AC-32 and real sandbox tests |
+| M5 — sandbox seeding | Root population sampling (SMP), explicit multi-object parent-child workflow, target key mapping, load-window checklist, graph planner and Composite Graph pilot | AC-13–14, AC-30; defer Graph feature if pilot fails, document scope |
+| M6 — differentiated APIs | Bulk 1.0 serial adapter if locking pilot warrants, GraphQL explorer, optional sObject Tree evaluation | AC-15–16 for shipped adapters; no dependency on these for core release |
+| M7 — public V1 | Hardening, OS installers, docs, benchmark, usability/security review, open-source governance | AC-17–19 and all required previous gates; no unresolved critical security defect |
+| V1.x | In-place sandbox masking, local NER (allowlisted models only), advanced relationship cases, optional GraphQL writes, selected file transfer | Separate privacy and security acceptance |
+| V2+ | Metadata/Tooling advanced checks, conditional SOAP adapter, SDK/MCP, advanced synthetic data, optional AI, incremental CDC | Demonstrated demand and new threat model |
+
+**Effort estimate (v0.4, planning only, not a commitment).** Full V1 (M0–M7) is about 105–135 build steps, roughly 270–380 hours of supervised build time, about 4.5–6.5 months part-time; v0.4 adds about 15–20 steps over v0.3, mostly in M3–M5. Expect two spec rounds (this v0.4, then v0.5 after the §19.1 decisions), one or two rounds on architecture and build plan, and usually two review cycles per build step. Reuse candidates: Bulk 2.0 and Excel mapping code from the Salesforce migration toolkit, and the PySide6 wizard and scrubber patterns from the transcript story mapper.
+
+**Option: loader-first MVP (beyond review B6, decision DEC-01).** M0 + M1 + M3 + M4 with REST Collections and Bulk 2.0, Quick Load, load settings, API budget and cross-org translation, and privacy limited to drop/null of whole fields (no masking studio, no strict sandbox transfer mode). About 35–45 steps, 7–9 weeks part-time. Privacy-protected transfer stays blocked until M2 ships, so the MVP must not be described as a sandbox-masking tool.
+
+```mermaid
+flowchart LR
+    M0[Foundation and spikes] --> M1[Offline EDA and recipes]
+    M1 --> M2[Privacy Studio]
+    M0 --> M3[Salesforce schema, sign-in and translation]
+    M2 --> M4[Safe API router and loader]
+    M3 --> M4
+    M4 --> M5[Multi-object sandbox seeding and Graph pilot]
+    M4 --> M6[Serial and GraphQL extensions]
+    M5 --> V1[Public V1 hardening]
+    M6 -. optional release gate .-> V1
+    V1 --> V2[Advanced privacy and APIs]
+```
+
+## 19. Risks and architecture decisions
+
+| Decision / risk | Proposed mitigation |
+|---|---|
+| ADR-001 Local-first instead of hosted processing | No required cloud service; managed-host deployment prerequisite for raw regulated data |
+| ADR-002 REST-first multi-API router | Capability registry, explicit atomicity, testable transport adapters; SOAP only when justified |
+| ADR-003 Privacy engine before loader parity | Strict release gate and identity contract early; prevent raw-data bypass across all routes |
+| ADR-004 Deterministic rules before AI | Reviewable recipes; optional suggestions later, not autonomous writes |
+| ADR-005 Immutable raw + approved artifacts | Lineage, reproducibility and integrity checks; storage/retention management |
+| ADR-006 Explicit graph units vs global rollback | Composite Graph pilot; stage bulk loads with compensating plans, no false atomicity claims |
+| ADR-007 Avoid unverified token generation | Client-approved test fixtures; fail on exhaustion or conflicting validators |
+| ADR-008 Three-level client estate registry | Stable client / org family / environment IDs; credential profiles are leaf details; versioned verified org binding, client-scoped storage and immutable job contexts |
+| ADR-009 Delegated and non-interactive sign-in beside ECA | Delegated `sf` CLI tokens in memory only; JWT for CI with keys in keyring/CI secrets; every method ends in CON-04 verification and leaf binding; connected-app policies surfaced, never bypassed |
+| ADR-010 Headless CLI from M1 over shared services | One rule set for UI and CLI; approval records bound to plan hash; unattended writes only with pre-approved plans and explicit client policy |
+| ADR-011 Encryption at rest (proposed, pending DEC-04) | OS volume encryption gate in strict mode + DuckDB AES-GCM databases and temp files + Parquet modular encryption + AES-GCM envelope for other artifacts; plain SQLite state with no record values |
+| ADR-012 Model provenance allowlist | Default-deny for optional models; no Chinese-origin models (Qwen, BGE, GTE families excluded); CI and packaging enforce the allowlist |
+| ADR-013 Stable-key cross-org translation | Versioned translation tables by username/DeveloperName/composite keys; ambiguity blocks; table version bound into plan hash |
+| OAuth and client IT restrictions | Verify ECA/redirect/SSO policies before build-out; support managed VDI and proxy constraints |
+| Salesforce automation and record-lock surprises | Explain runtime limits, test synthetic representative workloads, serial fallback only after safe reconciliation |
+| Re-identification / privacy detector false negatives | Full field classification, conservative exclusions, client review, threat-specific privacy evaluation |
+| Packaging and license friction | Qt license review, OS build spike, signatures/notarization, supported-version matrix |
+| Market fit and feature creep | Validate against competing products and real admins; ship standalone value before optional extensions |
+| API drift and coverage gaps | Version pinning, capability probing, documented supported objects, regression tests against supported releases |
+| Client blocks CLI's default connected app or JWT ECA | CON-10 plain message and admin path; ECA PKCE remains the preferred route |
+| API allocation exhausted by other integrations mid-load | BUD-04/05 headroom and re-check at submit; partition plans; resume only through reviewed retry |
+| Scope growth from parity features | Loader-first MVP option (DEC-01); parity settings P0 only where a migration commonly fails without them |
+
+### 19.1 Open decisions
+
+Each decision has an owner (default Venkat), the milestone that needs it, and a recommendation where one exists. A decision is closed by recording the choice and date here and, where relevant, as an ADR.
+
+| ID | Decision | Owner | Needed by | Options / recommendation |
+|---|---|---|---|---|
+| DEC-01 | Release shape: full V1 first, or loader-first MVP then privacy | Venkat | Before M1 | Recommend loader-first MVP if a usable tool is wanted within about two months; full V1 if the privacy pillar is the reason to build |
+| DEC-02 | Python version | Venkat | M0 | Decided in principle: 3.14 minimum (STD-01); confirm after the wheel spike |
+| DEC-03 | Qt modules and redistribution approach (LGPL compliance, one-folder bundles) | Venkat (with counsel for license review) | M0 | Widgets-only module set; one-folder bundles; counsel review before public release |
+| DEC-04 | Encryption at rest mechanism | Venkat | M0 (spike) / M2 (build) | Recommend §13.1 layering: OS volume gate + DuckDB encryption + Parquet modular encryption + AES-GCM envelope; no SQLCipher |
+| DEC-05 | Approved OAuth registration and redirect model per client | Venkat | M3 | ECA PKCE preferred; delegated CLI login as fallback; JWT for CI only |
+| DEC-06 | Whether headless writes are allowed at all in V1 (CLI-06) | Venkat | M4 | Recommend allow for sandboxes only, with pre-approved plan hashes; never production in V1 |
+| DEC-07 | Managed-host requirements for raw regulated data | Venkat | M2 | Document as client-specific deployment prerequisite |
+| DEC-08 | Exact supported object/operation matrix for V1 | Venkat | M3 | Start with Account, Contact, Lead, Case, Opportunity, custom objects; Person Accounts and polymorphic owners behind capability flags |
+| DEC-09 | Masking fixture governance (who approves fixture sets, how they are versioned) | Venkat | M2 | Fixtures versioned in repo for synthetic demos; client fixtures held per client, never in repo |
+| DEC-10 | API auto-selection thresholds | Venkat | M4 | Set from benchmark; start with Salesforce's ~2,000-record guideline [S1, S2] |
+| DEC-11 | Whether Composite Graph reaches V1 or V1.x | Venkat | M5 | Decide on pilot result (AC-14) |
+| DEC-12 | Default owner policy for unresolved owners (XREF-03) | Venkat | M4 | Recommend block by default; per-plan named default owner allowed |
+| DEC-13 | API budget thresholds (BUD-04) | Venkat | M4 | Warn below 20% remaining, block below 5%, overridable per client policy |
+| DEC-14 | Keep or strike the beyond-review additions B1–B6 | Venkat | v0.5 | All proposed as written |
+
+No estimate is a commitment; no benchmark or enterprise security certification has yet been performed.
+
+## 20. References and glossary
+
+Research reviewed December 9, 2026. Salesforce limits and API availability depend on version, permissions, org configuration and licensing; verify current official documentation and actual capabilities during integration. The numerical limits above are documented platform limits, not product benchmarks.
+
+- [S1] Salesforce Developers, [Accessing Object Data with Salesforce Platform APIs](https://developer.salesforce.com/blogs/2024/04/accessing-object-data-with-salesforce-platform-apis): API selection and REST resource comparison.
+- [S2] Salesforce Developers, [Introduction to Bulk API 2.0 and Bulk API](https://developer.salesforce.com/docs/platform/api-asynch/guide/asynch-api-intro.html), [Bulk API limits](https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-bulkapi.html), [Bulk API differences](https://developer.salesforce.com/docs/platform/api-asynch/guide/bulk-common-diff-two-versions.html), and [Bulk query](https://developer.salesforce.com/docs/platform/api-asynch/guide/asynch-api-using-bulk-query.html).
+- [S3] Salesforce Developers, [Composite Graph introduction](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-graph-introduction.html), [Composite Graph limits](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-graph-limits.html), [Using Composite Graph](https://developer.salesforce.com/docs/platform/api-rest/guide/using-resources-composite-graph.html).
+- [S4] Salesforce Developers, [Composite resource](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-composite-post.html), [allOrNone behavior](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-allornone.html).
+- [S5] Salesforce Developers, [sObject Collections create](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-sobjects-collections-create.html), [upsert](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-sobjects-collections-upsert.html), [sObject Tree](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-composite-sobject-tree.html).
+- [S6] Salesforce Architects, [Integration patterns](https://developer.salesforce.com/docs/atlas.en-us.integration_patterns_and_practices.meta/integ/integ_pat_patterns_platform.htm); Salesforce Developers, [Bulk API planning guidelines](https://developer.salesforce.com/docs/platform/api-asynch/guide/asynch-api-planning-guidelines.html).
+- [S7] Salesforce Developers, [UI API dependent picklists](https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-dependent-picklist.html).
+- [S8] Salesforce Developers, [Object data access and API enforcement](https://developer.salesforce.com/docs/platform/object-reference/guide/obj-ref-data-access.html).
+- [S9] Salesforce Developers, [GraphQL query limitations](https://developer.salesforce.com/docs/platform/graphql/guide/query-limits.html), [mutation schema](https://developer.salesforce.com/docs/platform/graphql/guide/mutations-schema.html), [mutation limitations](https://developer.salesforce.com/docs/platform/graphql/guide/mutations-limitations.html).
+- [S10] Salesforce Developers, [OAuth and connected/external client apps](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-oauth-and-connected-apps.html), [secure coding for OAuth apps](https://developer.salesforce.com/docs/platform/secure-coding/guide/secure-coding-connected-apps-eca.html).
+- [S11] Salesforce Developers, [Pub/Sub API introduction](https://developer.salesforce.com/docs/platform/pub-sub-api/guide/intro.html), [event durability](https://developer.salesforce.com/docs/platform/pub-sub-api/guide/event-message-durability.html).
+- [S12] HHS, [Guidance on HIPAA de-identification](https://www.hhs.gov/hipaa/for-professionals/privacy/special-topics/de-identification/index.html) (regulatory reference for client review).
+- [S13] Qt, [Qt for Python licensing](https://doc.qt.io/qtforpython-6/licenses.html), [Qt LGPL obligations](https://www.qt.io/licensing/open-source-lgpl-obligations); Apache, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [S14] Salesforce Developers, [View Org Authentication Secrets](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_auth_view_secrets.htm): `sf org auth show-access-token`, non-interactive `--json`, secrets hidden from standard command output.
+- [S15] Salesforce Admins, [Get ready for changes to connected app usage restrictions](https://admin.salesforce.com/blog/2025/get-ready-for-changes-to-connected-app-usage-restrictions) (September 2025): uninstalled connected apps blocked for most users; "Approve Uninstalled Connected Apps" and "Use Any API Client".
+- [S16] Salesforce Developers, [Create an External Client App in Your Org (Salesforce CLI)](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-eca.html): JWT bearer flow with an ECA, certificate upload, admin pre-authorized users.
+- [S17] Salesforce Developers, [System Fields](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/system_fields.htm): setting audit fields on create, "Set Audit Fields upon Record Creation" and "Update Records with Inactive Owners" permissions, `SystemModstamp` not settable.
+- [S18] Salesforce Developers, [Relationship Fields in a Header Row (2.0)](https://developer.salesforce.com/docs/platform/api-asynch/guide/relationship-fields-in-a-header-row-2-0.html).
+- [S19] Salesforce Developers, [Assignment Rule Header](https://developer.salesforce.com/docs/platform/api-rest/guide/headers-autoassign.html) (`Sforce-Auto-Assign`).
+- [S20] Salesforce Developers, [Bulk API 2.0 Create a Job](https://developer.salesforce.com/docs/platform/api-asynch/guide/create-job.html): `assignmentRuleId`, `columnDelimiter`, `lineEnding`, `externalIdFieldName`.
+- [S21] Salesforce Developers, [Duplicate Rule Header](https://developer.salesforce.com/docs/platform/api-rest/guide/headers-duplicaterules.html) (`Sforce-Duplicate-Rule-Header`, API v52.0+).
+- [S22] Salesforce Developers, [Prepare CSV Files (Bulk API 2.0)](https://developer.salesforce.com/docs/platform/api-asynch/guide/datafiles-prepare-csv.html): `#N/A` sets null.
+- [S23] Salesforce Developers, [Valid Date Format in Records](https://developer.salesforce.com/docs/atlas.en-us.api_asynch.meta/api/datafiles_date_format.htm).
+- [S24] Salesforce Developers, [Data Loader: Map Columns](https://developer.salesforce.com/docs/platform/data-loader-impl/guide/loader-columns.html) (`.sdl` mapping file format).
+- [S25] Salesforce Developers, [REST API Limits resource](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api/resources_limits.htm): `DailyApiRequests`, `DailyBulkApiBatches`, `DailyBulkV2QueryJobs`, `DailyBulkV2QueryFileStorageMB`; values accurate within five minutes.
+- [S26] Salesforce Developers, [Understanding Bulk API 2.0 Ingest](https://developer.salesforce.com/docs/platform/api-asynch/guide/datafiles-understanding-bulk2-ingest.html): one batch per 10,000 records; 150,000,000 records per day.
+- [S27] DuckDB, [Data-at-Rest Encryption in DuckDB](https://duckdb.org/2025/11/19/encryption-in-duckdb.html) (November 2025): AES-GCM-256/AES-CTR-256 from 1.4, WAL and temp-file encryption, not yet NIST-compliant.
+- [S28] DuckDB, [Parquet Encryption](https://duckdb.org/docs/data/parquet/encryption) (modular encryption read/write).
+- [S29] Qt, [Qt for Python release 6.10](https://www.qt.io/blog/qt-for-python-release-6.10-is-here): supports up to Python 3.13; 3.14 planned for 6.11.
+- Salesforce, [Native Data Loader source repository](https://github.com/forcedotcom/dataloader), for behavior and parity research, not a code dependency.
+
+| Term | Meaning |
+|---|---|
+| EDA | Exploratory data analysis |
+| PII / PHI | Personally identifiable information / protected health information |
+| TIN / EIN / ITIN | Taxpayer identification number / employer identification number / individual taxpayer identification number |
+| Pseudonymization | Replacing identifiers while retaining potential linkage; not necessarily anonymization |
+| Privacy gate | Enforced approval of exact outgoing artifact, complete required policy and verified destination |
+| Composite Graph | Salesforce REST resource executing dependent record operations within graph-level transaction boundaries |
+| GraphQL | Query/mutation interface based on a typed schema; not Composite Graph |
+| SOQL | Salesforce Object Query Language |
+| ECA | External Client App |
+| PKCE | Proof Key for Code Exchange; OAuth protection for public clients such as desktop apps |
+| JWT bearer flow | OAuth flow where a signed assertion, not a browser login, obtains a token; used for CI and headless runs |
+| Delegated CLI login | Reusing an org the user already authorized in the Salesforce CLI; DataLoader++ obtains a short-lived token from the CLI and keeps it in memory only |
+| Translation table | Versioned map from a source reference (owner, queue, record type…) to its target ID by a stable key |
+| Approval record | A human approval bound to one plan hash; required for any write, including from the CLI |
+| `.sdl` | Data Loader's field mapping file format |
+| DEC | Open decision tracked in §19.1 |
+| CDC | Change Data Capture |
+| Lineage | Traceable association between source, transformed rows, payload and result |
+| Preflight | Local and read-only checks; not a guarantee of server acceptance |
+| Compensating operation | Subsequent corrective write; not a true rollback of a completed remote transaction |
+
+---
+End of proposed specification. Mermaid diagrams are editable source for Markdown renderers supporting Mermaid; they describe the intended design, not an implemented application.

@@ -1,0 +1,52 @@
+# Intent ledger
+
+One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) and which release shipped it. Update the row in the intent's own commit. Status is one of planned, in progress, done, dropped (with a reason in Notes).
+
+| Intent | Title | SPEC IDs | Commit / PR | Tag | Status | Notes |
+|---|---|---|---|---|---|---|
+| INT-001 | Repo skeleton and gates | STD-01–05, STD-08, AC-34 | — | v0.1.0 (planned) | planned | |
+| INT-002 | Spike: wheels and packaging | STD-01, §17, [S29] | — | v0.1.0 (planned) | planned | |
+| INT-003 | Spike: sign-in | CON-01, CON-04, CON-08, CON-10 | — | v0.1.0 (planned) | planned | |
+| INT-004 | Spike: encryption and volume detection | ENC-01–06, DEC-04 | — | v0.1.0 (planned) | planned | |
+| INT-005 | Core contracts and redacting logger | §5, §11.2, CLI-08, AC-17 | — | v0.1.0 (planned) | planned | |
+| INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, ENC-06 | — | v0.1.0 (planned) | planned | |
+| INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, §18.2 | — | v0.1.0 (planned) | planned | |
+| INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08 | — | v0.1.0 (planned) | planned | |
+| INT-009 | CSV import | EXP-01, §5.2 | — | v0.2.0 (planned) | planned | |
+| INT-010 | XLSX import | EXP-01, T-06 | — | v0.2.0 (planned) | planned | |
+| INT-011 | Profiling engine | EXP-03–06 | — | v0.2.0 (planned) | planned | |
+| INT-012 | Desktop shell | §3.2, NFR accessibility | — | v0.2.0 (planned) | planned | |
+| INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |
+| INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
+| INT-015 | Transform operations | PREP-01–03, PREP-05 | — | v0.2.0 (planned) | planned | |
+| INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | — | v0.2.0 (planned) | planned | |
+| INT-017 | Exact duplicates | PREP-04 | — | v0.2.0 (planned) | planned | |
+| INT-018 | Prepare screen | PREP-01–06 | — | v0.2.0 (planned) | planned | |
+| INT-019 | Export, drop/null fields and offline CLI | PREP-09, CLI-02, AC-32 (offline), §2 privacy row | — | v0.2.0 (planned) | planned | |
+| INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
+| INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, AC-36 | — | v0.3.0 (planned) | planned | |
+| INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, AC-36 | — | v0.3.0 (planned) | planned | |
+| INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
+| INT-024 | Schema service | §9.2, VAL-06 | — | v0.3.0 (planned) | planned | |
+| INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | planned | |
+| INT-026 | Mapping engine | VAL-01, VAL-02 | — | v0.3.0 (planned) | planned | |
+| INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | — | v0.3.0 (planned) | planned | |
+| INT-028 | Lookup validation | VAL-04 | — | v0.3.0 (planned) | planned | |
+| INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | — | v0.3.0 (planned) | planned | |
+| INT-030 | Translation tables | XREF-01–05, XREF-09 | — | v0.3.0 (planned) | planned | |
+| INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | — | v0.3.0 (planned) | planned | |
+| INT-032 | CLI read commands and offline advise stub | CLI-04, AC-25 (read), AC-32 (read) | — | v0.3.0 (planned) | planned | |
+| INT-033 | Frozen plans and approval records | CLI-05, §11.2, AC-11, AC-24 | — | v0.4.0 (planned) | planned | |
+| INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | — | v0.4.0 (planned) | planned | |
+| INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | — | v0.4.0 (planned) | planned | |
+| INT-036 | Job journal and recovery | §11.2, §11.4, T-09, §18.2 | — | v0.4.0 (planned) | planned | |
+| INT-037 | REST Collections adapter | §9.3, LDS-05 | — | v0.4.0 (planned) | planned | |
+| INT-038 | Bulk 2.0 ingest adapter | §9.3, LDS-05, LDS-08 | — | v0.4.0 (planned) | planned | |
+| INT-039 | Bulk 2.0 query adapter | §9.3, EXP-01 | — | v0.4.0 (planned) | planned | |
+| INT-040 | Reconciliation, error workbench and retry | §11.3, §11.4, AC-12 | — | v0.4.0 (planned) | planned | |
+| INT-041 | Load Advisor engine and `dlpp advise` | ADV-01–09, ADV-11, AC-35 | — | v0.4.0 (planned) | planned | |
+| INT-042 | Jobs and Errors screens | §11.3, ENV-06 | — | v0.4.0 (planned) | planned | |
+| INT-043 | Load Advisor screen | ADV-01–09, §3.2 | — | v0.4.0 (planned) | planned | |
+| INT-044 | Quick Load | QL-01–05, QL-08, REL-03 | — | v0.4.0 (planned) | planned | |
+| INT-045 | CLI plan and interactive run | CLI-05, CLI-07, AC-32 | — | v0.4.0 (planned) | planned | |
+| INT-046 | MVP acceptance and preview builds | REL-04, REL-05, AC subset in SPEC §16.2 | — | v0.4.0 (planned) | planned | |

@@ -1,0 +1,43 @@
+# Threat model
+
+Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 trust boundaries, §13 security controls, §9.1.1 sign-in, §13.1 encryption. Each threat names the control and the test that proves it; a control with no test is an open item in BUILD_PLAN "Known issues".
+
+## Assets
+
+- Client record data in imports, artifacts and Salesforce result files.
+- Salesforce access: refresh tokens (keyring), in-memory access tokens from the `sf` CLI, later JWT private keys and client secrets.
+- The client estate registry: which org is which, and its verified binding.
+- Plans and approvals: what was approved, against which org.
+
+## Trust boundaries
+
+1. User's machine and OS account (trusted only as far as the client's deployment controls allow).
+2. Files the user imports (untrusted content).
+3. The Salesforce CLI binary and its stored auth (trusted for identity, verified on use).
+4. Salesforce orgs over TLS (verified per binding).
+5. Third-party packages and build tooling (supply chain).
+
+## Threats and controls
+
+| ID | Threat | Control | Test | Release |
+|---|---|---|---|---|
+| T-01 | Write to the wrong org (sandbox refreshed, alias reused, user picked the wrong leaf) | CON-04 verification of org ID, user, type and API version at connect and at submit; ENV-12 rebind; breadcrumbs on every target selector | `test_binding_verification.py` | MVP |
+| T-02 | Accidental production write | Production read-only by default; writes need binding and client policy both to allow; typed confirmation | `test_production_read_only.py` | MVP |
+| T-03 | Write without informed approval, or approval reused for a changed plan | Frozen plan hash covers artifact, mapping, settings, translation version and binding; approval bound to it | `test_write_requires_approval.py` | MVP |
+| T-04 | Token or secret leak through logs, CLI arguments, workspace files, crash reports | Redacting logger, secrets never accepted as arguments (CLI-08), keyring only, `sf` access tokens in memory only (CON-08) | `test_redaction_canary.py` | MVP |
+| T-05 | Password capture | No username-password sign-in, OAuth or SOAP; no password field anywhere (CON-13) | `test_no_password_inputs.py` | MVP |
+| T-06 | Malicious import or workspace file (formula injection, macros, path traversal, YAML tricks) | Read-only XLSX, no macro execution, safe YAML, recipes are data not code (CLI-09), path checks on artifact store | `tests/security/test_malicious_inputs.py` | MVP |
+| T-07 | Record data left on disk (temp, spill, results) | Client-scoped artifact root, owner-only permissions, ENC-01 volume check (warn), delete-on-close retention; full encryption per DEC-04 | `test_state_has_no_values.py`, `test_artifact_permissions.py` | MVP (interim), V1 (ENC-02–05) |
+| T-08 | Cross-client mix-up | Client-scoped repositories, artifact roots, keyring namespaces, caches and job queries (ENV-09) | `tests/security/test_client_isolation.py` | MVP |
+| T-09 | Duplicate writes after a crash or timeout | Job journal with unknown-outcome state; no automatic resubmit; reviewed retry sets (§11.2–11.4) | `tests/integration/test_job_recovery.py` | MVP |
+| T-10 | API allocation exhausted, starving the client's other integrations | BUD-01–05 headroom; re-check at submit | `tests/unit/application/test_budget.py` | MVP |
+| T-11 | Advice treated as a guarantee, or advice path writing | ADV-07 citations, ADV-08 "not checked", ADV-09 read-only via `ReadOnlyTransport` | `test_advisor_read_only.py` | MVP |
+| T-12 | Raw regulated data loaded into a sandbox without masking | REL-03: strict privacy mode refuses connected writes until the privacy gate ships; then §8.6 gate | `test_strict_mode_blocks_writes.py` | MVP, V1 |
+| T-13 | Unattended CI writes misused | Only pre-approved plan hashes, non-production, policy allows, bound JWT or client-credentials profile (CLI-06, DEC-06) | V1 | V1 |
+| T-14 | Supply-chain compromise | `uv.lock`, `uv audit`, SBOM, signed releases, pinned CI actions | RELEASE.md checklist | MVP (lock, audit), V1 (signing) |
+| T-15 | Untrusted model bundled or downloaded | Model allowlist, no Chinese-origin models, no runtime downloads (STD-06–08) | `test_model_allowlist.py` | MVP |
+| T-16 | V2 LLM layer leaks data | Findings and schema metadata only; payload shown before send; opt-in per client; cannot act (ADV-10) | V2 | V2 |
+
+## Out of scope
+
+A compromised endpoint, OS-level screen capture, and physical erasure on SSDs or backups (SPEC §13). The app documents these; it cannot fix them.
