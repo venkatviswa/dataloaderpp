@@ -1,0 +1,55 @@
+# INT-004 encryption spike: DuckDB and Parquet encryption cost on synthetic rows, and the app's
+# own ENC-01 volume probe, on Windows x64 and macOS arm64. Throwaway proof for DEC-04.
+# No extension is installed: encrypted writes use DuckDB's built-in crypto with
+# force_mbedtls_unsafe, marked unsafe in the report and used for timing comparison only.
+name: Spike encryption
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "spikes/int004/**"
+      - ".github/workflows/spike-encryption.yml"
+permissions:
+  contents: read
+concurrency:
+  group: spike-encryption-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike:
+    name: Encryption spike (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile
+        run: uv sync --frozen
+      - name: Volume probe
+        env:
+          DLPP_DATA_DIR: ${{ runner.temp }}/dlpp-data
+        run: |
+          mkdir -p spike-evidence "$DLPP_DATA_DIR"
+          uv run --frozen --no-sync python spikes/int004/probe_volume.py --out "spike-evidence/volume-${{ runner.os }}.json"
+      - name: Measure encryption on 2 million synthetic rows
+        run: uv run --frozen --no-sync python spikes/int004/measure_encryption.py --rows 2000000 --unsafe --out "spike-evidence/encryption-${{ runner.os }}.json"
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: int004-${{ runner.os }}
+          path: spike-evidence/
+          if-no-files-found: warn
