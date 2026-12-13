@@ -92,6 +92,7 @@ The composition root (`src/dataloaderpp/bootstrap.py`) is the only place that bu
 | `infrastructure/preferences` | `PreferencesStore`: reads `preferences.toml` with `tomllib`, writes it atomically with owner-only permissions, sets a corrupt or invalid file aside as `.bak-<UTC time>` with a notice, resets by deleting the file alone; `DLPP_DATA_DIR` or the platform user config folder; built in INT-008 | STO-02, STO-03 | INT-008 |
 | `bootstrap.py` | Composition root; builds the CLI's preferences store (INT-008), opens the registry service (`registry_service`, INT-006) and the workspace services (`workspace_services`, INT-007) and the import, profile and transform services (`import_service`, INT-009; `profile_service`, INT-011; `transform_service`, INT-015; `recipe_service`, INT-016) | ARCHITECTURE §2 | INT-008 |
 | `ui` | Shell, Environment Manager dock, grid, screens, Quick Load | §3 | INT-012 |
+| `tests/gui/harness` (test code, not shipped) | GUI test harness built in INT-048: `FakeTransport` (GET only, refusals fail the test at teardown), `FakeServices` (the composition root's services over a throwaway data folder), accessibility checks (`unnamed_widgets`, `tab_stops`, `unreachable_by_tab` by Qt's screen-reader names) and screenshot comparison (`render`, `compare`, `assert_matches_baseline` against reviewed baselines in `tests/gui/baselines/`, Linux offscreen only); models are checked with pytest-qt's `qtmodeltester` | GUI-01–03, GUI-05, GUI-06, GUI-08 | INT-048 |
 
 ## 4. Data model
 
@@ -154,9 +155,9 @@ sequenceDiagram
 | openpyxl | XLSX read (read-only mode) | `infrastructure` | MIT | — |
 | RapidFuzz | Mapping suggestions | `engines/mapping` | MIT | — |
 | Typer (Click bundled inside it; Rich) | CLI parsing; Venkat chose Typer over argparse on Dec 13, 2026 ("Use Typer") | `cli` | MIT (Rich MIT, shellingham ISC, annotated-doc MIT) | ADR-0020 |
-| pytest, pytest-qt, Hypothesis | Tests | tests | MIT / MPL-2.0 | — |
-| QtTest `QAbstractItemModelTester` (ships with PySide6) | Checks every custom Qt model (GUI-03) | tests | LGPLv3, as PySide6 | — |
-| Screenshot comparison tool (TBC) | A few screenshot comparisons in light and dark themes (GUI-06) | tests | TBC | — |
+| pytest, pytest-qt, Hypothesis | Tests; pytest-qt is test-only (Venkat, Dec 13, 2026: "Add both") and loads from `tests/conftest.py` only when PySide6 is installed, so the headless CLI job runs without it (INT-048) | tests | MIT / MPL-2.0 | — |
+| QtTest `QAbstractItemModelTester` (ships with PySide6) | Checks every custom Qt model (GUI-03), through pytest-qt's `qtmodeltester` | tests | LGPLv3, as PySide6 | — |
+| Screenshot comparison: Qt's own `QWidget.grab` and `QImage` with a per-pixel comparison in `tests/gui/harness/screenshots.py` (chosen in INT-048; no new library) | A few screenshot comparisons in light and dark themes (GUI-06) | tests | LGPLv3, as PySide6 | — |
 | ruff, mypy, import-linter | Gates | tooling | MIT / BSD | — |
 | PyInstaller | One-folder bundles with a windowed app and a console `dlpp` from one bundle (CLI-16; details TBC in the packaging spike) | packaging | GPL with bootloader exception | ADR-0019 |
 

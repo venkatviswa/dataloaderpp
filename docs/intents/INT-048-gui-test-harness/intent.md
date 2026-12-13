@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08, STD-04
 - **ADRs touched:** none
 - **Size:** one day part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -64,7 +64,9 @@ Venkat, Dec 12 (round 2 of v0.6) asked how the desktop app would be tested, and 
 
 ## Departures
 
-- None.
+- `tests/conftest.py` also loads pytest's own `pytester` plugin when PySide6 is installed: the broken-model test runs a small inner pytest session, because pytest-qt fails any test on a model tester message by itself and that failure cannot be caught inside the same test.
+- The Linux full-gate job also installs a few system libraries (EGL, OpenGL, xkbcommon, fontconfig, D-Bus), which PySide6's offscreen plugin needs and a fresh runner may lack; this workspace needed them too.
+- Tests changed after the first red run (before the one saved): the proxy filter test expected three matches for a case-sensitive "C" (two match), and the broken-model test now uses the inner run above. After the code, the services test read a client's `client_id`, whose field is `id`.
 
 ## Tests first
 
@@ -79,8 +81,8 @@ Venkat, Dec 12 (round 2 of v0.6) asked how the desktop app would be tested, and 
 
 ## Done when
 
-- [ ] `uv run pytest tests/gui` passes on Linux offscreen with fake services and the fake transport, and the CLI suite still runs with PySide6 absent
-- [ ] The broken sample model, an unnamed widget, an unreachable widget and a changed screenshot each make a harness test fail as intended
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] `uv run pytest tests/gui` passes on Linux offscreen with fake services and the fake transport, and the CLI suite still runs with PySide6 absent
+- [x] The broken sample model, an unnamed widget, an unreachable widget and a changed screenshot each make a harness test fail as intended
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
