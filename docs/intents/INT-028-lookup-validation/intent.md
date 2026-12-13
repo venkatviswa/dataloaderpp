@@ -95,9 +95,9 @@ Checks (code: readiness):
 
 ## Done when
 
-- [ ] Every check code in the table has a test that triggers it, and a resolvable value passes
-- [ ] Queries are set-based and bounded (distinct values, batch limits) and read-only
-- [ ] Resolved and diagnostics files written; no value leaves through report, diagnostics, errors or logs (security test)
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Every check code in the table has a test that triggers it, and a resolvable value passes
+- [x] Queries are set-based and bounded (distinct values, batch limits) and read-only
+- [x] Resolved and diagnostics files written; no value leaves through report, diagnostics, errors or logs (security test)
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
