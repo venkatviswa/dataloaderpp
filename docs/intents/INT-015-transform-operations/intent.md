@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01, PREP-02, PREP-03, PREP-05; §7.2 error strategy; LDS-04 (time zones, never the laptop's); ENC-06
 - **ADRs touched:** none
 - **Size:** two to three days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
