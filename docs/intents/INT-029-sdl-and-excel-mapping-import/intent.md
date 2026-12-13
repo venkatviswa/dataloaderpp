@@ -90,7 +90,7 @@ Problems (code: meaning; the line or row is left out, and its number is the file
 
 ## Departures
 
-- None.
+- None from the plan. Decided while building, and recorded in design.md: the separator is the first unescaped `=`, and only a line without one splits on `:` (so `Relationship:Field=column` in an export file reads as Data Loader writes it); a quoted constant runs to its closing quote, so spaces, `=` and `:` inside need no escape; sheet cells are trimmed, constants included.
 
 ## Tests first
 
@@ -104,9 +104,9 @@ Problems (code: meaning; the line or row is left out, and its number is the file
 
 ## Done when
 
-- [ ] Both formats import to a valid mapping file; every problem code has a test
-- [ ] Rows for other objects skipped and counted; formulas read as values; macros never run
-- [ ] `dlpp mapping import` writes the file and reports codes and line numbers only (security test)
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Both formats import to a valid mapping file; every problem code has a test
+- [x] Rows for other objects skipped and counted; formulas read as values; macros never run
+- [x] `dlpp mapping import` writes the file and reports codes and line numbers only (security test)
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
