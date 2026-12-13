@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-01, §5.2, ENC-06, STO-07
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the engine and service, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
