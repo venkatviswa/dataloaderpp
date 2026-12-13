@@ -1,0 +1,487 @@
+"""The transform engine (INT-015, PREP-01 to 03, PREP-05, §7.2).
+
+``apply_operation`` reads a parsed table from Parquet, applies one operation with Polars and
+writes a new Parquet file. The lineage column ``__dlpp_row`` stays first and is never
+changed. Where values can fail to convert, failing rows are found by comparing each value
+with its conversion: a non-blank value whose conversion is null has failed. Under
+``block`` nothing is written; under ``quarantine`` failing rows, as they were, go to a
+second file with the first failing column's name and a reason code; under ``skip`` they
+are dropped and counted. Nulls and blank text never fail.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Final
+
+import polars as pl
+from polars.exceptions import ComputeError, InvalidOperationError
+
+from dataloaderpp.core.transforms import (
+    BlankToNull,
+    Cast,
+    ChangeCase,
+    CollapseWhitespace,
+    Concatenate,
+    ConvertTimeZone,
+    DeriveCopy,
+    ErrorStrategy,
+    Exclude,
+    FillNull,
+    FilterRows,
+    MapValues,
+    Operation,
+    ParseDate,
+    ParseDatetime,
+    ParseDecimal,
+    RegexReplace,
+    Rename,
+    Reorder,
+    Replace,
+    Split,
+    TransformBadPatternError,
+    TransformBadZoneError,
+    TransformBlockedError,
+    TransformColumnExistsError,
+    TransformColumnMissingError,
+    TransformColumnTypeError,
+    TransformFillTypeError,
+    TransformResult,
+    Trim,
+)
+from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+
+FAILED_COLUMN: Final = "__dlpp_failed_column"
+REASON_COLUMN: Final = "__dlpp_reason"
+_REASON_PREFIX: Final = "__dlpp_reason_"
+_INTEGER: Final = r"^[+-]?[0-9]+$"
+
+
+@dataclass
+class _Outcome:
+    """What an operation produced before failures are handled."""
+
+    frame: pl.DataFrame
+    changed: list[str] = field(default_factory=list)
+    new: list[str] = field(default_factory=list)
+    keep: pl.Series | None = None
+
+
+@dataclass(frozen=True)
+class _Conversion:
+    """One column's converted value and, where it failed, a reason code."""
+
+    column: str
+    value: pl.Expr
+    reason: pl.Expr
+
+
+def apply_operation(
+    source: Path, target: Path, quarantine: Path, operation: Operation
+) -> TransformResult:
+    """Apply ``operation`` to the table at ``source``; write ``target`` and, when rows were
+    quarantined, ``quarantine``. Strategy ``skip`` is applied as given: the caller checks
+    authorization."""
+    target.unlink(missing_ok=True)
+    quarantine.unlink(missing_ok=True)
+    frame = pl.read_parquet(source)
+    if not frame.columns or frame.columns[0] != LINEAGE_COLUMN:
+        raise TransformColumnMissingError(LINEAGE_COLUMN)
+    rows_in = frame.height
+    quarantined = skipped = 0
+    if isinstance(operation, Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues):
+        outcome, quarantined, skipped = _converted(frame, operation, quarantine)
+    else:
+        outcome = _structural(frame, operation)
+    out = outcome.frame
+    filtered = 0
+    if outcome.keep is not None:
+        before = out.height
+        out = out.filter(outcome.keep)
+        filtered = before - out.height
+    out.write_parquet(target)
+    return TransformResult(
+        rows_in=rows_in,
+        rows_out=out.height,
+        rows_quarantined=quarantined,
+        rows_skipped=skipped,
+        rows_filtered=filtered,
+        cells_changed=_cells_changed(frame, out, outcome),
+    )
+
+
+def _cells_changed(before: pl.DataFrame, after: pl.DataFrame, outcome: _Outcome) -> int:
+    total = 0
+    if outcome.changed and after.height:
+        old = before.join(after.select(LINEAGE_COLUMN), on=LINEAGE_COLUMN, how="semi")
+        for name in outcome.changed:
+            differs = old[name].cast(pl.String).ne_missing(after[name].cast(pl.String))
+            total += int(differs.sum())
+    for name in outcome.new:
+        total += after.height - after[name].null_count()
+    return total
+
+
+# Checks
+
+
+def _require(frame: pl.DataFrame, names: list[str]) -> None:
+    for name in names:
+        if name not in frame.columns:
+            raise TransformColumnMissingError(name)
+
+
+def _require_text(frame: pl.DataFrame, names: list[str]) -> None:
+    _require(frame, names)
+    for name in names:
+        if frame.schema[name] != pl.String:
+            raise TransformColumnTypeError(name)
+
+
+def _require_new(frame: pl.DataFrame, names: list[str]) -> None:
+    for name in names:
+        if name in frame.columns:
+            raise TransformColumnExistsError(name)
+
+
+def _check_zone(zone: str) -> None:
+    try:
+        pl.Series([None], dtype=pl.Datetime("us")).dt.replace_time_zone(zone)
+    except ComputeError, InvalidOperationError:
+        raise TransformBadZoneError from None
+
+
+def _insert_after(frame: pl.DataFrame, anchor: str, added: pl.DataFrame) -> pl.DataFrame:
+    position = frame.columns.index(anchor) + 1
+    columns = [*frame.columns[:position], *added.columns, *frame.columns[position:]]
+    return pl.concat([frame, added], how="horizontal").select(columns)
+
+
+def _evaluate(frame: pl.DataFrame, exprs: list[pl.Expr]) -> pl.DataFrame:
+    """Evaluate expressions that may hold a pattern the engine cannot run."""
+    try:
+        return frame.with_columns(exprs)
+    except ComputeError:
+        raise TransformBadPatternError from None
+
+
+# Operations that cannot fail
+
+
+def _structural(frame: pl.DataFrame, operation: Operation) -> _Outcome:  # noqa: C901
+    match operation:
+        case Trim(columns=cols):
+            return _text(frame, cols, lambda c: c.str.strip_chars())
+        case CollapseWhitespace(columns=cols):
+            return _text(frame, cols, lambda c: c.str.strip_chars().str.replace_all(r"\s+", " "))
+        case ChangeCase(columns=cols, case=case):
+            cases: dict[str, Callable[[pl.Expr], pl.Expr]] = {
+                "upper": lambda c: c.str.to_uppercase(),
+                "lower": lambda c: c.str.to_lowercase(),
+                "title": lambda c: c.str.to_lowercase().str.to_titlecase(),
+            }
+            return _text(frame, cols, cases[case])
+        case Replace(columns=cols, find=find, replace_with=repl):
+            return _text(frame, cols, lambda c: c.str.replace_all(find, repl, literal=True))
+        case RegexReplace(columns=cols, pattern=pattern, replace_with=repl):
+            _require_text(frame, cols)
+            out = _evaluate(frame, [pl.col(c).str.replace_all(pattern, repl) for c in cols])
+            return _Outcome(out, changed=list(cols))
+        case BlankToNull(columns=cols):
+            return _text(
+                frame,
+                cols,
+                lambda c: pl.when(c.str.strip_chars() == "").then(None).otherwise(c),
+            )
+        case Split():
+            return _split(frame, operation)
+        case Concatenate():
+            return _concatenate(frame, operation)
+        case Rename(mapping=mapping):
+            _require(frame, list(mapping))
+            names = [mapping.get(name, name) for name in frame.columns]
+            for target in mapping.values():
+                if names.count(target) > 1:
+                    raise TransformColumnExistsError(target)
+            return _Outcome(frame.rename(mapping))
+        case Reorder(columns=cols):
+            _require(frame, cols)
+            rest = [c for c in frame.columns[1:] if c not in cols]
+            return _Outcome(frame.select([LINEAGE_COLUMN, *cols, *rest]))
+        case Exclude(columns=cols):
+            _require(frame, cols)
+            return _Outcome(frame.drop(cols))
+        case DeriveCopy(column=column, into=into):
+            _require(frame, [column])
+            _require_new(frame, [into])
+            return _Outcome(
+                _insert_after(frame, column, frame.select(pl.col(column).alias(into))), new=[into]
+            )
+        case FillNull():
+            return _fill(frame, operation)
+        case FilterRows():
+            return _filter(frame, operation)
+        case ConvertTimeZone(columns=cols, to_zone=zone):
+            _require(frame, cols)
+            for name in cols:
+                dtype = frame.schema[name]
+                if not isinstance(dtype, pl.Datetime) or dtype.time_zone is None:
+                    raise TransformColumnTypeError(name)
+            _check_zone(zone)
+            out = frame.with_columns(pl.col(c).dt.convert_time_zone(zone) for c in cols)
+            return _Outcome(out)
+    raise AssertionError(operation)  # pragma: no cover - every operation is matched above
+
+
+def _text(frame: pl.DataFrame, cols: list[str], fn: Callable[[pl.Expr], pl.Expr]) -> _Outcome:
+    _require_text(frame, cols)
+    return _Outcome(frame.with_columns(fn(pl.col(c)).alias(c) for c in cols), changed=list(cols))
+
+
+def _split(frame: pl.DataFrame, operation: Split) -> _Outcome:
+    _require_text(frame, [operation.column])
+    _require_new(frame, operation.into)
+    pieces = frame.select(
+        pl.col(operation.column).str.splitn(operation.separator, len(operation.into))
+    ).unnest(operation.column)
+    pieces.columns = list(operation.into)
+    return _Outcome(_insert_after(frame, operation.column, pieces), new=list(operation.into))
+
+
+def _concatenate(frame: pl.DataFrame, operation: Concatenate) -> _Outcome:
+    _require(frame, operation.columns)
+    _require_new(frame, [operation.into])
+    parts = [pl.col(c).cast(pl.String) for c in operation.columns]
+    joined = pl.concat_str(
+        parts, separator=operation.separator, ignore_nulls=operation.nulls == "skip"
+    )
+    all_null = pl.all_horizontal(p.is_null() for p in parts)
+    value = pl.when(all_null).then(None).otherwise(joined).alias(operation.into)
+    return _Outcome(frame.with_columns(value), new=[operation.into])
+
+
+def _fill(frame: pl.DataFrame, operation: FillNull) -> _Outcome:
+    _require(frame, operation.columns)
+    exprs = []
+    for name in operation.columns:
+        dtype = frame.schema[name]
+        try:
+            value = pl.Series([operation.value]).cast(dtype, strict=True)
+        except ComputeError, InvalidOperationError:
+            raise TransformFillTypeError(name) from None
+        exprs.append(pl.col(name).fill_null(pl.lit(value[0], dtype=dtype)))
+    return _Outcome(frame.with_columns(exprs), changed=list(operation.columns))
+
+
+def _filter(frame: pl.DataFrame, operation: FilterRows) -> _Outcome:
+    _require(frame, [c.column for c in operation.conditions])
+    tests = []
+    for condition in operation.conditions:
+        column = pl.col(condition.column)
+        text = column.cast(pl.String)
+        value = condition.value or ""
+        match condition.test:
+            case "is_null":
+                test = column.is_null()
+            case "not_null":
+                test = column.is_not_null()
+            case "equals":
+                test = (text == value).fill_null(value=False)
+            case "not_equals":
+                test = (text != value).fill_null(value=False)
+            case "matches":
+                test = text.str.contains(value).fill_null(value=False)
+            case _:
+                test = (~text.str.contains(value)).fill_null(value=False)
+        tests.append(test)
+    joined = pl.all_horizontal(tests) if operation.join == "all" else pl.any_horizontal(tests)
+    if not operation.keep:
+        joined = ~joined
+    try:
+        keep = frame.select(joined.alias("keep"))["keep"]
+    except ComputeError:
+        raise TransformBadPatternError from None
+    return _Outcome(frame, keep=keep)
+
+
+# Operations that can fail
+
+
+def _converted(
+    frame: pl.DataFrame,
+    operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues,
+    quarantine: Path,
+) -> tuple[_Outcome, int, int]:
+    conversions = _conversions(frame, operation)
+    reason_names = [f"{_REASON_PREFIX}{i}" for i in range(len(conversions))]
+    failed_column = pl.coalesce(
+        [
+            pl.when(pl.col(name).is_not_null()).then(pl.lit(conv.column))
+            for name, conv in zip(reason_names, conversions, strict=True)
+        ]
+    )
+    flagged = frame.with_columns(
+        conv.reason.alias(name) for name, conv in zip(reason_names, conversions, strict=True)
+    ).with_columns(
+        failed_column.alias(FAILED_COLUMN),
+        pl.coalesce([pl.col(n) for n in reason_names]).alias(REASON_COLUMN),
+    )
+    failing = flagged[REASON_COLUMN].is_not_null()
+    count = int(failing.sum())
+    quarantined = skipped = 0
+    if count:
+        if operation.on_error is ErrorStrategy.BLOCK:
+            rows = flagged.filter(failing)[LINEAGE_COLUMN].head(10).to_list()
+            raise TransformBlockedError(count, rows)
+        if operation.on_error is ErrorStrategy.QUARANTINE:
+            flagged.filter(failing).select(
+                [*frame.columns, FAILED_COLUMN, REASON_COLUMN]
+            ).write_parquet(quarantine)
+            quarantined = count
+        else:
+            skipped = count
+    survivors = frame.filter(~failing)
+    out = survivors.with_columns(conv.value.alias(conv.column) for conv in conversions)
+    return _Outcome(out, changed=[c.column for c in conversions]), quarantined, skipped
+
+
+def _conversions(
+    frame: pl.DataFrame, operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues
+) -> list[_Conversion]:
+    match operation:
+        case Cast():
+            _require(frame, operation.columns)
+            return [_cast(name, operation) for name in operation.columns]
+        case ParseDate(columns=cols, formats=formats):
+            _require_text(frame, cols)
+            return [_parse_date(name, formats) for name in cols]
+        case ParseDatetime():
+            _require_text(frame, operation.columns)
+            if operation.source_zone is not None:
+                _check_zone(operation.source_zone)
+            return [_parse_datetime(name, operation) for name in operation.columns]
+        case ParseDecimal():
+            _require_text(frame, operation.columns)
+            return [_parse_decimal(name, operation) for name in operation.columns]
+        case MapValues():
+            _require_text(frame, operation.columns)
+            return [_map(name, operation) for name in operation.columns]
+    raise AssertionError(operation)  # pragma: no cover
+
+
+def _stripped(name: str) -> pl.Expr:
+    return pl.col(name).cast(pl.String).str.strip_chars()
+
+
+def _blank(text: pl.Expr) -> pl.Expr:
+    return text.is_null() | (text == "")
+
+
+def _failed(name: str, text: pl.Expr, value: pl.Expr, reason: str) -> _Conversion:
+    failing = ~_blank(text) & value.is_null()
+    return _Conversion(name, value, pl.when(failing).then(pl.lit(reason)))
+
+
+def _decimal_shape(scale: int) -> str:
+    return _INTEGER if scale == 0 else rf"^[+-]?[0-9]+(\.[0-9]{{1,{scale}}})?$"
+
+
+def _to_decimal(text: pl.Expr, scale: int) -> pl.Expr:
+    return (
+        pl.when(text.str.contains(_decimal_shape(scale)))
+        .then(text.str.strip_prefix("+").cast(pl.Decimal(38, scale), strict=False))
+        .otherwise(None)
+    )
+
+
+def _cast(name: str, operation: Cast) -> _Conversion:
+    text = _stripped(name)
+    match operation.to:
+        case "text":
+            value = pl.col(name).cast(pl.String)
+            return _Conversion(name, value, pl.lit(None, dtype=pl.String))
+        case "integer":
+            value = (
+                pl.when(text.str.contains(_INTEGER))
+                .then(text.str.strip_prefix("+").cast(pl.Int64, strict=False))
+                .otherwise(None)
+            )
+            return _failed(name, text, value, "cast_integer")
+        case "decimal":
+            return _failed(name, text, _to_decimal(text, operation.scale or 0), "cast_decimal")
+        case _:
+            lowered = text.str.to_lowercase()
+            truthy = [v.strip().lower() for v in operation.true_values]
+            falsy = [v.strip().lower() for v in operation.false_values]
+            value = (
+                pl.when(lowered.is_in(truthy))
+                .then(pl.lit(value=True))
+                .when(lowered.is_in(falsy))
+                .then(pl.lit(value=False))
+                .otherwise(pl.lit(None, dtype=pl.Boolean))
+            )
+            return _failed(name, text, value, "cast_boolean")
+
+
+def _parse_date(name: str, formats: list[str]) -> _Conversion:
+    text = _stripped(name)
+    value = pl.coalesce([text.str.to_date(fmt, strict=False) for fmt in formats])
+    return _failed(name, text, value, "parse_date")
+
+
+def _parse_datetime(name: str, operation: ParseDatetime) -> _Conversion:
+    text = _stripped(name)
+    parsed = pl.coalesce(
+        [text.str.to_datetime(fmt, strict=False, time_unit="us") for fmt in operation.formats]
+    )
+    if operation.source_zone is None:
+        return _failed(name, text, parsed.dt.convert_time_zone("UTC"), "parse_datetime")
+    zone = operation.source_zone
+    exact = parsed.dt.replace_time_zone(zone, ambiguous="null", non_existent="null")
+    earliest = parsed.dt.replace_time_zone(zone, ambiguous="earliest", non_existent="null")
+    reason = (
+        pl.when(~_blank(text) & parsed.is_null())
+        .then(pl.lit("parse_datetime"))
+        .when(parsed.is_not_null() & earliest.is_null())
+        .then(pl.lit("time_not_in_zone"))
+        .when(earliest.is_not_null() & exact.is_null())
+        .then(pl.lit("time_ambiguous_in_zone"))
+    )
+    return _Conversion(name, exact.dt.convert_time_zone("UTC"), reason)
+
+
+def _parse_decimal(name: str, operation: ParseDecimal) -> _Conversion:
+    text = _stripped(name)
+    normal = text
+    if operation.grouping_separator:
+        normal = normal.str.replace_all(operation.grouping_separator, "", literal=True)
+    if operation.decimal_separator == ",":
+        normal = normal.str.replace_all(",", ".", literal=True)
+    return _failed(name, text, _to_decimal(normal, operation.scale), "parse_decimal")
+
+
+def _map(name: str, operation: MapValues) -> _Conversion:
+    column = pl.col(name)
+    keys = list(operation.mapping)
+    mapped = column.replace_strict(
+        keys,
+        list(operation.mapping.values()),
+        default=None if operation.unmapped == "null" else column,
+        return_dtype=pl.String,
+    )
+    if operation.unmapped != "error":
+        return _Conversion(name, mapped, pl.lit(None, dtype=pl.String))
+    unmapped = ~_blank(column.str.strip_chars()) & ~column.is_in(keys)
+    return _Conversion(name, mapped, pl.when(unmapped).then(pl.lit("unmapped_value")))
+
+
+def schema_hash(path: Path) -> str:
+    """Checksum of a table's column names and types; the names themselves are never
+    stored."""
+    schema = pl.read_parquet_schema(path)
+    listing = [[name, str(dtype)] for name, dtype in schema.items()]
+    return hashlib.sha256(json.dumps(listing).encode("utf-8")).hexdigest()

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.profiling import ProfileService
+from dataloaderpp.application.transforms import TransformService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
@@ -78,3 +79,15 @@ def profile_service(environ: Mapping[str, str] | None = None) -> Iterator[Profil
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield ProfileService(workspaces, files)
+
+
+@contextmanager
+def transform_service(environ: Mapping[str, str] | None = None) -> Iterator[TransformService]:
+    """Open the registry and yield the transform service over the data folder; closes on
+    exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(data_dir(env))
+        workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        yield TransformService(workspaces, files)

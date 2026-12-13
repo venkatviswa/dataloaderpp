@@ -50,6 +50,15 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "csv_empty": ExitCode.REFUSED,
     "csv_reserved_column": ExitCode.REFUSED,
     "profile_not_a_table": ExitCode.REFUSED,
+    "transform_blocked": ExitCode.VALIDATION_BLOCKED,
+    "transform_skip_not_authorized": ExitCode.APPROVAL_REQUIRED,
+    "transform_not_a_table": ExitCode.REFUSED,
+    "transform_column_missing": ExitCode.REFUSED,
+    "transform_column_exists": ExitCode.REFUSED,
+    "transform_column_type": ExitCode.REFUSED,
+    "transform_fill_type": ExitCode.REFUSED,
+    "transform_bad_zone": ExitCode.REFUSED,
+    "transform_bad_pattern": ExitCode.REFUSED,
 }
 
 

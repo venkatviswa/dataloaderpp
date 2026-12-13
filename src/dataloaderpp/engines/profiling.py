@@ -203,9 +203,12 @@ def _flags(
 def profile_table(
     con: duckdb.DuckDBPyConnection, table: Path, options: ProfileOptions
 ) -> DatasetProfile:
-    """Profile the parsed table at ``table``."""
-    base = f"read_parquet({_literal(str(table))})"
-    columns = _columns(con, base)
+    """Profile the parsed table at ``table``. Typed columns (from a transform, INT-015)
+    are profiled by their text form."""
+    raw = f"read_parquet({_literal(str(table))})"
+    columns = _columns(con, raw)
+    as_text = ", ".join(f"CAST({_ident(n)} AS VARCHAR) AS {_ident(n)}" for n in columns)
+    base = f"(SELECT {_ident(LINEAGE_COLUMN)}{', ' if columns else ''}{as_text} FROM {raw})"  # noqa: S608 - quoted names and path
     rows, missing = _exact_counts(con, base, columns)
     duplicate_rows = _duplicate_rows(con, base, columns)
     limit = options.sample_rows

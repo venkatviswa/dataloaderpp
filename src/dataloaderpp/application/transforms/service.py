@@ -1,0 +1,194 @@
+"""The transform service (INT-015): apply one operation to a table and keep the result.
+
+The input table is read through the workspace service, which checks its checksum, and
+copied into the workspace's ``tmp/``; the engine writes the new table there while the
+workspace lock is held. The new table is a ``DERIVED_RESTRICTED`` artifact whose parent is
+the input, so each run is a step of lineage and the input is never changed. Rows moved
+aside under ``quarantine`` become a second artifact whose parent is the new table.
+
+``state.sqlite`` and the log get IDs, the operation's name and version, a hash of its JSON,
+the strategy and counts; never its parameters, which can be record values (ENC-06).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Final
+
+from dataloaderpp.application.imports import STEP_VERSION as IMPORT_STEP
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.models import Artifact, Classification, new_id
+from dataloaderpp.core.redaction import Safe, log_event
+from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.transforms import (
+    ErrorStrategy,
+    Operation,
+    TransformNotATableError,
+    TransformRecord,
+    TransformResult,
+    TransformSkipNotAuthorizedError,
+    TransformStore,
+)
+from dataloaderpp.engines.transforms import apply_operation, schema_hash
+
+STEP_PREFIX: Final = "transform/"
+_QUARANTINE_PREFIX: Final = "quarantine/"
+_LOGGER = logging.getLogger("dataloaderpp.transforms")
+
+
+def is_table(step_version: str | None) -> bool:
+    """Whether an artifact made by this step is a table: an import or a transform."""
+    return step_version == IMPORT_STEP or (step_version or "").startswith(STEP_PREFIX)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class TransformRun:
+    table: Artifact
+    quarantine: Artifact | None
+    result: TransformResult
+
+
+class TransformService:
+    """Apply transform operations to tables in a workspace of the active client."""
+
+    def __init__(
+        self,
+        workspaces: WorkspaceService,
+        store: TransformStore,
+        *,
+        now: Callable[[], datetime] = _utc_now,
+        logger: logging.Logger | None = None,
+    ) -> None:
+        self._workspaces = workspaces
+        self._store = store
+        self._now = now
+        self._logger = logger if logger is not None else _LOGGER
+
+    def apply(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        operation: Operation,
+        *,
+        active_client: str | None,
+        authorize_skip: bool = False,
+    ) -> TransformRun:
+        strategy = getattr(operation, "on_error", None)
+        if strategy is ErrorStrategy.SKIP and not authorize_skip:
+            raise TransformSkipNotAuthorizedError
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        table = next(
+            (
+                a
+                for a in self._workspaces.list_artifacts(workspace.id, active_client=active_client)
+                if a.id == artifact_id
+            ),
+            None,
+        )
+        if table is None or not is_table(table.step_version):
+            raise TransformNotATableError
+        content = self._workspaces.read_artifact(
+            workspace.id, table.id, active_client=active_client
+        )
+        run_id = new_id("trf")
+        with self._store.database(workspace.folder):
+            scratch = self._store.scratch(workspace.folder)
+            paths = [scratch / f"{run_id}-{part}.parquet" for part in ("in", "out", "q")]
+            source, target, quarantine = paths
+            try:
+                source.write_bytes(content)
+                result = apply_operation(source, target, quarantine, operation)
+                output_bytes = target.read_bytes()
+                output_schema = schema_hash(target)
+                held = (
+                    (quarantine.read_bytes(), schema_hash(quarantine))
+                    if result.rows_quarantined
+                    else None
+                )
+            finally:
+                for path in paths:
+                    path.unlink(missing_ok=True)
+        step = f"{operation.op}/{operation.version}"
+        output = self._artifact(
+            table, output_bytes, output_schema, result.rows_out, f"{STEP_PREFIX}{step}"
+        )
+        self._workspaces.add_artifact(
+            workspace.id, output, output_bytes, active_client=active_client
+        )
+        quarantined: Artifact | None = None
+        if held is not None:
+            quarantined = self._artifact(
+                output, held[0], held[1], result.rows_quarantined, f"{_QUARANTINE_PREFIX}{step}"
+            )
+            self._workspaces.add_artifact(
+                workspace.id, quarantined, held[0], active_client=active_client
+            )
+        self._store.record_transform(
+            workspace.folder,
+            parse_contract(
+                TransformRecord,
+                {
+                    "output_artifact_id": output.id,
+                    "input_artifact_id": table.id,
+                    "quarantine_artifact_id": quarantined.id if quarantined else None,
+                    "operation": operation.op,
+                    "operation_version": operation.version,
+                    "operation_sha256": hashlib.sha256(
+                        operation.model_dump_json().encode("utf-8")
+                    ).hexdigest(),
+                    "on_error": strategy,
+                    "rows_in": result.rows_in,
+                    "rows_out": result.rows_out,
+                    "rows_quarantined": result.rows_quarantined,
+                    "rows_skipped": result.rows_skipped,
+                    "rows_filtered": result.rows_filtered,
+                    "created_at": output.created_at,
+                },
+            ),
+        )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "transform.applied",
+            workspace_id=workspace.id,
+            input_artifact_id=table.id,
+            output_artifact_id=output.id,
+            quarantine_artifact_id=quarantined.id if quarantined else None,
+            operation=Safe(operation.op),
+            on_error=strategy,
+            rows_in=result.rows_in,
+            rows_out=result.rows_out,
+            rows_quarantined=result.rows_quarantined,
+            rows_skipped=result.rows_skipped,
+            rows_filtered=result.rows_filtered,
+        )
+        return TransformRun(table=output, quarantine=quarantined, result=result)
+
+    def _artifact(
+        self, parent: Artifact, content: bytes, schema: str, rows: int, step: str
+    ) -> Artifact:
+        return parse_contract(
+            Artifact,
+            {
+                "id": new_id("art"),
+                "dataset_id": parent.dataset_id,
+                "classification": Classification.DERIVED_RESTRICTED,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "schema_hash": schema,
+                "row_count": rows,
+                "parent_id": parent.id,
+                "step_version": step,
+                "created_at": self._now(),
+            },
+        )

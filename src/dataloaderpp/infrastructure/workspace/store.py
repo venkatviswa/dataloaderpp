@@ -30,6 +30,7 @@ import duckdb
 
 from dataloaderpp.core.imports import ImportRecord
 from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.transforms import TransformRecord
 from dataloaderpp.core.workspace import (
     ArtifactExistsError,
     ArtifactIntegrityError,
@@ -248,6 +249,35 @@ class FileWorkspaceStore:
             )
             for row in rows
         ]
+
+    _TRANSFORM_COLUMNS: Final = (
+        "output_artifact_id, input_artifact_id, quarantine_artifact_id, operation, "
+        "operation_version, operation_sha256, on_error, rows_in, rows_out, rows_quarantined, "
+        "rows_skipped, rows_filtered, created_at"
+    )
+
+    def record_transform(self, folder: str, record: TransformRecord) -> None:
+        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}
+        placeholders = ", ".join(f":{name.strip()}" for name in self._TRANSFORM_COLUMNS.split(","))
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    f"INSERT INTO transforms ({self._TRANSFORM_COLUMNS}) "  # noqa: S608 - fixed columns
+                    f"VALUES ({placeholders})",
+                    params,
+                )
+
+    def list_transforms(self, folder: str) -> list[TransformRecord]:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            cursor = db.execute(
+                f"SELECT {self._TRANSFORM_COLUMNS} FROM transforms "  # noqa: S608 - fixed columns
+                "ORDER BY created_at, output_artifact_id"
+            )
+            names = [column[0] for column in cursor.description]
+            rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        return [TransformRecord.model_validate(row) for row in rows]
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP

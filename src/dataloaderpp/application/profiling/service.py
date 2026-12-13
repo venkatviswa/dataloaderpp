@@ -1,6 +1,6 @@
 """The profile service (INT-011): profile a parsed table and keep the result.
 
-Only a table made by the CSV import step can be profiled. Its bytes are read through the
+Only a table made by the CSV import step or by a transform (INT-015) can be profiled. Its bytes are read through the
 workspace service, which checks the checksum, copied into the workspace ``tmp/`` and
 profiled in the workspace's locked DuckDB. The profile is stored as a
 ``DERIVED_RESTRICTED`` JSON artifact whose parent is the table. It may hold record values
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
 
-from dataloaderpp.application.imports import STEP_VERSION as IMPORT_STEP
+from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.models import Artifact, Classification, new_id
@@ -80,7 +80,7 @@ class ProfileService:
             ),
             None,
         )
-        if table is None or table.step_version != IMPORT_STEP:
+        if table is None or not is_table(table.step_version):
             raise ProfileNotATableError
         content = self._workspaces.read_artifact(
             workspace.id, table.id, active_client=active_client

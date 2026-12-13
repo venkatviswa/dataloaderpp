@@ -63,5 +63,29 @@ V2: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2)
+V3: Final[tuple[str, ...]] = (
+    # INT-015: one row per transform run. The operation's name, version and a hash of its
+    # JSON, the strategy and counts only: never a parameter, column name or value.
+    """
+    CREATE TABLE transforms (
+        output_artifact_id TEXT PRIMARY KEY REFERENCES artifacts (id),
+        input_artifact_id TEXT NOT NULL REFERENCES artifacts (id),
+        quarantine_artifact_id TEXT REFERENCES artifacts (id),
+        operation TEXT NOT NULL,
+        operation_version INTEGER NOT NULL CHECK (operation_version >= 1),
+        operation_sha256 TEXT NOT NULL,
+        on_error TEXT CHECK (on_error IN ('block', 'quarantine', 'skip')),
+        rows_in INTEGER NOT NULL CHECK (rows_in >= 0),
+        rows_out INTEGER NOT NULL CHECK (rows_out >= 0),
+        rows_quarantined INTEGER NOT NULL CHECK (rows_quarantined >= 0),
+        rows_skipped INTEGER NOT NULL CHECK (rows_skipped >= 0),
+        rows_filtered INTEGER NOT NULL CHECK (rows_filtered >= 0),
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE TRIGGER transforms_never_deleted BEFORE DELETE ON transforms "
+    "BEGIN SELECT RAISE(ABORT, 'workspace state rows are never deleted'); END",
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
