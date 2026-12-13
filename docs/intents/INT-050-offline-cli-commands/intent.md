@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-02 (offline commands: import, profile, run a recipe to a new artifact, validate a recipe file, diff two artifacts, export), CLI-07 (`--json` and exit codes), CLI-08 (no record values on stdout or stderr), CLI-15 (`dlpp validate <file>`), AC-32 (offline part: the same scenario passes through the services and the CLI)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs. Split from INT-019 on Dec 13. It adds the diff modules and six command files; kept as one intent because the commands share one parity suite.
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

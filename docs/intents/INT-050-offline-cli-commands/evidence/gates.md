@@ -1,6 +1,6 @@
 # INT-050 gate run
 
-Code in one commit: 0845f44. Cloud workspace, Linux x86_64, CPython 3.14.6, Polars 2.2.0, Dec 13, 2026: `bash scripts/check.sh` passed 10 of 11 gates. Tests: 1,317 passed, 2 skipped. mypy strict, ruff, import contracts and core branch coverage (core/diffs.py and core/validation.py 100%) green; engines/diff.py and application/diffs 100%, the six command files 92% to 100% from their own tests. The dependency audit is blocked in this workspace (api.osv.dev refused by network policy) and runs in CI. The new tests and the workspace CLI tests also pass with `PYTHONTZPATH=/nonexistent` (no zone data, as on Windows).
+Code in one commit: 0845f44. Cloud workspace, Linux x86_64, CPython 3.14.6, Polars 2.2.0, Dec 13, 2026: `bash scripts/check.sh` passed 10 of 11 gates. Tests: 1,316 passed, 2 skipped. mypy strict, ruff, import contracts and core branch coverage (core/diffs.py and core/validation.py 100%) green; engines/diff.py and application/diffs 100%, the six command files 92% to 100% from their own tests. The dependency audit is blocked in this workspace (api.osv.dev refused by network policy) and runs in CI. The new tests and the workspace CLI tests also pass with `PYTHONTZPATH=/nonexistent` (no zone data, as on Windows).
 
 GitHub Actions: not run. GitHub stopped starting jobs on Dec 13 (spending limit), and Venkat chose to keep building on local checks; INT-050 is listed in docs/delivery/ci-owed.md.
 
