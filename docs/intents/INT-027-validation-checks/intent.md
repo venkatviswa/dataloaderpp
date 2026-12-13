@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-03, VAL-05 (input keys), VAL-07 (row diagnostics, readiness counts, clean export), LDS-10 (no silent truncation), §10 readiness states
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
