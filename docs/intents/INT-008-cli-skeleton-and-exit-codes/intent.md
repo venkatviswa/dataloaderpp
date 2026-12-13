@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-01, CLI-07, CLI-08, STO-02, STO-03, STO-04, ADR-0017
 - **ADRs touched:** ADR-0020 (new: CLI library and exit codes), ADR-0017 (license TBCs settled)
 - **Size:** two days part-time, in two commits: (1) Typer CLI and exit codes, (2) preferences
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -82,9 +82,9 @@ Part 2, preferences:
 
 ## Done when
 
-- [ ] `dlpp --version` and `dlpp --version --json` work, and every exit code in ADR-0020 is covered by a test
-- [ ] No argument can carry a secret: the name check and the runtime refusal both pass
-- [ ] `preferences.toml` loads, saves atomically, survives a corrupt file and resets alone; precedence follows STO-04
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] `dlpp --version` and `dlpp --version --json` work, and every exit code in ADR-0020 is covered by a test
+- [x] No argument can carry a secret: the name check and the runtime refusal both pass
+- [x] `preferences.toml` loads, saves atomically, survives a corrupt file and resets alone; precedence follows STO-04
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
