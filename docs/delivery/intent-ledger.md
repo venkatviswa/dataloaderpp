@@ -51,7 +51,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-045 | CLI plan and interactive run | CLI-05, CLI-07, AC-32 | — | v0.4.0 (planned) | planned | |
 | INT-046 | MVP acceptance and preview builds | REL-04, REL-05, CLI-16, AC subset in SPEC §16.2 | — | v0.4.0 (planned) | planned | |
 | INT-047 | CLI setup commands | CLI-11, CLI-12, CLI-13, ENV-01, ENV-02, ENV-06, ENV-09, ENV-10, STO-09 | 3f5ea91 | v0.2.0 (planned) | done | Added in SPEC v0.6 round 2 |
-| INT-048 | GUI test harness | GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08 | — | v0.2.0 (planned) | planned | Added in SPEC v0.6 round 2 |
+| INT-048 | GUI test harness | GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08 | — | v0.2.0 (planned) | in progress | Added in SPEC v0.6 round 2 |
 | INT-049 | Packaged smoke and headless CLI journey | GUI-06, GUI-07, CLI-15, CLI-16, CLI-17, AC-39, AC-40 | — | v0.4.0 (planned) | planned | Added in SPEC v0.6 round 2 |
 | INT-050 | Offline CLI commands | CLI-02, CLI-07, CLI-08, CLI-15, AC-32 (offline) | 0845f44 | v0.2.0 (planned) | done | Split from INT-019 on Dec 13. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-051 | Delimiter guess and Parquet import | EXP-01, EXP-07 | d2febc7 | v0.2.0 (planned) | done | Added Dec 13 at Venkat's request; Parquet import pulled from V1 into the MVP. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
