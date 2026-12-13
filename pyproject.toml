@@ -35,6 +35,7 @@ dev = [
     "mypy",
     "import-linter",
     "pyyaml",
+    "pytest-qt>=4.5",
 ]
 # INT-002 packaging spike only; not installed by default. Keyring moves to [project]
 # dependencies when the intent that uses it starts. Polars and DuckDB moved on Dec 13, 2026
@@ -46,7 +47,8 @@ spike = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config"
+# pytest-qt loads from tests/conftest.py only when PySide6 is installed (INT-048, CLI-17).
+addopts = "-ra --strict-markers --strict-config -p no:pytest-qt"
 xfail_strict = true
 filterwarnings = ["error"]
 markers = [

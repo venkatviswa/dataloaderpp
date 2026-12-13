@@ -1,8 +1,12 @@
 """Test-wide guards (INT-001): no network, and never the real data or home folder.
 
+INT-048: pytest-qt and the GUI suites load only when PySide6 is installed, so the headless
+CLI job (CLI-17) runs without them.
+
 INT-007 moves the default data folder rule into infrastructure; this file then imports it.
 """
 
+import importlib.util
 import os
 import socket
 import sys
@@ -10,6 +14,10 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
+
+QT_AVAILABLE = importlib.util.find_spec("PySide6") is not None
+pytest_plugins = ("pytester", "pytestqt.plugin") if QT_AVAILABLE else ()
+collect_ignore_glob = [] if QT_AVAILABLE else ["gui/*", "e2e/*"]
 
 APP_FOLDER = "DataLoaderPP"
 _BLOCKED_FAMILIES = {socket.AF_INET, socket.AF_INET6}

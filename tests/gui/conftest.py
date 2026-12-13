@@ -1,0 +1,43 @@
+"""GUI test harness wiring (INT-048, GUI-02).
+
+Every GUI test fails on any Qt warning, gets the fake transport (reads only) and the fake
+services (the real services over a throwaway data folder), and waits only on signals or
+conditions, never on time.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from tests.gui.harness.services import FakeServices, open_fake_services
+from tests.gui.harness.transport import FakeTransport
+
+GUI_ROOT = Path(__file__).resolve().parent
+E2E_ROOT = GUI_ROOT.parent / "e2e"
+
+# The offscreen platform plugin prints this for every top-level window; it is not a defect.
+OFFSCREEN_NOTICES = (r"This plugin does not support propagateSizeHints\(\)",)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        path = Path(str(item.path))
+        if path.is_relative_to(GUI_ROOT) or path.is_relative_to(E2E_ROOT):
+            item.add_marker(pytest.mark.qt_log_level_fail("WARNING"))
+            item.add_marker(pytest.mark.qt_log_ignore(*OFFSCREEN_NOTICES))
+
+
+@pytest.fixture
+def fake_transport() -> Iterator[FakeTransport]:
+    transport = FakeTransport()
+    yield transport
+    transport.assert_nothing_refused()
+
+
+@pytest.fixture
+def fake_services(tmp_path: Path, fake_transport: FakeTransport) -> Iterator[FakeServices]:
+    with open_fake_services(tmp_path / "data", fake_transport) as services:
+        yield services
