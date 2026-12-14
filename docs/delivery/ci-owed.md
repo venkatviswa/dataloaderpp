@@ -40,3 +40,4 @@ without a run as owing CI.
 | Review fix (INT-009, 010, 015, 017, 018, 051) | 2026-12-14 | 382c47d | |
 | INT-018 addition: Import recipe | 2026-12-14 | 28088f3 | |
 | INT-052 | 2026-12-14 | e21ec9b | |
+| Encoding follow-up (cp1252, preference list) | 2026-12-14 | bfec353 | |
