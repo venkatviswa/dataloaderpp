@@ -35,12 +35,14 @@ DEC-04 (encryption at rest) is Venkat's, and INT-036 needs it before the first r
 
 ## Decisions made before starting
 
+- `httpfs` in the spike's CI job only (Venkat, Dec 14, 2026); never in the app.
 - Volume detection reuses the INT-007 probe; the spike only runs it on real runners and, later, Venkat's machines.
 - Cost per GB is measured on 2 million synthetic rows locally and in CI; small row counts in tests.
 
 ## Open questions
 
-- [ ] DuckDB 2.0 writes encrypted databases and Parquet only with its `httpfs` extension loaded (OpenSSL); it is not in the wheel and this cloud workspace cannot download it. May the spike's CI job install and load DuckDB's official `httpfs` extension on the Windows and macOS runners to measure the secure path?
+- [x] DuckDB 2.0 writes encrypted databases and Parquet only with its `httpfs` extension loaded (OpenSSL); it is not in the wheel and this cloud workspace cannot download it. May the spike's CI job install and load DuckDB's official `httpfs` extension on the Windows and macOS runners to measure the secure path?
+  Answered Dec 14, 2026 (Venkat): yes. The spike's CI job may install and load DuckDB's official `httpfs` extension on the Windows and macOS runners, only to measure the secure path; the app still never installs or loads it. It runs once GitHub Actions starts jobs again.
 - [ ] Venkat's machines: `probe_volume.py` output on his Windows and Mac laptops (hosted runners have no BitLocker or FileVault to find).
 
 ## Files that change
