@@ -20,7 +20,8 @@ A large export ("all 400,000 contacts with their account keys") is too big for R
   - The `BulkQuerySource` port: `create`, `status`, `page`, `abort`.
   - Errors with codes, none quoting SOQL, a response body or a value: input invalid, request refused (with Salesforce's error code when it sends one, such as `MALFORMED_QUERY`), access denied, job failed, job aborted, timed out, response invalid, results incomplete.
 - `src/dataloaderpp/connectors/salesforce/bulk_query.py` (new): `BulkQueryClient(http, api_version)` implements the port over `/services/data/vNN.0/jobs/query` (API 60.0 or later): POST to create (CSV, comma, LF), GET status, GET results with `locator` and `maxRecords`, PATCH to abort. Job IDs and locators are pattern-checked before they go into a path. `HttpReply` gains reply headers (empty by default) so the client can read `Sforce-Locator` and `Sforce-NumberOfRecords`.
-- `src/dataloaderpp/application/bulk_query/` (new): `BulkQueryService.run(workspace_id, request, *, active_client)` refuses an archived workspace, creates the job, polls with the policy's delays (aborting the job on timeout), reads every page into one CSV in the workspace's scratch folder (the header once; a page whose header differs is refused), checks the page counts add up to the job's records processed, then stores it through `ImportService.import_csv` as a restricted source and table pair. Logs carry the job ID, operation, pages and counts; never the SOQL.
+- `src/dataloaderpp/application/bulk_query/` (new): `BulkQueryService.run(workspace_id, request, *, active_client)` refuses an archived workspace, creates the job, polls with the policy's delays (aborting the job on timeout), streams every page into the CSV import (the header once; a page whose header differs is refused), checks the page counts add up to the job's records processed before anything is stored, and stores the result as a restricted source and table pair. A job with no records stores nothing. Logs carry the job ID, operation, pages and counts; never the SOQL.
+- `src/dataloaderpp/application/imports/service.py`: `ImportService.import_csv_stream(workspace_id, chunks, options, *, active_client)` writes chunks straight into the import's scratch copy (the scratch folder is emptied when the workspace database opens, so a file cannot be staged there first); `import_csv` shares the same steps.
 - `src/dataloaderpp/cli/exit_codes.py`: the new error codes.
 
 ## Out of scope
@@ -40,7 +41,7 @@ A large export ("all 400,000 contacts with their account keys") is too big for R
 
 ## Decisions made before starting
 
-- Results are stored through the existing CSV import, so a query result gets the same artifacts, checks and lineage as an imported file.
+- Results are stored through the existing CSV import (streamed, not staged), so a query result gets the same artifacts, checks and lineage as an imported file.
 - A result with no rows stores nothing and says so.
 - Timing out aborts the job in Salesforce so it stops using the org's resources.
 
@@ -55,6 +56,7 @@ A large export ("all 400,000 contacts with their account keys") is too big for R
 - src/dataloaderpp/connectors/salesforce/schema/client.py
 - src/dataloaderpp/application/bulk_query/__init__.py
 - src/dataloaderpp/application/bulk_query/service.py
+- src/dataloaderpp/application/imports/service.py
 - src/dataloaderpp/cli/exit_codes.py
 - tests/unit/test_core_bulk_query.py
 - tests/unit/test_bulk_query_client.py
