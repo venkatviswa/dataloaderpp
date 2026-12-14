@@ -22,7 +22,7 @@ from dataloaderpp.core.preview import (
     TableChoice,
     TableKind,
 )
-from dataloaderpp.core.profiling import DatasetProfile, ProfileOptions
+from dataloaderpp.core.profiling import DatasetProfile, Method, ProfileOptions
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.profiling import profile_table
 from dataloaderpp.ui.data_view import REIMPORT_REASON, DataPresenter
@@ -244,6 +244,18 @@ def test_the_selected_column_shows_its_profile(profiled: DataPresenter) -> None:
     assert rows["Null or blank"] == "0"
     assert rows["Length"] == "12 to 14"
     assert rows["Formats"] == "2"
+
+
+def test_a_light_profile_says_so(profiles: FakeProfiles, data: DataPresenter) -> None:
+    """INT-052: a light profile (wide tables) skips summaries, and the label says so."""
+    profiles.result = profiles.result.model_copy(update={"depth": "light"})
+    data.profile_now()
+    assert data.method_text() == "Exact, light"
+    profiles.result = profiles.result.model_copy(
+        update={"method": Method(kind="sampled", sample_size=1000)}
+    )
+    data.profile_now()
+    assert data.method_text() == "Sampled: 1,000 rows, light"
 
 
 def test_formats_show_shapes_and_open_their_rows(profiled: DataPresenter) -> None:

@@ -13,7 +13,6 @@ failed export never leaves a partial file at the target.
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Final
 
@@ -27,6 +26,7 @@ from dataloaderpp.core.exports import (
     ExportNoColumnsError,
     ExportResult,
 )
+from dataloaderpp.core.models import sha256_file
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.transforms import payload_excluded
 
@@ -35,19 +35,23 @@ DATE_FORMAT: Final = "%Y-%m-%d"
 _PARTIAL: Final = ".dlpp-partial"
 
 
-def _payload(source: Path) -> tuple[pl.DataFrame, int]:
-    frame = pl.read_parquet(source)
+def _payload(source: Path) -> tuple[pl.LazyFrame, tuple[str, ...], int]:
+    """The columns that leave, as a lazy scan: the table is streamed to the file, never
+    held whole in memory (INT-052)."""
+    scan = pl.scan_parquet(source)
+    schema = scan.collect_schema()
     marked = set(payload_excluded(source))
-    columns = [name for name in frame.columns if name != LINEAGE_COLUMN and name not in marked]
+    columns = [name for name in schema.names() if name != LINEAGE_COLUMN and name not in marked]
     if not columns:
         raise ExportNoColumnsError
-    out = frame.select(columns)
-    for name, dtype in out.schema.items():
+    out = scan.select(columns)
+    for name in columns:
+        dtype = schema[name]
         if isinstance(dtype, pl.Datetime):
             if dtype.time_zone is None:
                 raise ExportColumnTypeError(name)
             out = out.with_columns(pl.col(name).dt.convert_time_zone("UTC"))
-    return out, len(marked & set(frame.columns))
+    return out, tuple(columns), len(marked & set(schema.names()))
 
 
 def export_table(
@@ -58,11 +62,12 @@ def export_table(
         raise ExportFolderMissingError
     if target.exists() and not overwrite:
         raise ExportExistsError
-    frame, excluded = _payload(source)
+    frame, columns, excluded = _payload(source)
+    rows = int(pl.scan_parquet(source).select(pl.len()).collect().item())
     partial = target.with_name(f".{target.name}{_PARTIAL}")
     try:
         if fmt is ExportFormat.CSV:
-            frame.write_csv(
+            frame.sink_csv(
                 partial,
                 include_bom=False,
                 include_header=True,
@@ -74,14 +79,9 @@ def export_table(
                 datetime_format=DATETIME_FORMAT,
             )
         else:
-            frame.write_parquet(partial)
-        content = partial.read_bytes()
+            frame.sink_parquet(partial)
+        digest = sha256_file(partial)
         partial.replace(target)
     finally:
         partial.unlink(missing_ok=True)
-    return ExportResult(
-        rows=frame.height,
-        columns=frame.columns,
-        columns_excluded=excluded,
-        sha256=hashlib.sha256(content).hexdigest(),
-    )
+    return ExportResult(rows=rows, columns=columns, columns_excluded=excluded, sha256=digest)

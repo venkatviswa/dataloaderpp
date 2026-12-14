@@ -23,13 +23,14 @@ import re
 import shutil
 import sqlite3
 import sys
-from collections.abc import Iterator
+import uuid
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
 import duckdb
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from dataloaderpp.core.errors import ApprovalMismatchError
 from dataloaderpp.core.exports import ExportRecord
@@ -43,7 +44,7 @@ from dataloaderpp.core.journal import (
     JobRecordInvalidError,
     JobResult,
 )
-from dataloaderpp.core.models import Approval, Artifact, ExecutionPlan
+from dataloaderpp.core.models import Approval, Artifact, ExecutionPlan, sha256_file
 from dataloaderpp.core.plans import PlanIntegrityError, PlanNotFoundError
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
@@ -51,6 +52,8 @@ from dataloaderpp.core.workspace import (
     ArtifactExistsError,
     ArtifactIntegrityError,
     ArtifactNotFoundError,
+    ArtifactStagingError,
+    StagedArtifact,
     WorkspaceState,
     WorkspaceVersionError,
     folder_part,
@@ -67,6 +70,8 @@ _SLUG: Final = re.compile(SLUG_PATTERN)
 TMP: Final = "tmp"
 
 _POSIX: Final = sys.platform != "win32"
+#: How long a writer waits for another's write lock (a commit moving large files).
+_LOCK_SECONDS: Final = 60.0
 
 
 def _owner_only_dir(path: Path) -> None:
@@ -81,7 +86,7 @@ def _iso(moment: datetime | None) -> str | None:
 
 @contextlib.contextmanager
 def _connect(path: Path) -> Iterator[sqlite3.Connection]:
-    connection = sqlite3.connect(path, isolation_level=None)
+    connection = sqlite3.connect(path, isolation_level=None, timeout=_LOCK_SECONDS)
     try:
         yield connection
     finally:
@@ -127,6 +132,52 @@ def _empty(folder: Path) -> int:
         else:
             child.unlink()
     return removed
+
+
+def _remove(path: Path) -> None:
+    """Remove a file or folder that may be read-only."""
+    if path.is_dir() and not path.is_symlink():
+        for child in path.rglob("*"):
+            if not child.is_symlink():
+                child.chmod(0o700 if child.is_dir() else 0o600)
+        shutil.rmtree(path)
+        return
+    if not path.is_symlink():
+        path.chmod(0o600)
+    path.unlink(missing_ok=True)
+
+
+def _sync(path: Path) -> None:
+    """Flush a staged file to disk before it is moved (a writable handle, for Windows)."""
+    try:
+        handle = os.open(path, os.O_RDWR)
+    except PermissionError:
+        handle = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def _sync_dir(folder: Path) -> None:
+    """Flush the folder's entries, so the moves survive a power cut (POSIX only)."""
+    if not _POSIX:
+        return
+    handle = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def _finish(db: sqlite3.Connection) -> None:
+    db.execute("COMMIT")
+
+
+def _remove_moved(paths: Sequence[Path]) -> None:
+    for path in paths:
+        with contextlib.suppress(OSError):
+            _remove(path)
 
 
 class FileWorkspaceStore:
@@ -241,17 +292,10 @@ class FileWorkspaceStore:
     )
 
     def record_import(self, folder: str, record: ImportRecord) -> None:
-        params = record.model_dump() | {"created_at": _iso(record.created_at)}
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                db.execute(
-                    f"INSERT INTO imports ({self._IMPORT_COLUMNS}) VALUES "  # noqa: S608 - fixed columns
-                    "(:source_artifact_id, :table_artifact_id, :source_sha256, :encoding, "
-                    ":delimiter, :quote, :header, :skip_malformed, :column_count, "
-                    ":rejected_count, :step_version, :created_at)",
-                    params,
-                )
+                self._insert_record(db, record)
 
     def list_imports(self, folder: str) -> list[ImportRecord]:
         with _connect(self._state_path(folder)) as db:
@@ -275,18 +319,10 @@ class FileWorkspaceStore:
     )
 
     def record_xlsx_import(self, folder: str, record: XlsxImportRecord) -> None:
-        params = record.model_dump() | {"created_at": _iso(record.created_at)}
-        placeholders = ", ".join(
-            f":{name.strip()}" for name in self._XLSX_IMPORT_COLUMNS.split(",")
-        )
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                db.execute(
-                    f"INSERT INTO xlsx_imports ({self._XLSX_IMPORT_COLUMNS}) "  # noqa: S608 - fixed columns
-                    f"VALUES ({placeholders})",
-                    params,
-                )
+                self._insert_record(db, record)
 
     def list_xlsx_imports(self, folder: str) -> list[XlsxImportRecord]:
         with _connect(self._state_path(folder)) as db:
@@ -307,18 +343,10 @@ class FileWorkspaceStore:
     )
 
     def record_parquet_import(self, folder: str, record: ParquetImportRecord) -> None:
-        params = record.model_dump() | {"created_at": _iso(record.created_at)}
-        placeholders = ", ".join(
-            f":{name.strip()}" for name in self._PARQUET_IMPORT_COLUMNS.split(",")
-        )
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                db.execute(
-                    f"INSERT INTO parquet_imports ({self._PARQUET_IMPORT_COLUMNS}) "  # noqa: S608 - fixed columns
-                    f"VALUES ({placeholders})",
-                    params,
-                )
+                self._insert_record(db, record)
 
     def list_parquet_imports(self, folder: str) -> list[ParquetImportRecord]:
         with _connect(self._state_path(folder)) as db:
@@ -338,16 +366,10 @@ class FileWorkspaceStore:
     )
 
     def record_transform(self, folder: str, record: TransformRecord) -> None:
-        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}
-        placeholders = ", ".join(f":{name.strip()}" for name in self._TRANSFORM_COLUMNS.split(","))
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                db.execute(
-                    f"INSERT INTO transforms ({self._TRANSFORM_COLUMNS}) "  # noqa: S608 - fixed columns
-                    f"VALUES ({placeholders})",
-                    params,
-                )
+                self._insert_record(db, record)
 
     def list_transforms(self, folder: str) -> list[TransformRecord]:
         with _connect(self._state_path(folder)) as db:
@@ -432,16 +454,10 @@ class FileWorkspaceStore:
     )
 
     def record_recipe_run(self, folder: str, record: RecipeRunRecord) -> None:
-        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}
-        placeholders = ", ".join(f":{name.strip()}" for name in self._RECIPE_RUN_COLUMNS.split(","))
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                db.execute(
-                    f"INSERT INTO recipe_runs ({self._RECIPE_RUN_COLUMNS}) "  # noqa: S608 - fixed columns
-                    f"VALUES ({placeholders})",
-                    params,
-                )
+                self._insert_record(db, record)
 
     def list_recipe_runs(self, folder: str) -> list[RecipeRunRecord]:
         with _connect(self._state_path(folder)) as db:
@@ -593,22 +609,7 @@ class FileWorkspaceStore:
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                if (
-                    db.execute("SELECT 1 FROM jobs WHERE id = ?", (result.job_id,)).fetchone()
-                    is None
-                ):
-                    raise JobNotFoundError
-                found = db.execute(
-                    "SELECT 1 FROM artifacts WHERE id = ? AND deleted_at IS NULL",
-                    (result.artifact_id,),
-                ).fetchone()
-                if found is None:
-                    raise ArtifactNotFoundError
-                db.execute(
-                    "INSERT INTO job_results (artifact_id, job_id, kind, rows) "
-                    "VALUES (:artifact_id, :job_id, :kind, :rows)",
-                    result.model_dump(mode="json"),
-                )
+                self._insert_record(db, result)
 
     @staticmethod
     def _rows(db: sqlite3.Connection, sql: str, params: tuple[object, ...]) -> list[dict[str, Any]]:
@@ -660,40 +661,160 @@ class FileWorkspaceStore:
     def list_jobs(self, folder: str) -> list[JobRecord]:
         return self._job_records(folder, None)
 
-    def recover(self, folder: str) -> int:
-        tmp = Path(folder) / TMP
-        _owner_only_dir(tmp)
-        return _empty(tmp)
+    # Records that name artifacts. Each goes in through ``_insert_record``, so a record
+    # stored on its own and one stored with its files in ``commit`` are the same rows.
 
-    def put_artifact(self, folder: str, artifact: Artifact, content: bytes) -> None:
-        if hashlib.sha256(content).hexdigest() != artifact.sha256:
-            raise ArtifactIntegrityError
-        target = Path(folder) / ARTIFACTS / artifact.id
+    _RECORD_TABLES: Final[dict[type, tuple[str, str]]] = {
+        ImportRecord: ("imports", _IMPORT_COLUMNS),
+        XlsxImportRecord: ("xlsx_imports", _XLSX_IMPORT_COLUMNS),
+        ParquetImportRecord: ("parquet_imports", _PARQUET_IMPORT_COLUMNS),
+        TransformRecord: ("transforms", _TRANSFORM_COLUMNS),
+        RecipeRunRecord: ("recipe_runs", _RECIPE_RUN_COLUMNS),
+    }
+
+    def _insert_record(self, db: sqlite3.Connection, record: object) -> None:
+        if isinstance(record, JobResult):
+            self._insert_result(db, record)
+            return
+        found = self._RECORD_TABLES.get(type(record))
+        if found is None or not isinstance(record, BaseModel):
+            msg = "This record cannot be stored with artifacts."
+            raise TypeError(msg)
+        table, columns = found
+        params = record.model_dump(mode="json") | {"created_at": _iso(record.created_at)}  # type: ignore[attr-defined]
+        placeholders = ", ".join(f":{name.strip()}" for name in columns.split(","))
+        db.execute(
+            f"INSERT INTO {table} ({columns}) VALUES ({placeholders})",  # noqa: S608 - fixed names
+            params,
+        )
+
+    @staticmethod
+    def _insert_result(db: sqlite3.Connection, result: JobResult) -> None:
+        if db.execute("SELECT 1 FROM jobs WHERE id = ?", (result.job_id,)).fetchone() is None:
+            raise JobNotFoundError
+        found = db.execute(
+            "SELECT 1 FROM artifacts WHERE id = ? AND deleted_at IS NULL", (result.artifact_id,)
+        ).fetchone()
+        if found is None:
+            raise ArtifactNotFoundError
+        db.execute(
+            "INSERT INTO job_results (artifact_id, job_id, kind, rows) "
+            "VALUES (:artifact_id, :job_id, :kind, :rows)",
+            result.model_dump(mode="json"),
+        )
+
+    # Artifacts (INT-007, INT-052). A file is staged in ``tmp/``, checksummed as a stream,
+    # then ``commit`` holds the write lock from its first row to COMMIT: rows and records
+    # go in, files move into ``artifacts/`` and are made read-only, then COMMIT. A failure
+    # rolls the rows back and removes the moved files; a process that dies part-way leaves
+    # only files with no live row, which ``recover`` removes under the same lock.
+
+    def recover(self, folder: str) -> int:
+        """Empty ``tmp/`` and remove every file or folder in ``artifacts/`` that no live
+        row names. Returns how many were removed."""
+        root = Path(folder)
+        tmp = root / TMP
+        _owner_only_dir(tmp)
+        removed = _empty(tmp)
+        artifacts = root / ARTIFACTS
+        _owner_only_dir(artifacts)
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             with _transaction(db):
-                try:
-                    db.execute(
-                        "INSERT INTO artifacts VALUES (:id, :dataset_id, :classification, "
-                        ":sha256, :schema_hash, :row_count, :parent_id, :step_version, "
-                        ":size_bytes, :created_at, NULL)",
-                        self._artifact_params(artifact, len(content)),
-                    )
-                except sqlite3.IntegrityError:
-                    raise ArtifactExistsError from None
-                try:
-                    handle = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                except FileExistsError:
-                    raise ArtifactExistsError from None
-                try:
-                    with os.fdopen(handle, "wb") as out:
-                        out.write(content)
-                        out.flush()
-                        os.fsync(out.fileno())
-                except BaseException:
-                    target.unlink(missing_ok=True)
-                    raise
-                target.chmod(0o400)
+                live = {
+                    str(row[0])
+                    for row in db.execute("SELECT id FROM artifacts WHERE deleted_at IS NULL")
+                }
+                for path in artifacts.iterdir():
+                    if path.name not in live or not path.is_file() or path.is_symlink():
+                        _remove(path)
+                        removed += 1
+        return removed
+
+    def _staged_path(self, folder: str, staged: StagedArtifact) -> Path:
+        tmp = (Path(folder) / TMP).resolve()
+        path = staged.path
+        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(tmp):
+            raise ArtifactStagingError
+        return path
+
+    def commit(
+        self, folder: str, staged: Sequence[StagedArtifact], records: Sequence[object] = ()
+    ) -> None:
+        """Store the staged files as artifacts, and ``records``, in one transaction."""
+        paths = [self._staged_path(folder, item) for item in staged]
+        for item, path in zip(staged, paths, strict=True):
+            if sha256_file(path) != item.artifact.sha256:
+                raise ArtifactIntegrityError
+            _sync(path)
+        artifacts = Path(folder) / ARTIFACTS
+        moved: list[Path] = []
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                for item, path in zip(staged, paths, strict=True):
+                    try:
+                        db.execute(
+                            "INSERT INTO artifacts VALUES (:id, :dataset_id, :classification, "
+                            ":sha256, :schema_hash, :row_count, :parent_id, :step_version, "
+                            ":size_bytes, :created_at, NULL)",
+                            self._artifact_params(item.artifact, path.stat().st_size),
+                        )
+                    except sqlite3.IntegrityError:
+                        raise ArtifactExistsError from None
+                for record in records:
+                    self._insert_record(db, record)
+                for item, path in zip(staged, paths, strict=True):
+                    target = artifacts / item.artifact.id
+                    if target.exists() or target.is_symlink():  # an orphan; no live row
+                        _remove(target)
+                    os.replace(path, target)  # noqa: PTH105 - one call to watch in tests
+                    moved.append(target)
+                    target.chmod(0o400)
+                _sync_dir(artifacts)
+                _finish(db)
+            except BaseException:
+                with contextlib.suppress(sqlite3.Error):
+                    db.execute("ROLLBACK")
+                _remove_moved(moved)
+                raise
+
+    def put_artifact(
+        self, folder: str, artifact: Artifact, content: bytes, records: Sequence[object] = ()
+    ) -> None:
+        """Store ``content`` as ``artifact``, with ``records``: staged in ``tmp/`` and
+        committed."""
+        if hashlib.sha256(content).hexdigest() != artifact.sha256:
+            raise ArtifactIntegrityError
+        staged = self.scratch(folder) / f"put-{uuid.uuid4().hex}.bin"
+        try:
+            handle = os.open(staged, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(handle, "wb") as out:
+                out.write(content)
+            self.commit(folder, (StagedArtifact(artifact, staged),), records)
+        finally:
+            staged.unlink(missing_ok=True)
+
+    def artifact_path(self, folder: str, artifact_id: str) -> Path:
+        """The read-only file of a live artifact, after checking it still gives its
+        checksum. Read it in place; never write to it."""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            row = db.execute(
+                "SELECT sha256 FROM artifacts WHERE id = ? AND deleted_at IS NULL",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            raise ArtifactNotFoundError
+        path = Path(folder) / ARTIFACTS / artifact_id
+        try:
+            found = sha256_file(path)
+        except FileNotFoundError:
+            raise ArtifactNotFoundError from None
+        if found != row[0]:
+            raise ArtifactIntegrityError
+        return path
 
     @staticmethod
     def _artifact_params(artifact: Artifact, size: int) -> dict[str, Any]:

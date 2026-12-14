@@ -13,7 +13,7 @@ from typing import Final
 from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.diffs import DiffNotATableError, DiffStore, TableDiff
-from dataloaderpp.core.models import Artifact, new_id
+from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.workspace import Workspace
 from dataloaderpp.engines.diff import diff_tables
@@ -60,21 +60,12 @@ class DiffService:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         first = self._table(workspace, first_id, active_client)
         second = self._table(workspace, second_id, active_client)
-        contents = [
-            self._workspaces.read_artifact(workspace.id, table.id, active_client=active_client)
-            for table in (first, second)
-        ]
-        token = new_id("diff")
         with self._store.database(workspace.folder):
-            scratch = self._store.scratch(workspace.folder)
-            paths = [scratch / f"{token}-{i}.parquet" for i in range(2)]
-            try:
-                for path, content in zip(paths, contents, strict=True):
-                    path.write_bytes(content)
-                diff = diff_tables(paths[0], paths[1])
-            finally:
-                for path in paths:
-                    path.unlink(missing_ok=True)
+            paths = [
+                self._workspaces.artifact_path(workspace.id, table.id, active_client=active_client)
+                for table in (first, second)
+            ]
+            diff = diff_tables(paths[0], paths[1])
         log_event(
             self._logger,
             logging.INFO,

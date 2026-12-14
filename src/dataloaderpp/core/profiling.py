@@ -33,6 +33,11 @@ class ProfileOptions(_Contract):
     top_values: int = Field(default=10, ge=0, le=100)
     include_values: bool = False
     high_cardinality_ratio: float = Field(default=0.9, gt=0, le=1)
+    #: ``full`` adds numeric summaries, date ranges and top values; ``light`` keeps counts,
+    #: types, distinct values, lengths and flags; ``auto`` (INT-052) is light above
+    #: ``wide_columns`` columns, so a 300-column table profiles in reasonable time.
+    depth: Literal["auto", "full", "light"] = "auto"
+    wide_columns: int = Field(default=100, ge=1)
 
 
 class InferredType(StrEnum):
@@ -115,6 +120,8 @@ class DatasetProfile(_Contract):
     columns: tuple[ColumnProfile, ...]
     method: Method
     include_values: bool
+    #: The depth used; a profile stored before INT-052 has none and was full.
+    depth: Literal["full", "light"] = "full"
 
 
 # Errors

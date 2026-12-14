@@ -17,7 +17,6 @@ Logs carry IDs, counts and error codes only.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,7 +29,7 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.journal import JobApi, JobRecord, ResultKind
-from dataloaderpp.core.models import Artifact, Classification, JobState, new_id
+from dataloaderpp.core.models import Artifact, Classification, JobState, new_id, sha256_file
 from dataloaderpp.core.reconcile import (
     RETRY_STEP,
     ErrorGroup,
@@ -49,7 +48,7 @@ from dataloaderpp.core.reconcile import (
 )
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
-from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace
+from dataloaderpp.core.workspace import ArtifactNotFoundError, StagedArtifact, Workspace
 from dataloaderpp.engines.retry import select_rows, table_rows
 from dataloaderpp.engines.transforms import schema_hash
 
@@ -109,16 +108,9 @@ class ReconcileService:
     def _planned_rows(
         self, workspace: Workspace, table: Artifact, active_client: str | None
     ) -> tuple[int, ...]:
-        content = self._workspaces.read_artifact(
-            workspace.id, table.id, active_client=active_client
+        return table_rows(
+            self._workspaces.artifact_path(workspace.id, table.id, active_client=active_client)
         )
-        with self._store.database(workspace.folder):
-            path = self._store.scratch(workspace.folder) / f"{new_id('rec')}-in.parquet"
-            try:
-                path.write_bytes(content)
-                return table_rows(path)
-            finally:
-                path.unlink(missing_ok=True)
 
     def _files(
         self, workspace: Workspace, record: JobRecord, active_client: str | None
@@ -242,38 +234,33 @@ class ReconcileService:
         selection = retry_rows(loaded.reconciliation, codes)
         if not selection.rows:
             raise ReconcileNothingToRetryError
-        content = self._workspaces.read_artifact(
-            workspace.id, loaded.table.id, active_client=active_client
-        )
         token = new_id("rty")
         with self._store.database(workspace.folder):
-            scratch = self._store.scratch(workspace.folder)
-            source, output = (scratch / f"{token}-{part}.parquet" for part in ("in", "out"))
+            source = self._workspaces.artifact_path(
+                workspace.id, loaded.table.id, active_client=active_client
+            )
+            output = self._store.scratch(workspace.folder) / f"{token}-out.parquet"
             try:
-                source.write_bytes(content)
                 rows = select_rows(source, output, selection.rows)
-                output_bytes = output.read_bytes()
-                output_schema = schema_hash(output)
+                table = parse_contract(
+                    Artifact,
+                    {
+                        "id": new_id("art"),
+                        "dataset_id": loaded.table.dataset_id,
+                        "classification": Classification.DERIVED_RESTRICTED,
+                        "sha256": sha256_file(output),
+                        "schema_hash": schema_hash(output),
+                        "row_count": rows,
+                        "parent_id": loaded.table.id,
+                        "step_version": RETRY_STEP,
+                        "created_at": self._now(),
+                    },
+                )
+                self._workspaces.add_artifacts(
+                    workspace.id, (StagedArtifact(table, output),), active_client=active_client
+                )
             finally:
-                source.unlink(missing_ok=True)
                 output.unlink(missing_ok=True)
-        table = parse_contract(
-            Artifact,
-            {
-                "id": new_id("art"),
-                "dataset_id": loaded.table.dataset_id,
-                "classification": Classification.DERIVED_RESTRICTED,
-                "sha256": hashlib.sha256(output_bytes).hexdigest(),
-                "schema_hash": output_schema,
-                "row_count": rows,
-                "parent_id": loaded.table.id,
-                "step_version": RETRY_STEP,
-                "created_at": self._now(),
-            },
-        )
-        self._workspaces.add_artifact(
-            workspace.id, table, output_bytes, active_client=active_client
-        )
         log_event(
             self._logger,
             logging.INFO,

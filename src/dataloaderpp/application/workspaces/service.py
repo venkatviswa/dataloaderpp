@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import builtins
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +23,7 @@ from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RecentKind, RegistryArchivedError, RegistryStatus
 from dataloaderpp.core.workspace import (
     Retention,
+    StagedArtifact,
     VolumeProbe,
     VolumeStatus,
     Workspace,
@@ -178,15 +179,47 @@ class WorkspaceService:
         content: bytes,
         *,
         active_client: str | None,
+        records: Sequence[object] = (),
     ) -> None:
+        """Store small ``content`` held in memory, with any records that name it, in one
+        commit. Large files are staged and stored with ``add_artifacts``."""
         workspace = self._active(workspace_id, active_client)
-        self._store.put_artifact(workspace.folder, artifact, content)
+        self._store.put_artifact(workspace.folder, artifact, content, records)
         self._log(
             "artifact_added",
             workspace_id=workspace.id,
             artifact_id=artifact.id,
             size_bytes=len(content),
         )
+
+    def add_artifacts(
+        self,
+        workspace_id: str,
+        staged: Sequence[StagedArtifact],
+        records: Sequence[object] = (),
+        *,
+        active_client: str | None,
+    ) -> None:
+        """Store files staged in the workspace ``tmp/`` folder as artifacts, together with
+        the records that name them, in one commit (INT-052): all of them or none."""
+        workspace = self._active(workspace_id, active_client)
+        sizes = [item.path.stat().st_size for item in staged]
+        self._store.commit(workspace.folder, staged, records)
+        for item, size in zip(staged, sizes, strict=True):
+            self._log(
+                "artifact_added",
+                workspace_id=workspace.id,
+                artifact_id=item.artifact.id,
+                size_bytes=size,
+            )
+
+    def artifact_path(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> Path:
+        """The checked, read-only file of an artifact, for engines that read it in place
+        (INT-052). Never write to it."""
+        workspace = self._scoped(workspace_id, active_client)
+        return self._store.artifact_path(workspace.folder, artifact_id)
 
     def list_artifacts(
         self, workspace_id: str, *, active_client: str | None

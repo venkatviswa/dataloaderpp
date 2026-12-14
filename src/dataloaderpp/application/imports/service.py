@@ -36,9 +36,10 @@ from dataloaderpp.core.imports import (
     XlsxImportRecord,
     XlsxOptions,
 )
-from dataloaderpp.core.models import Artifact, Classification, new_id
+from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.workspace import StagedArtifact
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN, parse_csv
 from dataloaderpp.engines.delimiter_guess import guess_delimiter
 from dataloaderpp.engines.parquet_import import parse_parquet
@@ -130,41 +131,36 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 fill(copy)
-                content = copy.read_bytes()
                 parsed = parse_csv(con, copy, table_path, options)
-                table_bytes = table_path.read_bytes()
+                source, table = self._commit_pair(
+                    workspace.id,
+                    copy,
+                    table_path,
+                    parsed.columns,
+                    parsed.rows,
+                    STEP_VERSION,
+                    lambda source, table: parse_contract(
+                        ImportRecord,
+                        {
+                            "source_artifact_id": source.id,
+                            "table_artifact_id": table.id,
+                            "source_sha256": source.sha256,
+                            "encoding": options.encoding,
+                            "delimiter": options.delimiter,
+                            "quote": options.quote,
+                            "header": options.header,
+                            "skip_malformed": options.skip_malformed,
+                            "column_count": len(parsed.columns),
+                            "rejected_count": len(parsed.rejected),
+                            "step_version": STEP_VERSION,
+                            "created_at": self._now(),
+                        },
+                    ),
+                    active_client=active_client,
+                )
             finally:
                 copy.unlink(missing_ok=True)
                 table_path.unlink(missing_ok=True)
-        source, table = self._store_pair(
-            workspace.id,
-            content,
-            table_bytes,
-            parsed.columns,
-            parsed.rows,
-            STEP_VERSION,
-            active_client=active_client,
-        )
-        self._store.record_import(
-            folder,
-            parse_contract(
-                ImportRecord,
-                {
-                    "source_artifact_id": source.id,
-                    "table_artifact_id": table.id,
-                    "source_sha256": source.sha256,
-                    "encoding": options.encoding,
-                    "delimiter": options.delimiter,
-                    "quote": options.quote,
-                    "header": options.header,
-                    "skip_malformed": options.skip_malformed,
-                    "column_count": len(parsed.columns),
-                    "rejected_count": len(parsed.rejected),
-                    "step_version": STEP_VERSION,
-                    "created_at": self._now(),
-                },
-            ),
-        )
         log_event(
             self._logger,
             logging.INFO,
@@ -185,18 +181,20 @@ class ImportService:
             rejected=parsed.rejected,
         )
 
-    def _store_pair(
+    def _commit_pair(
         self,
         workspace_id: str,
-        content: bytes,
-        table_bytes: bytes,
+        copy: Path,
+        table_path: Path,
         columns: tuple[str, ...],
         rows: int,
         step_version: str,
+        record: Callable[[Artifact, Artifact], object],
         *,
         active_client: str | None,
     ) -> tuple[Artifact, Artifact]:
-        """Store the source bytes and the parsed table as two artifacts of one dataset."""
+        """Store the source copy and the parsed table, both staged in the scratch folder,
+        as two artifacts of one dataset, with the import record, in one commit."""
         dataset_id = new_id("ds")
         source = parse_contract(
             Artifact,
@@ -204,7 +202,7 @@ class ImportService:
                 "id": new_id("art"),
                 "dataset_id": dataset_id,
                 "classification": Classification.RAW_RESTRICTED,
-                "sha256": hashlib.sha256(content).hexdigest(),
+                "sha256": sha256_file(copy),
                 "schema_hash": _schema_hash(columns),
                 "row_count": rows,
                 "created_at": self._now(),
@@ -216,7 +214,7 @@ class ImportService:
                 "id": new_id("art"),
                 "dataset_id": dataset_id,
                 "classification": Classification.RAW_RESTRICTED,
-                "sha256": hashlib.sha256(table_bytes).hexdigest(),
+                "sha256": sha256_file(table_path),
                 "schema_hash": _schema_hash((LINEAGE_COLUMN, *columns)),
                 "row_count": rows,
                 "parent_id": source.id,
@@ -224,8 +222,12 @@ class ImportService:
                 "created_at": self._now(),
             },
         )
-        self._workspaces.add_artifact(workspace_id, source, content, active_client=active_client)
-        self._workspaces.add_artifact(workspace_id, table, table_bytes, active_client=active_client)
+        self._workspaces.add_artifacts(
+            workspace_id,
+            (StagedArtifact(source, copy), StagedArtifact(table, table_path)),
+            (record(source, table),),
+            active_client=active_client,
+        )
         return source, table
 
     @staticmethod
@@ -255,37 +257,32 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 shutil.copyfile(source_path, copy)
-                content = copy.read_bytes()
                 parsed = parse_xlsx(copy, table_path, options)
-                table_bytes = table_path.read_bytes()
+                source, table = self._commit_pair(
+                    workspace.id,
+                    copy,
+                    table_path,
+                    parsed.columns,
+                    parsed.rows,
+                    XLSX_STEP_VERSION,
+                    lambda source, table: parse_contract(
+                        XlsxImportRecord,
+                        {
+                            "source_artifact_id": source.id,
+                            "table_artifact_id": table.id,
+                            "source_sha256": source.sha256,
+                            "sheet_number": parsed.sheet.number,
+                            "header": options.header,
+                            "column_count": len(parsed.columns),
+                            "step_version": XLSX_STEP_VERSION,
+                            "created_at": self._now(),
+                        },
+                    ),
+                    active_client=active_client,
+                )
             finally:
                 copy.unlink(missing_ok=True)
                 table_path.unlink(missing_ok=True)
-        source, table = self._store_pair(
-            workspace.id,
-            content,
-            table_bytes,
-            parsed.columns,
-            parsed.rows,
-            XLSX_STEP_VERSION,
-            active_client=active_client,
-        )
-        self._store.record_xlsx_import(
-            folder,
-            parse_contract(
-                XlsxImportRecord,
-                {
-                    "source_artifact_id": source.id,
-                    "table_artifact_id": table.id,
-                    "source_sha256": source.sha256,
-                    "sheet_number": parsed.sheet.number,
-                    "header": options.header,
-                    "column_count": len(parsed.columns),
-                    "step_version": XLSX_STEP_VERSION,
-                    "created_at": self._now(),
-                },
-            ),
-        )
         log_event(
             self._logger,
             logging.INFO,
@@ -329,35 +326,30 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 shutil.copyfile(source_path, copy)
-                content = copy.read_bytes()
                 parsed = parse_parquet(con, copy, table_path)
-                table_bytes = table_path.read_bytes()
+                source, table = self._commit_pair(
+                    workspace.id,
+                    copy,
+                    table_path,
+                    parsed.columns,
+                    parsed.rows,
+                    PARQUET_STEP_VERSION,
+                    lambda source, table: parse_contract(
+                        ParquetImportRecord,
+                        {
+                            "source_artifact_id": source.id,
+                            "table_artifact_id": table.id,
+                            "source_sha256": source.sha256,
+                            "column_count": len(parsed.columns),
+                            "step_version": PARQUET_STEP_VERSION,
+                            "created_at": self._now(),
+                        },
+                    ),
+                    active_client=active_client,
+                )
             finally:
                 copy.unlink(missing_ok=True)
                 table_path.unlink(missing_ok=True)
-        source, table = self._store_pair(
-            workspace.id,
-            content,
-            table_bytes,
-            parsed.columns,
-            parsed.rows,
-            PARQUET_STEP_VERSION,
-            active_client=active_client,
-        )
-        self._store.record_parquet_import(
-            folder,
-            parse_contract(
-                ParquetImportRecord,
-                {
-                    "source_artifact_id": source.id,
-                    "table_artifact_id": table.id,
-                    "source_sha256": source.sha256,
-                    "column_count": len(parsed.columns),
-                    "step_version": PARQUET_STEP_VERSION,
-                    "created_at": self._now(),
-                },
-            ),
-        )
         log_event(
             self._logger,
             logging.INFO,

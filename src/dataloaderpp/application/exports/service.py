@@ -91,18 +91,13 @@ class ExportService:
         )
         if table is None or not is_table(table.step_version):
             raise ExportNotATableError
-        content = self._workspaces.read_artifact(
-            workspace.id, table.id, active_client=active_client
-        )
         target = Path(path).absolute()
         export_id = new_id("exp")
         with self._store.database(workspace.folder):
-            source = self._store.scratch(workspace.folder) / f"{export_id}.parquet"
-            try:
-                source.write_bytes(content)
-                result = export_table(source, target, fmt, overwrite=overwrite)
-            finally:
-                source.unlink(missing_ok=True)
+            source = self._workspaces.artifact_path(
+                workspace.id, table.id, active_client=active_client
+            )
+            result = export_table(source, target, fmt, overwrite=overwrite)
         manifest = parse_contract(
             ExportManifest,
             {

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 import duckdb
 
@@ -32,6 +32,9 @@ from dataloaderpp.core.profiling import (
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 
 _SAMPLE: Final = "__dlpp_profile_sample"
+#: Columns whose null and blank counts one query computes (INT-052). One query over
+#: every column of a wide table holds far more memory than a few smaller ones.
+COUNT_BATCH: Final = 25
 _MIN_FOR_SHAPE: Final = 10  # candidate ID and high cardinality need at least this many values
 _MIXED_SHARE: Final = 0.5
 _DIGITS: Final = 9
@@ -84,30 +87,48 @@ def _columns(con: duckdb.DuckDBPyConnection, base: str) -> tuple[str, ...]:
 def _exact_counts(
     con: duckdb.DuckDBPyConnection, base: str, columns: tuple[str, ...]
 ) -> tuple[int, list[tuple[int, int]]]:
-    parts = ["count(*)"]
-    for name in columns:
-        column = _ident(name)
-        parts.append(f"count(*) FILTER (WHERE {column} IS NULL)")
-        parts.append(f"count(*) FILTER (WHERE {column} IS NOT NULL AND trim({column}) = '')")
-    row = con.execute(f"SELECT {', '.join(parts)} FROM {base}").fetchone()  # noqa: S608 - quoted names
-    if row is None:
-        return 0, [(0, 0) for _ in columns]
-    counts = [(int(row[1 + 2 * i]), int(row[2 + 2 * i])) for i in range(len(columns))]
-    return int(row[0]), counts
+    """Rows, and nulls and blanks per column, ``COUNT_BATCH`` columns per query."""
+    rows = 0
+    counts: list[tuple[int, int]] = []
+    for start in range(0, max(len(columns), 1), COUNT_BATCH):
+        batch = columns[start : start + COUNT_BATCH]
+        parts = ["count(*)"]
+        for name in batch:
+            column = _ident(name)
+            parts.append(f"count(*) FILTER (WHERE {column} IS NULL)")
+            parts.append(f"count(*) FILTER (WHERE {column} IS NOT NULL AND trim({column}) = '')")
+        row = con.execute(f"SELECT {', '.join(parts)} FROM {base}").fetchone()  # noqa: S608 - quoted names
+        if row is None:
+            return 0, [(0, 0) for _ in columns]
+        rows = int(row[0])
+        counts.extend((int(row[1 + 2 * i]), int(row[2 + 2 * i])) for i in range(len(batch)))
+    return rows, counts
 
 
 def _duplicate_rows(con: duckdb.DuckDBPyConnection, base: str, columns: tuple[str, ...]) -> int:
+    """Rows that repeat an earlier row. Rows are grouped by a hash of the whole row
+    first, and only rows that share a hash are compared value by value, so a wide
+    table is not held in memory to find that it has no repeats."""
     if not columns:
         return 0
     names = ", ".join(_ident(name) for name in columns)
+    shared = (
+        f"(SELECT k FROM (SELECT hash({names}) AS k FROM {base}) GROUP BY k HAVING count(*) > 1)"  # noqa: S608 - quoted names
+    )
+    found = con.execute(f"SELECT count(*) FROM {shared}").fetchone()  # noqa: S608 - quoted names
+    if not found or not found[0]:
+        return 0
+    candidates = f"(SELECT {names} FROM {base} WHERE hash({names}) IN {shared})"  # noqa: S608 - quoted names
     row = con.execute(
-        f"SELECT count(*) - (SELECT count(*) FROM (SELECT DISTINCT {names} FROM {base})) "  # noqa: S608 - quoted names
-        f"FROM {base}"
+        f"SELECT count(*) - (SELECT count(*) FROM (SELECT DISTINCT {names} FROM {candidates})) "  # noqa: S608 - quoted names
+        f"FROM {candidates}"
     ).fetchone()
     return int(row[0]) if row else 0
 
 
 def _shape(con: duckdb.DuckDBPyConnection, source: str, name: str) -> dict[str, Any]:
+    """One column's shape in one query. DuckDB reads only that column and runs the
+    query in parallel; one query for many columns measured slower (INT-052)."""
     matches = ", ".join(
         f"count(*) FILTER (WHERE {pattern})" for pattern in (*_PATTERNS.values(), _SALESFORCE_ID)
     )
@@ -204,7 +225,8 @@ def profile_table(
     con: duckdb.DuckDBPyConnection, table: Path, options: ProfileOptions
 ) -> DatasetProfile:
     """Profile the parsed table at ``table``. Typed columns (from a transform, INT-015)
-    are profiled by their text form."""
+    are profiled by their text form. Null and blank counts are computed ``COUNT_BATCH``
+    columns per query; a light profile skips numeric summaries, date ranges and top values."""
     raw = f"read_parquet({_literal(str(table))})"
     columns = _columns(con, raw)
     as_text = ", ".join(f"CAST({_ident(n)} AS VARCHAR) AS {_ident(n)}" for n in columns)
@@ -214,6 +236,11 @@ def profile_table(
     limit = options.sample_rows
     sampled = limit is not None and rows > limit
     method = Method(kind="sampled", sample_size=limit) if sampled else Method(kind="exact")
+    wide = len(columns) > options.wide_columns
+    depth: Literal["full", "light"] = (
+        ("light" if wide else "full") if options.depth == "auto" else options.depth
+    )
+    full = depth == "full"
     source = base
     try:
         if sampled:
@@ -229,17 +256,17 @@ def profile_table(
             kind, share = _infer(shape["values"], shape["matches"])
             numeric = (
                 _numeric(con, source, name)
-                if kind in (InferredType.INTEGER, InferredType.DECIMAL)
+                if full and kind in (InferredType.INTEGER, InferredType.DECIMAL)
                 else None
             )
             earliest, latest = (
                 _range(con, source, name, kind)
-                if kind in (InferredType.DATE, InferredType.DATETIME)
+                if full and kind in (InferredType.DATE, InferredType.DATETIME)
                 else (None, None)
             )
             top = (
                 _top(con, source, name, options.top_values)
-                if options.include_values and options.top_values > 0
+                if full and options.include_values and options.top_values > 0
                 else ()
             )
             profiles.append(
@@ -274,4 +301,5 @@ def profile_table(
         columns=tuple(profiles),
         method=method,
         include_values=options.include_values,
+        depth=depth,
     )

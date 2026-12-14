@@ -168,11 +168,12 @@ def test_a_failed_write_leaves_no_partial_file(
     source = _table(tmp_path / "t.parquet", {"A": ["1"]})
     target = tmp_path / "out.csv"
 
-    def broken(self: pl.DataFrame, file: Any, **kwargs: Any) -> None:
+    def broken(self: pl.LazyFrame, file: Any, **kwargs: Any) -> None:
         Path(file).write_bytes(b"half")
         raise OSError("disk full")
 
-    monkeypatch.setattr(pl.DataFrame, "write_csv", broken)
+    # The table streams to the file (INT-052), so the lazy writer is the one that fails.
+    monkeypatch.setattr(pl.LazyFrame, "sink_csv", broken)
     with pytest.raises(OSError, match="disk full"):
         export_table(source, target, ExportFormat.CSV)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["t.parquet"]

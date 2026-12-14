@@ -27,6 +27,7 @@ from dataloaderpp.core.plans import PlanChangedError
 from dataloaderpp.core.redaction import Redactor, configure_logging
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.workspace import WorkspaceScopeError
+from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 from dataloaderpp.infrastructure.workspace.store import ARTIFACTS
 from tests.plan_setup import PlanSetup
 
@@ -255,6 +256,27 @@ def test_store_result_keeps_a_restricted_artifact(setup: JobSetup) -> None:
     if sys.platform != "win32":
         assert path.stat().st_mode & 0o777 == 0o400
         assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_store_result_keeps_file_and_row_in_one_commit(
+    setup: JobSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """INT-052: the result file and its job result row go in together, in line with the
+    journal; a failure before the commit keeps neither."""
+    job_id = setup.collecting()
+    folder = Path(setup.workspace.folder)
+    files = {p.name for p in (folder / ARTIFACTS).iterdir()}
+
+    def broken(self: object, db: object, record: object) -> None:
+        raise RuntimeError("injected before the commit")
+
+    monkeypatch.setattr(FileWorkspaceStore, "_insert_record", broken)
+    with pytest.raises(RuntimeError, match="injected"):
+        setup.step("store_result", job_id, ResultKind.SUCCESS, RESULT, rows=1)
+    monkeypatch.undo()
+    assert {p.name for p in (folder / ARTIFACTS).iterdir()} == files
+    assert setup.step("get", job_id).results == ()
+    assert [p for p in (folder / "tmp").rglob("*") if p.is_file()] == []
 
 
 def test_results_only_while_collecting(setup: JobSetup) -> None:

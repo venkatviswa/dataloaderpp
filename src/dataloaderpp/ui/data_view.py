@@ -358,8 +358,10 @@ class DataPresenter:
         if profile is None:
             return ""
         if profile.method.kind == "exact":
-            return "Exact"
-        return f"Sampled: {profile.method.sample_size or 0:,} rows"
+            text = "Exact"
+        else:
+            text = f"Sampled: {profile.method.sample_size or 0:,} rows"
+        return f"{text}, light" if profile.depth == "light" else text
 
     def profile_rows(self) -> list[tuple[str, str]]:
         found = self._column(self._selected)

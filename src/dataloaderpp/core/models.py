@@ -14,7 +14,8 @@ import uuid
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, cast
+from pathlib import Path
+from typing import Annotated, Final, cast
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, field_validator
 
@@ -32,6 +33,20 @@ ApiVersion = Annotated[str, Field(pattern=r"^[0-9]{2,3}\.0$")]
 Count = Annotated[int, Field(ge=0)]
 #: A translation table version (XREF-05), such as ``xref-3``.
 TranslationVersion = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
+
+
+#: Bytes read per piece when a file is checksummed (INT-052).
+HASH_CHUNK: Final = 1 << 20
+
+
+def sha256_file(path: Path) -> str:
+    """Return the SHA-256 of the file at ``path``, read in pieces of ``HASH_CHUNK`` bytes,
+    so a large artifact is never held in memory to be checksummed (INT-052)."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while piece := handle.read(HASH_CHUNK):
+            digest.update(piece)
+    return digest.hexdigest()
 
 
 def new_id(prefix: str) -> str:

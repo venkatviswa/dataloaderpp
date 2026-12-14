@@ -316,10 +316,12 @@ class JobService:
             step_version=RESULT_STEP,
             created_at=self._now(),
         )
-        self._workspaces.add_artifact(workspace.id, artifact, content, active_client=active_client)
-        self._store.record_result(
-            workspace.folder,
-            JobResult(job_id=job_id, kind=kind, artifact_id=artifact.id, rows=rows),
+        self._workspaces.add_artifact(
+            workspace.id,
+            artifact,
+            content,
+            active_client=active_client,
+            records=(JobResult(job_id=job_id, kind=kind, artifact_id=artifact.id, rows=rows),),
         )
         log_event(
             self._logger,

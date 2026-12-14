@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from dataloaderpp.application.profiling import STEP_VERSION as PROFILE_STEP
 from dataloaderpp.application.transforms import RECIPE_PREFIX, STEP_PREFIX, is_table
@@ -59,8 +60,10 @@ class TablePreview:
         return column_formats(self.table, column, limit=limit)
 
 
-def preview_table(artifact_id: str, content: bytes, profile: DatasetProfile | None) -> TablePreview:
-    """Hold a table's Parquet bytes for paging."""
+def preview_table(
+    artifact_id: str, content: bytes | Path, profile: DatasetProfile | None
+) -> TablePreview:
+    """Hold a table for paging, read from its Parquet bytes or its file."""
     return TablePreview(artifact_id=artifact_id, profile=profile, table=load_table(content))
 
 
@@ -101,7 +104,7 @@ class PreviewService:
         table = next((a for a in artifacts if a.id == artifact_id), None)
         if table is None or not is_table(table.step_version):
             raise ProfileNotATableError
-        content = self._workspaces.read_artifact(
+        content = self._workspaces.artifact_path(
             workspace_id, table.id, active_client=active_client
         )
         profiles = sorted(

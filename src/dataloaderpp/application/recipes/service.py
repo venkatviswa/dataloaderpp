@@ -14,7 +14,6 @@ recipe ID, a step ID, a parameter or a value (ENC-06).
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import shutil
 from collections.abc import Callable
@@ -26,7 +25,7 @@ from typing import Final
 from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
-from dataloaderpp.core.models import Artifact, Classification, new_id
+from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
 from dataloaderpp.core.prepare import ConflictGroup, StepDiff
 from dataloaderpp.core.recipes import (
     Recipe,
@@ -45,7 +44,7 @@ from dataloaderpp.core.transforms import (
     TransformNotATableError,
     TransformSkipNotAuthorizedError,
 )
-from dataloaderpp.core.workspace import Workspace
+from dataloaderpp.core.workspace import StagedArtifact, Workspace
 from dataloaderpp.engines.recipes import (
     RecipeOutcome,
     StepOutcome,
@@ -89,13 +88,6 @@ class RecipeDryRun:
     sample_rows: int
     rows_out: int
     steps: tuple[StepOutcome, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class _Held:
-    content: bytes
-    schema: str
-    rows: int
 
 
 class RecipeService:
@@ -170,17 +162,16 @@ class RecipeService:
         rows: int | None,
         collect: Callable[[RecipeOutcome], T],
     ) -> T:
-        """Run the recipe in a scratch folder under the workspace lock; ``collect`` reads
-        what it needs before the folder is removed."""
-        content = self._workspaces.read_artifact(
-            workspace.id, table.id, active_client=active_client
-        )
+        """Run the recipe on the table read in place, writing into a scratch folder under
+        the workspace lock; ``collect`` reads or stores what it needs before the folder is
+        removed."""
         with self._store.database(workspace.folder):
+            source = self._workspaces.artifact_path(
+                workspace.id, table.id, active_client=active_client
+            )
             work = self._store.scratch(workspace.folder) / new_id("rcp")
             try:
                 work.mkdir()
-                source = work / "in.parquet"
-                source.write_bytes(content)
                 return collect(apply_recipe(source, work / "steps", recipe, rows=rows))
             finally:
                 shutil.rmtree(work, ignore_errors=True)
@@ -198,29 +189,30 @@ class RecipeService:
             raise TransformSkipNotAuthorizedError
         workspace = self._active(workspace_id, active_client)
         table = self._table(workspace, table_id, active_client)
-        kept = self._execute(workspace, table, recipe, active_client, None, _keep)
-        outcome, held = kept.outcome, kept.table
-        output = self._artifact(table, held, STEP_VERSION)
-        self._workspaces.add_artifact(
-            workspace.id, output, held.content, active_client=active_client
-        )
-        stored: list[tuple[str, Artifact]] = []
-        by_id = {step.id: step for step in recipe.steps}
-        ran = [by_id[outcome_step.step_id] for outcome_step in outcome.steps]
-        for step, quarantine in zip(ran, kept.quarantines, strict=True):
-            if quarantine is None:
-                continue
-            artifact = self._artifact(
-                output, quarantine, f"{_QUARANTINE_PREFIX}{step.op}/{step.version}"
-            )
-            self._workspaces.add_artifact(
-                workspace.id, artifact, quarantine.content, active_client=active_client
-            )
-            stored.append((step.id, artifact))
         digest = recipe_sha256(recipe)
-        self._store.record_recipe_run(
-            workspace.folder,
-            parse_contract(
+        by_id = {step.id: step for step in recipe.steps}
+
+        def store(outcome: RecipeOutcome) -> _Stored:
+            table_file = outcome.table
+            if not outcome.steps:  # every step off: the output is a copy of the input
+                table_file = self._store.scratch(workspace.folder) / f"{new_id('rcp')}.parquet"
+                shutil.copyfile(outcome.table, table_file)
+            output = self._artifact(table, table_file, outcome.rows_out, STEP_VERSION)
+            staged = [StagedArtifact(output, table_file)]
+            stored: list[tuple[str, Artifact]] = []
+            for step_outcome in outcome.steps:
+                if step_outcome.quarantine is None:
+                    continue
+                step = by_id[step_outcome.step_id]
+                artifact = self._artifact(
+                    output,
+                    step_outcome.quarantine,
+                    step_outcome.result.rows_quarantined,
+                    f"{_QUARANTINE_PREFIX}{step.op}/{step.version}",
+                )
+                staged.append(StagedArtifact(artifact, step_outcome.quarantine))
+                stored.append((step.id, artifact))
+            record = parse_contract(
                 RecipeRunRecord,
                 {
                     "output_artifact_id": output.id,
@@ -235,7 +227,18 @@ class RecipeService:
                     "rows_deduplicated": outcome.rows_deduplicated,
                     "created_at": output.created_at,
                 },
-            ),
+            )
+            try:
+                self._workspaces.add_artifacts(
+                    workspace.id, staged, (record,), active_client=active_client
+                )
+            finally:
+                if table_file != outcome.table:
+                    table_file.unlink(missing_ok=True)
+            return outcome, output, stored
+
+        outcome, output, stored = self._execute(
+            workspace, table, recipe, active_client, None, store
         )
         log_event(
             self._logger,
@@ -298,17 +301,15 @@ class RecipeService:
         active_client: str | None,
         work_on: Callable[[Path, Path], T],
     ) -> T:
-        """Copy the table into a scratch folder under the workspace lock, call
-        ``work_on(source, workdir)`` and remove the folder."""
-        content = self._workspaces.read_artifact(
-            workspace.id, table.id, active_client=active_client
-        )
+        """Call ``work_on(source, workdir)`` on the table read in place, with a scratch
+        folder under the workspace lock, then remove the folder."""
         with self._store.database(workspace.folder):
+            source = self._workspaces.artifact_path(
+                workspace.id, table.id, active_client=active_client
+            )
             work = self._store.scratch(workspace.folder) / new_id("prv")
             try:
                 work.mkdir()
-                source = work / "in.parquet"
-                source.write_bytes(content)
                 return work_on(source, work / "steps")
             finally:
                 shutil.rmtree(work, ignore_errors=True)
@@ -382,16 +383,16 @@ class RecipeService:
         )
         return found
 
-    def _artifact(self, parent: Artifact, held: _Held, step: str) -> Artifact:
+    def _artifact(self, parent: Artifact, path: Path, rows: int, step: str) -> Artifact:
         return parse_contract(
             Artifact,
             {
                 "id": new_id("art"),
                 "dataset_id": parent.dataset_id,
                 "classification": Classification.DERIVED_RESTRICTED,
-                "sha256": hashlib.sha256(held.content).hexdigest(),
-                "schema_hash": held.schema,
-                "row_count": held.rows,
+                "sha256": sha256_file(path),
+                "schema_hash": schema_hash(path),
+                "row_count": rows,
                 "parent_id": parent.id,
                 "step_version": step,
                 "created_at": self._now(),
@@ -399,25 +400,4 @@ class RecipeService:
         )
 
 
-def _held(path: Path, rows: int) -> _Held:
-    return _Held(content=path.read_bytes(), schema=schema_hash(path), rows=rows)
-
-
-@dataclass(frozen=True, slots=True)
-class _Kept:
-    outcome: RecipeOutcome
-    table: _Held
-    quarantines: tuple[_Held | None, ...]
-
-
-def _keep(outcome: RecipeOutcome) -> _Kept:
-    return _Kept(
-        outcome=outcome,
-        table=_held(outcome.table, outcome.rows_out),
-        quarantines=tuple(
-            None
-            if step.quarantine is None
-            else _held(step.quarantine, step.result.rows_quarantined)
-            for step in outcome.steps
-        ),
-    )
+type _Stored = tuple[RecipeOutcome, Artifact, list[tuple[str, Artifact]]]

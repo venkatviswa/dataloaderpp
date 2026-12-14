@@ -82,32 +82,29 @@ class ProfileService:
         )
         if table is None or not is_table(table.step_version):
             raise ProfileNotATableError
-        content = self._workspaces.read_artifact(
-            workspace.id, table.id, active_client=active_client
-        )
         with self._store.database(workspace.folder) as con:
-            path = self._store.scratch(workspace.folder) / f"{new_id('prof')}.parquet"
-            try:
-                path.write_bytes(content)
-                profile = profile_table(con, path, options)
-            finally:
-                path.unlink(missing_ok=True)
-        payload = profile.model_dump_json().encode("utf-8")
-        artifact = parse_contract(
-            Artifact,
-            {
-                "id": new_id("art"),
-                "dataset_id": table.dataset_id,
-                "classification": Classification.DERIVED_RESTRICTED,
-                "sha256": hashlib.sha256(payload).hexdigest(),
-                "schema_hash": _SCHEMA_HASH,
-                "row_count": profile.rows,
-                "parent_id": table.id,
-                "step_version": STEP_VERSION,
-                "created_at": self._now(),
-            },
-        )
-        self._workspaces.add_artifact(workspace.id, artifact, payload, active_client=active_client)
+            path = self._workspaces.artifact_path(
+                workspace.id, table.id, active_client=active_client
+            )
+            profile = profile_table(con, path, options)
+            payload = profile.model_dump_json().encode("utf-8")
+            artifact = parse_contract(
+                Artifact,
+                {
+                    "id": new_id("art"),
+                    "dataset_id": table.dataset_id,
+                    "classification": Classification.DERIVED_RESTRICTED,
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                    "schema_hash": _SCHEMA_HASH,
+                    "row_count": profile.rows,
+                    "parent_id": table.id,
+                    "step_version": STEP_VERSION,
+                    "created_at": self._now(),
+                },
+            )
+            self._workspaces.add_artifact(
+                workspace.id, artifact, payload, active_client=active_client
+            )
         log_event(
             self._logger,
             logging.INFO,

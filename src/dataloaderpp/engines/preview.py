@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final
 
 import polars as pl
@@ -63,9 +64,10 @@ def _row_column(columns: list[str]) -> str:
     return name
 
 
-def load_table(content: bytes) -> TableFrame:
-    """Read a table artifact's Parquet bytes; every column but lineage becomes text."""
-    raw = pl.read_parquet(io.BytesIO(content))
+def load_table(content: bytes | Path) -> TableFrame:
+    """Read a table artifact, as Parquet bytes or its file read in place (INT-052); every
+    column but lineage becomes text."""
+    raw = pl.read_parquet(content if isinstance(content, Path) else io.BytesIO(content))
     columns = [c for c in raw.columns if c != LINEAGE_COLUMN]
     row = _row_column(raw.columns)
     if LINEAGE_COLUMN in raw.columns:

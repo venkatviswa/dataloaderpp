@@ -12,6 +12,8 @@ folder that disagrees (STO-06). Record data lives only inside the folder.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Final, Protocol
@@ -161,6 +163,23 @@ class ArtifactIntegrityError(DataLoaderError):
         super().__init__("The artifact's content does not match its checksum.")
 
 
+class ArtifactStagingError(DataLoaderError):
+    code = "artifact_staging"
+
+    def __init__(self) -> None:
+        super().__init__("A staged artifact file must be in the workspace's tmp folder.")
+
+
+@dataclass(frozen=True, slots=True)
+class StagedArtifact:
+    """An artifact whose file is written, in the workspace ``tmp/`` folder, but not stored
+    yet (INT-052). ``WorkspaceStore.commit`` checks it, moves it into ``artifacts/`` and
+    records it in one transaction with the records that name it."""
+
+    artifact: Artifact
+    path: Path
+
+
 # Ports
 
 
@@ -183,7 +202,13 @@ class WorkspaceStore(Protocol):
     def create(self, folder: str, state: WorkspaceState) -> None: ...
     def read_state(self, folder: str) -> WorkspaceState: ...
     def recover(self, folder: str) -> int: ...
-    def put_artifact(self, folder: str, artifact: Artifact, content: bytes) -> None: ...
+    def put_artifact(
+        self, folder: str, artifact: Artifact, content: bytes, records: Sequence[object] = ()
+    ) -> None: ...
+    def commit(
+        self, folder: str, staged: Sequence[StagedArtifact], records: Sequence[object] = ()
+    ) -> None: ...
+    def artifact_path(self, folder: str, artifact_id: str) -> Path: ...
     def list_artifacts(self, folder: str) -> list[Artifact]: ...
     def read_artifact(self, folder: str, artifact_id: str) -> bytes: ...
     def purge(self, folder: str) -> int: ...

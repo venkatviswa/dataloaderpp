@@ -45,6 +45,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "artifact_not_found": ExitCode.REFUSED,
     "artifact_exists": ExitCode.REFUSED,
     "artifact_integrity": ExitCode.REFUSED,
+    "artifact_staging": ExitCode.REFUSED,
     "csv_malformed": ExitCode.REFUSED,
     "csv_encoding": ExitCode.REFUSED,
     "csv_empty": ExitCode.REFUSED,
