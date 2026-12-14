@@ -4,7 +4,7 @@
 - **SPEC IDs:** ENV-01, ENV-02, ENV-03, ENV-04, ENV-05, ENV-06, ENV-07, ENV-08, ENV-10, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/02-environment-manager.md (mockup 02, approved by Venkat on Dec 14 as drawn)
 
 ## Why
@@ -97,11 +97,13 @@ Venkat approved mockup 02 on Dec 14 ("Good with mockups 02 and 03 too"). The lef
 
 ## Done when
 
-- [ ] The dock matches mockup 02's layout with every environment Not configured and Connect disabled
-- [ ] Filter keeps the parents of matches; expand and collapse all; the dock hides and comes back; width and expanded nodes restored on restart
-- [ ] Add, rename, edit and archive clients, families and environments, with the one-production rule shown before saving
-- [ ] Context actions only where ENV-04 allows them, with a reason on each disabled one
-- [ ] Production, archived and connection state shown as words, never color alone; every widget named and reachable by Tab under each skin
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The dock matches mockup 02's layout with every environment Not configured and Connect disabled
+- [x] Filter keeps the parents of matches; expand and collapse all; the dock hides and comes back; width and expanded nodes restored on restart
+- [x] Add, rename, edit and archive clients, families and environments, with the one-production rule shown before saving
+- [x] Context actions only where ENV-04 allows them, with a reason on each disabled one
+- [x] Production, archived and connection state shown as words, never color alone; every widget named and reachable by Tab under each skin
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+Owed: the Linux, Windows and macOS gate jobs once GitHub Actions runs again (`docs/delivery/ci-owed.md`), and Venkat's hand check on the real window.

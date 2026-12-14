@@ -1,10 +1,12 @@
 # INT-013 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 44e123b. Synthetic data only: clients, org families and environments named "Northwind", "Contoso Bank", "Sales", "PROD", "UAT" and the like, created in the tests over a throwaway data folder. No Salesforce call and no network.
 
 | File | What it shows |
 |---|---|
-| `red-run.md` | The failing test run before the change: test names and the failure line, pasted |
-| `gates.md` | Output summary of `scripts/check.sh` at the commit (each gate and its exit code) |
-| `screenshots/` | UI intents only: the screen with fake data next to its mockup |
-| `spike.md` | Spike intents only: what was tried, measured results, recommendation |
+| `red-run.md` | The failing test run before the code existed |
+| `gates.md` | Gate summary, the done-when checks and the review |
+
+## Screenshots
+
+`screenshots/` holds the window rendered offscreen under each skin (standard.png, dark.png, high_contrast.png, glass.png), with the Sales family expanded, UAT selected and its details in the context pane, PROD as source and UAT as target, for comparison with mockup 02.
