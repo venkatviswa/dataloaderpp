@@ -15,7 +15,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-009 | CSV import | EXP-01, §5.2 | 4012c54 | v0.2.0 (planned) | done |  |
 | INT-010 | XLSX import | EXP-01, T-06 | 2f39c35 | v0.2.0 (planned) | done | openpyxl added Dec 13 at Venkat's request. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-011 | Profiling engine | EXP-03–06 | 5e654ac | v0.2.0 (planned) | done |  |
-| INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | planned | Skins added Dec 14 (docs/planning/v0.5-queue.md): Standard, Dark, High contrast and Glass |
+| INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | — | v0.2.0 (planned) | in progress | Skins added Dec 14 (docs/planning/v0.5-queue.md): Standard, Dark, High contrast and Glass |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | — | v0.2.0 (planned) | planned | |
 | INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
 | INT-015 | Transform operations | PREP-01–03, PREP-05 | abd50fd | v0.2.0 (planned) | done |  |
