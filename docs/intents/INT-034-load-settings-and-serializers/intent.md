@@ -20,7 +20,7 @@ Before anything is sent, the user should know exactly how each value will be wri
   - `collections_headers()`: `Sforce-Auto-Assign` always (`FALSE`, `TRUE` or the rule ID) and `Sforce-Duplicate-Rule-Header` when asked for.
   - `bulk_job_properties()`: object, operation, external ID field, `columnDelimiter`, `lineEnding`, and `assignmentRuleId` for Case and Lead.
   - `Adapter` (Collections, Bulk 2.0) and `adapter_gaps()`: warnings when a setting cannot be honoured on Bulk 2.0 (duplicate-rule header, "active rule" without an ID, a rule ID on an object other than Case or Lead). INT-035's router shows them.
-  - Errors: `load_settings_invalid`, `time_zone_unknown`, `serialization_mapping_invalid`, `serialization_value_invalid`, `payload_column_excluded`, `reference_unsupported`, `row_too_large_for_job`.
+  - Errors: `load_settings_invalid`, `time_zone_unknown`, `serialization_mapping_invalid`, `serialization_table_invalid`, `serialization_value_invalid`, `payload_column_excluded`, `reference_unsupported`, `row_too_large_for_job`.
 - `src/dataloaderpp/engines/load_values.py` (new): the date and time rules, shared by preflight and the serializers. ISO dates always; `d/m/yyyy` or `m/d/yyyy` (with `/`, `.` or `-`) only when the date order says so. Date-times with `Z` or an offset become UTC `yyyy-MM-ddTHH:mm:ss.SSSZ`; a time without a zone is read in the source time zone, and a local time that happens twice or never (DST) is flagged, never guessed. An unknown zone name is refused.
 - `src/dataloaderpp/engines/serialization.py` (new):
   - `collections_batches(table, mapping, describe, settings)`: JSON bodies of up to the batch size (`allOrNone` and `attributes.type` always present), or the IDs of each delete batch, each with the lineage numbers of its records in order.
@@ -58,7 +58,7 @@ Before anything is sent, the user should know exactly how each value will be wri
 
 ## Open questions
 
-- [ ] Whether Bulk 2.0 accepts a polymorphic parent key in CSV, and its exact header form: TBC in the M4 spike; until then it is refused on Bulk and works on Collections.
+- [x] Whether Bulk 2.0 accepts a polymorphic parent key in CSV, and its exact header form: left to the M4 spike. Until then it is refused on Bulk 2.0 (`reference_unsupported`) and works on Collections, which states the parent type in the record.
 
 ## Files that change
 
@@ -77,7 +77,9 @@ Before anything is sent, the user should know exactly how each value will be wri
 
 ## Departures
 
-- None.
+- `.gitattributes`: new; the golden CSV files are compared byte for byte, so Git must never convert their line endings, which it would on a Windows checkout.
+- `serialization_table_invalid` was added to the error list: a table without the lineage column first is refused, as preflight does.
+- Three refusals were added while building, each with a test: a text value of exactly `#N/A` on Bulk 2.0 (`looks_like_null`, since Bulk would read it as "clear the field"), a blank Id or upsert key (`key_blank`), and a lookup by a parent's key marked to clear (clear the Id field instead; how Bulk would read a null under a relationship column is not documented).
 
 ## Tests first
 
@@ -91,10 +93,10 @@ Before anything is sent, the user should know exactly how each value will be wri
 
 ## Done when
 
-- [ ] Golden files pin a Collections insert, a Collections update with clears, a Bulk upsert with a lookup reference, a pipe and CRLF Bulk insert and a Bulk delete
-- [ ] Every setting is in the plan as a `load.` pair and survives the round trip; changing one changes the plan hash
-- [ ] A local time that happens twice or never is flagged in preflight and refused by the serializers
-- [ ] A value longer than its field is refused, never cut
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Golden files pin a Collections insert, a Collections update with clears, a Bulk upsert with a lookup reference, a pipe and CRLF Bulk insert and a Bulk delete
+- [x] Every setting is in the plan as a `load.` pair and survives the round trip; changing one changes the plan hash
+- [x] A local time that happens twice or never is flagged in preflight and refused by the serializers
+- [x] A value longer than its field is refused, never cut
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
