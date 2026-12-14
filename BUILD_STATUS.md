@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 40 of 53
-- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
+- **MVP intents done:** 41 of 53
+- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-020, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
 - **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013, INT-014, INT-018, INT-052, INT-053
 
 ## 0.1.0 Foundation (7 of 8 done)
@@ -44,11 +44,11 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 16 | INT-052 Safe artifact writes, memory and wide profiling | Done | 2026-12-14 | e21ec9b |  |
 | 17 | INT-053 Streaming recipe runs, import spill and memory guard | Done | 2026-12-14 | dbeb87f |  |
 
-## 0.3.0 Connected read (6 of 13 done)
+## 0.3.0 Connected read (7 of 13 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
-| 1 | INT-020 Connection profiles and keyring | Not started |  |  | DEC-14 decided Dec 14: B1 to B5 kept as written |
+| 1 | INT-020 Connection profiles and keyring | Done | 2026-12-14 | bb9aa55 |  |
 | 2 | INT-021 Delegated `sf` CLI sign-in | Not started |  |  | INT-003 evidence |
 | 3 | INT-024 Schema service | Done | 2026-12-13 | 1a2fa4c |  |
 | 4 | INT-026 Mapping engine | Done | 2026-12-13 | d38025b |  |
