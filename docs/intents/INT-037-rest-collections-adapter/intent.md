@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.3 (REST sObject Collections), LDS-05 (up to 200 records per request), LDS-02 (assignment and duplicate rule headers), §11.2 (job states), §11.3 (outcomes: committed, failed, rolled back, unprocessed, unknown), T-09 (no duplicate writes after a timeout)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -80,7 +80,7 @@ Small loads go through REST sObject Collections: up to 200 records per request, 
 
 ## Departures
 
-- None yet.
+- None.
 
 ## Tests first
 
