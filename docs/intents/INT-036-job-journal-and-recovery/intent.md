@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.2 (durable job state and cancellation), §11.4 (recovery), T-09 (duplicate writes after a crash or timeout), §18.2 (interim storage rule before DEC-04)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
