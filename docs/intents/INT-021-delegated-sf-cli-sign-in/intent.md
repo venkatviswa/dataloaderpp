@@ -5,7 +5,7 @@
 - **ADRs touched:** none (ADR-009 already says delegated `sf` tokens stay in memory and every method ends in CON-04 verification and leaf binding)
 - **Size:** two to three days part-time, one commit for the code, one for the docs
 - **Status:** in progress
-- **Mockup:** none (CLI only; the Environment Manager's connect and verify actions are INT-023, mockup 04)
+- **Mockup:** none
 
 ## Why
 
