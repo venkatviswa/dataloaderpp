@@ -5,7 +5,7 @@
 - **ADRs touched:** none (ADR-013 cross-org translation is followed as written)
 - **Size:** two to three days part-time, one commit for the code, one for the docs
 - **Status:** done
-- **Mockup:** none (the Mapping screen shows these results in INT-031)
+- **Mockup:** none
 
 ## Why
 
