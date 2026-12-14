@@ -22,7 +22,9 @@ import typer
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import (
+    LoadServices,
     OfflineServices,
+    load_services,
     offline_services,
     registry_service,
     workspace_services,
@@ -153,6 +155,18 @@ def offline(
 ) -> Iterator[tuple[OfflineServices, Workspace, str | None]]:
     """Every offline service, the workspace the options name and its client ID."""
     with offline_services(state_of(ctx).environ) as services:
+        client_id = scope_of(services.registry, client_ref, unassigned)
+        workspace = find_workspace(services.workspaces, workspace_ref, client_id)
+        yield services, workspace, client_id
+
+
+@contextmanager
+def loader(
+    ctx: typer.Context, workspace_ref: str, client_ref: str | None, unassigned: bool
+) -> Iterator[tuple[LoadServices, Workspace, str | None]]:
+    """The plan, job and reconcile services, the workspace the options name and its
+    client ID (INT-045). Archived workspaces are found by ID so they can still be read."""
+    with load_services(state_of(ctx).environ) as services:
         client_id = scope_of(services.registry, client_ref, unassigned)
         workspace = find_workspace(services.workspaces, workspace_ref, client_id)
         yield services, workspace, client_id

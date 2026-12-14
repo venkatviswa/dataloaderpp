@@ -27,7 +27,9 @@ from dataloaderpp.cli.commands import (
     environments,
     exports,
     imports,
+    jobs,
     mapping,
+    plans,
     profiles,
     recipes,
     sheets,
@@ -112,6 +114,8 @@ def build_app() -> typer.Typer:
     app.command("diff")(diffs.diff)
     app.command("export")(exports.export)
     app.command("advise")(advise.advise)
+    app.add_typer(plans.app, name="plan")
+    app.add_typer(jobs.app, name="job")
     return app
 
 

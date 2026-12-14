@@ -1,0 +1,207 @@
+"""INT-045: `dlpp job list`, `show`, `errors` and `retry` (CLI-07, §11.3). Errors and
+retry read the stored result files of an ended job; a Bulk job needs its upload rebuilt
+from the connected schema, so both refuse it until connecting lands (INT-023)."""
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import tests.plan_setup as plan_setup
+from dataloaderpp.cli.exit_codes import ExitCode
+from dataloaderpp.cli.main import main
+from dataloaderpp.core.journal import JobApi
+from tests.unit.test_collections_run import committed, failed, rolled_back
+from tests.unit.test_reconcile_service import FIVE, Setup
+
+SCOPE = ["--workspace", "Q4", "--client", "Acme"]
+
+
+class Cli:
+    def __init__(self, setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:
+        self.setup = setup
+        self.capsys = capsys
+        self.env = {"DLPP_DATA_DIR": str(setup.tmp_path / "data")}
+
+    def run(self, *args: str) -> tuple[int, str, str]:
+        code = main(list(args), environ=self.env)
+        out = self.capsys.readouterr()
+        return code, out.out, out.err
+
+    def json(self, *args: str, code: int = 0) -> dict[str, Any]:
+        returned, out, _ = self.run("--json", *args)
+        assert returned == code, out
+        doc: dict[str, Any] = json.loads(out)
+        return doc
+
+    def mixed(self) -> str:
+        return self.setup.collections_job(
+            (committed(1), committed(2)), (failed(3), rolled_back(4)), (committed(5),)
+        )
+
+
+@pytest.fixture
+def cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Iterator[Cli]:
+    monkeypatch.setattr(plan_setup, "CSV", FIVE)
+    setup = Setup(tmp_path)
+    yield Cli(setup, capsys)
+    setup.close()
+
+
+# list and show
+
+
+def test_list_in_text_and_json(cli: Cli) -> None:
+    job_id = cli.mixed()
+    code, out, _ = cli.run("job", "list", *SCOPE)
+    assert code == 0
+    assert job_id in out
+    assert "Partial" in out
+    jobs = cli.json("job", "list", *SCOPE)["result"]["jobs"]
+    assert [j["id"] for j in jobs] == [job_id]
+    assert jobs[0]["state"] == "Partial"
+    assert jobs[0]["api"] == JobApi.REST_COLLECTIONS.value
+    assert jobs[0]["plan_id"] == cli.setup.plan.id
+
+
+def test_list_with_no_jobs(cli: Cli) -> None:
+    code, out, _ = cli.run("job", "list", *SCOPE)
+    assert code == 0
+    assert "No jobs" in out
+
+
+def test_show_in_text_and_json(cli: Cli) -> None:
+    job_id = cli.mixed()
+    code, out, _ = cli.run("job", "show", job_id, *SCOPE)
+    assert code == 0
+    assert "Partial" in out
+    assert "3 succeeded" in out
+    result = cli.json("job", "show", job_id, *SCOPE)["result"]
+    assert result["job"]["id"] == job_id
+    assert result["job"]["state"] == "Partial"
+    assert result["job"]["succeeded"] == 3
+    assert result["header"]["expected"] == 5
+    assert {r["kind"] for r in result["results"]} >= {"success", "failure"}
+    assert [e["seq"] for e in result["events"]] == list(range(1, len(result["events"]) + 1))
+
+
+def test_an_unknown_job_is_refused(cli: Cli) -> None:
+    doc = cli.json("job", "show", "job_" + "0" * 32, *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "job_not_found"
+
+
+# errors
+
+
+def test_errors_in_text_and_json(cli: Cli) -> None:
+    job_id = cli.mixed()
+    code, out, _ = cli.run("job", "errors", job_id, *SCOPE)
+    assert code == 0
+    assert "REQUIRED_FIELD_MISSING" in out
+    assert "LastName" in out
+    assert "3 committed" in out
+    result = cli.json("job", "errors", job_id, *SCOPE)["result"]
+    assert result["outcomes"]["committed"] == 3
+    assert result["outcomes"]["failed"] == 1
+    assert result["outcomes"]["rolled_back"] == 1
+    groups = result["groups"]
+    assert {
+        "field": "LastName",
+        "code": "REQUIRED_FIELD_MISSING",
+        "rows": 1,
+        "first_rows": [3],
+    } in (groups)
+
+
+def test_errors_of_a_clean_job(cli: Cli) -> None:
+    job_id = cli.setup.collections_job(
+        (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
+    )
+    code, out, _ = cli.run("job", "errors", job_id, *SCOPE)
+    assert code == 0
+    assert "No errors" in out
+    assert cli.json("job", "errors", job_id, *SCOPE)["result"]["groups"] == []
+
+
+def test_errors_of_a_job_that_has_not_ended(cli: Cli) -> None:
+    job_id = cli.setup.start(JobApi.REST_COLLECTIONS)
+    doc = cli.json("job", "errors", job_id, *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "reconcile_job_not_ended"
+
+
+# retry
+
+
+def test_retry_makes_a_table_of_the_safe_rows(cli: Cli) -> None:
+    job_id = cli.mixed()
+    code, out, _ = cli.run("job", "retry", job_id, *SCOPE)
+    assert code == 0
+    assert "2 rows" in out
+    assert "new plan" in out
+    result = cli.json("job", "retry", job_id, *SCOPE)["result"]
+    assert result["rows"] == 2
+    assert result["artifact_id"].startswith("art_")
+    assert result["retried"] == [3, 4]
+    assert {(h["row"], h["reason"]) for h in result["held"]} == {
+        (1, "committed"),
+        (2, "committed"),
+        (5, "committed"),
+    }
+
+
+def test_retry_with_codes_holds_other_failures(cli: Cli) -> None:
+    job_id = cli.mixed()
+    result = cli.json("job", "retry", job_id, *SCOPE, "--code", "DUPLICATE_VALUE")["result"]
+    assert result["retried"] == [4]
+    assert (3, "other_code") in {(h["row"], h["reason"]) for h in result["held"]}
+    result = cli.json(
+        "job", "retry", job_id, *SCOPE, "--code", "REQUIRED_FIELD_MISSING", "--code", "X"
+    )["result"]
+    assert result["retried"] == [3, 4]
+
+
+def test_nothing_to_retry_is_refused(cli: Cli) -> None:
+    job_id = cli.setup.collections_job(
+        (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
+    )
+    doc = cli.json("job", "retry", job_id, *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "reconcile_nothing_to_retry"
+
+
+# Bulk jobs wait on connecting
+
+
+@pytest.mark.parametrize("command", ["errors", "retry"])
+def test_a_bulk_job_needs_a_connection(cli: Cli, command: str) -> None:
+    job_id = cli.setup.bulk_job()
+    code, _, err = cli.run("job", command, job_id, *SCOPE)
+    assert code == ExitCode.REFUSED
+    assert "Bulk" in err
+    doc = cli.json("job", command, job_id, *SCOPE, code=ExitCode.REFUSED)
+    assert doc["error"] == "connection_needed"
+
+
+def test_a_bulk_job_can_be_listed_and_shown(cli: Cli) -> None:
+    job_id = cli.setup.bulk_job()
+    code, out, _ = cli.run("job", "show", job_id, *SCOPE)
+    assert code == 0
+    assert "Salesforce job:" in out
+    assert cli.json("job", "show", job_id, *SCOPE)["result"]["header"]["api"] == (
+        JobApi.BULK_INGEST.value
+    )
+
+
+def test_job_output_holds_no_record_value(cli: Cli) -> None:
+    job_id = cli.mixed()
+    for command in ("show", "errors", "retry"):
+        for output in ([], ["--json"]):
+            _, out, err = cli.run(*output, "job", command, job_id, *SCOPE)
+            for line in FIVE.decode().splitlines()[1:]:
+                for cell in line.split(","):
+                    if len(cell) > 2:
+                        assert cell not in out + err
+            assert "synthetic message" not in out + err

@@ -13,6 +13,8 @@ from dataloaderpp.application.diffs import DiffService
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
+from dataloaderpp.application.jobs import JobService, ReconcileService
+from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.transforms import TransformService
@@ -157,4 +159,35 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             recipes=RecipeService(workspaces, files),
             exports=ExportService(workspaces, files),
             diffs=DiffService(workspaces, files),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class LoadServices:
+    """The plan, job and reconcile services over one registry connection, for `dlpp plan`
+    and `dlpp job` (INT-045)."""
+
+    registry: RegistryService
+    workspaces: WorkspaceService
+    plans: PlanService
+    jobs: JobService
+    reconciler: ReconcileService
+
+
+@contextmanager
+def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServices]:
+    """Open the registry once and yield the loader's offline services; closes on exit."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        registry = RegistryService(store)
+        files = FileWorkspaceStore(data_dir(env))
+        workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        plans = PlanService(workspaces, registry, files)
+        jobs = JobService(workspaces, plans, files)
+        yield LoadServices(
+            registry=registry,
+            workspaces=workspaces,
+            plans=plans,
+            jobs=jobs,
+            reconciler=ReconcileService(jobs, plans, workspaces, files),
         )
