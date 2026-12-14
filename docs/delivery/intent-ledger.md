@@ -55,3 +55,4 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-049 | Packaged smoke and headless CLI journey | GUI-06, GUI-07, CLI-15, CLI-16, CLI-17, AC-39, AC-40 | — | v0.4.0 (planned) | planned | Added in SPEC v0.6 round 2 |
 | INT-050 | Offline CLI commands | CLI-02, CLI-07, CLI-08, CLI-15, AC-32 (offline) | 0845f44 | v0.2.0 (planned) | done | Split from INT-019 on Dec 13. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-051 | Delimiter guess and Parquet import | EXP-01, EXP-07 | d2febc7 | v0.2.0 (planned) | done | Added Dec 13 at Venkat's request; Parquet import pulled from V1 into the MVP. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
+| INT-052 | Safe artifact writes, memory and wide profiling | STO-06, STO-07, EXP-05, §14 | — | v0.2.0 (planned) | planned | Added Dec 14 from an outside code review (Venkat: "Go with that"); before 0.2.0 closes |
