@@ -21,6 +21,7 @@ import typer
 
 from dataloaderpp.bootstrap import build_cli_services
 from dataloaderpp.cli.commands import (
+    advise,
     clients,
     diffs,
     environments,
@@ -110,6 +111,7 @@ def build_app() -> typer.Typer:
     app.command("validate")(validate.validate)
     app.command("diff")(diffs.diff)
     app.command("export")(exports.export)
+    app.command("advise")(advise.advise)
     return app
 
 

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "objects": [
+    {"name": "Account", "operation": "upsert", "records": 1200},
+    {"name": "Contact", "operation": "insert", "records": 30000}
+  ],
+  "relationships": [
+    {"child": "Contact", "field": "AccountId", "parent": "Account"}
+  ],
+  "external_ids": [
+    {"object": "Account", "field": "Legacy_Key__c", "unique": true}
+  ]
+}

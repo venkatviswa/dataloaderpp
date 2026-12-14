@@ -91,6 +91,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "limits_fetch_failed": ExitCode.REFUSED,
     "budget_blocked": ExitCode.BUDGET_BLOCKED,
     "budget_dropped": ExitCode.BUDGET_BLOCKED,
+    "scenario_too_large": ExitCode.REFUSED,
+    "advice_target_exists": ExitCode.REFUSED,
     "recipe_not_found": ExitCode.REFUSED,
     "recipe_step_not_found": ExitCode.REFUSED,
     "recipe_step_exists": ExitCode.REFUSED,

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "objects": [
+    {"name": "Contact", "operation": "insert", "records": 500, "counted": "measured"},
+    {"name": "Account", "operation": "insert", "records": 200}
+  ],
+  "relationships": [
+    {"child": "Contact", "field": "AccountId", "parent": "Account"}
+  ],
+  "external_ids": [
+    {"object": "Account", "field": "Legacy_Key__c", "unique": true}
+  ]
+}
