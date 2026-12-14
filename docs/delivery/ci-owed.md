@@ -38,3 +38,4 @@ without a run as owing CI.
 | INT-014 | 2026-12-14 | 1e33fde | |
 | INT-018 | 2026-12-14 | 7321335 | |
 | Review fix (INT-009, 010, 015, 017, 018, 051) | 2026-12-14 | 382c47d | |
+| INT-018 addition: Import recipe | 2026-12-14 | 28088f3 | |

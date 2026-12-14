@@ -90,7 +90,7 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 - The preview's counts read "N rows changed", "N errors", "N left alone" and, when the step removes rows, "N removed".
 - `DiffRow.kept` added, so a row a step removes or sets aside shows as such.
 - Re-import from the Data page stays disabled with a new reason (`REIMPORT_REASON`); the null and blank labels moved to `ui/data_view.py`, shared by both pages.
-- The engine's survivor picks use the internal column names `__dlpp_pick`, `__dlpp_picked` and `__dlpp_variant:<n>`; reserving the whole `__dlpp_` prefix is the next fix from the outside review.
+- The engine's survivor picks use the internal column names `__dlpp_pick`, `__dlpp_picked` and `__dlpp_variant:<n>`; the whole `__dlpp_` prefix was reserved in the Dec 14 review fix (382c47d).
 
 ## Tests first
 
@@ -117,3 +117,14 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
 Closed on local checks. Owed: the Linux, Windows and macOS CI run (GitHub Actions is stopped, `docs/delivery/ci-owed.md`) and Venkat's hand check of the real window under each skin.
+
+## Addition: Import recipe (Dec 14)
+
+Venkat approved on Dec 14 ("Yes, add Import"), recorded here as scope added to INT-018 rather than a new intent. Code commit 28088f3.
+
+- An Import… button beside the recipe choice reads a `.json` recipe file of at most 1 MB, the same limit and parser (`parse_recipe`) as `dlpp validate`. Nothing in the file is run and no network call is made.
+- A file that is not a usable recipe (not JSON, not an object, an unknown step, a reserved column name, too large) is refused with the parser's message; no value from the file is echoed and nothing is saved.
+- A valid recipe is saved in the workspace's recipes and opened in the editor, ready to preview and replay.
+- Importing the same recipe again opens the saved one. A different recipe with the same name is saved beside it as "<name> (imported)", then "(imported 2)" and so on.
+- Tests: `tests/unit/test_ui_prepare_view.py` (import, no workspace, five bad files, re-import, same name) and `tests/gui/test_prepare_page.py` (`test_import_recipe_loads_a_shared_file`). Red run: 10 failed, 27 passed before the code. Full gate after: 10 of 11 (the dependency audit cannot reach api.osv.dev), 3,495 passed, 2 skipped.
+- Files: `src/dataloaderpp/ui/prepare_view.py`, `src/dataloaderpp/ui/prepare_page.py`, the two test files, and the screenshots in `evidence/screenshots/`.
