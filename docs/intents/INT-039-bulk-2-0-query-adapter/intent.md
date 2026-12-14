@@ -66,7 +66,7 @@ A large export ("all 400,000 contacts with their account keys") is too big for R
 
 ## Departures
 
-- None.
+- `src/dataloaderpp/application/bulk_query/service.py`: takes `WorkspaceService` as well as `ImportService`, because the archived-workspace check runs before the job is created.
 
 ## Tests first
 
