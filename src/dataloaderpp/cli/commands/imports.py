@@ -80,7 +80,10 @@ def import_file(
     ] = AUTO,
     quote: Annotated[str, typer.Option("--quote", help="CSV: one character.")] = '"',
     encoding: Annotated[
-        str, typer.Option("--encoding", help="CSV: utf-8, utf-16 or latin-1.")
+        str,
+        typer.Option(
+            "--encoding", help="CSV: utf-8 (default, recommended), utf-16, cp1252 or latin-1."
+        ),
     ] = "utf-8",
     no_header: Annotated[
         bool, typer.Option("--no-header", help="The first line or row is data, not names.")

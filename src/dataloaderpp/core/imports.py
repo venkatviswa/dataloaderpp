@@ -28,7 +28,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Artifact, Count, EntityId, Sha256
 
-Encoding = Literal["utf-8", "utf-16", "latin-1"]
+Encoding = Literal["utf-8", "utf-16", "cp1252", "latin-1"]
 MAX_XLSX_UNCOMPRESSED: Final = 1024 * 1024 * 1024
 MAX_XLSX_ENTRIES: Final = 10_000
 MAX_PARQUET_UNCOMPRESSED: Final = 1024 * 1024 * 1024
@@ -141,7 +141,10 @@ class CsvEncodingError(DataLoaderError):
 
     def __init__(self, encoding: str) -> None:
         self.encoding = encoding
-        super().__init__(f"The file is not valid {encoding}; choose another encoding.")
+        super().__init__(
+            f"The file is not valid {encoding}; choose another encoding. "
+            "Files saved as CSV by Excel on Windows are often cp1252."
+        )
 
 
 class CsvEmptyError(DataLoaderError):

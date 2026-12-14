@@ -90,9 +90,11 @@ MVP target objects for acceptance runs (synthetic data): Account, Contact, Lead,
 
 | Format | MVP | V1 |
 |---|---|---|
-| CSV (encoding and delimiter controls) | Yes | Yes |
+| CSV (encoding and delimiter controls; UTF-8, UTF-16, cp1252, Latin-1) | Yes | Yes |
 | XLSX (read-only, no macros) | Yes | Yes |
 | Parquet | No | Yes |
 | Data Loader `.sdl` mapping | Yes (VAL-09) | Yes |
 | Excel mapping template | Yes (VAL-10) | Yes |
 | Data Loader settings import | No | Yes (LDS-09) |
+
+UTF-8 is recommended and is the default. Data in any language is fine. The app's own text is English only in V1.

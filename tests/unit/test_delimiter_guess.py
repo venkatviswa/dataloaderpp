@@ -121,6 +121,17 @@ def test_utf16_and_latin1(tmp_path: Path) -> None:
     assert _guess(tmp_path, "a|b\nä|ö\n".encode("latin-1"), encoding="latin-1").delimiter == "|"
 
 
+def test_cp1252(tmp_path: Path) -> None:
+    content = "Name;Price\n\u201cAnn\u201d;\u20ac5\n".encode("cp1252")
+    guess = _guess(tmp_path, content, encoding="cp1252")
+    assert guess == DelimiterGuess(delimiter=";", consistent=True, records_checked=2)
+
+
+def test_cp1252_bytes_it_does_not_define_refused(tmp_path: Path) -> None:
+    with pytest.raises(CsvEncodingError):
+        _guess(tmp_path, b"a;b\n\x81;x\n", encoding="cp1252")
+
+
 def test_byte_order_mark_ignored(tmp_path: Path) -> None:
     guess = _guess(tmp_path, b"\xef\xbb\xbfa\tb\n1\t2\n")
     assert guess == DelimiterGuess(delimiter="\t", consistent=True, records_checked=2)

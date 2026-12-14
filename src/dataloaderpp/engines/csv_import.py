@@ -5,10 +5,16 @@ sit inside the workspace's ``tmp/`` or ``artifacts/``. Every column is read as t
 unquoted empty field becomes null and a quoted empty field an empty string. The table gets
 a lineage column, 1, 2, 3 … in file order. DuckDB's own error text quotes the offending
 line, so it never leaves this module: callers see line numbers and reason codes only.
+
+DuckDB reads UTF-8, UTF-16 and Latin-1 itself. A cp1252 file (Excel's Windows "CSV") is
+first decoded in Python and written as UTF-8 beside ``target``, then read from there; the
+copy is deleted when the parse ends. Lines keep their numbers, since cp1252 has one byte per
+character and the line breaks are unchanged.
 """
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import re
@@ -48,7 +54,27 @@ def _literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-_PYTHON_CODEC: Final = {"utf-8": "utf-8-sig", "utf-16": "utf-16", "latin-1": "latin-1"}
+_PYTHON_CODEC: Final = {
+    "utf-8": "utf-8-sig",
+    "utf-16": "utf-16",
+    "cp1252": "cp1252",
+    "latin-1": "latin-1",
+}
+_TRANSCODED: Final = frozenset({"cp1252"})
+_CHUNK: Final = 1 << 20
+
+
+def _transcode(source: Path, target: Path, encoding: str) -> None:
+    """Write ``source``, decoded from ``encoding``, to ``target`` as UTF-8, a chunk at a time."""
+    decoder = codecs.getincrementaldecoder(encoding)()
+    try:
+        with source.open("rb") as raw, target.open("w", encoding="utf-8", newline="") as out:
+            while chunk := raw.read(_CHUNK):
+                out.write(decoder.decode(chunk))
+            out.write(decoder.decode(b"", final=True))
+    except UnicodeDecodeError:
+        target.unlink(missing_ok=True)
+        raise CsvEncodingError(encoding) from None
 
 
 def _header(source: Path, options: CsvOptions) -> tuple[str, ...]:
@@ -71,7 +97,7 @@ def _header(source: Path, options: CsvOptions) -> tuple[str, ...]:
     return tuple(f"column{index}" for index in range(len(first)))
 
 
-def _read_csv(source: Path, options: CsvOptions, columns: tuple[str, ...]) -> str:
+def _read_csv(source: Path, options: CsvOptions, columns: tuple[str, ...], encoding: str) -> str:
     types = ", ".join(f"{_literal(name)}: 'VARCHAR'" for name in columns)
     settings = ", ".join(
         (
@@ -83,7 +109,7 @@ def _read_csv(source: Path, options: CsvOptions, columns: tuple[str, ...]) -> st
             f"delim = {_literal(options.delimiter)}",
             f"quote = {_literal(options.quote)}",
             f"escape = {_literal(options.quote)}",
-            f"encoding = {_literal(options.encoding)}",
+            f"encoding = {_literal(encoding)}",
             "strict_mode = true",
             "null_padding = false",
             "ignore_errors = true",
@@ -132,7 +158,11 @@ def parse_csv(
     header = _header(source, options)
     if any(is_reserved_name(name) for name in header):
         raise CsvReservedColumnError
-    query = f"SELECT * FROM {_read_csv(source, options, header)}"  # noqa: S608 - names are quoted literals
+    readable, encoding = source, options.encoding
+    if options.encoding in _TRANSCODED:
+        readable, encoding = target.with_name(f"{target.name}.utf8.csv"), "utf-8"
+        _transcode(source, readable, options.encoding)
+    query = f"SELECT * FROM {_read_csv(readable, options, header, encoding)}"  # noqa: S608 - names are quoted literals
     try:
         con.execute(f"CREATE OR REPLACE TEMP TABLE {_TABLE} AS {query}")
         rejected = _rejected(con)
@@ -152,4 +182,6 @@ def parse_csv(
         raise
     finally:
         _drop(con)
+        if readable != source:
+            readable.unlink(missing_ok=True)
     return ParsedCsv(rows=int(counted[0]) if counted else 0, columns=columns, rejected=rejected)

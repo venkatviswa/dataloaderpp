@@ -66,6 +66,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 - Artifact files and the record that names them are now kept in one step (INT-052): files are written to the workspace's `tmp/` folder first and moved in only when the whole step commits, and opening a workspace removes any file a crash left behind. Engines read stored tables in place instead of copying them into memory, and exports stream to the file. A 1M x 300 CSV now imports on a 16 GB machine; recipe runs on tables this large still need more memory (Known issues).
 - Profiling a wide table holds far less memory (INT-052): about 2.6 GB instead of 9 GB for 1M rows x 300 columns, and about 35% faster at light depth.
+- CSV import now reads cp1252, the encoding Excel uses for CSV on Windows, so curly quotes, dashes and the euro sign come through; Latin-1 refuses those characters. UTF-8 stays the default and the recommended choice, and a UTF-8 byte order mark is never part of the first column name. Data can be in any language; the app's own text is English only in V1. The import-defaults encoding preference now offers the same four encodings as the importer (utf-8, utf-16, cp1252, latin-1); a stored `utf-8-sig` reads as utf-8.
 - `dlpp import` guesses a CSV's delimiter by default (INT-051); before, it assumed a comma unless `--delimiter` was given. Comma files import as before.
 
 ### Fixed

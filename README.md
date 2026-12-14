@@ -24,6 +24,8 @@ uv run dlpp --help           # command line
 
 Requirements: Python 3.14, uv, Windows 11 x64 or macOS on Apple Silicon. Connected features need a Salesforce org you are allowed to use and either the Salesforce CLI (`sf`) signed in to it or an External Client App installed by its admin.
 
+Files: CSV, Excel (.xlsx) and Parquet. For CSV, UTF-8 is recommended and is the default; UTF-16, cp1252 (Excel's Windows CSV) and Latin-1 also work. Data in any language is fine; the app's own text is English only in V1.
+
 Built with Python 3.14, PySide6, Polars and DuckDB (details in [ARCHITECTURE](docs/ARCHITECTURE.md#tech-stack)).
 
 ## Docs map

@@ -10,6 +10,7 @@ from dataloaderpp.core.preferences import (
     SCHEMA_VERSION,
     SETTING_KEYS,
     Delimiter,
+    Encoding,
     InvalidSettingError,
     OutputFormat,
     Preferences,
@@ -34,6 +35,7 @@ def test_defaults() -> None:
     assert prefs.grid.page_size == 500
     assert prefs.import_defaults.delimiter is Delimiter.COMMA
     assert prefs.import_defaults.header_row is True
+    assert prefs.import_defaults.encoding is Encoding.UTF8
     assert prefs.window.geometry is None
     assert prefs.cli.output is OutputFormat.TEXT
 
@@ -229,3 +231,31 @@ def test_with_setting_returns_a_validated_copy() -> None:
     assert got.source is SettingSource.FILE
     with pytest.raises(InvalidSettingError):
         prefs.with_setting("grid.page_size", 1)
+
+
+def test_preference_encodings_match_the_importer() -> None:
+    from typing import get_args
+
+    from dataloaderpp.core.imports import Encoding as ImportEncoding
+
+    assert [member.value for member in Encoding] == list(get_args(ImportEncoding))
+
+
+def test_a_stored_utf8_sig_encoding_reads_as_utf8() -> None:
+    prefs = parse_contract(Preferences, {"import_defaults": {"encoding": "utf-8-sig"}})
+    assert prefs.import_defaults.encoding is Encoding.UTF8
+
+
+def test_unknown_encoding_refused() -> None:
+    with pytest.raises(ContractError):
+        parse_contract(Preferences, {"import_defaults": {"encoding": "utf-32"}})
+
+
+def test_utf8_sig_from_the_environment_reads_as_utf8() -> None:
+    resolved = resolve_setting(
+        "import_defaults.encoding",
+        option=None,
+        environ={environment_variable("import_defaults.encoding"): "utf-8-sig"},
+        preferences=Preferences(),
+    )
+    assert resolved.value is Encoding.UTF8

@@ -88,6 +88,73 @@ def test_latin1_and_utf16(con, tmp_path: Path) -> None:  # type: ignore[no-untyp
     assert wide["Name"].to_list() == ["Zoë"]
 
 
+def test_cp1252_reads_euro_and_curly_quotes(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    content = "Name;Price\n\u201cAnn\u201d \u2013 caf\u00e9;\u20ac5\n".encode("cp1252")
+    parsed, table = _parse(con, tmp_path, content, encoding="cp1252", delimiter=";")
+    assert parsed.rows == 1
+    assert table["Name"].to_list() == ["\u201cAnn\u201d \u2013 caf\u00e9"]
+    assert table["Price"].to_list() == ["\u20ac5"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["in.csv", "out.parquet"]
+
+
+def test_cp1252_header_and_rejected_lines_keep_their_numbers(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    content = "Caf\u00e9,Pr\u00eex\n\u20ac1,a\n\u20ac2,b,extra\n\u20ac3,c\n".encode("cp1252")
+    parsed, table = _parse(con, tmp_path, content, encoding="cp1252", skip_malformed=True)
+    assert parsed.columns == ("Caf\u00e9", "Pr\u00eex")
+    assert table["Caf\u00e9"].to_list() == ["\u20ac1", "\u20ac3"]
+    assert [line.line for line in parsed.rejected] == [3]
+
+
+def test_windows_quotes_and_euro_need_cp1252_not_latin1(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    content = b"Price\n\x93a\x94 \x80 5\n"
+    with pytest.raises(CsvEncodingError) as caught:
+        _parse(con, tmp_path, content, encoding="latin-1")
+    assert "cp1252" in caught.value.message
+    other = tmp_path / "b"
+    other.mkdir()
+    _, windows = _parse(con, other, content, encoding="cp1252")
+    assert windows["Price"].to_list() == ["\u201ca\u201d \u20ac 5"]
+
+
+@pytest.mark.parametrize("byte", [b"\x81", b"\x8d", b"\x8f", b"\x90", b"\x9d"])
+def test_bytes_cp1252_does_not_define_are_refused(con, tmp_path: Path, byte: bytes) -> None:  # type: ignore[no-untyped-def]
+    content = b"Name\n" + SECRETISH.encode() + byte + b"\n"
+    with pytest.raises(CsvEncodingError) as caught:
+        _parse(con, tmp_path, content, encoding="cp1252")
+    assert caught.value.code == "csv_encoding"
+    assert SECRETISH not in caught.value.message
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["in.csv"]
+
+
+def test_cp1252_in_a_header_with_bytes_it_does_not_define_is_refused(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(CsvEncodingError):
+        _parse(con, tmp_path, b"Na\x81me\nx\n", encoding="cp1252")
+
+
+def test_utf8_byte_order_mark_is_not_part_of_the_first_name(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    parsed, table = _parse(con, tmp_path, "\ufeffName,City\nJos\u00e9,S\u00e3o Paulo\n".encode())
+    assert parsed.columns == ("Name", "City")
+    assert table["Name"].to_list() == ["Jos\u00e9"]
+    assert table["City"].to_list() == ["S\u00e3o Paulo"]
+
+
+def test_utf8_byte_order_mark_without_a_header(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    _, table = _parse(con, tmp_path, "\ufeffJos\u00e9,1\n".encode(), header=False)
+    assert table["column0"].to_list() == ["Jos\u00e9"]
+
+
+def test_any_language_reads_in_utf8(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    names = [
+        "\u5c71\u7530",
+        "\u041e\u043b\u044c\u0433\u0430",
+        "\u0645\u0631\u064a\u0645",
+        "\u0905\u0928\u0941",
+    ]
+    body = "Name\n" + "\n".join(names) + "\n"
+    _, table = _parse(con, tmp_path, body.encode())
+    assert table["Name"].to_list() == names
+
+
 def test_wrong_encoding_is_refused_without_values(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     with pytest.raises((CsvEncodingError, CsvMalformedError)) as caught:
         _parse(con, tmp_path, f"Name\n{SECRETISH}é\n".encode("latin-1"))

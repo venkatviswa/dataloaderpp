@@ -19,6 +19,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StrictBool,
@@ -69,10 +70,24 @@ class Delimiter(StrEnum):
 
 
 class Encoding(StrEnum):
+    """The encodings the CSV importer reads, in the same order as ``core.imports.Encoding``."""
+
     UTF8 = "utf-8"
-    UTF8_SIG = "utf-8-sig"
+    UTF16 = "utf-16"
     CP1252 = "cp1252"
     LATIN1 = "latin-1"
+
+
+_OLD_ENCODINGS: Final = {"utf-8-sig": "utf-8"}
+
+
+def _old_encoding(value: object) -> object:
+    """utf-8-sig was offered before the list matched the importer; the importer reads a
+    UTF-8 byte order mark either way, so a stored utf-8-sig means utf-8."""
+    return _OLD_ENCODINGS.get(value, value) if isinstance(value, str) else value
+
+
+ImportEncoding = Annotated[Encoding, BeforeValidator(_old_encoding)]
 
 
 class OutputFormat(StrEnum):
@@ -102,7 +117,7 @@ class Grid(_Table):
 
 class ImportDefaults(_Table):
     delimiter: Delimiter = Delimiter.COMMA
-    encoding: Encoding = Encoding.UTF8
+    encoding: ImportEncoding = Encoding.UTF8
     header_row: StrictBool = True
 
 

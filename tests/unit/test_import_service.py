@@ -107,6 +107,27 @@ def test_import_stores_source_and_table(setup: Setup) -> None:
     assert _tmp_files(setup) == []
 
 
+def test_cp1252_keeps_the_original_bytes_as_the_source(setup: Setup) -> None:
+    content = "Name\n\u201cAnn\u201d \u20ac5\n".encode("cp1252")
+    result = setup.imports.import_csv(
+        setup.workspace.id,
+        setup.source(content),
+        CsvOptions(encoding="cp1252"),
+        active_client=setup.client.id,
+    )
+    raw = setup.workspaces.read_artifact(
+        setup.workspace.id, result.source.id, active_client=setup.client.id
+    )
+    assert raw == content
+    assert result.source.sha256 == hashlib.sha256(content).hexdigest()
+    parquet = setup.workspaces.read_artifact(
+        setup.workspace.id, result.table.id, active_client=setup.client.id
+    )
+    assert pl.read_parquet(io.BytesIO(parquet))["Name"].to_list() == ["\u201cAnn\u201d \u20ac5"]
+    assert setup.store.list_imports(setup.workspace.folder)[0].encoding == "cp1252"
+    assert _tmp_files(setup) == []
+
+
 def test_import_record_is_kept(setup: Setup) -> None:
     options = CsvOptions(delimiter=";", encoding="latin-1")
     result = setup.imports.import_csv(

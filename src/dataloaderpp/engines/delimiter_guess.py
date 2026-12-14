@@ -24,7 +24,12 @@ from dataloaderpp.core.imports import (
     DelimiterGuess,
 )
 
-_CODEC: Final = {"utf-8": "utf-8-sig", "utf-16": "utf-16", "latin-1": "latin-1"}
+_CODEC: Final = {
+    "utf-8": "utf-8-sig",
+    "utf-16": "utf-16",
+    "cp1252": "cp1252",
+    "latin-1": "latin-1",
+}
 _LINE_BREAKS: Final = ("\r\n", "\n", "\r")
 
 

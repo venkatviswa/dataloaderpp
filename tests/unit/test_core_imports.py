@@ -32,7 +32,8 @@ def test_defaults() -> None:
         {"delimiter": '"', "quote": '"'},
         {"delimiter": "\n"},
         {"quote": "\r"},
-        {"encoding": "cp1252"},
+        {"encoding": "utf-32"},
+        {"encoding": "utf-8-sig"},
     ],
 )
 def test_bad_options_are_refused(fields: dict[str, object]) -> None:
@@ -180,3 +181,14 @@ def test_parquet_import_record_keeps_no_names() -> None:
         "step_version",
         "created_at",
     }
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "cp1252", "latin-1"])
+def test_supported_encodings(encoding: str) -> None:
+    assert parse_contract(CsvOptions, {"encoding": encoding}).encoding == encoding
+
+
+def test_encoding_error_points_to_cp1252() -> None:
+    message = CsvEncodingError("utf-8").message
+    assert "utf-8" in message
+    assert "cp1252" in message

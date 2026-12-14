@@ -131,6 +131,23 @@ def test_import_options_are_passed_on(cli: Cli, tmp_path: Path) -> None:
     assert len(result["columns"]) == 2
 
 
+def test_import_cp1252(cli: Cli, tmp_path: Path) -> None:
+    source = tmp_path / "excel.csv"
+    source.write_bytes("Name;Price\n\u201cAnn\u201d;\u20ac5\n".encode("cp1252"))
+    result = cli.result("import", str(source), *SCOPE, "--encoding", "cp1252")
+    assert result["rows"] == 1
+    assert result["delimiter"]["used"] == ";"
+    code, _, err = cli.run("import", str(source), *SCOPE)
+    assert code == ExitCode.REFUSED
+    assert "cp1252" in err
+
+
+def test_encoding_help_lists_cp1252(cli: Cli) -> None:
+    code, out, _ = cli.run("import", "--help")
+    assert code == 0
+    assert "cp1252" in out
+
+
 def test_malformed_lines_refuse_unless_skipped(cli: Cli, tmp_path: Path) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text('Id,Name\n1,Ann\n2,"Bob\n3,Cy\n', encoding="utf-8")
