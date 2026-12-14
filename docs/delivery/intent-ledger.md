@@ -17,7 +17,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-011 | Profiling engine | EXP-03–06 | 5e654ac | v0.2.0 (planned) | done |  |
 | INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | d1fd9e5 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check by Venkat owed; skins Standard, Dark, High contrast and Glass (docs/planning/v0.5-queue.md) |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | 44e123b | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's |
-| INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | planned | |
+| INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | — | v0.2.0 (planned) | in progress |  |
 | INT-015 | Transform operations | PREP-01–03, PREP-05 | abd50fd | v0.2.0 (planned) | done |  |
 | INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | 96acde2 | v0.2.0 (planned) | done |  |
 | INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
