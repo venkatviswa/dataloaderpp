@@ -27,6 +27,7 @@ from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.models import Artifact, Classification, new_id
+from dataloaderpp.core.prepare import ConflictGroup, StepDiff
 from dataloaderpp.core.recipes import (
     Recipe,
     RecipeRunRecord,
@@ -35,13 +36,24 @@ from dataloaderpp.core.recipes import (
     parse_recipe,
     recipe_sha256,
     skips,
+    step_operation,
 )
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
-from dataloaderpp.core.transforms import TransformNotATableError, TransformSkipNotAuthorizedError
+from dataloaderpp.core.transforms import (
+    DeduplicateExact,
+    TransformNotATableError,
+    TransformSkipNotAuthorizedError,
+)
 from dataloaderpp.core.workspace import Workspace
-from dataloaderpp.engines.recipes import RecipeOutcome, StepOutcome, apply_recipe
-from dataloaderpp.engines.transforms import schema_hash
+from dataloaderpp.engines.recipes import (
+    RecipeOutcome,
+    StepOutcome,
+    apply_recipe,
+    preview_step,
+    table_before,
+)
+from dataloaderpp.engines.transforms import conflict_groups, schema_hash
 
 STEP_VERSION: Final = "recipe/1"
 DRY_RUN_ROWS: Final = 1000
@@ -193,7 +205,9 @@ class RecipeService:
             workspace.id, output, held.content, active_client=active_client
         )
         stored: list[tuple[str, Artifact]] = []
-        for step, quarantine in zip(recipe.steps, kept.quarantines, strict=True):
+        by_id = {step.id: step for step in recipe.steps}
+        ran = [by_id[outcome_step.step_id] for outcome_step in outcome.steps]
+        for step, quarantine in zip(ran, kept.quarantines, strict=True):
             if quarantine is None:
                 continue
             artifact = self._artifact(
@@ -276,6 +290,97 @@ class RecipeService:
             rows_out=outcome.rows_out,
             steps=outcome.steps,
         )
+
+    def _scratch[T](
+        self,
+        workspace: Workspace,
+        table: Artifact,
+        active_client: str | None,
+        work_on: Callable[[Path, Path], T],
+    ) -> T:
+        """Copy the table into a scratch folder under the workspace lock, call
+        ``work_on(source, workdir)`` and remove the folder."""
+        content = self._workspaces.read_artifact(
+            workspace.id, table.id, active_client=active_client
+        )
+        with self._store.database(workspace.folder):
+            work = self._store.scratch(workspace.folder) / new_id("prv")
+            try:
+                work.mkdir()
+                source = work / "in.parquet"
+                source.write_bytes(content)
+                return work_on(source, work / "steps")
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+
+    def preview_step(
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        step_id: str,
+        *,
+        active_client: str | None,
+        rows: int = DRY_RUN_ROWS,
+    ) -> StepDiff:
+        """What one step changes on the table's first ``rows`` rows (INT-018); nothing is
+        stored."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        table = self._table(workspace, table_id, active_client)
+        diff = self._scratch(
+            workspace,
+            table,
+            active_client,
+            lambda source, work: preview_step(source, work, recipe, step_id, rows=max(rows, 1)),
+        )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "recipe.previewed",
+            workspace_id=workspace.id,
+            input_artifact_id=table.id,
+            recipe_sha256=Safe(recipe_sha256(recipe)),
+            sample_rows=diff.sample_rows,
+            rows_changed=diff.rows_changed,
+            rows_flagged=diff.rows_flagged,
+            rows_removed=diff.rows_removed,
+            rows_quarantined=diff.rows_quarantined,
+        )
+        return diff
+
+    def conflict_groups(
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        step_id: str,
+        *,
+        active_client: str | None,
+        rows: int = DRY_RUN_ROWS,
+    ) -> tuple[ConflictGroup, ...]:
+        """The conflicting duplicate groups a duplicate step meets on the table's first
+        ``rows`` rows (INT-018); empty for any other step. Nothing is stored."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        table = self._table(workspace, table_id, active_client)
+        step = next((s for s in recipe.steps if s.id == step_id), None)
+        operation = None if step is None else step_operation(step)
+        if not isinstance(operation, DeduplicateExact):
+            return ()
+
+        def groups(source: Path, work: Path) -> tuple[ConflictGroup, ...]:
+            before, _ = table_before(source, work, recipe, step_id, rows=max(rows, 1))
+            return conflict_groups(before, operation)
+
+        found = self._scratch(workspace, table, active_client, groups)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "recipe.conflicts_listed",
+            workspace_id=workspace.id,
+            input_artifact_id=table.id,
+            groups=len(found),
+        )
+        return found
 
     def _artifact(self, parent: Artifact, held: _Held, step: str) -> Artifact:
         return parse_contract(

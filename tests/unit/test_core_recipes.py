@@ -310,3 +310,49 @@ def test_errors_hold_no_value() -> None:
     assert "transform_blocked" in str(blocked)
     assert RecipeNotFoundError().code == "recipe_not_found"
     assert "row" not in str(RecipeBlockedError(1, "transform_column_missing", None))
+
+
+# INT-018: steps can be switched off; the file and the hash change only when one is.
+
+
+def test_a_step_is_on_unless_switched_off_and_the_file_says_so_only_when_off() -> None:
+    recipe = _recipe()
+    assert all(step.enabled for step in recipe.steps)
+    assert '"enabled"' not in dump_recipe(recipe)
+    off = replace_step(recipe, "trim-name", recipe.steps[0].model_copy(update={"enabled": False}))
+    text = dump_recipe(off)
+    assert '"enabled": false' in text
+    assert parse_recipe(text).steps[0].enabled is False
+
+
+def test_switching_on_is_the_same_recipe_and_hash() -> None:
+    recipe = _recipe()
+    spelled = json.loads(json.dumps(EXAMPLE))
+    spelled["steps"][0]["enabled"] = True
+    again = parse_recipe(json.dumps(spelled))
+    assert recipe_sha256(again) == recipe_sha256(recipe)
+    assert dump_recipe(again) == dump_recipe(recipe)
+    off = replace_step(recipe, "trim-name", recipe.steps[0].model_copy(update={"enabled": False}))
+    assert recipe_sha256(off) != recipe_sha256(recipe)
+
+
+def test_the_operation_of_a_step_leaves_out_on_and_off() -> None:
+    step = parse_step({"id": "t", "op": "trim", "version": 1, "columns": ["A"], "enabled": False})
+    assert step_operation(step) == Trim(columns=("A",))
+
+
+def test_a_recipe_with_every_step_off_is_refused() -> None:
+    spelled = json.loads(json.dumps(EXAMPLE))
+    for step in spelled["steps"]:
+        step["enabled"] = False
+    with pytest.raises(ContractError):
+        parse_recipe(json.dumps(spelled))
+
+
+def test_hand_picked_survivors_are_written_only_when_set() -> None:
+    step = parse_step({"id": "d", "op": "deduplicate_exact", "version": 1, "keys": ["K"]})
+    recipe = Recipe(recipe_id="r", name="R", steps=[step])
+    assert "keep_rows" not in dump_recipe(recipe)
+    picked = replace_step(recipe, "d", step.model_copy(update={"keep_rows": (4, 9)}))
+    assert '"keep_rows"' in dump_recipe(picked)
+    assert recipe_sha256(picked) != recipe_sha256(recipe)

@@ -1,0 +1,314 @@
+"""INT-018: the Prepare page presenter (PREP-01 to PREP-06, GUI-01, GUI-05). Every rule the page
+shows lives here, tested without Qt over the real recipe engine and synthetic accounts."""
+
+from __future__ import annotations
+
+import io
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from dataloaderpp.application.preview import TablePreview, preview_table
+from dataloaderpp.core.prepare import ConflictGroup, StepDiff
+from dataloaderpp.core.preview import TableChoice, TableKind
+from dataloaderpp.core.recipes import Recipe, parse_recipe, step_operation
+from dataloaderpp.core.transforms import OPERATION_NAMES
+from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.recipes import apply_recipe, preview_step
+from dataloaderpp.engines.transforms import conflict_groups
+from dataloaderpp.ui.prepare_view import (
+    ADD_GROUPS,
+    CHANGED,
+    FLAGGED,
+    NO_TABLE,
+    FieldKind,
+    PreparePresenter,
+)
+
+CREATED = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
+ACCOUNTS = {
+    LINEAGE_COLUMN: [1, 2, 3, 4, 5, 6],
+    "Legacy_Id": ["NW-1", "NW-1", "NW-2", "NW-3", "NW-4", "NW-4"],
+    "Name": [" Ann", "Ann Co", "Bo ", "Cy", "Di", "Di"],
+    "BillingState": ["va", "va", "Virginia", "Delware", "MD", "MD"],
+}
+
+
+def _content() -> bytes:
+    buffer = io.BytesIO()
+    pl.DataFrame(ACCOUNTS).write_parquet(buffer)
+    return buffer.getvalue()
+
+
+class FakePreviews:
+    def __init__(self, content: bytes) -> None:
+        self.content = content
+
+    def tables(self, workspace_id: str, *, active_client: str | None) -> tuple[TableChoice, ...]:
+        return (
+            TableChoice(artifact_id="art_t", kind=TableKind.IMPORTED, rows=6, created_at=CREATED),
+        )
+
+    def open(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> TablePreview:
+        return preview_table(artifact_id, self.content, None)
+
+
+@dataclass
+class FakeRun:
+    rows_out: int
+    rows_quarantined: int
+
+
+@dataclass
+class FakeRecipes:
+    tmp: Path
+    content: bytes
+    saved: dict[str, Recipe] = field(default_factory=dict)
+    runs: list[Recipe] = field(default_factory=list)
+
+    def _source(self) -> Path:
+        path = self.tmp / "table.parquet"
+        path.write_bytes(self.content)
+        return path
+
+    def list(self, workspace_id: str, *, active_client: str | None) -> list[Recipe]:
+        return list(self.saved.values())
+
+    def save(self, workspace_id: str, recipe: Recipe, *, active_client: str | None) -> str:
+        self.saved[recipe.recipe_id] = recipe
+        return "0" * 64
+
+    def preview_step(
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        step_id: str,
+        *,
+        active_client: str | None,
+    ) -> StepDiff:
+        return preview_step(self._source(), self.tmp / "w", recipe, step_id, rows=1000)
+
+    def conflict_groups(
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        step_id: str,
+        *,
+        active_client: str | None,
+    ) -> tuple[ConflictGroup, ...]:
+        index = [s.id for s in recipe.steps].index(step_id)
+        step = recipe.steps[index]
+        if step.op != "deduplicate_exact":
+            return ()
+        before = recipe.model_copy(update={"steps": recipe.steps[:index]})
+        source = self._source()
+        if before.steps:
+            source = apply_recipe(source, self.tmp / "b", before).table
+        return conflict_groups(source, step_operation(step))  # type: ignore[arg-type]
+
+    def run(
+        self, workspace_id: str, table_id: str, recipe: Recipe, *, active_client: str | None
+    ) -> FakeRun:
+        self.runs.append(recipe)
+        return FakeRun(rows_out=4, rows_quarantined=1)
+
+
+@pytest.fixture
+def recipes(tmp_path: Path) -> FakeRecipes:
+    return FakeRecipes(tmp_path, _content())
+
+
+@pytest.fixture
+def presenter(recipes: FakeRecipes) -> PreparePresenter:
+    p = PreparePresenter(FakePreviews(_content()), recipes)
+    p.set_workspace("ws_1", "client_1")
+    return p
+
+
+def _add(p: PreparePresenter, op: str, **values: object) -> str | None:
+    p.add_step(op)
+    for name, value in values.items():
+        p.set_field(name, value)
+    return p.apply()
+
+
+def test_no_workspace_shows_the_note(recipes: FakeRecipes) -> None:
+    p = PreparePresenter(FakePreviews(_content()), recipes)
+    assert p.empty_text() == NO_TABLE
+    assert p.steps() == []
+
+
+def test_a_new_recipe_starts_empty_and_names_its_table(presenter: PreparePresenter) -> None:
+    (label,) = presenter.table_labels()
+    assert label.startswith("Imported table · 6 rows · 2026-12-")
+    assert presenter.recipe_title() == "New recipe · applied steps"
+    assert presenter.steps() == []
+    assert not presenter.can_save()
+
+
+def test_add_groups_follow_the_mockup() -> None:
+    assert list(ADD_GROUPS) == ["Text", "Columns", "Rows", "Values"]
+    offered = {op for ops in ADD_GROUPS.values() for _, op in ops}
+    assert {"trim", "rename", "exclude", "cast", "fill_null", "filter_rows"} <= offered
+    assert {"deduplicate_exact", "map_values", "parse_date", "parse_decimal"} <= offered
+    assert offered <= set(OPERATION_NAMES)
+
+
+def test_every_step_type_has_a_form(presenter: PreparePresenter) -> None:
+    for op in OPERATION_NAMES:
+        presenter.add_step(op)
+        kinds = {spec.kind for spec in presenter.form()}
+        assert kinds <= set(FieldKind), op
+        hidden = {"id", "op", "version", "enabled", "keep_rows"}
+        assert all(spec.name not in hidden for spec in presenter.form())
+        presenter.cancel()
+
+
+def test_a_value_map_form_and_apply(presenter: PreparePresenter) -> None:
+    presenter.add_step("map_values")
+    specs = {spec.name: spec for spec in presenter.form()}
+    assert specs["columns"].kind is FieldKind.COLUMNS
+    assert specs["mapping"].kind is FieldKind.MAP
+    assert specs["unmapped"].kind is FieldKind.CHOICE
+    assert specs["unmapped"].choices == ("keep", "null", "error")
+    assert presenter.editor_title() == "Add step: value map"
+    presenter.set_field("columns", ["BillingState"])
+    presenter.set_field("mapping", [("va", "VA"), ("Virginia", "VA")])
+    assert presenter.apply() is None
+    assert [row.text for row in presenter.steps()] == ["1 Map values: BillingState · 2 values"]
+    assert presenter.editor_title() == "Edit step 1: value map"
+
+
+def test_an_invalid_step_says_why_and_is_not_added(presenter: PreparePresenter) -> None:
+    presenter.add_step("trim")
+    message = presenter.apply()
+    assert message == "Check the step's settings: columns needs at least one column."
+    assert presenter.steps() == []
+
+
+def test_preview_text_and_rows(presenter: PreparePresenter) -> None:
+    assert _add(presenter, "trim", columns=["Name"]) is None
+    assert (
+        _add(
+            presenter, "map_values", columns=["BillingState"], mapping=[("va", "VA"), ("MD", "MD")]
+        )
+        is None
+    )
+    presenter.select_step(1)
+    assert presenter.preview_title() == "Preview: step 2"
+    assert presenter.preview_counts() == ("2 rows changed", "0 errors", "2 left alone")
+    assert presenter.sample_note() == "On the first 6 rows of the table (the preview sample)"
+    assert presenter.preview_columns() == ("Row", "BillingState before", "BillingState after")
+    rows = presenter.preview_rows()
+    assert [r.cells for r in rows] == [
+        ("1", "va", f"{CHANGED} VA"),
+        ("2", "va", f"{CHANGED} VA"),
+        ("3", "Virginia", f"{FLAGGED} Virginia (no map)"),
+        ("4", "Delware", f"{FLAGGED} Delware (no map)"),
+    ]
+    presenter.set_changed_only(False)
+    assert len(presenter.preview_rows()) == 6
+
+
+def test_switching_a_step_off_moves_and_undo(presenter: PreparePresenter) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    _add(presenter, "change_case", columns=["Name"], case="upper")
+    presenter.toggle_step(0)
+    assert [r.text for r in presenter.steps()] == [
+        "1 Trim spaces: Name (off)",
+        "2 Change case: Name",
+    ]
+    assert not presenter.steps()[0].enabled
+    presenter.move_step(1, 0)
+    assert [r.text.split(" ", 1)[1] for r in presenter.steps()] == [
+        "Change case: Name",
+        "Trim spaces: Name (off)",
+    ]
+    presenter.undo()
+    assert presenter.steps()[0].text == "1 Trim spaces: Name (off)"
+    presenter.undo()
+    assert presenter.steps()[0].enabled
+    presenter.redo()
+    assert not presenter.steps()[0].enabled
+    assert presenter.can_undo()
+    assert presenter.can_redo()
+
+
+def test_the_last_step_on_cannot_be_switched_off(presenter: PreparePresenter) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    assert presenter.toggle_step(0) == "At least one step has to stay on."
+    assert presenter.steps()[0].enabled
+
+
+def test_delete_a_step(presenter: PreparePresenter) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    _add(presenter, "exclude", columns=["Name"])
+    presenter.select_step(0)
+    presenter.delete_step()
+    assert [r.text for r in presenter.steps()] == ["1 Exclude columns: Name"]
+
+
+def test_duplicate_groups_need_a_survivor_before_the_step_turns_on(
+    presenter: PreparePresenter,
+) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    _add(presenter, "deduplicate_exact", keys=["Legacy_Id"])
+    rows = presenter.steps()
+    assert rows[1].warning == "⚠ 1 group needs a survivor"
+    assert not rows[1].enabled
+    groups = presenter.groups()
+    assert [(g.label, g.columns, g.choices) for g in groups] == [
+        ("Group of row 1", "Name differs", ("Choose…", "Keep row 1", "Keep row 2"))
+    ]
+    assert presenter.groups_note() == (
+        "Groups with conflicting values are never dropped silently. "
+        "The step stays off until each group has a survivor."
+    )
+    presenter.pick_survivor(1, 2)
+    rows = presenter.steps()
+    assert rows[1].warning == ""
+    assert rows[1].enabled
+    assert presenter.recipe().steps[1].keep_rows == (2,)  # type: ignore[union-attr]
+
+
+def test_save_replay_and_export(presenter: PreparePresenter, recipes: FakeRecipes) -> None:
+    presenter.set_recipe_name("Account cleanup")
+    _add(presenter, "trim", columns=["Name"])
+    assert presenter.can_save()
+    assert presenter.save() == "Saved the recipe Account cleanup."
+    assert list(recipes.saved) == ["account-cleanup"]
+    assert presenter.replay() == "Replayed every step: 4 rows in the new table, 1 set aside."
+    assert len(recipes.runs) == 1
+    exported = json.loads(presenter.export_text())
+    assert exported["recipe_id"] == "account-cleanup"
+    assert presenter.export_name() == "account-cleanup.json"
+    assert parse_recipe(presenter.export_text()) == presenter.recipe()
+
+
+def test_a_saved_recipe_can_be_opened(presenter: PreparePresenter, recipes: FakeRecipes) -> None:
+    presenter.set_recipe_name("Account cleanup")
+    _add(presenter, "trim", columns=["Name"])
+    presenter.save()
+    p = PreparePresenter(FakePreviews(_content()), recipes)
+    p.set_workspace("ws_1", "client_1")
+    assert p.recipe_labels() == ["New recipe", "Account cleanup"]
+    p.choose_recipe(1)
+    assert [r.text for r in p.steps()] == ["1 Trim spaces: Name"]
+
+
+def test_fix_step_and_exclude_from_the_data_page(presenter: PreparePresenter) -> None:
+    presenter.open_table("art_t")
+    presenter.add_fix_step("Name")
+    assert presenter.editor_title() == "Add step: trim spaces"
+    assert {s.name: s.value for s in presenter.form()}["columns"] == ["Name"]
+    presenter.cancel()
+    presenter.exclude_column("Name")
+    assert [r.text for r in presenter.steps()] == ["1 Exclude columns: Name"]

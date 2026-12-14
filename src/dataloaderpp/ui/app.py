@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 from dataloaderpp.bootstrap import build_cli_services, offline_services
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
+from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 
@@ -65,6 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             presenter,
             EnvironmentPresenter(registry),
             data=DataPresenter(services.previews, services.profiles),
+            prepare=PreparePresenter(services.previews, services.recipes),
         )
         window.setFont(font)
         window.refresh()

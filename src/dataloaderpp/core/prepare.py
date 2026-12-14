@@ -1,0 +1,82 @@
+"""Contracts for the Prepare screen (INT-018, PREP-04, PREP-06): what one step changes on
+the preview sample, and the duplicate groups that need a survivor.
+
+Both hold record values only to show them on screen; neither is ever logged, stored or
+written to state. Rows are lineage row numbers, so a survivor pick names no value.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Final, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from dataloaderpp.core.models import Count
+
+#: The most rows one step preview lists; the sample is 1,000 rows by default.
+MAX_DIFF_ROWS: Final = 10_000
+#: The most conflicting duplicate groups listed for picking.
+MAX_CONFLICT_GROUPS: Final = 200
+
+RowNumber = Annotated[int, Field(ge=1)]
+
+
+class _Contract(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+
+class ConflictGroup(_Contract):
+    """Rows that share a duplicate key but differ elsewhere. ``group_row`` is the row the
+    survivor rule would keep, ``columns`` the columns whose values differ and ``picked``
+    the row chosen by hand, if any."""
+
+    group_row: RowNumber
+    rows: Annotated[tuple[RowNumber, ...], Field(min_length=2)]
+    columns: tuple[str, ...]
+    picked: RowNumber | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.picked is not None and self.picked not in self.rows:
+            raise ValueError("the picked row must be one of the group's rows")
+        return self
+
+
+class DiffRow(_Contract):
+    """One sample row: the step's columns before and after it, and per cell whether the
+    step changed it or left it alone where it was expected to act (a value with no map).
+    ``kept`` is false, and ``after`` all None, for a row the step removed or set aside."""
+
+    row: RowNumber
+    kept: bool = True
+    before: tuple[str | None, ...]
+    after: tuple[str | None, ...]
+    changed: tuple[bool, ...]
+    flagged: tuple[bool, ...]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if not len(self.before) == len(self.after) == len(self.changed) == len(self.flagged):
+            raise ValueError("every row needs one cell per column")
+        return self
+
+
+class StepDiff(_Contract):
+    """What one step does to the preview sample."""
+
+    step_id: str = Field(min_length=1)
+    columns: tuple[str, ...]
+    rows: Annotated[tuple[DiffRow, ...], Field(max_length=MAX_DIFF_ROWS)]
+    sample_rows: Count
+    sample_limit: Count
+    rows_changed: Count
+    rows_flagged: Count
+    rows_removed: Count
+    rows_quarantined: Count
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        width = len(self.columns)
+        if any(len(row.before) != width for row in self.rows):
+            raise ValueError("every row needs one cell per column")
+        return self

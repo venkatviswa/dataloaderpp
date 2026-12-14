@@ -5,6 +5,10 @@ the table the step before it wrote. Everything happens in ``workdir``: a step's 
 removed once the next step has read it, so what is left is the final table and the
 quarantine file of each step that moved rows aside. The first step that fails stops the
 recipe with ``RecipeBlockedError``, which names the step's position and its own error code.
+Steps that are off are skipped (INT-018).
+
+``preview_step`` runs the steps that are on before one step, then that step (on or off),
+on the first rows, and returns what that step changed (the Prepare screen's preview).
 """
 
 from __future__ import annotations
@@ -15,8 +19,15 @@ from pathlib import Path
 import polars as pl
 
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.recipes import Recipe, RecipeBlockedError, step_operation
+from dataloaderpp.core.prepare import StepDiff
+from dataloaderpp.core.recipes import (
+    Recipe,
+    RecipeBlockedError,
+    RecipeStepNotFoundError,
+    step_operation,
+)
 from dataloaderpp.core.transforms import TransformBlockedError, TransformResult
+from dataloaderpp.engines.prepare import step_diff
 from dataloaderpp.engines.transforms import apply_operation, copy_rows
 
 
@@ -73,6 +84,8 @@ def apply_recipe(
     rows_in = pl.scan_parquet(current).select(pl.len()).collect().item()
     outcomes: list[StepOutcome] = []
     for position, step in enumerate(recipe.steps, start=1):
+        if not step.enabled:
+            continue
         target = workdir / f"step-{position:03d}.parquet"
         quarantine = workdir / f"step-{position:03d}-quarantine.parquet"
         try:
@@ -87,3 +100,68 @@ def apply_recipe(
         )
         current = target
     return RecipeOutcome(table=current, rows_in=rows_in, steps=tuple(outcomes))
+
+
+def _index(recipe: Recipe, step_id: str) -> int:
+    index = next((i for i, step in enumerate(recipe.steps) if step.id == step_id), None)
+    if index is None:
+        raise RecipeStepNotFoundError(step_id)
+    return index
+
+
+def table_before(
+    source: Path, workdir: Path, recipe: Recipe, step_id: str, *, rows: int
+) -> tuple[Path, int]:
+    """Write the first ``rows`` rows of ``source`` as they stand before step ``step_id``
+    (after the steps before it that are on) into ``workdir``; return the file and the
+    sample's row count."""
+    index = _index(recipe, step_id)
+    workdir.mkdir(parents=True, exist_ok=True)
+    sample = workdir / "sample.parquet"
+    copy_rows(source, sample, rows)
+    sample_rows = pl.scan_parquet(sample).select(pl.len()).collect().item()
+    current = sample
+    for position, earlier in enumerate(recipe.steps[:index], start=1):
+        if not earlier.enabled:
+            continue
+        target = workdir / f"before-{position:03d}.parquet"
+        quarantine = workdir / f"before-{position:03d}-quarantine.parquet"
+        try:
+            apply_operation(current, target, quarantine, step_operation(earlier))
+        except DataLoaderError as error:
+            raise _blocked(position, error) from error
+        current = target
+    return current, sample_rows
+
+
+def preview_step(
+    source: Path, workdir: Path, recipe: Recipe, step_id: str, *, rows: int
+) -> StepDiff:
+    """What the step ``step_id`` changes on the first ``rows`` rows of ``source``, after the
+    steps before it that are on; the step itself runs even when off. ``workdir`` is emptied
+    before returning."""
+    index = _index(recipe, step_id)
+    step = recipe.steps[index]
+    try:
+        current, sample_rows = table_before(source, workdir, recipe, step_id, rows=rows)
+        after = workdir / "after.parquet"
+        operation = step_operation(step)
+        try:
+            result = apply_operation(
+                current, after, workdir / "after-quarantine.parquet", operation
+            )
+        except DataLoaderError as error:
+            raise _blocked(index + 1, error) from error
+        return step_diff(
+            step.id,
+            operation,
+            pl.read_parquet(current),
+            pl.read_parquet(after),
+            quarantined=result.rows_quarantined,
+            sample_rows=sample_rows,
+            sample_limit=rows,
+        )
+    finally:
+        if workdir.exists():
+            for path in workdir.iterdir():
+                path.unlink(missing_ok=True)

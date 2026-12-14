@@ -25,7 +25,7 @@ from dataloaderpp.core.preview import (
 from dataloaderpp.core.profiling import DatasetProfile, ProfileOptions
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.profiling import profile_table
-from dataloaderpp.ui.data_view import PREPARE_REASON, DataPresenter
+from dataloaderpp.ui.data_view import REIMPORT_REASON, DataPresenter
 
 CREATED = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
 IDS = [f"001SYN00000{n:04d}AAA" for n in range(1, 13)]
@@ -291,9 +291,18 @@ def test_issues_wait_for_a_profile(data: DataPresenter) -> None:
     assert data.formats() == []
 
 
-def test_prepare_actions_wait_for_the_prepare_screen(data: DataPresenter) -> None:
-    assert "Prepare" in PREPARE_REASON
+def test_prepare_actions_name_the_table_and_column(data: DataPresenter) -> None:
+    """INT-018: Open in Prepare, Add fix step and Exclude column work; re-import waits."""
+    target = data.prepare_target()
+    assert target is not None
+    assert target[1] == data.selected_column
+    assert "dlpp import" in REIMPORT_REASON
     assert "only advice" in data.advice_text()
+
+
+def test_no_table_means_no_prepare_target(previews: FakePreviews, profiles: FakeProfiles) -> None:
+    presenter = DataPresenter(previews, profiles)
+    assert presenter.prepare_target() is None
 
 
 def test_timing_is_shown(previews: FakePreviews, profiles: FakeProfiles) -> None:

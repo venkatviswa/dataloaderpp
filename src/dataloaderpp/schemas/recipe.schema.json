@@ -14,6 +14,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -53,6 +58,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "false_values": {
           "default": [
@@ -160,6 +170,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -201,6 +216,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -240,6 +260,11 @@
           "minItems": 2,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
@@ -345,6 +370,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -381,10 +411,33 @@
     "DeduplicateExactStep": {
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
           "type": "string"
+        },
+        "keep_rows": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keep Rows"
         },
         "keys": {
           "anyOf": [
@@ -470,6 +523,11 @@
           "title": "Column",
           "type": "string"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -527,6 +585,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -567,6 +630,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -606,6 +674,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
@@ -650,6 +723,11 @@
           "minItems": 1,
           "title": "Conditions",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
@@ -704,6 +782,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
@@ -776,6 +859,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -815,6 +903,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "formats": {
           "items": {
@@ -871,6 +964,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "formats": {
           "items": {
@@ -951,6 +1049,11 @@
           "title": "Decimal Separator",
           "type": "string"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "grouping_separator": {
           "default": "",
           "enum": [
@@ -1014,6 +1117,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -1056,6 +1164,11 @@
     "RenameStep": {
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -1111,6 +1224,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
@@ -1150,6 +1268,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "find": {
           "maxLength": 1000,
@@ -1198,6 +1321,11 @@
           "minLength": 1,
           "title": "Column",
           "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
@@ -1257,6 +1385,11 @@
           "minItems": 1,
           "title": "Columns",
           "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",

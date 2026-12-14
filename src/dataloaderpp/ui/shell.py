@@ -46,6 +46,8 @@ from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
+from dataloaderpp.ui.prepare_page import PreparePage
+from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
 from dataloaderpp.ui.skins import PICKER, Skin, picker_theme, resolve_skin
 
@@ -116,11 +118,14 @@ class MainWindow(QMainWindow):
         environments: EnvironmentPresenter | None = None,
         *,
         data: DataPresenter | None = None,
+        prepare: PreparePresenter | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
         self._data = data
         self._data_page: DataPage | None = None
+        self._prepare = prepare
+        self._prepare_page: PreparePage | None = None
         self._current = "home"
         self._environments = environments or EnvironmentPresenter(
             cast(EnvironmentRegistryPort, presenter.registry)
@@ -257,6 +262,8 @@ class MainWindow(QMainWindow):
                 page = self._build_settings()
             elif key == "data":
                 page = self._build_data_page()
+            elif key == "prepare" and self._prepare is not None:
+                page = self._build_prepare_page(self._prepare)
             else:
                 page = self._placeholder(key, text)
             page.setObjectName(f"page_{key}")
@@ -277,7 +284,32 @@ class MainWindow(QMainWindow):
             return page
         self._data_page = DataPage(self._data)
         self._data_page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self._data_page.prepareRequested.connect(self._prepare_requested)
         return self._data_page
+
+    def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
+        page = PreparePage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self._prepare_page = page
+        holder = QWidget()
+        column = QVBoxLayout(holder)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(page)
+        return holder
+
+    def _prepare_requested(self, action: str, artifact_id: str, column: str) -> None:
+        """Open in Prepare, Add fix step and Exclude column from the Data page."""
+        page = self._prepare_page
+        if page is None:
+            self.statusBar().showMessage("This window was opened without the recipe services.")
+            return
+        self.go("prepare")
+        if action == "fix" and column:
+            page.add_fix_step(artifact_id, column)
+        elif action == "exclude" and column:
+            page.exclude_column(artifact_id, column)
+        else:
+            page.open_table(artifact_id)
 
     def _placeholder(self, key: str, text: str) -> QWidget:
         page = QWidget()
@@ -457,6 +489,8 @@ class MainWindow(QMainWindow):
         self._show_details()
         if self._data_page is not None:
             self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._prepare_page is not None:
+            self._prepare_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())

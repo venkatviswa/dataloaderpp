@@ -65,6 +65,16 @@ def _unique(names: list[str]) -> list[str]:
 
 
 ColumnName = Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_column_name)]
+#: The most survivors one duplicate step can hold picked by hand.
+MAX_KEEP_ROWS: Final = 10_000
+
+
+def _unique_rows(rows: tuple[int, ...]) -> tuple[int, ...]:
+    if len(set(rows)) != len(rows):
+        raise ValueError("picked rows must be unique")
+    return rows
+
+
 Columns = Annotated[list[ColumnName], Field(min_length=1, max_length=1000), AfterValidator(_unique)]
 Pattern = Annotated[str, Field(min_length=1, max_length=1000), AfterValidator(_pattern)]
 Zone = Annotated[str, Field(min_length=1, max_length=64), AfterValidator(_zone)]
@@ -335,13 +345,27 @@ class DeduplicateExact(_Operation):
     means the whole row is the key. Rows that share a key but differ elsewhere are a
     conflict: ``block`` refuses the run, ``quarantine`` sets the whole group aside and
     ``keep_survivor`` keeps the row ``survivor`` picks and sets aside the rows that differ
-    from it. Ties go to the earliest row, so the result is deterministic (§7.1)."""
+    from it. Ties go to the earliest row, so the result is deterministic (§7.1).
+
+    ``keep_rows`` holds survivors picked by hand on the Prepare screen (INT-018), as row
+    numbers so the recipe holds no record value: a conflicting group with a picked row
+    keeps it and sets aside the rows that differ from it, whatever ``on_conflict`` says;
+    groups without a pick follow ``on_conflict``. A pick outside any conflicting group
+    changes nothing."""
 
     op: Literal["deduplicate_exact"] = "deduplicate_exact"
     keys: Columns | None = None
     survivor: Literal["first", "last", "latest_by", "earliest_by", "most_complete"] = "first"
     order_by: ColumnName | None = None
     on_conflict: Literal["block", "quarantine", "keep_survivor"] = "block"
+    keep_rows: (
+        Annotated[
+            tuple[Annotated[int, Field(ge=1)], ...],
+            Field(min_length=1, max_length=MAX_KEEP_ROWS),
+            AfterValidator(_unique_rows),
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:

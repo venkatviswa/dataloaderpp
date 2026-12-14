@@ -32,7 +32,7 @@ from dataloaderpp.core.preview import (
     GridPage,
 )
 from dataloaderpp.ui.data_page import BLANK_TEXT, NULL_TEXT, DataPage, GridTableModel
-from dataloaderpp.ui.data_view import PREPARE_REASON, DataPresenter
+from dataloaderpp.ui.data_view import REIMPORT_REASON, DataPresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.accessibility import unnamed_widgets, unreachable_by_tab
@@ -188,11 +188,22 @@ def test_selecting_a_cell_shows_its_column_and_formats_drill(qtbot: QtBot, page:
     assert find(page, QLabel, "drillLabel").text() == "Showing 1 Phone rows shaped 999.999.9999"
 
 
-def test_prepare_actions_are_disabled_with_their_reason(page: DataPage) -> None:
-    for name in ("reimportButton", "openPrepareButton", "addFixButton", "excludeButton"):
+def test_reimport_is_disabled_with_its_reason(page: DataPage) -> None:
+    button = find(page, QPushButton, "reimportButton")
+    assert button.isEnabled() is False
+    assert button.toolTip() == REIMPORT_REASON
+
+
+def test_prepare_actions_ask_for_the_table_and_column(qtbot: QtBot, page: DataPage) -> None:
+    """INT-018: the three Prepare actions are on and name the table and selected column."""
+    asked: list[tuple[str, str, str]] = []
+    page.prepareRequested.connect(lambda *args: asked.append(args))
+    for name in ("openPrepareButton", "addFixButton", "excludeButton"):
         button = find(page, QPushButton, name)
-        assert button.isEnabled() is False
-        assert button.toolTip() == PREPARE_REASON
+        assert button.isEnabled()
+        button.click()
+    assert [a[0] for a in asked] == ["open", "fix", "exclude"]
+    assert {a[2] for a in asked} == {"Legacy_Id"}
 
 
 def test_no_workspace_shows_the_note(page: DataPage) -> None:

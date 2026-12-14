@@ -18,7 +18,7 @@ import hashlib
 import json
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, Final, Literal, Protocol, Self
+from typing import Annotated, Any, ClassVar, Final, Literal, Protocol, Self, get_args
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -66,6 +66,9 @@ class _Identified(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     id: Slug
+    #: A step that is off stays in the recipe and never runs (INT-018). Written to the
+    #: file only when off, so every recipe saved before it hashes the same.
+    enabled: bool = True
 
 
 # One step kind per INT-015 operation: the operation's fields plus the step's ``id``.
@@ -192,11 +195,18 @@ Step = Annotated[
 
 _OPERATION: Final[TypeAdapter[Operation]] = TypeAdapter(Operation)
 
+#: Each step kind by its ``op``, for building a step's form on the Prepare screen.
+STEP_TYPES: Final[dict[str, type[BaseModel]]] = {
+    kind.model_fields["op"].default: kind for kind in get_args(get_args(Step)[0])
+}
+
 
 def _unique_ids(steps: list[Step]) -> list[Step]:
     ids = [step.id for step in steps]
     if len(set(ids)) != len(ids):
         raise ValueError("step IDs must be unique")
+    if not any(step.enabled for step in steps):
+        raise ValueError("at least one step must be on")
     return steps
 
 
@@ -330,11 +340,24 @@ def parse_step(data: dict[str, Any]) -> Step:
 
 def step_operation(step: Step) -> Operation:
     """The INT-015 operation a step runs, without its ``id``."""
-    return _OPERATION.validate_python(step.model_dump(exclude={"id"}))
+    return _OPERATION.validate_python(step.model_dump(exclude={"id", "enabled"}))
+
+
+#: Step fields left out of the file and the hash while they hold their default, so files
+#: written before they existed keep their text and hash (INT-018).
+_QUIET_DEFAULTS: Final[dict[str, object]] = {"enabled": True, "keep_rows": None}
+
+
+def _step_data(step: Step) -> dict[str, Any]:
+    data = step.model_dump(mode="json")
+    for key, default in _QUIET_DEFAULTS.items():
+        if key in data and data[key] == default:
+            del data[key]
+    return data
 
 
 def _step_json(step: Step) -> dict[str, Any]:
-    data = step.model_dump(mode="json")
+    data = _step_data(step)
     lead = {key: data.pop(key) for key in ("id", "op", "version")}
     return lead | data
 
@@ -360,8 +383,10 @@ def dump_recipe(recipe: Recipe) -> str:
 def recipe_sha256(recipe: Recipe) -> str:
     """A hash of the recipe's canonical JSON: every field spelled out, keys sorted. Two
     files that differ only in key order, spacing or spelled-out defaults hash the same."""
+    data = recipe.model_dump(mode="json")
+    data["steps"] = [_step_data(step) for step in recipe.steps]
     canonical = json.dumps(
-        recipe.model_dump(mode="json"),
+        data,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -381,7 +406,10 @@ def recipe_json_schema() -> dict[str, Any]:
 
 def skips(recipe: Recipe) -> bool:
     """Whether any step drops failing rows, which needs explicit authorization."""
-    return any(getattr(step, "on_error", None) is ErrorStrategy.SKIP for step in recipe.steps)
+    return any(
+        step.enabled and getattr(step, "on_error", None) is ErrorStrategy.SKIP
+        for step in recipe.steps
+    )
 
 
 # Editing. Each function returns a new recipe and checks it again.

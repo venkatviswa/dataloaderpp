@@ -35,7 +35,11 @@ from dataloaderpp.core.profiling import (
     ProfileOptions,
 )
 
-PREPARE_REASON: Final = "This opens with the Prepare screen, which comes next in release 0.2.0."
+NULL_TEXT: Final = "∅ null"
+BLANK_TEXT: Final = "␣ blank"
+REIMPORT_REASON: Final = (
+    "Re-importing from the window comes later; for now run dlpp import again with new options."
+)
 NO_WORKSPACE: Final = "Open a workspace to see its tables."
 NO_TABLES: Final = "This workspace has no tables yet. Import a file first."
 NO_PROFILE: Final = "No profile yet. Profile this table to see formats and issues."
@@ -105,6 +109,13 @@ class IssueRow:
     drill: Drill | None
 
 
+def table_label(table: TableChoice) -> str:
+    """A table as the table pickers name it: kind, size and when it was made."""
+    when = table.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
+    size = "" if table.rows is None else f" · {table.rows:,} rows"
+    return f"{_KIND_LABELS[table.kind]}{size} · {when}"
+
+
 def _rows(count: int) -> str:
     return f"{count:,} row" if count == 1 else f"{count:,} rows"
 
@@ -166,12 +177,7 @@ class DataPresenter:
             self.choose_table(0)
 
     def table_labels(self) -> list[str]:
-        labels = []
-        for table in self._tables:
-            when = table.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
-            size = "" if table.rows is None else f" · {table.rows:,} rows"
-            labels.append(f"{_KIND_LABELS[table.kind]}{size} · {when}")
-        return labels
+        return [table_label(table) for table in self._tables]
 
     @property
     def table_index(self) -> int:
@@ -329,6 +335,13 @@ class DataPresenter:
     @property
     def selected_column(self) -> str | None:
         return self._selected
+
+    def prepare_target(self) -> tuple[str, str | None] | None:
+        """The open table and the selected column, for Open in Prepare, Add fix step and
+        Exclude column (INT-018); None when no table is open."""
+        if self._preview is None:
+            return None
+        return self._preview.artifact_id, self._selected
 
     def select_column(self, column: str) -> None:
         if column in self.all_columns():

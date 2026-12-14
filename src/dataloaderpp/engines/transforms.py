@@ -32,6 +32,7 @@ import polars as pl
 from polars.exceptions import ComputeError, InvalidOperationError
 from pydantic import TypeAdapter
 
+from dataloaderpp.core.prepare import MAX_CONFLICT_GROUPS, ConflictGroup
 from dataloaderpp.core.transforms import (
     BlankToNull,
     Cast,
@@ -78,6 +79,8 @@ _REASON_PREFIX: Final = "__dlpp_reason_"
 _VARIANT: Final = "__dlpp_variant"
 _RANK: Final = "__dlpp_rank"
 _FILLED: Final = "__dlpp_filled"
+_PICK: Final = "__dlpp_pick"
+_PICKED: Final = "__dlpp_picked"
 _INTEGER: Final = r"^[+-]?[0-9]+$"
 _MARKS: Final[TypeAdapter[list[str]]] = TypeAdapter(list[str])
 
@@ -616,13 +619,24 @@ def _deduplicated(
     )
     by, descending = _survivor_order(operation)
     first = pl.col(_RANK) == 0
+    picks = list(operation.keep_rows or ())
+    # A hand-picked row counts only inside a conflicting group; the earliest pick of a
+    # group sorts first, ahead of the survivor rule.
+    variant = pl.struct(data).rank("dense")
+    conflict_now = variant.n_unique().over(keys) > 1
+    pick_order = (
+        pl.when(conflict_now & pl.col(LINEAGE_COLUMN).is_in(picks))
+        .then(pl.col(LINEAGE_COLUMN))
+        .otherwise(None)
+    )
     ranked = (
         frame.filter(keyed)
         .with_columns(
-            pl.struct(data).rank("dense").alias(_VARIANT),
+            variant.alias(_VARIANT),
             pl.sum_horizontal(pl.col(name).is_not_null() for name in data).alias(_FILLED),
+            pick_order.alias(_PICK),
         )
-        .sort(by, descending=descending, nulls_last=True)
+        .sort([_PICK, *by], descending=[False, *descending], nulls_last=True)
         .with_columns(pl.int_range(pl.len()).over(keys).alias(_RANK))
         .with_columns(
             pl.col(LINEAGE_COLUMN).filter(first).first().over(keys).alias(GROUP_COLUMN),
@@ -630,6 +644,7 @@ def _deduplicated(
             (pl.col(_VARIANT) == pl.col(_VARIANT).filter(first).first().over(keys)).alias(
                 "__dlpp_same"
             ),
+            pl.col(_PICK).is_not_null().any().over(keys).alias(_PICKED),
             pl.coalesce(
                 [
                     pl.when(pl.col(name).n_unique().over(keys) > 1).then(pl.lit(name))
@@ -640,24 +655,87 @@ def _deduplicated(
         .sort(LINEAGE_COLUMN)
     )
     conflict = pl.col("__dlpp_conflict")
-    conflicting = ranked.filter(conflict)
+    picked = pl.col(_PICKED)
+    not_survivor = conflict & ~pl.col("__dlpp_same")
+    conflicting = ranked.filter(conflict & ~picked)
     if conflicting.height and operation.on_conflict == "block":
         rows = conflicting[LINEAGE_COLUMN].head(10).to_list()
         raise TransformDuplicateConflictError(conflicting.height, rows)
     if operation.on_conflict == "quarantine":
-        aside = conflict
-        kept = first & ~conflict
-        reason = "duplicate_conflict"
+        aside = (conflict & ~picked) | (picked & not_survivor)
+        kept = first & (~conflict | picked)
+        reason = (
+            pl.when(picked)
+            .then(pl.lit("duplicate_not_survivor"))
+            .otherwise(pl.lit("duplicate_conflict"))
+        )
     else:
-        aside = conflict & ~pl.col("__dlpp_same")
+        aside = not_survivor
         kept = first
-        reason = "duplicate_not_survivor"
+        reason = pl.lit("duplicate_not_survivor")
     held = ranked.filter(aside)
     if held.height:
-        held.with_columns(pl.lit(reason).alias(REASON_COLUMN)).select(
+        held.with_columns(reason.alias(REASON_COLUMN)).select(
             [*frame.columns, FAILED_COLUMN, REASON_COLUMN, GROUP_COLUMN]
         ).write_parquet(quarantine)
     out = pl.concat([frame.filter(~keyed), ranked.filter(kept).select(frame.columns)]).sort(
         LINEAGE_COLUMN
     )
     return out, held.height, frame.height - out.height - held.height
+
+
+def conflict_groups(source: Path, operation: DeduplicateExact) -> tuple[ConflictGroup, ...]:
+    """The duplicate groups whose rows differ, for picking a survivor on the Prepare screen
+    (INT-018): the row the survivor rule keeps, the member rows, the columns that differ
+    and the row picked by hand. At most ``MAX_CONFLICT_GROUPS``, earliest group first."""
+    frame = pl.read_parquet(source)
+    data = [name for name in frame.columns if name != LINEAGE_COLUMN]
+    keys = list(operation.keys) if operation.keys is not None else data
+    _require(frame, keys)
+    if not data or frame.height == 0:
+        return ()
+    if operation.order_by is not None:
+        _require(frame, [operation.order_by])
+    keyed = (
+        pl.all_horizontal(pl.col(name).is_not_null() for name in keys)
+        if operation.keys is not None
+        else pl.lit(value=True)
+    )
+    by, descending = _survivor_order(operation)
+    work = frame.filter(keyed).with_columns(
+        pl.struct(data).rank("dense").alias(_VARIANT),
+        pl.sum_horizontal(pl.col(name).is_not_null() for name in data).alias(_FILLED),
+    )
+    work = work.filter(pl.col(_VARIANT).n_unique().over(keys) > 1)
+    if work.height == 0:
+        return ()
+    work = work.sort(by, descending=descending, nulls_last=True).with_columns(
+        pl.col(LINEAGE_COLUMN).first().over(keys).alias(GROUP_COLUMN),
+        *[
+            (pl.col(name).n_unique().over(keys) > 1).alias(f"{_VARIANT}:{i}")
+            for i, name in enumerate(data)
+        ],
+    )
+    picks = set(operation.keep_rows or ())
+    groups: list[ConflictGroup] = []
+    summary = (
+        work.group_by(GROUP_COLUMN)
+        .agg(
+            pl.col(LINEAGE_COLUMN).sort().alias("rows"),
+            *[pl.col(f"{_VARIANT}:{i}").first() for i in range(len(data))],
+        )
+        .sort(GROUP_COLUMN)
+        .head(MAX_CONFLICT_GROUPS)
+    )
+    for record in summary.iter_rows(named=True):
+        rows = tuple(int(row) for row in record["rows"])
+        chosen = sorted(picks.intersection(rows))
+        groups.append(
+            ConflictGroup(
+                group_row=int(record[GROUP_COLUMN]),
+                rows=rows,
+                columns=tuple(name for i, name in enumerate(data) if record[f"{_VARIANT}:{i}"]),
+                picked=chosen[0] if chosen else None,
+            )
+        )
+    return tuple(groups)

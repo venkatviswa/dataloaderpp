@@ -43,12 +43,10 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preview import ColumnFilter, Drill, FilterOp, GridPage
-from dataloaderpp.ui.data_view import PREPARE_REASON, DataPresenter
+from dataloaderpp.ui.data_view import BLANK_TEXT, NULL_TEXT, REIMPORT_REASON, DataPresenter
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
 
-NULL_TEXT: Final = "∅ null"
-BLANK_TEXT: Final = "␣ blank"
 DRILL_ROLE: Final = Qt.ItemDataRole.UserRole + 1
 COLUMN_ROLE: Final = Qt.ItemDataRole.UserRole + 2
 _PROFILE_LABELS: Final = ("Rows", "Null or blank", "Unique", "Duplicates", "Length", "Formats")
@@ -81,8 +79,8 @@ def _button(text: str, name: str) -> QPushButton:
 
 def _waiting(button: QPushButton) -> QPushButton:
     button.setEnabled(False)
-    button.setToolTip(PREPARE_REASON)
-    button.setAccessibleDescription(PREPARE_REASON)
+    button.setToolTip(REIMPORT_REASON)
+    button.setAccessibleDescription(REIMPORT_REASON)
     return button
 
 
@@ -192,6 +190,9 @@ class DataPage(QWidget):
     """The grid and profile view of the open workspace's tables."""
 
     message = Signal(str)
+    #: Open in Prepare, Add fix step or Exclude column: the action ("open", "fix" or
+    #: "exclude"), the table's artifact ID and the selected column ("" when none).
+    prepareRequested = Signal(str, str, str)
 
     def __init__(self, presenter: DataPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -228,7 +229,9 @@ class DataPage(QWidget):
         self._tables.currentIndexChanged.connect(self._table_chosen)
         top.addWidget(self._tables)
         top.addWidget(_waiting(_button("Re-import options…", "reimportButton")))
-        top.addWidget(_waiting(_button("Open in Prepare", "openPrepareButton")))
+        self._open_prepare = _button("Open in Prepare", "openPrepareButton")
+        self._open_prepare.clicked.connect(lambda: self._to_prepare("open"))
+        top.addWidget(self._open_prepare)
         top.addStretch(1)
         self._count = _label("", "countLabel")
         top.addWidget(self._count)
@@ -350,8 +353,12 @@ class DataPage(QWidget):
         self._advice.setWordWrap(True)
         column.addWidget(self._advice)
         row = QHBoxLayout()
-        row.addWidget(_waiting(_button("Add fix step", "addFixButton")))
-        row.addWidget(_waiting(_button("Exclude column…", "excludeButton")))
+        self._add_fix = _button("Add fix step", "addFixButton")
+        self._add_fix.clicked.connect(lambda: self._to_prepare("fix"))
+        self._exclude = _button("Exclude column", "excludeButton")
+        self._exclude.clicked.connect(lambda: self._to_prepare("exclude"))
+        row.addWidget(self._add_fix)
+        row.addWidget(self._exclude)
         column.addLayout(row)
         self._profile_note = _label("", "profileNote", "muted")
         self._profile_note.setWordWrap(True)
@@ -392,8 +399,17 @@ class DataPage(QWidget):
         self._empty.setText(empty)
         self._empty.setVisible(bool(empty))
         self._body.setVisible(not empty)
-        for widget in (self._add_filter, self._clear_filters, self._columns, self._search_box):
+        for widget in (
+            self._add_filter,
+            self._clear_filters,
+            self._columns,
+            self._search_box,
+            self._open_prepare,
+        ):
             widget.setEnabled(not empty)
+        column_chosen = not empty and p.selected_column is not None
+        self._add_fix.setEnabled(column_chosen)
+        self._exclude.setEnabled(column_chosen)
         self._refresh_grid()
 
     def _fill_columns_menu(self) -> None:
@@ -460,6 +476,12 @@ class DataPage(QWidget):
         self._details.setEnabled(item is not None)
 
     # Acting
+
+    def _to_prepare(self, action: str) -> None:
+        target = self._presenter.prepare_target()
+        if target is not None:
+            artifact_id, column = target
+            self.prepareRequested.emit(action, artifact_id, column or "")
 
     def _act(self, action: Callable[[], object]) -> None:
         """Run a presenter action, then redraw; a refusal shows as a message."""

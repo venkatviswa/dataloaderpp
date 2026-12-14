@@ -13,6 +13,7 @@ from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.profiling import ProfileService
+from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import build_cli_services, offline_services
 from dataloaderpp.infrastructure.preferences import PreferencesStore
@@ -27,6 +28,7 @@ class FakeServices:
     imports: ImportService
     previews: PreviewService
     profiles: ProfileService
+    recipes: RecipeService
     preferences: PreferencesStore
     transport: FakeTransport
 
@@ -44,6 +46,7 @@ def open_fake_services(data_dir: Path, transport: FakeTransport) -> Iterator[Fak
             imports=services.imports,
             previews=services.previews,
             profiles=services.profiles,
+            recipes=services.recipes,
             preferences=build_cli_services(env).preferences,
             transport=transport,
         )
