@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 28 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-036, INT-041, INT-039
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036
+- **MVP intents done:** 29 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-041, INT-039
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -60,7 +60,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 12 | INT-023 Connect, verify, switch and rebind | Not started |  |  | Mockup 04 |
 | 13 | INT-031 Mapping and Validation screens | Not started |  |  | Mockups 06, 07 |
 
-## 0.4.0 MVP loader (6 of 15 done)
+## 0.4.0 MVP loader (7 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 2 | INT-034 Load settings and serializers | Done | 2026-12-14 | c6b80d8 |  |
 | 3 | INT-035 API router and budget preflight | Done | 2026-12-14 | 652235f |  |
 | 4 | INT-036 Job journal and recovery | Done | 2026-12-14 | 7b3f68a |  |
-| 5 | INT-037 REST Collections adapter | Not started |  |  |  |
+| 5 | INT-037 REST Collections adapter | Done | 2026-12-14 | 88e3d0f |  |
 | 6 | INT-038 Bulk 2.0 ingest adapter | Not started |  |  |  |
 | 7 | INT-040 Reconciliation, error workbench and retry | Not started |  |  |  |
 | 8 | INT-045 CLI plan and interactive run | Not started |  |  |  |
