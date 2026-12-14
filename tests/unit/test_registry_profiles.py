@@ -74,8 +74,8 @@ def _profile(leaf: Environment, name: str = "Main", **changes: object) -> Connec
     return ConnectionProfile.model_validate(data | changes)
 
 
-def test_schema_is_version_4_with_a_profiles_table(store: SqliteRegistry, path: Path) -> None:
-    assert store.schema_version() == SCHEMA_VERSION == 4
+def test_schema_has_a_profiles_table(store: SqliteRegistry, path: Path) -> None:
+    assert store.schema_version() == SCHEMA_VERSION >= 4
     with closing(sqlite3.connect(path)) as raw, raw:
         columns = [row[1] for row in raw.execute("PRAGMA table_info(connection_profiles)")]
     assert columns == [
@@ -92,6 +92,7 @@ def test_schema_is_version_4_with_a_profiles_table(store: SqliteRegistry, path: 
         "status",
         "created_at",
         "archived_at",
+        "verified_user_id",
     ]
     assert not any("password" in c or "token" in c for c in columns)
 
@@ -175,5 +176,5 @@ def test_version_3_file_upgrades_and_keeps_its_rows(path: Path) -> None:
             (f"client_{1:032x}",),
         )
     with SqliteRegistry.open(path) as store:
-        assert store.schema_version() == 4
+        assert store.schema_version() == SCHEMA_VERSION
         assert len(store.list_clients(include_archived=False)) == 1

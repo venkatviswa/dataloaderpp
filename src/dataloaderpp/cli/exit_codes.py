@@ -158,6 +158,26 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "translation_stale": ExitCode.REFUSED,
     "default_owner_invalid": ExitCode.REFUSED,
     "default_owner_not_allowed": ExitCode.REFUSED,
+    # INT-021: sign-in and org verification. A sign-in that reached the wrong org, user or
+    # type exits 12 (ADR-0020); a sign-in that could not be made refuses.
+    "org_type_mismatch": ExitCode.IDENTITY_MISMATCH,
+    "org_binding_mismatch": ExitCode.IDENTITY_MISMATCH,
+    "profile_user_mismatch": ExitCode.IDENTITY_MISMATCH,
+    "duplicate_org_binding": ExitCode.IDENTITY_MISMATCH,
+    "binding_not_confirmed": ExitCode.REFUSED,
+    "sign_in_method_not_built": ExitCode.REFUSED,
+    "no_connection_profile": ExitCode.REFUSED,
+    "sf_cli_not_found": ExitCode.REFUSED,
+    "sf_cli_version": ExitCode.REFUSED,
+    "sf_cli_no_sign_in": ExitCode.REFUSED,
+    "sf_cli_sign_in_expired": ExitCode.REFUSED,
+    "connected_app_blocked": ExitCode.REFUSED,
+    "sf_cli_failed": ExitCode.REFUSED,
+    "salesforce_host_refused": ExitCode.REFUSED,
+    "salesforce_reply_invalid": ExitCode.REFUSED,
+    "salesforce_auth_failed": ExitCode.REFUSED,
+    "salesforce_unreachable": ExitCode.REFUSED,
+    "api_version_unsupported": ExitCode.REFUSED,
 }
 
 

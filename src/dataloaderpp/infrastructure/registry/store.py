@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Self
 
+from dataloaderpp.core.bindings import EnvironmentBinding
 from dataloaderpp.core.connections import ConnectionProfile, KeyringRef
 from dataloaderpp.core.registry import (
     Client,
@@ -327,6 +328,7 @@ class SqliteRegistry:
             "status": profile.status.value,
             "created_at": _iso(profile.created_at),
             "archived_at": _iso(profile.archived_at),
+            "verified_user_id": profile.verified_user_id,
         }
 
     @staticmethod
@@ -341,7 +343,7 @@ class SqliteRegistry:
             "environment",
             "INSERT INTO connection_profiles VALUES (:id, :environment_id, :display_name, "
             ":name_key, :method, :login_host, :my_domain, :sf_target, :keychain_service, "
-            ":keychain_account, :status, :created_at, :archived_at)",
+            ":keychain_account, :status, :created_at, :archived_at, :verified_user_id)",
             self._profile_params(profile),
         )
 
@@ -351,7 +353,8 @@ class SqliteRegistry:
             "UPDATE connection_profiles SET display_name = :display_name, "
             "name_key = :name_key, login_host = :login_host, my_domain = :my_domain, "
             "sf_target = :sf_target, keychain_service = :keychain_service, "
-            "keychain_account = :keychain_account, status = :status, archived_at = :archived_at "
+            "keychain_account = :keychain_account, status = :status, archived_at = :archived_at, "
+            "verified_user_id = :verified_user_id "
             "WHERE id = :id AND environment_id = :environment_id AND method = :method",
             self._profile_params(profile),
         )
@@ -360,7 +363,7 @@ class SqliteRegistry:
 
     _PROFILE_COLUMNS: Final = (
         "id, environment_id, display_name, method, login_host, my_domain, sf_target, "
-        "keychain_service, keychain_account, status, created_at, archived_at"
+        "keychain_service, keychain_account, status, created_at, archived_at, verified_user_id"
     )
 
     def get_profile(self, profile_id: str) -> ConnectionProfile:
@@ -381,6 +384,55 @@ class SqliteRegistry:
             {"environment_id": environment_id, "all": include_archived},
         )
         return [self._profile(row) for row in rows]
+
+    # Environment bindings (INT-021, ENV-12, CON-07): added, never changed
+
+    _BINDING_COLUMNS: Final = (
+        "id, environment_id, profile_id, version, org_id, verified_type, auth_method, "
+        "api_version, instance_url, verified_at"
+    )
+
+    def add_binding(self, binding: EnvironmentBinding) -> None:
+        params = binding.model_dump(mode="json")
+        params["verified_at"] = _iso(binding.verified_at)
+        try:
+            with self._transaction() as db:
+                db.execute(
+                    "INSERT INTO environment_bindings VALUES (:id, :environment_id, "
+                    ":profile_id, :version, :org_id, :verified_type, :auth_method, "
+                    ":api_version, :instance_url, :verified_at)",
+                    params,
+                )
+        except sqlite3.IntegrityError as error:
+            if "FOREIGN KEY" in str(error):
+                raise RegistryNotFoundError("environment") from None
+            msg = "This environment already has a binding with that version."
+            raise RegistryConflictError(msg) from None
+
+    def list_bindings(self, environment_id: str) -> list[EnvironmentBinding]:
+        """Every binding of a leaf, newest first."""
+        rows = self._rows(
+            f"SELECT {self._BINDING_COLUMNS} FROM environment_bindings "  # noqa: S608 - fixed columns
+            "WHERE environment_id = :environment_id ORDER BY version DESC",
+            {"environment_id": environment_id},
+        )
+        return [EnvironmentBinding.model_validate(row) for row in rows]
+
+    def latest_binding(self, environment_id: str) -> EnvironmentBinding | None:
+        bindings = self.list_bindings(environment_id)
+        return bindings[0] if bindings else None
+
+    def leaves_bound_to(self, org_id: str) -> list[str]:
+        """Active leaves whose newest binding is to this org (CON-04 duplicate check)."""
+        rows = self._rows(
+            "SELECT b.environment_id FROM environment_bindings AS b "
+            "JOIN environments AS e ON e.id = b.environment_id "
+            "WHERE e.status = 'active' AND b.org_id = :org_id AND b.version = ("
+            "SELECT max(version) FROM environment_bindings WHERE environment_id = b.environment_id"
+            ") ORDER BY b.environment_id",
+            {"org_id": org_id},
+        )
+        return [row["environment_id"] for row in rows]
 
     # Recents (STO-08)
 

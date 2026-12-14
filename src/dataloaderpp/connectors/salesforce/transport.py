@@ -1,0 +1,246 @@
+"""The HTTPS client behind ``HttpGet``, ``HttpSend`` and ``HttpWrite`` (INT-021; CON-02,
+CON-08).
+
+It talks only to an ``https`` instance on Salesforce's own domains, only under
+``/services/``, and never follows a redirect, so the bearer token can't be sent anywhere
+else. A 401 gets one fresh token from the token source and one retry. Replies are capped
+in size. The TLS context comes from the composition root (the OS trust store, INT-020).
+``HTTPS_PROXY`` and ``NO_PROXY`` are honored with a CONNECT tunnel.
+"""
+
+from __future__ import annotations
+
+import base64
+import http.client
+import re
+import ssl
+from collections.abc import Callable, Mapping, Sequence
+from typing import Final, Protocol
+from urllib.parse import unquote, urlsplit
+
+from dataloaderpp.connectors.salesforce.schema.client import HttpReply
+from dataloaderpp.core.signin import (
+    SalesforceHostError,
+    SalesforceReplyError,
+    SalesforceUnreachableError,
+)
+
+#: Salesforce's own domains for instances, My Domain and Lightning hosts. A host on any
+#: other domain is refused (government and other clouds are in the backlog).
+SALESFORCE_DOMAINS: Final = (".salesforce.com", ".force.com", ".cloudforce.com")
+MAX_REPLY_BYTES: Final = 64 * 1024 * 1024
+TIMEOUT_SECONDS: Final = 120.0
+PATH_MAX: Final = 16384
+_PATH: Final = re.compile(r"/services/[!-~]*")
+_LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_METHODS: Final = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
+_OWN_HEADERS: Final = frozenset({"authorization", "host", "content-length"})
+_HTTPS_PORT: Final = 443
+
+
+class TokenSource(Protocol):
+    """Where the session's access token comes from; ``refresh`` gets a new one."""
+
+    def current(self) -> str: ...
+    def refresh(self) -> str: ...
+
+
+class Connection(Protocol):
+    def set_tunnel(
+        self, host: str, port: int | None = None, headers: Mapping[str, str] | None = None
+    ) -> None: ...
+    def request(
+        self,
+        method: str,
+        url: str,
+        body: bytes | None = None,
+        headers: Mapping[str, str] = ...,
+    ) -> None: ...
+    def getresponse(self) -> _Response: ...
+    def close(self) -> None: ...
+
+
+class _Response(Protocol):
+    status: int
+
+    def read(self, amount: int | None = None) -> bytes: ...
+    def getheaders(self) -> list[tuple[str, str]]: ...
+
+
+ConnectionFactory = Callable[..., Connection]
+
+
+def _https_connection(
+    host: str, port: int | None = None, *, context: ssl.SSLContext, timeout: float
+) -> Connection:
+    return http.client.HTTPSConnection(host, port, context=context, timeout=timeout)
+
+
+def instance_host(url: str) -> str:
+    """The host of an ``https`` instance URL on one of Salesforce's domains."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    labels = host.split(".")
+    if (
+        parts.scheme != "https"
+        or parts.username is not None
+        or parts.password is not None
+        or parts.port is not None
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+        or not all(_LABEL.fullmatch(label) for label in labels)
+        or not host.endswith(SALESFORCE_DOMAINS)
+    ):
+        raise SalesforceHostError
+    return host
+
+
+def _bypassed(host: str, no_proxy: str) -> bool:
+    for entry in (part.strip().lower() for part in no_proxy.split(",")):
+        if entry == "*":
+            return True
+        name = entry.lstrip(".")
+        if name and (host == name or host.endswith("." + name)):
+            return True
+    return False
+
+
+def _proxy(environ: Mapping[str, str], host: str) -> tuple[str, int, dict[str, str]] | None:
+    """The proxy host, port and tunnel headers for ``host``, or None to connect directly."""
+    url = environ.get("HTTPS_PROXY") or environ.get("https_proxy")
+    if not url or _bypassed(host, environ.get("NO_PROXY") or environ.get("no_proxy") or ""):
+        return None
+    parts = urlsplit(url if "://" in url else f"http://{url}")
+    try:
+        port = parts.port or 80
+    except ValueError:
+        port = -1
+    if parts.scheme != "http" or not parts.hostname or port < 1:
+        msg = "The HTTPS_PROXY setting isn't an http:// proxy address DataLoader++ can use."
+        raise SalesforceUnreachableError(msg)
+    headers: dict[str, str] = {}
+    if parts.username is not None:
+        pair = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
+        headers["Proxy-Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
+    return parts.hostname, port, headers
+
+
+def _checked_path(path: str) -> str:
+    if not isinstance(path, str) or len(path) > PATH_MAX or not _PATH.fullmatch(path):
+        msg = "A Salesforce request path starts with /services/ and has no spaces."
+        raise ValueError(msg)
+    return path
+
+
+class SalesforceHttp:
+    """GET, POST, PATCH and ``send`` on one signed-in instance."""
+
+    def __init__(
+        self,
+        instance_url: str,
+        tokens: TokenSource,
+        ssl_context: ssl.SSLContext,
+        *,
+        connection_factory: ConnectionFactory | None = None,
+        environ: Mapping[str, str] | None = None,
+        timeout: float = TIMEOUT_SECONDS,
+        max_reply_bytes: int = MAX_REPLY_BYTES,
+        user_agent: str = "DataLoaderPP",
+    ) -> None:
+        self._host = instance_host(instance_url)
+        self._tokens = tokens
+        self._context = ssl_context
+        self._factory = connection_factory or _https_connection
+        self._proxy = _proxy(environ or {}, self._host)
+        self._timeout = timeout
+        self._max = max_reply_bytes
+        self._agent = user_agent
+
+    def __repr__(self) -> str:
+        return f"SalesforceHttp(host={self._host!r})"
+
+    @property
+    def host(self) -> str:
+        return self._host
+
+    # HttpGet, HttpSend
+
+    def get(self, path: str) -> HttpReply:
+        return self._request("GET", path, None, ())
+
+    def post(self, path: str, body: bytes, *, content_type: str) -> HttpReply:
+        return self._request("POST", path, body, (("Content-Type", content_type),))
+
+    def patch(self, path: str, body: bytes, *, content_type: str) -> HttpReply:
+        return self._request("PATCH", path, body, (("Content-Type", content_type),))
+
+    # HttpWrite
+
+    def send(
+        self, method: str, path: str, body: bytes, *, headers: Sequence[tuple[str, str]]
+    ) -> HttpReply:
+        return self._request(method, path, body, headers)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None,
+        extra: Sequence[tuple[str, str]],
+    ) -> HttpReply:
+        if method not in _METHODS:
+            msg = "That HTTP method isn't used with Salesforce."
+            raise ValueError(msg)
+        checked = _checked_path(path)
+        for name, _ in extra:
+            if name.lower() in _OWN_HEADERS:
+                msg = "That header is set by the client itself."
+                raise ValueError(msg)
+        token = self._tokens.current()
+        reply = self._once(method, checked, body, extra, token)
+        if reply.status == http.HTTPStatus.UNAUTHORIZED:
+            reply = self._once(method, checked, body, extra, self._tokens.refresh())
+        return reply
+
+    def _connect(self) -> Connection:
+        if self._proxy is None:
+            return self._factory(
+                self._host, _HTTPS_PORT, context=self._context, timeout=self._timeout
+            )
+        proxy_host, proxy_port, tunnel_headers = self._proxy
+        connection = self._factory(
+            proxy_host, proxy_port, context=self._context, timeout=self._timeout
+        )
+        connection.set_tunnel(self._host, _HTTPS_PORT, headers=tunnel_headers)
+        return connection
+
+    def _once(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None,
+        extra: Sequence[tuple[str, str]],
+        token: str,
+    ) -> HttpReply:
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": self._agent,
+            **dict(extra),
+            "Authorization": f"Bearer {token}",
+        }
+        connection = self._connect()
+        try:
+            connection.request(method, path, body, headers)
+            response = connection.getresponse()
+            data = response.read(self._max + 1)
+            answer = HttpReply(response.status, data, dict(response.getheaders()))
+        except http.client.HTTPException:
+            msg = "Salesforce's answer could not be read."
+            raise ConnectionError(msg) from None
+        finally:
+            connection.close()
+        if len(answer.body) > self._max:
+            msg = f"Salesforce sent an answer larger than {self._max} bytes, so it was not read."
+            raise SalesforceReplyError(msg)
+        return answer

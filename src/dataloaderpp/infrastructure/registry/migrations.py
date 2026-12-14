@@ -167,6 +167,38 @@ V4: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'registry rows are archived, never deleted'); END",
 )
 
+# INT-021, ENV-12, CON-04, CON-07: the verified user of a profile, and every environment
+# leaf's binding history. Bindings are added, never changed or deleted; a rebind adds the
+# next version. No row holds a token, username or password.
+_SF_ID_18: Final = (
+    "length({0}) = 18 AND {0} NOT GLOB '*[^0-9A-Za-z]*' AND substr({0}, 1, 3) = '{1}'"
+)
+V5: Final[tuple[str, ...]] = (
+    "ALTER TABLE connection_profiles ADD COLUMN verified_user_id TEXT "
+    f"CHECK (verified_user_id IS NULL OR ({_SF_ID_18.format('verified_user_id', '005')}))",
+    f"""
+    CREATE TABLE environment_bindings (
+        id TEXT PRIMARY KEY CHECK (length(id) = 40 AND substr(id, 1, 8) = 'binding_'),
+        environment_id TEXT NOT NULL REFERENCES environments (id) ON DELETE RESTRICT,
+        profile_id TEXT NOT NULL REFERENCES connection_profiles (id) ON DELETE RESTRICT,
+        version INTEGER NOT NULL CHECK (version >= 1),
+        org_id TEXT NOT NULL CHECK ({_SF_ID_18.format("org_id", "00D")}),
+        verified_type TEXT NOT NULL
+            CHECK (verified_type IN ('production', 'sandbox', 'developer', 'scratch')),
+        auth_method TEXT NOT NULL CHECK (auth_method IN ('sf_cli_delegated', 'eca_pkce')),
+        api_version TEXT NOT NULL,
+        instance_url TEXT NOT NULL CHECK (substr(instance_url, 1, 8) = 'https://'),
+        verified_at TEXT NOT NULL,
+        UNIQUE (environment_id, version)
+    ) STRICT
+    """,
+    "CREATE INDEX environment_bindings_org ON environment_bindings (org_id)",
+    "CREATE TRIGGER environment_bindings_never_changed BEFORE UPDATE ON environment_bindings "
+    "BEGIN SELECT RAISE(ABORT, 'bindings are added, never changed'); END",
+    "CREATE TRIGGER environment_bindings_never_deleted BEFORE DELETE ON environment_bindings "
+    "BEGIN SELECT RAISE(ABORT, 'bindings are added, never deleted'); END",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

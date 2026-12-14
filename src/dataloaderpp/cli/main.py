@@ -33,6 +33,7 @@ from dataloaderpp.cli.commands import (
     profiles,
     recipes,
     sheets,
+    signin,
     validate,
     workspaces,
 )
@@ -116,6 +117,8 @@ def build_app() -> typer.Typer:
     app.command("advise")(advise.advise)
     app.add_typer(plans.app, name="plan")
     app.add_typer(jobs.app, name="job")
+    app.command("login")(signin.login)
+    app.command("verify")(signin.verify)
     return app
 
 
@@ -178,13 +181,18 @@ def main(
                 json_output=json_output,
             )
             return ExitCode.USAGE
-        return _invoke(app or APP, args, json_output=json_output, environ=env)
+        return _invoke(app or APP, args, json_output=json_output, environ=env, redactor=redactor)
     finally:
         logging.getLogger().removeHandler(handler)
 
 
 def _invoke(
-    app: typer.Typer, args: list[str], *, json_output: bool, environ: Mapping[str, str]
+    app: typer.Typer,
+    args: list[str],
+    *,
+    json_output: bool,
+    environ: Mapping[str, str],
+    redactor: Redactor | None = None,
 ) -> int:
     command = typer.main.get_command(app)
     try:
@@ -193,7 +201,7 @@ def _invoke(
             args=args,
             prog_name="dlpp",
             standalone_mode=False,
-            obj=CliState(json_output=json_output, environ=environ),
+            obj=CliState(json_output=json_output, environ=environ, redactor=redactor),
         )
     except typer.Abort:
         write_error(

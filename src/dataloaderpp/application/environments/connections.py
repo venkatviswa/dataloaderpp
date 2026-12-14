@@ -96,6 +96,10 @@ class ConnectionProfileService:
             raise RegistryArchivedError("client")
         return leaf, family.id, client.id
 
+    def active_leaf(self, environment_id: str) -> tuple[Environment, str, str]:
+        """The leaf, its family ID and its client ID, refusing if any is archived."""
+        return self._active_leaf(environment_id)
+
     def _client_of(self, profile: ConnectionProfile) -> str:
         leaf = self._registry.get_environment(profile.environment_id)
         return self._registry.get_family(leaf.org_family_id).client_id

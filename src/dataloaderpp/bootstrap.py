@@ -10,7 +10,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from dataloaderpp.application.diffs import DiffService
-from dataloaderpp.application.environments import ConnectionProfileService, RegistryService
+from dataloaderpp.application.environments import (
+    ConnectionProfileService,
+    RegistryService,
+    SignInService,
+)
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import JobService, ReconcileService
@@ -20,12 +24,15 @@ from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.transforms import TransformService
 from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
+from dataloaderpp.core.bindings import SessionOpener
 from dataloaderpp.core.redaction import Redactor
 from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
 from dataloaderpp.infrastructure.secrets import OsKeyringStore
 from dataloaderpp.infrastructure.system_memory import OsResourceProbe
+from dataloaderpp.infrastructure.tls import trusted_ssl_context
 from dataloaderpp.infrastructure.volume import OsVolumeProbe
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
@@ -60,6 +67,29 @@ def connection_service(
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         yield ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
+
+
+def default_session_opener(environ: Mapping[str, str], redactor: Redactor | None) -> SessionOpener:
+    """Delegated `sf` sign-in over the OS trust store (INT-021, CON-08, CON-02)."""
+    return SfCliSessionOpener(
+        SfCli(environ=environ),
+        ssl_context=trusted_ssl_context,
+        redactor=redactor,
+        environ=environ,
+    )
+
+
+@contextmanager
+def signin_service(
+    environ: Mapping[str, str] | None = None, *, redactor: Redactor | None = None
+) -> Iterator[SignInService]:
+    """Open the registry and yield the sign-in service (INT-021); closes on exit. The
+    opener is looked up by name when called, so tests can replace it."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        connections = ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
+        opener = default_session_opener(env, redactor)
+        yield SignInService(store, store, store, connections, opener)
 
 
 @contextmanager

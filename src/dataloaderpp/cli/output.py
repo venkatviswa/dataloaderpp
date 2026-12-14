@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 
 import typer
 
+from dataloaderpp.core.redaction import Redactor
+
 
 @dataclass(slots=True)
 class CliState:
@@ -25,6 +27,9 @@ class CliState:
 
     json_output: bool = False
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)
+    #: The run's redactor (INT-021), so a secret a command learns, such as an access
+    #: token, is scrubbed from every later log line.
+    redactor: Redactor | None = None
 
 
 def state_of(ctx: typer.Context) -> CliState:

@@ -22,6 +22,7 @@ from typing import Annotated, Final, Protocol, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from dataloaderpp.core.bindings import UserId
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import new_id
 from dataloaderpp.core.redaction import Redactor
@@ -141,6 +142,9 @@ class ConnectionProfile(_Archivable):
     my_domain: MyDomainHost | None = None
     sf_target: SfTarget | None = None
     secret_ref: KeyringRef | None = None
+    #: The Salesforce user the first verified sign-in reached (INT-021, CON-04); a later
+    #: sign-in as anyone else is refused.
+    verified_user_id: UserId | None = None
 
     @model_validator(mode="after")
     def _rules(self) -> Self:
