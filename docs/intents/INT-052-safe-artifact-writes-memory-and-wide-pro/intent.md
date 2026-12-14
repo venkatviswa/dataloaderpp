@@ -5,7 +5,7 @@
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
 - **Status:** done
-- **Mockup:** none (one label on the Data page's profile pane)
+- **Mockup:** none
 
 ## Why
 
