@@ -1659,7 +1659,7 @@ Each decision has an owner (default Venkat), the milestone that needs it, and a 
 | DEC-09 | Masking fixture governance (who approves fixture sets, how they are versioned) | Venkat | M2 | Fixtures versioned in repo for synthetic demos; client fixtures held per client, never in repo |
 | DEC-10 | API auto-selection thresholds | Venkat | M4 | Set from benchmark; start with Salesforce's ~2,000-record guideline [S1, S2] |
 | DEC-11 | Whether Composite Graph reaches V1 or V1.x | Venkat | M5 | Decide on pilot result (AC-14) |
-| DEC-12 | Default owner policy for unresolved owners (XREF-03) | Venkat | M4 | Recommend block by default; per-plan named default owner allowed |
+| DEC-12 | Default owner policy for unresolved owners (XREF-03) | Venkat | M4 | **Decided December 14, 2026: block by default, with an optional default owner or queue named in each plan as the override** ("Okay blocking and giving a default owner as override will help"). No silent fallback to the running user (XREF-03) |
 | DEC-13 | API budget thresholds (BUD-04) | Venkat | M4 | Warn below 20% remaining, block below 5%, overridable per client policy |
 | DEC-14 | Keep or strike the beyond-review additions B1–B6 | Venkat | Before 0.3.0 (B3, B4 are in MVP load settings) | B6 is answered by DEC-01. B1–B5 still open, all proposed as written; until decided, B3 (explicit assignment rule) and B4 (no silent truncation) are built in the MVP as written, B1, B2 and B5 sit in V1 |
 | DEC-15 | Whether V1 adopts device flow (CON-11) and client credentials (CON-12) | Venkat | 0.6.0 | Decide on the V1 evaluation: adopt only for a named client need that CON-08 and CON-09 cannot meet |
