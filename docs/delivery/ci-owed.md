@@ -42,3 +42,4 @@ without a run as owing CI.
 | INT-052 | 2026-12-14 | e21ec9b | |
 | Encoding follow-up (cp1252, preference list) | 2026-12-14 | bfec353 | |
 | INT-053 | 2026-12-14 | dbeb87f | |
+| INT-020 | 2026-12-14 | bb9aa55 | Keyring backends differ by platform; tests use fakes |

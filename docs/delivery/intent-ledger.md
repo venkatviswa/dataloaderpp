@@ -23,7 +23,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md), duplicate edge tests added |
 | INT-018 | Prepare screen | PREP-01–06 | 7321335 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's; recipe steps can be switched off and duplicate survivors picked by hand; Dec 14 review fix 382c47d: a conflict group offers one row per version with its size; Dec 14 addition 28088f3: Import recipe button |
 | INT-019 | Export and whole-field handling | PREP-09, §2 privacy row, PRV-06, LDS-04 | 06b6aed | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
+| INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | bb9aa55 | v0.3.0 (planned) | done | keyring and truststore added (Venkat: "Add both", Dec 14). Closed on local checks; CI run owed (docs/delivery/ci-owed.md). |
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |

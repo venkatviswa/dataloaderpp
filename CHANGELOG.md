@@ -61,6 +61,8 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 - ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 
 - Profiling depth (INT-052): `dlpp profile --depth auto|full|light`. A light profile keeps counts, types, distinct values, lengths and flags and skips number and date summaries and top values; `auto`, the default, is light above 100 columns. The profile records its depth, and the Data page says "light" beside the method.
+- Connection profiles (INT-020): each environment can have named sign-in profiles, for the Salesforce CLI or browser sign-in, through the production, sandbox or a My Domain address. A browser sign-in's refresh token is kept only in the computer's own keychain, under that client's name, and is deleted on disconnect or archive. With no secure keychain, nothing is saved and DataLoader++ says so. Nothing anywhere accepts a password or security token.
+- Connections to Salesforce will trust the operating system's certificates, including a company's own root certificate behind a TLS proxy, with certificate checks always on (INT-020; used from INT-021).
 
 ### Changed
 
@@ -83,7 +85,6 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Known issues
 
-- A recipe run on very large tables (5M rows x 50 columns, or 1M x 300) runs out of memory on a 16 GB machine; running steps out of core is planned.
 - See BUILD_PLAN.md "Known issues".
 
 <!--
