@@ -1,0 +1,1 @@
+{"allOrNone":false,"records":[{"attributes":{"type":"Account"},"Name":"Zed","Active__c":true,"Seats__c":12,"Parent":{"attributes":{"type":"Account"},"Code__c":"P-2"},"Type":"Customer"}]}

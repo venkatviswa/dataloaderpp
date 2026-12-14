@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 
 from dataloaderpp.connectors.salesforce.schema import parse_object_describe, parse_picklist_values
+from dataloaderpp.core.load_settings import TimeZoneUnknownError
 from dataloaderpp.core.mapping import Mapping, Readiness
 from dataloaderpp.core.preflight import PreflightOptions, PreflightReport, PreflightTableError
 from dataloaderpp.core.schema import ObjectDescribe
@@ -564,3 +565,40 @@ def test_a_file_without_lineage_is_refused(tmp_path: Path) -> None:
             diagnostics=tmp_path / "d.parquet",
             ready=tmp_path / "r.parquet",
         )
+
+
+def test_source_time_zone_reads_times_without_a_zone(run: Run) -> None:
+    """INT-034, LDS-04: a local time that happens never or twice is flagged."""
+    data = {
+        "Name": ["A", "B", "C", "D"],
+        "Seen_At__c": [
+            "2026-07-01T12:00:00",
+            "2026-03-08T02:30:00",
+            "2026-11-01T01:30:00",
+            "2026-07-01T12:00:00Z",
+        ],
+    }
+    options = PreflightOptions(source_time_zone="America/New_York")
+    report = run(data, _mapping("insert", _src("Name", "Seen_At__c")), options=options)
+    assert run.found() == {
+        (2, "Seen_At__c", "datetime_nonexistent"),
+        (3, "Seen_At__c", "datetime_ambiguous"),
+    }
+    assert report.rows_blocked == 2
+    assert run.ready_rows() == [1, 4]
+
+
+def test_day_first_dates_pass_only_when_asked(run: Run) -> None:
+    """INT-034, LDS-04: the date order applies to date fields."""
+    data = {"Name": ["A", "B", "C"], "Close_Date__c": ["31/12/2026", "2026-01-05", "13/13/2026"]}
+    mapping = _mapping("insert", _src("Name", "Close_Date__c"))
+    run(data, mapping, options=PreflightOptions(date_order="dmy"))
+    assert run.found() == {(3, "Close_Date__c", "bad_date")}
+    run(data, mapping)
+    assert run.found() == {(1, "Close_Date__c", "bad_date"), (3, "Close_Date__c", "bad_date")}
+
+
+def test_unknown_source_time_zone_is_refused(run: Run) -> None:
+    options = PreflightOptions(source_time_zone="Mars/Base")
+    with pytest.raises(TimeZoneUnknownError):
+        run({"Name": ["A"]}, _mapping("insert", _src("Name")), options=options)

@@ -1,0 +1,4 @@
+Code__c,Name,Parent.Code__c,Seen_At__c,Active__c
+A-1,"Acme, Inc.",P-1,2026-07-01T10:00:00.000Z,true
+A-2,"Line
+break",,#N/A,false

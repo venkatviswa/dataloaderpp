@@ -36,6 +36,7 @@ from dataloaderpp.core.schema import (
     dependent_values,
 )
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.load_values import as_text, check_time_zone, datetime_parts, parse_date
 from dataloaderpp.engines.mapping import check_mapping
 from dataloaderpp.engines.transforms import PAYLOAD_EXCLUDED_KEY, payload_excluded
 
@@ -61,12 +62,6 @@ _BOOLEAN_TEXT: Final = ["true", "false", "1", "0", "yes", "no"]
 
 _NUMBER: Final = r"^[+-]?\d+(?:\.\d+)?$"
 _ID: Final = r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$"
-_DATE: Final = r"^\d{4}-\d{2}-\d{2}$"
-_DATETIME: Final = (
-    r"^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?$"
-)
-_DATETIME_FORMAT: Final = "%Y-%m-%dT%H:%M:%S%.3fZ"
-_NAIVE_FORMAT: Final = "%Y-%m-%dT%H:%M:%S%.3f"
 
 _RT: Final = "__dlpp_rt"
 _RANK: Final = {Readiness.BLOCKED: 0, Readiness.UNKNOWN: 1, Readiness.WARNING: 2}
@@ -79,23 +74,6 @@ class _Checked:
     field: FieldInfo
     column: str
     clear: bool
-
-
-def _as_text(series: pl.Series) -> pl.Series:
-    dtype = series.dtype
-    if dtype == pl.String:
-        return series
-    if dtype == pl.Boolean:
-        return pl.select(
-            pl.when(series).then(pl.lit("true")).otherwise(pl.lit("false")).alias(series.name)
-        ).to_series()
-    if dtype == pl.Date:
-        return series.dt.to_string("%Y-%m-%d")
-    if isinstance(dtype, pl.Datetime):
-        if dtype.time_zone is None:
-            return series.dt.to_string(_NAIVE_FORMAT)
-        return series.dt.convert_time_zone("UTC").dt.to_string(_DATETIME_FORMAT)
-    return series.cast(pl.String, strict=False)
 
 
 def _blank(column: str) -> pl.Expr:
@@ -123,23 +101,18 @@ def _number_checks(field: FieldInfo, column: str) -> list[tuple[str, pl.Expr]]:
     return checks
 
 
-def _datetime_checks(column: str) -> list[tuple[str, pl.Expr]]:
-    text = _trimmed(column)
-    parts = text.str.extract_groups(_DATETIME)
-    day = parts.struct.field("1").str.strptime(pl.Date, "%Y-%m-%d", strict=False)
-    hour = parts.struct.field("2").cast(pl.Int32, strict=False)
-    minute = parts.struct.field("3").cast(pl.Int32, strict=False)
-    second = parts.struct.field("4").cast(pl.Int32, strict=False).fill_null(0)
-    valid = day.is_not_null() & (hour < 24) & (minute < 60) & (second < 60)
-    bad = ~text.str.contains(_DATETIME) | ~valid.fill_null(False)
+def _datetime_checks(column: str, zone: str | None) -> list[tuple[str, pl.Expr]]:
+    parts = datetime_parts(pl.col(column), zone)
     return [
-        ("bad_datetime", bad),
-        ("datetime_without_zone", ~bad & parts.struct.field("5").is_null()),
+        ("bad_datetime", parts.bad),
+        ("datetime_without_zone", parts.no_zone),
+        ("datetime_ambiguous", parts.ambiguous),
+        ("datetime_nonexistent", parts.nonexistent),
     ]
 
 
 def _value_checks(
-    field: FieldInfo, column: str, describe: ObjectDescribe
+    field: FieldInfo, column: str, describe: ObjectDescribe, options: PreflightOptions
 ) -> list[tuple[str, pl.Expr]]:
     text = _trimmed(column)
     name = field.name.lower()
@@ -161,10 +134,9 @@ def _value_checks(
     if field.type in _DECIMAL_TYPES or field.type in _WHOLE_TYPES:
         checks += _number_checks(field, column)
     elif field.type == "date":
-        day = text.str.strptime(pl.Date, "%Y-%m-%d", strict=False)
-        checks.append(("bad_date", ~text.str.contains(_DATE) | day.is_null()))
+        checks.append(("bad_date", parse_date(text, options.date_order).is_null()))
     elif field.type == "datetime":
-        checks += _datetime_checks(column)
+        checks += _datetime_checks(column, options.source_time_zone)
     elif field.type == "boolean":
         checks.append(("bad_boolean", ~text.str.to_lowercase().is_in(_BOOLEAN_TEXT)))
     return checks
@@ -190,6 +162,7 @@ class _Run:
         self.work = work
         self.mapping = mapping
         self.describe = describe
+        self.options = options
         self.lineage: pl.DataType = work.schema[LINEAGE_COLUMN]
         self.found: list[pl.DataFrame] = []
         self.picklists = {
@@ -327,7 +300,7 @@ def _work_frame(
         if entry.constant is not None:
             series = pl.Series(column, [entry.constant] * frame.height, dtype=pl.String)
         elif entry.source in frame.columns:
-            series = _as_text(frame[entry.source]).alias(column)
+            series = as_text(frame[entry.source]).alias(column)
         else:
             continue
         columns[column] = series
@@ -355,7 +328,7 @@ def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
             run.check_keys(item)
         elif operation in (Operation.INSERT, Operation.UPSERT) and _required(item.field):
             run.flag(item.field.name, "required_blank", blank)
-        for code, mask in _value_checks(item.field, item.column, run.describe):
+        for code, mask in _value_checks(item.field, item.column, run.describe, run.options):
             run.flag(item.field.name, code, ~blank & mask)
         if item.field.type in _PICKLIST_TYPES:
             passed[name] = run.check_picklist(item)
@@ -397,14 +370,17 @@ def run_preflight(
 ) -> PreflightReport:
     """Check ``table`` against ``mapping`` and ``describe``; write the row diagnostics to
     ``diagnostics`` and the rows with no blocking finding to ``ready``."""
+    options = options or PreflightOptions()
+    if options.source_time_zone is not None:
+        check_time_zone(options.source_time_zone)
     frame = pl.read_parquet(table)
     if not frame.columns or frame.columns[0] != LINEAGE_COLUMN:
         raise PreflightTableError
     marks = payload_excluded(table)
     columns = [name for name in frame.columns if name != LINEAGE_COLUMN]
     mapping_report: MappingReport = check_mapping(mapping, describe, columns)
-    work, checked = _work_frame(frame, mapping, describe, options or PreflightOptions())
-    run = _Run(work, mapping, describe, options or PreflightOptions())
+    work, checked = _work_frame(frame, mapping, describe, options)
+    run = _Run(work, mapping, describe, options)
     if not any(f.code == "object_mismatch" for f in mapping_report.findings):
         _run_checks(run, checked)
     found = run.diagnostics()

@@ -1,0 +1,2 @@
+# Golden serializer outputs are compared byte for byte (INT-034): never convert line endings.
+tests/fixtures/serialization/** -text

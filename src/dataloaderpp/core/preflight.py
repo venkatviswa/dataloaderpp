@@ -13,6 +13,7 @@ from typing import Annotated, Final, Self
 from pydantic import Field, model_validator
 
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.load_settings import DateOrder, TimeZoneName
 from dataloaderpp.core.mapping import MappingReport, Readiness, worst
 from dataloaderpp.core.models import Count, _Contract
 from dataloaderpp.core.schema import ApiName, RecordTypeId, RecordTypePicklists
@@ -31,6 +32,8 @@ ROW_CHECKS: Final[dict[str, Readiness]] = {
     "bad_date": Readiness.BLOCKED,
     "bad_datetime": Readiness.BLOCKED,
     "datetime_without_zone": Readiness.BLOCKED,
+    "datetime_ambiguous": Readiness.BLOCKED,
+    "datetime_nonexistent": Readiness.BLOCKED,
     "bad_boolean": Readiness.BLOCKED,
     "picklist_value_invalid": Readiness.BLOCKED,
     "picklist_value_unlisted": Readiness.WARNING,
@@ -50,10 +53,13 @@ class RowState(StrEnum):
 
 class PreflightOptions(_Contract):
     """Picklist values by record type (UI API, INT-024) and the record type assumed for a
-    row that names none. Without either, describe's active values are used."""
+    row that names none. Without either, describe's active values are used. The source time
+    zone and date order come from the plan's load settings (INT-034, LDS-04)."""
 
     record_types: tuple[RecordTypePicklists, ...] = ()
     default_record_type: RecordTypeId | None = None
+    source_time_zone: TimeZoneName | None = None
+    date_order: DateOrder = DateOrder.YMD
 
     @model_validator(mode="after")
     def _one_set_per_record_type(self) -> Self:

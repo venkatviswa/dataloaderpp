@@ -1,0 +1,1 @@
+{"allOrNone":true,"records":[{"attributes":{"type":"Account"},"Id":"001000000000001AAA","Seats__c":null,"Close_Date__c":"2026-02-01"},{"attributes":{"type":"Account"},"Id":"001000000000002AAA","Name":"New","Seats__c":3,"Close_Date__c":null,"Code__c":"X1"}]}
