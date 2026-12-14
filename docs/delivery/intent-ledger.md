@@ -37,7 +37,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | — | v0.3.0 (planned) | planned | |
 | INT-032 | CLI read commands and offline advise stub | CLI-04, AC-25 (read), AC-32 (read) | — | v0.3.0 (planned) | planned | |
 | INT-033 | Frozen plans and approval records | CLI-05, §11.2, AC-11, AC-24 | f2d0bd6 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | — | v0.4.0 (planned) | in progress |  |
+| INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | c6b80d8 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | — | v0.4.0 (planned) | planned | |
 | INT-036 | Job journal and recovery | §11.2, §11.4, T-09, §18.2 | — | v0.4.0 (planned) | planned | |
 | INT-037 | REST Collections adapter | §9.3, LDS-05 | — | v0.4.0 (planned) | planned | |

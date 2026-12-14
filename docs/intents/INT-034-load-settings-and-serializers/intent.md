@@ -4,7 +4,7 @@
 - **SPEC IDs:** LDS-01 (assignment rule always sent explicitly, B3), LDS-02 (duplicate-rule header; Bulk gap warned), LDS-03 (insert nulls only for clear-intent fields), LDS-04 (source time zone, day-first or month-first dates, DST flagged), LDS-05 (Collections up to 200 a request; Bulk 2.0 records and bytes per job), LDS-08 (Bulk column delimiter and line ending), LDS-10 (no silent truncation, B4), §9.3 (Collections `allOrNone` always explicit), §11.5
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
