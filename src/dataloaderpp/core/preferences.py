@@ -50,9 +50,15 @@ class InvalidSettingError(DataLoaderError):
 
 
 class Theme(StrEnum):
+    """The desktop skin (INT-012). ``system`` follows the desktop; ``light`` is kept so older
+    files still load and shows the Standard skin."""
+
     SYSTEM = "system"
     LIGHT = "light"
     DARK = "dark"
+    STANDARD = "standard"
+    HIGH_CONTRAST = "high_contrast"
+    GLASS = "glass"
 
 
 class Delimiter(StrEnum):

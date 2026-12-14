@@ -23,6 +23,9 @@ gui = ["PySide6-Essentials>=6.12"]
 dlpp = "dataloaderpp.cli.main:run"
 dataloaderpp = "dataloaderpp.cli.main:run"
 
+[project.gui-scripts]
+dataloaderpp-gui = "dataloaderpp.ui.app:main"
+
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12"]
 build-backend = "uv_build"

@@ -14,7 +14,7 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 ## Scope
 
 - `src/dataloaderpp/core/preferences.py`: `Theme` gains `standard`, `high_contrast` and `glass`. `system` stays the default and `light` stays valid, so older files still load; both show as Standard on a light desktop.
-- `src/dataloaderpp/ui/theme.py` (new): the skin layer.
+- `src/dataloaderpp/ui/skins.py` (new, no Qt) and `src/dataloaderpp/ui/theme.py` (new, applies a skin to Qt): the skin layer.
   - One set of named tokens per skin (window, panel, text, muted text, accent, accent text, border, focus, warning, disabled), turned into a `QPalette` and one stylesheet.
   - Standard (blue on white), Dark, High contrast (black and white with a yellow focus ring), Glass (translucent panels and a soft gradient painted by Qt itself, no backdrop blur, with a solid version of the same colors).
   - `resolve_skin(theme, color_scheme, high_contrast)`: System follows the desktop (high contrast first, then dark, else Standard); `light` is Standard; Glass uses its solid version when the desktop asks for more contrast.
@@ -65,6 +65,7 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 ## Files that change
 
 - src/dataloaderpp/core/preferences.py
+- src/dataloaderpp/ui/skins.py
 - src/dataloaderpp/ui/theme.py
 - src/dataloaderpp/ui/presenter.py
 - src/dataloaderpp/ui/shell.py
@@ -72,7 +73,7 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 - src/dataloaderpp/ui/__init__.py
 - pyproject.toml
 - uv.lock
-- tests/unit/test_ui_theme.py
+- tests/unit/test_ui_skins.py
 - tests/unit/test_ui_presenter.py
 - tests/unit/test_core_preferences_skins.py
 - tests/gui/test_shell.py
@@ -89,7 +90,7 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 | Test file | Case | Expected failure before the change |
 |---|---|---|
 | tests/unit/test_core_preferences_skins.py | `standard`, `high_contrast`, `glass` load and save; `light` and `system` still load | `Theme` has no such value (validation error) |
-| tests/unit/test_ui_theme.py | four skins with every token; System follows high contrast, then dark; `light` is Standard; Glass goes solid under high contrast; text and accent pairs meet 4.5:1 (7:1 for High contrast), Glass over its gradient | `dataloaderpp.ui.theme` missing |
+| tests/unit/test_ui_skins.py | four skins with every token; System follows high contrast, then dark; `light` is Standard; Glass goes solid under high contrast; text and accent pairs meet 4.5:1 (7:1 for High contrast), Glass over its gradient | `dataloaderpp.ui.skins` missing |
 | tests/unit/test_ui_presenter.py | clients and Unassigned; recents only for the active client; create, open (with the disk warning), assign; skin and geometry saved; reset preferences; clear recents; Remember recents | `dataloaderpp.ui.presenter` missing |
 | tests/gui/test_shell.py | window parts as mockup 01; Privacy disabled and labeled V1; switching client changes the recents; New workspace adds a row; Open shows the encryption state as text; Settings changes the skin and saves it; geometry saved on close and restored | `dataloaderpp.ui.shell` missing |
 | tests/gui/test_shell_accessibility.py | under each of the four skins: every interactive widget named, Tab reaches every enabled action, the window renders | `dataloaderpp.ui.shell` missing |

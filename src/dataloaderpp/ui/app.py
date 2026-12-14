@@ -1,0 +1,71 @@
+"""The desktop entry point (INT-012): `dataloaderpp-gui`.
+
+Builds the services through the composition root, loads `preferences.toml` (saying so if
+the file was set aside), applies the skin and opens the shell. `--smoke` opens the window,
+lets it draw and closes it, for the packaged smoke test (GUI-07).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Sequence
+from importlib.metadata import PackageNotFoundError, version
+
+from PySide6.QtWidgets import QApplication
+
+from dataloaderpp.bootstrap import build_cli_services, workspace_services
+from dataloaderpp.ui.presenter import ShellPresenter
+from dataloaderpp.ui.shell import MainWindow
+
+#: The notice from the last start, if the preferences file had to be set aside.
+LAST_NOTICE: str | None = None
+
+
+def _version() -> str:
+    try:
+        return version("dataloaderpp")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="dataloaderpp-gui", add_help=True)
+    parser.add_argument("--smoke", action="store_true", help="Open, draw and close.")
+    parser.add_argument("--version", action="version", version=_version())
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    global LAST_NOTICE
+    try:
+        args = _parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    except SystemExit as stop:
+        return int(stop.code or 0)
+    app = QApplication.instance() or QApplication(["dataloaderpp-gui"])
+    assert isinstance(app, QApplication)  # noqa: S101 - widgets need a QApplication
+    environ = dict(os.environ)
+    store = build_cli_services(environ).preferences
+    loaded = store.load()
+    LAST_NOTICE = loaded.notice
+    font = app.font()
+    if font.pointSizeF() > 0:
+        font.setPointSizeF(font.pointSizeF() * loaded.preferences.appearance.font_scale)
+    with workspace_services(environ) as (registry, workspaces):
+        presenter = ShellPresenter(
+            registry, workspaces, store, loaded=loaded.preferences, environ=environ
+        )
+        clients = presenter.clients()
+        presenter.select_client(clients[0].client_id)
+        window = MainWindow(presenter)
+        window.setFont(font)
+        window.refresh()
+        if loaded.notice:
+            window.statusBar().showMessage(loaded.notice)
+        window.show()
+        if args.smoke:
+            app.processEvents()
+            window.close()
+            return 0
+        return app.exec()
