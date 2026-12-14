@@ -1,0 +1,9 @@
+{
+  "DailyApiRequests": {"Max": 100000, "Remaining": 92000, "Synthetic App": {"Max": 0, "Remaining": 0}},
+  "DailyAsyncApexExecutions": {"Max": 250000, "Remaining": 250000},
+  "DailyBulkApiBatches": {"Max": 15000, "Remaining": 14800},
+  "DailyBulkV2QueryFileStorageMB": {"Max": 976562, "Remaining": 976562},
+  "DailyBulkV2QueryJobs": {"Max": 10000, "Remaining": 9990},
+  "DataStorageMB": {"Max": 5, "Remaining": 5},
+  "SingleEmail": {"Max": 15, "Remaining": 15}
+}

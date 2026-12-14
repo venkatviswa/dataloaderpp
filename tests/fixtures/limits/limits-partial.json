@@ -1,0 +1,4 @@
+{
+  "DailyApiRequests": {"Max": 15000, "Remaining": 600},
+  "DataStorageMB": {"Max": 5, "Remaining": 5}
+}
