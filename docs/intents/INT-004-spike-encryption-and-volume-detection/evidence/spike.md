@@ -30,7 +30,9 @@ File sizes do not change (database 39.6 MB both ways; Parquet adds 3 KB). Most o
 
 ## Finding 4: volume detection (ENC-01)
 
-The app's probe from INT-007 answered on both hosted runners without admin rights and without errors: `not_encrypted` on Windows Server 2025 (no BitLocker on the runner) and on macOS 25 arm64 (FileVault off on the runner). An `encrypted` answer still needs Venkat's own laptops: `uv run python spikes/int004/probe_volume.py --out volume.json`.
+The app's probe from INT-007 answered on both hosted runners without admin rights and without errors: `not_encrypted` on Windows Server 2025 (no BitLocker on the runner) and on macOS 25 arm64 (FileVault off on the runner). On Venkat's work Mac (Darwin 27.2.0, arm64, Dec 14, 2026), `probe_volume.py` answered `encrypted` for both the data folder and the home folder (FileVault on). He reported the answer in words; no JSON file was kept.
+
+Windows: not run on a real machine. Venkat has no Windows laptop and chose to skip it for now (Dec 14, 2026). The BitLocker path is covered only by the unit tests and the hosted runner's `not_encrypted` answer until someone runs the probe on a Windows machine with BitLocker.
 
 ## Not measured
 
@@ -41,4 +43,4 @@ The app's probe from INT-007 answered on both hosted runners without admin right
 
 1. **MVP (to 0.4.0):** keep the §18.2 interim rule: ENC-01 volume check warns, no encryption inside the app, `state.sqlite` and `registry.sqlite` stay value-free (ENC-06). Nothing measured here argues for pulling encryption into the MVP.
 2. **V1 strict mode (INT-036):** C + A + B as SPEC §13.1 proposes, with E for non-tabular files and no SQLCipher, on two conditions: (a) the app bundles DuckDB's `httpfs` extension and loads it before the workspace lock, and (b) encrypted Parquet is read through DuckDB, not Polars.
-3. Before INT-036, measure the OpenSSL path and confirm the probe's `encrypted` answer on a real laptop.
+3. Before INT-036, measure the OpenSSL path (Venkat agreed on Dec 14 that the spike's CI job may load `httpfs`; it runs once GitHub Actions works). The probe's `encrypted` answer is confirmed on a real Mac; a real Windows machine with BitLocker is still untested.

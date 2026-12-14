@@ -43,7 +43,8 @@ DEC-04 (encryption at rest) is Venkat's, and INT-036 needs it before the first r
 
 - [x] DuckDB 2.0 writes encrypted databases and Parquet only with its `httpfs` extension loaded (OpenSSL); it is not in the wheel and this cloud workspace cannot download it. May the spike's CI job install and load DuckDB's official `httpfs` extension on the Windows and macOS runners to measure the secure path?
   Answered Dec 14, 2026 (Venkat): yes. The spike's CI job may install and load DuckDB's official `httpfs` extension on the Windows and macOS runners, only to measure the secure path; the app still never installs or loads it. It runs once GitHub Actions starts jobs again.
-- [ ] Venkat's machines: `probe_volume.py` output on his Windows and Mac laptops (hosted runners have no BitLocker or FileVault to find).
+- [x] Venkat's machines: `probe_volume.py` output on his Windows and Mac laptops (hosted runners have no BitLocker or FileVault to find).
+  Answered Dec 14, 2026: his work Mac (Darwin 27.2.0, arm64) answered `encrypted` for the data and home folders. He has no Windows laptop and chose to skip it; Windows is recorded as not run on a real machine (evidence/spike.md, Finding 4).
 
 ## Files that change
 
