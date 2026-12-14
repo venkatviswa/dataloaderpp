@@ -31,7 +31,7 @@ from dataloaderpp.core.registry import (
 )
 from dataloaderpp.infrastructure.registry import SqliteRegistry
 
-TOKEN = "5Aep861synthetic.refresh.token.value.0123456789abcdef"
+TOKEN = "5Aep861synthetic.refresh.token.value.0123456789abcdef"  # nosecret: synthetic
 
 
 class Clock:

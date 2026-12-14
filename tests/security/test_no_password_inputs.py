@@ -131,7 +131,7 @@ def test_no_cli_option_takes_a_password() -> None:
 
 @pytest.mark.parametrize("key", ["password", "security_token", "securityToken", "pwd"])
 def test_a_profile_handed_a_password_is_refused(key: str) -> None:
-    secret = "Synthetic-Pa55word-0123456789"
+    secret = "Synthetic-Pa55word-0123456789"  # nosecret: synthetic
     data = {
         "id": f"profile_{1:032x}",
         "environment_id": f"env_{2:032x}",

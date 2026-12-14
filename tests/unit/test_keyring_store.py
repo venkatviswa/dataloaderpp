@@ -13,7 +13,7 @@ from dataloaderpp.core.connections import SecureStoreUnavailableError, keyring_r
 from dataloaderpp.infrastructure.secrets import OsKeyringStore
 
 REF = keyring_ref(f"client_{1:032x}", f"profile_{2:032x}")
-TOKEN = "5Aep861synthetic.refresh.token.value.0123456789abcdef"
+TOKEN = "5Aep861synthetic.refresh.token.value.0123456789abcdef"  # nosecret: synthetic
 
 
 class SecureFake(keyring.backend.KeyringBackend):
