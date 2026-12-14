@@ -38,15 +38,17 @@ from dataloaderpp.engines.transforms import apply_operation, schema_hash
 
 STEP_PREFIX: Final = "transform/"
 RECIPE_PREFIX: Final = "recipe/"
+#: A retry table's step (INT-040, ``core.reconcile.RETRY_STEP``).
+RETRY_PREFIX: Final = "retry/"
 _QUARANTINE_PREFIX: Final = "quarantine/"
 _LOGGER = logging.getLogger("dataloaderpp.transforms")
 
 
 def is_table(step_version: str | None) -> bool:
-    """Whether an artifact made by this step is a table: an import, a transform or a recipe
-    run."""
+    """Whether an artifact made by this step is a table: an import, a transform, a recipe
+    run or a retry table."""
     step = step_version or ""
-    return step == IMPORT_STEP or step.startswith((STEP_PREFIX, RECIPE_PREFIX))
+    return step == IMPORT_STEP or step.startswith((STEP_PREFIX, RECIPE_PREFIX, RETRY_PREFIX))
 
 
 def _utc_now() -> datetime:

@@ -1,0 +1,293 @@
+"""Reconcile an ended job, group its errors and make a retry table (INT-040, §11.3, AC-12).
+
+The job must have ended: Succeeded, Partial, Failed or Unknown. Its result files are read
+through the workspace service, which checks their checksums, and the planned rows are the
+input row numbers of the plan's table. A Collections job is reconciled from its own files.
+A Bulk job also needs the target and the upload rebuilt from the same frozen plan, because
+Salesforce's files are matched to input rows by key; the upload's rows must be the plan
+table's rows and its operation the plan's.
+
+A retry makes a table, never a plan or a job: a new ``DERIVED_RESTRICTED`` artifact whose
+parent is the plan's table, holding only the rows certainly not in Salesforce, with their
+input row numbers. The user can correct it with a recipe and then makes and approves a new
+plan for it, so every plan check runs again on the new bytes. Nothing is sent from here.
+
+Logs carry IDs, counts and error codes only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Final
+
+from dataloaderpp.application.jobs.service import JobService
+from dataloaderpp.application.plans import PlanService
+from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
+from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.journal import JobApi, JobRecord, ResultKind
+from dataloaderpp.core.models import Artifact, Classification, JobState, new_id
+from dataloaderpp.core.reconcile import (
+    RETRY_STEP,
+    ErrorGroup,
+    ReconcileFileError,
+    ReconcileInputError,
+    ReconcileNotEndedError,
+    ReconcileNothingToRetryError,
+    Reconciliation,
+    RetrySelection,
+    RetryStore,
+    RowOutcome,
+    group_errors,
+    reconcile_bulk,
+    reconcile_collections,
+    retry_rows,
+)
+from dataloaderpp.core.redaction import Safe, log_event
+from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace
+from dataloaderpp.engines.retry import select_rows, table_rows
+from dataloaderpp.engines.transforms import schema_hash
+
+_LOGGER: Final = logging.getLogger("dataloaderpp.jobs.reconcile")
+#: The job states a reconciliation reads.
+ENDED: Final = frozenset({JobState.SUCCEEDED, JobState.PARTIAL, JobState.FAILED, JobState.UNKNOWN})
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class RetryTable:
+    """The retry table and which rows went in or were held back."""
+
+    table: Artifact
+    selection: RetrySelection
+
+
+@dataclass(frozen=True, slots=True)
+class _Loaded:
+    workspace: Workspace
+    record: JobRecord
+    table: Artifact
+    reconciliation: Reconciliation
+
+
+class ReconcileService:
+    """Reconcile ended jobs in a workspace of the active client."""
+
+    def __init__(
+        self,
+        jobs: JobService,
+        plans: PlanService,
+        workspaces: WorkspaceService,
+        store: RetryStore,
+        *,
+        now: Callable[[], datetime] = _utc_now,
+        logger: logging.Logger | None = None,
+    ) -> None:
+        self._jobs = jobs
+        self._plans = plans
+        self._workspaces = workspaces
+        self._store = store
+        self._now = now
+        self._logger = logger if logger is not None else _LOGGER
+
+    # Reading
+
+    def _table(self, workspace: Workspace, artifact_id: str, active_client: str | None) -> Artifact:
+        for artifact in self._workspaces.list_artifacts(workspace.id, active_client=active_client):
+            if artifact.id == artifact_id:
+                return artifact
+        raise ArtifactNotFoundError
+
+    def _planned_rows(
+        self, workspace: Workspace, table: Artifact, active_client: str | None
+    ) -> tuple[int, ...]:
+        content = self._workspaces.read_artifact(
+            workspace.id, table.id, active_client=active_client
+        )
+        with self._store.database(workspace.folder):
+            path = self._store.scratch(workspace.folder) / f"{new_id('rec')}-in.parquet"
+            try:
+                path.write_bytes(content)
+                return table_rows(path)
+            finally:
+                path.unlink(missing_ok=True)
+
+    def _files(
+        self, workspace: Workspace, record: JobRecord, active_client: str | None
+    ) -> dict[ResultKind, bytes]:
+        files: dict[ResultKind, bytes] = {}
+        for result in record.results:
+            if result.kind in files:
+                raise ReconcileFileError("The job keeps more than one result file of one kind.")
+            files[result.kind] = self._workspaces.read_artifact(
+                workspace.id, result.artifact_id, active_client=active_client
+            )
+        return files
+
+    def _load(
+        self,
+        workspace_id: str,
+        job_id: str,
+        target: IngestTarget | None,
+        upload: IngestUpload | None,
+        active_client: str | None,
+    ) -> _Loaded:
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        record = self._jobs.get(workspace.id, job_id, active_client=active_client)
+        if record.last.state not in ENDED:
+            raise ReconcileNotEndedError
+        plan = self._plans.show(workspace.id, record.header.plan_id, active_client=active_client)
+        table = self._table(workspace, plan.plan.artifact_id, active_client)
+        planned = self._planned_rows(workspace, table, active_client)
+        files = self._files(workspace, record, active_client)
+        parts = (
+            files.get(ResultKind.SUCCESS),
+            files.get(ResultKind.FAILURE),
+            files.get(ResultKind.UNPROCESSED),
+        )
+        if record.header.api is JobApi.REST_COLLECTIONS:
+            if target is not None or upload is not None:
+                raise ReconcileInputError(
+                    "A Collections job is reconciled from its own result files; it takes no "
+                    "target or upload."
+                )
+            reconciliation = reconcile_collections(planned, *parts)
+        else:
+            if target is None or upload is None:
+                raise ReconcileInputError(
+                    "A Bulk job needs the target and the upload rebuilt from its plan."
+                )
+            if target.operation is not plan.plan.operation:
+                raise ReconcileInputError("The write operation is not the one the plan approved.")
+            if sorted(upload.lineage) != sorted(planned):
+                raise ReconcileInputError("The upload's rows are not the rows of the plan's table.")
+            reconciliation = reconcile_bulk(target, upload, *parts)
+        self._log_done(workspace, record, reconciliation)
+        return _Loaded(workspace, record, table, reconciliation)
+
+    def _log_done(self, workspace: Workspace, record: JobRecord, rec: Reconciliation) -> None:
+        log_event(
+            self._logger,
+            logging.INFO,
+            "reconcile.done",
+            workspace_id=workspace.id,
+            job_id=record.header.id,
+            api=Safe(record.header.api.value),
+            state=Safe(record.last.state.value),
+            committed=rec.count(RowOutcome.COMMITTED),
+            failed=rec.count(RowOutcome.FAILED),
+            rolled_back=rec.count(RowOutcome.ROLLED_BACK),
+            unprocessed=rec.count(RowOutcome.UNPROCESSED),
+            unknown=rec.count(RowOutcome.UNKNOWN),
+            ambiguous=rec.ambiguous,
+            unmatched=rec.unmatched,
+        )
+
+    # Queries
+
+    def reconcile(
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        active_client: str | None,
+    ) -> Reconciliation:
+        """One outcome per planned row of an ended job."""
+        return self._load(workspace_id, job_id, target, upload, active_client).reconciliation
+
+    def errors(
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        active_client: str | None,
+    ) -> tuple[ErrorGroup, ...]:
+        """The job's failed and rolled-back rows grouped by field and error code."""
+        return group_errors(
+            self.reconcile(
+                workspace_id, job_id, target=target, upload=upload, active_client=active_client
+            )
+        )
+
+    # Commands
+
+    def create_retry(
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        codes: frozenset[str] | None = None,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        active_client: str | None,
+    ) -> RetryTable:
+        """A new table of the rows certainly not in Salesforce (failed with one of
+        ``codes`` when given, rolled back or unprocessed). Nothing is sent."""
+        loaded = self._load(workspace_id, job_id, target, upload, active_client)
+        workspace = loaded.workspace
+        if not workspace.active:
+            raise RegistryArchivedError("workspace")
+        selection = retry_rows(loaded.reconciliation, codes)
+        if not selection.rows:
+            raise ReconcileNothingToRetryError
+        content = self._workspaces.read_artifact(
+            workspace.id, loaded.table.id, active_client=active_client
+        )
+        token = new_id("rty")
+        with self._store.database(workspace.folder):
+            scratch = self._store.scratch(workspace.folder)
+            source, output = (scratch / f"{token}-{part}.parquet" for part in ("in", "out"))
+            try:
+                source.write_bytes(content)
+                rows = select_rows(source, output, selection.rows)
+                output_bytes = output.read_bytes()
+                output_schema = schema_hash(output)
+            finally:
+                source.unlink(missing_ok=True)
+                output.unlink(missing_ok=True)
+        table = parse_contract(
+            Artifact,
+            {
+                "id": new_id("art"),
+                "dataset_id": loaded.table.dataset_id,
+                "classification": Classification.DERIVED_RESTRICTED,
+                "sha256": hashlib.sha256(output_bytes).hexdigest(),
+                "schema_hash": output_schema,
+                "row_count": rows,
+                "parent_id": loaded.table.id,
+                "step_version": RETRY_STEP,
+                "created_at": self._now(),
+            },
+        )
+        self._workspaces.add_artifact(
+            workspace.id, table, output_bytes, active_client=active_client
+        )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "reconcile.retry_created",
+            workspace_id=workspace.id,
+            job_id=job_id,
+            plan_id=loaded.record.header.plan_id,
+            artifact_id=table.id,
+            parent_id=loaded.table.id,
+            rows=rows,
+            held=len(selection.held),
+            codes=Safe(",".join(sorted(codes))) if codes else None,
+        )
+        return RetryTable(table=table, selection=selection)
+
+
+__all__ = ["ENDED", "ReconcileService", "RetryTable"]
