@@ -21,7 +21,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-015 | Transform operations | PREP-01–03, PREP-05 | abd50fd | v0.2.0 (planned) | done |  |
 | INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | 96acde2 | v0.2.0 (planned) | done |  |
 | INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-018 | Prepare screen | PREP-01–06 | — | v0.2.0 (planned) | in progress |  |
+| INT-018 | Prepare screen | PREP-01–06 | 7321335 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's; recipe steps can be switched off and duplicate survivors picked by hand |
 | INT-019 | Export and whole-field handling | PREP-09, §2 privacy row, PRV-06, LDS-04 | 06b6aed | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |

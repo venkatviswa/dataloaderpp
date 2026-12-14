@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01–06, PREP-04 (survivor review), GUI-01, GUI-03, GUI-05
 - **ADRs touched:** none
 - **Size:** two to three days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/03-prepare.md (approved by Venkat on Dec 14 as drawn)
 
 ## Why
