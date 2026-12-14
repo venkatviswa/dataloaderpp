@@ -120,7 +120,7 @@ Add one line per issue under the release that will fix it. Remove the line in th
 
 - Counsel review of Qt (LGPL) redistribution is open before public release (DEC-03, decided Dec 13, 2026 apart from this review).
 - DEC-04 (encryption at rest) is open; INT-036 needs it answered or the interim storage rule (SPEC §18.2) confirmed.
-- DEC-14 (keep or strike extras B1 to B5) is open; B3 and B4 are built in 0.4.0 as written unless Venkat strikes them before 0.3.0.
+- DEC-14 (keep or strike extras B1 to B5) was decided on December 14, 2026: kept as written, so B3 and B4 are built in 0.4.0 and B1, B2 and B5 wait for V1.
 - Mockups 01 to 10 named by UI intents don't exist yet; draw them under `docs/diagrams/mockups/` before INT-012.
 - Native GUI test runs on hosted Windows and macOS CI runners are TBC (SPEC GUI-02); settle in the first CI intent.
 - PySide6 on Linux needs system Qt libraries (`libEGL.so.1` was missing in the cloud workspace); the Linux GUI job in INT-048 installs them.

@@ -74,7 +74,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 
 | # | Intent | Lane | Why here | Needs before start |
 |---|---|---|---|---|
-| 22 | INT-020 Connection profiles and keyring | C | | DEC-14 (B1 to B5) answered, or B3 and B4 built as written |
+| 22 | INT-020 Connection profiles and keyring | C | | DEC-14 decided Dec 14: B1 to B5 kept as written |
 | 23 | INT-021 Delegated `sf` CLI sign-in (+ `dlpp login --method sf-cli`, `verify`) | C | Headless sign-in first | INT-003 evidence |
 | 24 | INT-024 Schema service | C | | — |
 | 25 | INT-026 Mapping engine (+ mapping JSON Schema) | C | | — |
@@ -83,7 +83,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 28 | INT-030 Translation tables | C | | DEC-12 decided Dec 14: block unresolved owners, optional plan default owner or queue |
 | 29 | INT-032 CLI read commands and offline advise stub | C | **Slice 2: "will this file load into my org?" from the CLI**, read-only | — |
 | 30 | INT-029 `.sdl` and Excel mapping import | C | | — |
-| 31 | INT-022 ECA PKCE sign-in (+ `dlpp login --method pkce`) | S | Second method, off the critical path | One live run by Venkat; DEC-05 |
+| 31 | INT-022 ECA PKCE sign-in (+ `dlpp login --method pkce`) | S | Second method, off the critical path | One live run by Venkat; DEC-05 decided Dec 14 (ECA PKCE main, `sf` fallback) |
 | 32 | INT-025 SOQL workbench | U | | Mockup 05 |
 | 33 | INT-023 Connect, verify, switch, rebind (+ GUI-04 no retarget) | U | | Mockup 04 |
 | 34 | INT-031 Mapping and Validation screens | U | | Mockups 06, 07 |
@@ -93,7 +93,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | # | Intent | Lane | Why here | Needs before start |
 |---|---|---|---|---|
 | 35 | INT-033 Frozen plans and approval records | C | Safety core before any write path | — |
-| 36 | INT-034 Load settings and serializers (+ load settings JSON Schema; B3, B4) | C | | DEC-14 |
+| 36 | INT-034 Load settings and serializers (+ load settings JSON Schema; B3, B4) | C | | DEC-14 decided: B3 and B4 as written |
 | 37 | INT-035 API router and budget preflight | C | | DEC-10 and DEC-13 defaults accepted |
 | 38 | INT-036 Job journal and recovery | C | Journal and unknown-outcome state exist before any submission | **DEC-04 answered or interim rule confirmed** |
 | 39 | INT-037 REST Collections adapter | C | | — |
@@ -118,9 +118,9 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | #3, #31, #42, #49 | Live Developer Edition or scratch org runs and `sf` CLI on his machine | Venkat | Each spike's cloud part is done first, so his part is a short scripted run |
 | 0.1.0 gate | DEC-02 Python version, DEC-03 Qt modules and bundling | Venkat | Answered by INT-002 evidence |
 | #18 onward | Mockups 01 to 10 do not exist | Claude drafts, Venkat approves | Draft 01 to 03 while slice 1 is built |
-| #22 (before 0.3.0) | DEC-14 keep or strike B1 to B5 | Venkat | Keep B3 and B4 in the MVP as written; B1, B2, B5 stay in V1 |
+| #22 (before 0.3.0) | DEC-14 keep or strike B1 to B5 | Venkat | Decided Dec 14: kept as written; B3 and B4 in the MVP, B1, B2, B5 in V1 |
 | #28 | DEC-12 unresolved owners | Venkat | Decided Dec 14: block by default, optional plan default owner or queue |
-| #31 | DEC-05 OAuth registration per client | Venkat | ECA PKCE preferred; raised by INT-003 |
+| #31 | DEC-05 OAuth registration per client | Venkat | Decided Dec 14: ECA PKCE main, delegated `sf` fallback, JWT for CI only |
 | #37 | DEC-10 router thresholds, DEC-13 budget thresholds | Venkat | Start with ~2,000 records; warn below 20%, block below 5% |
 | #38 | DEC-04 encryption at rest | Venkat | §13.1 layering; or confirm the §18.2 interim rule for the MVP |
 | V1 only | DEC-06 headless writes, DEC-15 device flow and client credentials | Venkat | Not needed for the MVP |
