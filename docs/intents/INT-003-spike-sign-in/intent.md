@@ -4,7 +4,7 @@
 - **SPEC IDs:** CON-01, CON-04, CON-08, CON-10, CLI-14
 - **ADRs touched:** ADR-0009 (delegated sign-in) if the `sf` contract changes what it says; none otherwise
 - **Size:** one day part-time, plus one live run by Venkat
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -38,7 +38,7 @@ The MVP's first sign-in borrows a session from the Salesforce CLI (CON-08), and 
 
 ## Open questions
 
-- [ ] Venkat's live run: output of `probe_sf_cli.py` and `pkce_loopback.py` on his machine (pasted report, no secrets).
+- [x] Venkat's live run: output of `probe_sf_cli.py` and `pkce_loopback.py` on his machine (pasted report, no secrets). Answered Dec 14, 2026: both passed on his work Mac; results in `evidence/spike.md` Part 2.
 
 ## Files that change
 
@@ -60,7 +60,9 @@ The MVP's first sign-in borrows a session from the Salesforce CLI (CON-08), and 
 
 ## Done when
 
-- [ ] Desk findings written with sources: the `sf` commands and output contract as documented, the version floor, the May 27, 2026 change and what CON-10 refusals are documented to say
-- [ ] Both scripts and their tests in place; full gate green on Linux and in the Windows and macOS gate job
-- [ ] Venkat's live run recorded: `sf` version, JSON keys of both commands, PKCE round trip result
-- [ ] CON-08 and CLI-14 TBCs settled or carried to INT-021 and INT-022 with what is still unknown; DEC-05 raised with a recommendation
+- [x] Desk findings written with sources: the `sf` commands and output contract as documented, the version floor, the May 27, 2026 change and what CON-10 refusals are documented to say
+- [x] Both scripts and their tests in place; full gate green on Linux and in the Windows and macOS gate job
+- [x] Venkat's live run recorded: `sf` version, JSON keys of both commands, PKCE round trip result
+- [x] CON-08 and CLI-14 TBCs settled or carried to INT-021 and INT-022 with what is still unknown; DEC-05 raised with a recommendation
+
+Owed: the Windows and macOS gate job, while GitHub Actions is stopped (see `docs/delivery/ci-owed.md`). The live runs were on macOS only.

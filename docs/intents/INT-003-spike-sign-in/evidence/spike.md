@@ -24,8 +24,58 @@ Part 1 is desk research, Dec 13, 2026, from Salesforce's own pages. Part 2 is Ve
 
 ## Part 2: live run
 
-Waiting on Venkat: `spikes/int003/README.md` has the two commands.
+Venkat ran both scripts on Dec 14, 2026, on his work Mac against his own Developer Edition org. The reports below keep key names and results only. His org ID, user ID, username, instance URL and consumer key are left out on purpose, even though the scripts print some of them on his screen.
+
+### Delegated `sf` CLI sign-in (`probe_sf_cli.py`)
+
+After `sf org login web --alias dlpp-dev` succeeded, the probe reported `ok: true` with no errors.
+
+| Measured | Result |
+|---|---|
+| `sf --version` | 2.160.6 (an update to 2.161.16 was offered) |
+| `sf org display --json` keys | `accessToken`, `alias`, `apiVersion`, `clientId`, `connectedStatus`, `id`, `instanceUrl`, `username` |
+| Non-secret fields | `apiVersion` 68.0, `clientId` PlatformCLI, `connectedStatus` Connected; no warnings |
+| `accessToken` in `org display` | Still listed as a key, but redacted |
+| `sf org auth show-access-token --json` keys | `accessToken` only |
+| Token | Present, 112 characters, starts with the org ID |
+| Token warnings | One: `sf`'s own notice that the command exposes a sensitive access token |
+
+So the documented contract holds: identity comes from `org display`, the token from `org auth show-access-token`, which returns no instance URL. A session needs both calls.
+
+### Browser PKCE (`pkce_loopback.py`)
+
+The round trip passed on the third try (`ok: true`).
+
+| Measured | Result |
+|---|---|
+| Browser opened | Yes |
+| Redirect URI | `http://127.0.0.1:1717/callback`, accepted by the External Client App |
+| Callback | Code returned, no `error` |
+| Token response keys | `access_token`, `id`, `instance_url`, `issued_at`, `refresh_token`, `scope`, `signature`, `token_type` |
+| Scope and type | `refresh_token api`, Bearer |
+| Refresh token | Returned, then revoked by the script |
+
+Three findings from the first two tries:
+
+1. **Quoted consumer key.** Unquoted on the command line, the key was cut by the shell and Salesforce answered with an invalid client id. With double quotes it worked. The app will take the key from a field or file, so this matters only for the CLI and for any help text that shows a command.
+2. **The browser upgraded the loopback redirect to https.** After he allowed access, the browser opened `https://127.0.0.1:1717/...` and showed "This site can't provide a secure connection", so the script never got the callback and timed out with "no redirect arrived in time". Retyping the address with `http` delivered the callback and the page said the tab could be closed. The app can't rely on every browser leaving a loopback address alone.
+3. **Corporate TLS.** Python refused Salesforce's certificate (`CERTIFICATE_VERIFY_FAILED`) because his work network re-signs TLS with a company CA that is in the macOS keychain but not in Python's bundle. He exported the keychain roots and pointed `SSL_CERT_FILE` at them, and the token exchange then worked. The `sf` CLI had no such problem.
+
+### TBCs settled and carried
+
+| Item | Status |
+|---|---|
+| CON-08 command and output | Settled: two calls, `org display --json` for identity and `org auth show-access-token --json` for the token |
+| CON-08 version floor | Settled: keep 2.136.8 as the floor; 2.160.6 observed working. INT-021 rejects older versions with a clear message |
+| CON-08 token warning | Carried to INT-021: expect one warning on every token call and don't show it as a failure |
+| CON-01 loopback with a fixed port | Settled: the External Client App accepts `http://127.0.0.1:1717/callback`. Another port was not tried; carried to INT-022 |
+| CLI-14 and the https upgrade | Carried to INT-022: when no callback arrives, the app explains that the address may need `http`, and offers the paste-the-URL fallback (CLI-14) |
+| Corporate CA trust store | Carried to INT-022 and INT-021's HTTP client: use the operating system's trust store. The likely way is the `truststore` package, which needs Venkat's yes before it is added |
+| CON-10 refusal text | Still unknown: no refusal happened. Both scripts and INT-021/INT-022 report the `error` and message as they come; capture one when it happens |
+| Windows | Not run; the live runs were on macOS only |
 
 ## DEC-05 recommendation
 
-Keep the SPEC's order: an External Client App per client (created or installed by the client's admin) for PKCE, and delegated `sf` login as the day-one fallback, with JWT for CI only. Final after the live run.
+The live run supports the SPEC's order: an External Client App per client (created or installed by the client's admin) for PKCE, and delegated `sf` login as the day-one fallback, with JWT for CI only. Both paths worked on a locked-down work Mac; `sf` was the smoother one because it carries its own certificates.
+
+Venkat decided DEC-05 this way on December 14, 2026 ("Sure go ahead with 2 and 3 as per spec suggestion"); SPEC §19.1 records it.

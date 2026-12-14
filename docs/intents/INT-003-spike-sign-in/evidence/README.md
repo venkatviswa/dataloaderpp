@@ -1,6 +1,6 @@
 # INT-003 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit `29c1123` (the scripts and tests); the live results were added after it. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|
