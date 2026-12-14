@@ -5,17 +5,17 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 34 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030
+- **MVP intents done:** 35 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003
 
-## 0.1.0 Foundation (6 of 8 done)
+## 0.1.0 Foundation (7 of 8 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
 | 1 | INT-001 Repo skeleton and gates | Done | 2026-12-13 | 7e1a8c6 |  |
 | 2 | INT-002 Spike: wheels and packaging | Done | 2026-12-13 | 9699fef |  |
-| 3 | INT-003 Spike: sign-in | Waiting on Venkat |  |  | the two sign-in script reports (`probe_sf_cli.py`, `pkce_loopback.py`) run against his Developer Edition org |
+| 3 | INT-003 Spike: sign-in | Done | 2026-12-13 | 29c1123 |  |
 | 4 | INT-005 Core contracts and redacting logger | Done | 2026-12-13 | 9dfa900 |  |
 | 5 | INT-008 CLI skeleton and exit codes | Done | 2026-12-13 | 85edf7c |  |
 | 6 | INT-006 Registry persistence | Done | 2026-12-13 | 07d7a2e |  |
@@ -46,7 +46,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
-| 1 | INT-020 Connection profiles and keyring | Not started |  |  | DEC-14 (B1 to B5) answered, or B3 and B4 built as written |
+| 1 | INT-020 Connection profiles and keyring | Not started |  |  | DEC-14 decided Dec 14: B1 to B5 kept as written |
 | 2 | INT-021 Delegated `sf` CLI sign-in | Not started |  |  | INT-003 evidence |
 | 3 | INT-024 Schema service | Done | 2026-12-13 | 1a2fa4c |  |
 | 4 | INT-026 Mapping engine | Done | 2026-12-13 | d38025b |  |
@@ -55,7 +55,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-030 Translation tables | Done | 2026-12-14 | f959d3c |  |
 | 8 | INT-032 CLI read commands and offline advise stub | Not started |  |  |  |
 | 9 | INT-029 `.sdl` and Excel mapping import | Done | 2026-12-13 | d970816 |  |
-| 10 | INT-022 ECA PKCE sign-in | Not started |  |  | One live run by Venkat; DEC-05 |
+| 10 | INT-022 ECA PKCE sign-in | Not started |  |  | One live run by Venkat; DEC-05 decided Dec 14 (ECA PKCE main, `sf` fallback) |
 | 11 | INT-025 SOQL workbench | Not started |  |  | Mockup 05 |
 | 12 | INT-023 Connect, verify, switch and rebind | Not started |  |  | Mockup 04 |
 | 13 | INT-031 Mapping and Validation screens | Not started |  |  | Mockups 06, 07 |
