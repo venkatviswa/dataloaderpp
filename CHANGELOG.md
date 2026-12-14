@@ -65,7 +65,8 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
-- Nothing yet.
+- Column names starting `__dlpp_`, in any case, are now refused on import and in every transform step, not just `__dlpp_row`; DataLoader++ uses such names for its own working columns.
+- On the Prepare screen a large duplicate group offers one row per version of the row as a survivor, with the group's size and versions in its label, instead of listing every row.
 
 ### Security
 

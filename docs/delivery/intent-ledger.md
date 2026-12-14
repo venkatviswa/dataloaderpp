@@ -12,16 +12,16 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-006 | Registry persistence | ENV-01, ENV-02, ENV-05, ENV-10, §5.1.1, STO-01, STO-05, ENC-06 | 07d7a2e | v0.1.0 (planned) | done |  |
 | INT-007 | Client-scoped workspace and artifact store | ENV-09, ENC-01, ENC-06, STO-06, STO-07, STO-09, §18.2 | a696e56 | v0.1.0 (planned) | done | Part 1 b856d5e, part 2 a696e56 |
 | INT-008 | CLI skeleton and exit codes | CLI-01, CLI-07, CLI-08, STO-02–04 | 85edf7c | v0.1.0 (planned) | done | Gate run 49120573044 green on Windows and macOS; Typer CLI, ADR-0020 exit codes, preferences.toml with STO-04 precedence |
-| INT-009 | CSV import | EXP-01, §5.2 | 4012c54 | v0.2.0 (planned) | done |  |
-| INT-010 | XLSX import | EXP-01, T-06 | 2f39c35 | v0.2.0 (planned) | done | openpyxl added Dec 13 at Venkat's request. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
+| INT-009 | CSV import | EXP-01, §5.2 | 4012c54 | v0.2.0 (planned) | done | Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md) |
+| INT-010 | XLSX import | EXP-01, T-06 | 2f39c35 | v0.2.0 (planned) | done | openpyxl added Dec 13 at Venkat's request. Closed on local checks; CI run owed (docs/delivery/ci-owed.md); Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md) |
 | INT-011 | Profiling engine | EXP-03–06 | 5e654ac | v0.2.0 (planned) | done |  |
 | INT-012 | Desktop shell | §3.2, NFR accessibility, STO-02–04, STO-08, GUI-01 | d1fd9e5 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check by Venkat owed; skins Standard, Dark, High contrast and Glass (docs/planning/v0.5-queue.md) |
 | INT-013 | Environment Manager dock (offline) | ENV-01–08, ENV-10 | 44e123b | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's |
 | INT-014 | Virtual grid and profile view | EXP-02, EXP-05 | 1e33fde | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's; Excel and Parquet imports now count as tables |
-| INT-015 | Transform operations | PREP-01–03, PREP-05 | abd50fd | v0.2.0 (planned) | done |  |
+| INT-015 | Transform operations | PREP-01–03, PREP-05 | abd50fd | v0.2.0 (planned) | done | Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md) |
 | INT-016 | Recipe model | PREP-06, §7.2, CLI-09 | 96acde2 | v0.2.0 (planned) | done |  |
-| INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-018 | Prepare screen | PREP-01–06 | 7321335 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's; recipe steps can be switched off and duplicate survivors picked by hand |
+| INT-017 | Exact duplicates | PREP-04 | b64d75a | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md), duplicate edge tests added |
+| INT-018 | Prepare screen | PREP-01–06 | 7321335 | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); hand check on the real window is Venkat's; recipe steps can be switched off and duplicate survivors picked by hand; Dec 14 review fix 382c47d: a conflict group offers one row per version with its size |
 | INT-019 | Export and whole-field handling | PREP-09, §2 privacy row, PRV-06, LDS-04 | 06b6aed | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | — | v0.3.0 (planned) | planned | |
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | — | v0.3.0 (planned) | planned | |
@@ -54,5 +54,5 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-048 | GUI test harness | GUI-01, GUI-02, GUI-03, GUI-05, GUI-06 (tooling), GUI-08 | 5179071 | v0.2.0 (planned) | done | Added in SPEC v0.6 round 2. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-049 | Packaged smoke and headless CLI journey | GUI-06, GUI-07, CLI-15, CLI-16, CLI-17, AC-39, AC-40 | — | v0.4.0 (planned) | planned | Added in SPEC v0.6 round 2 |
 | INT-050 | Offline CLI commands | CLI-02, CLI-07, CLI-08, CLI-15, AC-32 (offline) | 0845f44 | v0.2.0 (planned) | done | Split from INT-019 on Dec 13. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-051 | Delimiter guess and Parquet import | EXP-01, EXP-07 | d2febc7 | v0.2.0 (planned) | done | Added Dec 13 at Venkat's request; Parquet import pulled from V1 into the MVP. Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
+| INT-051 | Delimiter guess and Parquet import | EXP-01, EXP-07 | d2febc7 | v0.2.0 (planned) | done | Added Dec 13 at Venkat's request; Parquet import pulled from V1 into the MVP. Closed on local checks; CI run owed (docs/delivery/ci-owed.md); Dec 14 review fix 382c47d: whole __dlpp_ prefix reserved (docs/delivery/review-fix-2026-12-14.md) |
 | INT-052 | Safe artifact writes, memory and wide profiling | STO-06, STO-07, EXP-05, §14 | — | v0.2.0 (planned) | planned | Added Dec 14 from an outside code review (Venkat: "Go with that"); before 0.2.0 closes |
