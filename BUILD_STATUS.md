@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 31 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-041, INT-039
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040
+- **MVP intents done:** 32 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -60,7 +60,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 12 | INT-023 Connect, verify, switch and rebind | Not started |  |  | Mockup 04 |
 | 13 | INT-031 Mapping and Validation screens | Not started |  |  | Mockups 06, 07 |
 
-## 0.4.0 MVP loader (9 of 15 done)
+## 0.4.0 MVP loader (10 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -71,7 +71,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 5 | INT-037 REST Collections adapter | Done | 2026-12-14 | 88e3d0f |  |
 | 6 | INT-038 Bulk 2.0 ingest adapter | Done | 2026-12-14 | 0b26d92 |  |
 | 7 | INT-040 Reconciliation, error workbench and retry | Done | 2026-12-14 | 3e15ccc |  |
-| 8 | INT-045 CLI plan and interactive run | Not started |  |  |  |
+| 8 | INT-045 CLI plan and interactive run | Done | 2026-12-14 | 2980fa8 |  |
 | 9 | INT-041 Load Advisor engine and `dlpp advise` | Done | 2026-12-14 | ad6b9f3 |  |
 | 10 | INT-039 Bulk 2.0 query adapter | Done | 2026-12-14 | 7eb3763 |  |
 | 11 | INT-042 Jobs and Errors screens | Not started |  |  | Mockup 08 |
