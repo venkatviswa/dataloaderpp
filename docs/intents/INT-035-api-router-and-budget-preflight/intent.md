@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.3 (Collections for small loads, Bulk 2.0 for large ones, roughly over 2,000 records), ADV-04 (the API choice, the threshold that decided it and the trade-off in one line), BUD-01 (read `/limits` before approval), BUD-02 (estimate calls and Bulk batches per adapter), BUD-03 (documented ceilings), BUD-04 (warn below 20% remaining after the plan, block below 5%), BUD-05 (re-read at submit; a drop below the block line stops the run), DEC-10 and DEC-13 (defaults accepted in the build order), AC-29
 - **ADRs touched:** none
 - **Size:** one or two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
