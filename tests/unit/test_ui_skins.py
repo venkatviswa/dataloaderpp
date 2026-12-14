@@ -12,12 +12,15 @@ from dataloaderpp.ui.skins import (
     GLASS_SOLID,
     PICKER,
     SKINS,
+    SPACING,
+    TYPE_SCALE,
     Skin,
     SkinId,
     Tokens,
     backgrounds,
     blend,
     contrast_ratio,
+    font_sizes,
     minimum_ratio,
     picker_theme,
     resolve_skin,
@@ -165,3 +168,59 @@ def test_glass_stylesheet_has_a_gradient_and_translucent_panels() -> None:
     assert "rgba(" in sheet
     solid = stylesheet(GLASS_SOLID)
     assert "rgba(" not in solid
+
+
+# INT-054: states, scales and the polished stylesheet.
+
+ALL_SKINS = [*SKINS.values(), GLASS_SOLID]
+
+
+@pytest.mark.parametrize("skin", ALL_SKINS, ids=lambda s: s.label)
+def test_state_colors_meet_the_contrast_minimum(skin: Skin) -> None:
+    tokens = skin.tokens
+    names = {name for name, _, _ in text_pairs(skin)}
+    assert {
+        "text on hover",
+        "text on selected",
+        "accent on selected",
+        "accent text on accent hover",
+    } <= names
+    assert tokens.hover not in (tokens.panel, tokens.selected)
+    assert tokens.accent_hover != tokens.accent
+
+
+def test_spacing_scale_grows_in_steps_of_four() -> None:
+    values = list(SPACING.values())
+    assert values == sorted(values)
+    assert all(value % 4 == 0 for value in values)
+    assert SPACING["s"] == 8
+
+
+def test_type_scale_and_font_sizes_follow_the_base_font() -> None:
+    assert TYPE_SCALE["body"] == 1.0
+    assert TYPE_SCALE["small"] < 1.0 < TYPE_SCALE["heading"] < TYPE_SCALE["title"]
+    small = font_sizes(10.0)
+    large = font_sizes(15.0)
+    assert small["body"] == 10.0
+    assert large["heading"] > small["heading"]
+    assert large["title"] == pytest.approx(15.0 * TYPE_SCALE["title"], abs=0.5)
+
+
+@pytest.mark.parametrize("skin", ALL_SKINS, ids=lambda s: s.label)
+def test_stylesheet_has_hover_pressed_and_pill_buttons(skin: Skin) -> None:
+    sheet = stylesheet(skin)
+    tokens = skin.tokens
+    assert ":hover" in sheet
+    assert ":pressed" in sheet
+    assert tokens.hover in sheet
+    assert tokens.selected in sheet
+    assert tokens.accent_hover in sheet
+    assert "border-radius: 16px" in sheet
+    assert 'QPushButton[flat="true"]' in sheet
+    assert "QTabBar::tab" in sheet
+
+
+def test_stylesheet_sizes_headings_from_the_base_font() -> None:
+    skin = SKINS[SkinId.STANDARD]
+    assert f"font-size: {font_sizes(10.0)['heading']}pt" in stylesheet(skin, base_pt=10.0)
+    assert f"font-size: {font_sizes(14.0)['heading']}pt" in stylesheet(skin, base_pt=14.0)

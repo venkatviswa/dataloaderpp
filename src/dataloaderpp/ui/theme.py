@@ -1,14 +1,33 @@
 """Applies a skin from `ui.skins` to Qt (INT-012): a palette and one stylesheet, set on the
 window rather than the whole application, and what the desktop asks for (dark, more
-contrast)."""
+contrast).
+
+INT-054: the application draws with Qt's Fusion style, so no widget falls back to the
+platform's own look under the stylesheet; headings follow the window font; and every icon
+named through `ui.components` is redrawn in the skin's colors.
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QAbstractButton, QAbstractItemView, QApplication, QWidget
 
+from dataloaderpp.ui import icons
+from dataloaderpp.ui.components import BUTTON_ICON, ICON_PROPERTY, RowDelegate
 from dataloaderpp.ui.skins import Skin, stylesheet
+
+#: The Qt style every widget draws with under the stylesheet.
+STYLE = "Fusion"
+#: The point size headings scale from when the window font gives none (pixel-sized fonts).
+DEFAULT_POINT_SIZE = 10.0
+
+
+def use_fusion() -> None:
+    """Draw the whole application with Fusion; once is enough, and it is safe to repeat."""
+    app = QApplication.instance()
+    if isinstance(app, QApplication) and app.style().name().lower() != STYLE.lower():
+        app.setStyle(STYLE)
 
 
 def desktop_preferences() -> tuple[bool, bool]:
@@ -49,5 +68,27 @@ def palette(skin: Skin) -> QPalette:
 
 
 def apply_to(widget: QWidget, skin: Skin) -> None:
+    """Set the skin's palette and stylesheet on ``widget`` and recolor every icon in it."""
+    use_fusion()
+    size = widget.font().pointSizeF()
     widget.setPalette(palette(skin))
-    widget.setStyleSheet(stylesheet(skin))
+    widget.setStyleSheet(stylesheet(skin, base_pt=size if size > 0 else DEFAULT_POINT_SIZE))
+    recolor(widget, skin)
+
+
+def recolor(root: QWidget, skin: Skin) -> None:
+    """Redraw the icons under ``root`` and the tables' selected-row bar in the skin's colors."""
+    t = skin.tokens
+    for item in [root, *root.findChildren(QWidget)]:
+        name = item.property(ICON_PROPERTY)
+        if isinstance(name, str) and isinstance(item, QAbstractButton):
+            rail = bool(item.property("rail"))
+            primary = bool(item.property("primary"))
+            color = t.accent_text if primary else t.text
+            size = icons.SIZE if rail else BUTTON_ICON
+            item.setIcon(icons.icon(name, color, checked=t.accent, disabled=t.disabled, size=size))
+            item.setIconSize(QSize(size, size))
+        if isinstance(item, QAbstractItemView):
+            delegate = item.itemDelegate()
+            if isinstance(delegate, RowDelegate):
+                delegate.set_accent(t.accent)

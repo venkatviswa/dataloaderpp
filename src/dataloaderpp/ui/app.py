@@ -55,6 +55,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     font = app.font()
     if font.pointSizeF() > 0:
         font.setPointSizeF(font.pointSizeF() * loaded.preferences.appearance.font_scale)
+    # The application font, set before the window, so the stylesheet's headings follow it.
+    app.setFont(font)
     with offline_services(environ) as services:
         registry = services.registry
         presenter = ShellPresenter(
@@ -68,7 +70,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             data=DataPresenter(services.previews, services.profiles),
             prepare=PreparePresenter(services.previews, services.recipes),
         )
-        window.setFont(font)
         window.refresh()
         if loaded.notice:
             window.statusBar().showMessage(loaded.notice)

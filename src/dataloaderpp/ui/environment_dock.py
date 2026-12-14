@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType, name_key
+from dataloaderpp.ui import components
 from dataloaderpp.ui.environments import (
     SIGN_IN_LATER,
     TYPE_CHOICES,
@@ -51,6 +52,7 @@ from dataloaderpp.ui.environments import (
     NodeDetails,
     NodeKind,
 )
+from dataloaderpp.ui.skins import SPACING
 
 LABEL_ROLE: Final = Qt.ItemDataRole.UserRole + 1
 KIND_ROLE: Final = Qt.ItemDataRole.UserRole + 2
@@ -174,20 +176,15 @@ class EnvironmentFilter(QSortFilterProxyModel):
         return self._wanted in name_key(str(index.data(LABEL_ROLE)))
 
 
-def _button(text: str, name: str, accessible: str | None = None) -> QPushButton:
-    button = QPushButton(text)
-    button.setObjectName(name)
-    if accessible:
-        button.setAccessibleName(accessible)
-    return button
+def _button(
+    text: str, name: str, accessible: str | None = None, *, flat: bool = False
+) -> QPushButton:
+    return components.button(text, name, accessible=accessible, flat=flat)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
-    label = QLabel(text)
-    label.setObjectName(name)
+    label = components.label(text, name, role)
     label.setWordWrap(True)
-    if role:
-        label.setProperty("role", role)
     return label
 
 
@@ -221,22 +218,32 @@ class EnvironmentDock(QWidget):
 
     def _build(self) -> None:
         column = QVBoxLayout(self)
-        column.setContentsMargins(4, 4, 4, 4)
+        column.setContentsMargins(SPACING["s"], SPACING["s"], SPACING["s"], SPACING["s"])
+        column.setSpacing(SPACING["s"])
         bar = QHBoxLayout()
+        bar.setSpacing(SPACING["xs"])
         add = _button("+ Client", "addClientButton", "Add client")
         add.clicked.connect(self._add_client)
-        expand = _button("Expand all", "expandAllButton")
-        expand.clicked.connect(self.expand_all)
-        collapse = _button("Collapse all", "collapseAllButton")
-        collapse.clicked.connect(self.collapse_all)
-        hide = _button("⇤", "hideDockButton", "Hide Environment Manager")
+        hide = components.icon_button(
+            "panel-left-close", "hideDockButton", "Hide Environment Manager"
+        )
         hide.setToolTip("Hide the Environment Manager. The header's Environments button shows it.")
         hide.clicked.connect(self.hideRequested.emit)
-        for widget in (add, expand, collapse):
-            bar.addWidget(widget)
+        bar.addWidget(add)
         bar.addStretch(1)
         bar.addWidget(hide)
         column.addLayout(bar)
+        # Expand all and Collapse all read as links on a row of their own above the tree, so
+        # the dock fits its 260 px (INT-054).
+        tree_bar = QHBoxLayout()
+        tree_bar.setSpacing(SPACING["xs"])
+        expand = _button("Expand all", "expandAllButton", flat=True)
+        expand.clicked.connect(self.expand_all)
+        collapse = _button("Collapse all", "collapseAllButton", flat=True)
+        collapse.clicked.connect(self.collapse_all)
+        tree_bar.addWidget(expand)
+        tree_bar.addWidget(collapse)
+        tree_bar.addStretch(1)
         self._filter = QLineEdit()
         self._filter.setObjectName("envFilter")
         self._filter.setAccessibleName("Filter clients, orgs and environments")
@@ -249,11 +256,13 @@ class EnvironmentDock(QWidget):
         self._archived.setObjectName("showArchived")
         self._archived.toggled.connect(self._archived_toggled)
         column.addWidget(self._archived)
+        column.addLayout(tree_bar)
         self._tree = QTreeView()
         self._tree.setObjectName("envTree")
         self._tree.setAccessibleName("Clients, org families and environments")
         self._tree.setHeaderHidden(True)
         self._tree.setUniformRowHeights(True)
+        self._tree.setMouseTracking(True)
         self._tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._tree.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -652,6 +661,8 @@ class EnvironmentDetails(QWidget):
         super().__init__(parent)
         self.setObjectName("nodeDetails")
         column = QVBoxLayout(self)
+        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        column.setSpacing(SPACING["s"])
         self._title = _label("", "nodeTitle", "heading")
         self._crumb = _label("", "nodeBreadcrumb", "muted")
         column.addWidget(self._title)

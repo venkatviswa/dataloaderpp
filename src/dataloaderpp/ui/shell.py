@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -41,6 +43,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Theme
+from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
@@ -49,7 +52,7 @@ from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegist
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
-from dataloaderpp.ui.skins import PICKER, Skin, picker_theme, resolve_skin
+from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
 NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
@@ -67,6 +70,11 @@ NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("settings", "Settings"),
 )
 _DIVIDER_BEFORE: Final = "quick_load"
+#: The rail's width in pixels (mockup 01 draws 84; 88 leaves room for the icons' padding).
+RAIL_WIDTH: Final = 88
+#: The docks' narrowest widths, so Home, Data and Prepare fit 1,440 px with both open.
+DOCK_MIN_WIDTH: Final = 260
+CONTEXT_MIN_WIDTH: Final = 240
 #: Rail keys that show the Data page (INT-014).
 _DATA_KEYS: Final = ("data", "profile")
 _COMING: Final = {
@@ -85,28 +93,35 @@ _COLUMNS: Final = ("Workspace", "Last opened", "Datasets", "State")
 
 
 def _named[W: QWidget](widget: W, name: str) -> W:
-    widget.setObjectName(name)
-    return widget
+    return components.named(widget, name)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
-    label = _named(QLabel(text), name)
-    if role:
-        label.setProperty("role", role)
-    return label
+    return components.label(text, name, role)
 
 
-def _button(text: str, name: str, *, primary: bool = False) -> QPushButton:
-    button = _named(QPushButton(text), name)
-    if primary:
-        button.setProperty("primary", True)
-    return button
+def _button(text: str, name: str, *, primary: bool = False, icon: str | None = None) -> QPushButton:
+    return components.button(text, name, primary=primary, icon=icon)
 
 
 def _panel() -> QFrame:
-    frame = QFrame()
-    frame.setProperty("panel", True)
-    return frame
+    return components.card()
+
+
+def _page_layout(page: QWidget) -> QVBoxLayout:
+    """A main page's column: the spacing scale's margins and gaps (INT-054)."""
+    column = QVBoxLayout(page)
+    margin = SPACING["l"]
+    column.setContentsMargins(margin, margin, margin, SPACING["s"])
+    column.setSpacing(SPACING["m"])
+    return column
+
+
+def _card_layout(card: QFrame) -> QVBoxLayout:
+    column = QVBoxLayout(card)
+    column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["l"])
+    column.setSpacing(SPACING["s"])
+    return column
 
 
 class MainWindow(QMainWindow):
@@ -155,20 +170,27 @@ class MainWindow(QMainWindow):
         bar.toggleViewAction().setEnabled(False)
         header = _named(QWidget(), "header")
         row = QHBoxLayout(header)
-        row.setContentsMargins(8, 4, 8, 4)
+        row.setContentsMargins(SPACING["xs"], 0, SPACING["xs"], 0)
+        row.setSpacing(SPACING["s"])
         self._workspace_button = _named(QToolButton(), "workspaceButton")
         self._workspace_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._workspace_button.clicked.connect(lambda: self.go("home"))
         self._breadcrumb = _label("", "breadcrumb")
         activity = _named(QToolButton(), "activityButton")
         activity.setText("Activity (0 running)")
+        components.set_icon(activity, "activity")
+        activity.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         activity.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         activity.clicked.connect(lambda: self.statusBar().showMessage("No jobs are running.", 5000))
         help_button = _named(QToolButton(), "helpButton")
         help_button.setText("Help")
+        components.set_icon(help_button, "circle-help")
+        help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         help_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         help_button.clicked.connect(self.show_help)
         self._environment_toggle = _named(QToolButton(), "environmentToggle")
+        components.set_icon(self._environment_toggle, "panel-left")
+        self._environment_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._environment_toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         row.addWidget(self._environment_toggle)
         row.addWidget(self._workspace_button)
@@ -196,7 +218,7 @@ class MainWindow(QMainWindow):
             Qt.DockWidgetArea.LeftDockWidgetArea,
             self._env_dock,
         )
-        dock.setMinimumWidth(260)
+        dock.setMinimumWidth(DOCK_MIN_WIDTH)
         self._env_dock.hideRequested.connect(dock.hide)
         # The dock's own toggle action stays disabled while the dock is not closable, so the
         # header has its own checkable button that follows the dock (mockup 02).
@@ -211,7 +233,8 @@ class MainWindow(QMainWindow):
     def _build_rail(self) -> QWidget:
         rail = _named(QWidget(), "rail")
         column = QVBoxLayout(rail)
-        column.setContentsMargins(4, 8, 4, 8)
+        column.setContentsMargins(SPACING["xs"], SPACING["s"], SPACING["xs"], SPACING["s"])
+        column.setSpacing(SPACING["xs"])
         # Not exclusive: in an exclusive group Tab reaches only the checked button.
         self._nav = QButtonGroup(self)
         self._nav.setExclusive(False)
@@ -225,12 +248,26 @@ class MainWindow(QMainWindow):
             column.addWidget(self._rail_button(key, text))
         return rail
 
+    @staticmethod
+    def _rail_scroll(rail: QWidget) -> QScrollArea:
+        """The rail scrolls when the window is shorter than its buttons, so icons never
+        raise the window's minimum height."""
+        scroll = _named(QScrollArea(), "railScroll")
+        scroll.setWidget(rail)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(RAIL_WIDTH)
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return scroll
+
     def _rail_button(self, key: str, text: str) -> QToolButton:
         button = _named(QToolButton(), f"nav_{key}")
         button.setProperty("rail", True)
         button.setCheckable(True)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        button.setMinimumWidth(84)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        components.set_icon(button, icons.RAIL[key])
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         if key == "privacy":
             button.setText(f"{text}\nV1")
@@ -247,7 +284,7 @@ class MainWindow(QMainWindow):
         center = _named(QWidget(), "center")
         row = QHBoxLayout(center)
         row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self._build_rail())
+        row.addWidget(self._rail_scroll(self._build_rail()))
         self._pages = _named(QStackedWidget(), "pages")
         self._page_index: dict[str, int] = {}
         for key, text in NAV_PAGES:
@@ -275,8 +312,8 @@ class MainWindow(QMainWindow):
     def _build_data_page(self) -> QWidget:
         if self._data is None:
             page = QWidget()
-            column = QVBoxLayout(page)
-            column.addWidget(_label("Data", "title_data", "heading"))
+            column = _page_layout(page)
+            column.addWidget(_label("Data", "title_data", "title"))
             column.addWidget(
                 _label("This window was opened without the data services.", "note_data", "muted")
             )
@@ -313,8 +350,8 @@ class MainWindow(QMainWindow):
 
     def _placeholder(self, key: str, text: str) -> QWidget:
         page = QWidget()
-        column = QVBoxLayout(page)
-        column.addWidget(_label(text, f"title_{key}", "heading"))
+        column = _page_layout(page)
+        column.addWidget(_label(text, f"title_{key}", "title"))
         column.addWidget(
             _label(f"The {text} screen arrives in release {_COMING[key]}.", f"note_{key}", "muted")
         )
@@ -323,14 +360,15 @@ class MainWindow(QMainWindow):
 
     def _build_home(self) -> QWidget:
         page = QWidget()
-        column = QVBoxLayout(page)
-        column.addWidget(_label("Workspaces", "homeTitle", "heading"))
+        column = _page_layout(page)
+        column.addWidget(_label("Workspaces", "homeTitle", "title"))
         actions = QHBoxLayout()
-        self._open_button = _button("Open workspace…", "openButton")
+        actions.setSpacing(SPACING["s"])
+        self._open_button = _button("Open workspace…", "openButton", icon="folder-open")
         self._open_button.clicked.connect(self._open_selected)
-        new = _button("New workspace", "newButton")
+        new = _button("New workspace", "newButton", icon="plus")
         new.clicked.connect(self._new_workspace)
-        quick = _button("Quick offline import", "quickImportButton", primary=True)
+        quick = _button("Quick offline import", "quickImportButton", primary=True, icon="upload")
         quick.setEnabled(False)
         quick.setToolTip("Quick offline import arrives later in release 0.2.0.")
         for button in (self._open_button, new, quick):
@@ -344,7 +382,7 @@ class MainWindow(QMainWindow):
 
     def _build_recent_panel(self) -> QFrame:
         panel = _panel()
-        column = QVBoxLayout(panel)
+        column = _card_layout(panel)
         top = QHBoxLayout()
         self._recent_title = _label("", "recentTitle", "heading")
         top.addWidget(self._recent_title, 1)
@@ -359,19 +397,24 @@ class MainWindow(QMainWindow):
         self._recent.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._recent.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._recent.setTabKeyNavigation(False)
-        self._recent.verticalHeader().setVisible(False)
+        components.style_table(self._recent)
         header = self._recent.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column_index in range(1, len(_COLUMNS)):
             header.setSectionResizeMode(column_index, QHeaderView.ResizeMode.ResizeToContents)
         self._recent.itemSelectionChanged.connect(self._recent_selected)
         self._recent.itemDoubleClicked.connect(lambda _item: self._open_selected())
+        components.attach_empty_state(
+            self._recent,
+            "No recent workspaces",
+            "Open or create a workspace and it shows here.",
+        )
         column.addWidget(self._recent)
         return panel
 
     def _build_unassigned_panel(self) -> QFrame:
         panel = _panel()
-        column = QVBoxLayout(panel)
+        column = _card_layout(panel)
         column.addWidget(_label("Unassigned workspaces", "unassignedTitle", "heading"))
         column.addWidget(
             _label("Offline imports not yet given to a client.", "unassignedNote", "muted")
@@ -379,6 +422,11 @@ class MainWindow(QMainWindow):
         self._unassigned = _named(QListWidget(), "unassignedList")
         self._unassigned.setAccessibleName("Unassigned workspaces")
         self._unassigned.currentItemChanged.connect(self._unassigned_selected)
+        components.attach_empty_state(
+            self._unassigned,
+            "Nothing unassigned",
+            "Offline imports wait here until you give them a client.",
+        )
         column.addWidget(self._unassigned)
         assign = _button("Assign to client…", "assignButton")
         assign.clicked.connect(self._assign_selected)
@@ -395,8 +443,8 @@ class MainWindow(QMainWindow):
 
     def _build_settings(self) -> QWidget:
         page = QWidget()
-        column = QVBoxLayout(page)
-        column.addWidget(_label("Settings", "settingsTitle", "heading"))
+        column = _page_layout(page)
+        column.addWidget(_label("Settings", "settingsTitle", "title"))
         form = QFormLayout()
         self._settings_skin = self._skin_combo("settingsSkin", "Skin")
         form.addRow("Skin", self._settings_skin)
@@ -421,6 +469,8 @@ class MainWindow(QMainWindow):
         self._context = _named(QStackedWidget(), "contextStack")
         body = QWidget()
         column = QVBoxLayout(body)
+        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        column.setSpacing(SPACING["s"])
         column.addWidget(_label("Workspace details", "detailsTitle", "heading"))
         self._details_name = _label("No workspace selected", "detailsName")
         column.addWidget(self._details_name)
@@ -446,12 +496,13 @@ class MainWindow(QMainWindow):
         dock = self._dock(
             "Context", "contextPane", Qt.DockWidgetArea.RightDockWidgetArea, self._context
         )
-        dock.setMinimumWidth(240)
+        dock.setMinimumWidth(CONTEXT_MIN_WIDTH)
 
     def _build_status_bar(self) -> None:
         bar = self.statusBar()
         bar.setObjectName("statusBar")
         bar.setSizeGripEnabled(False)
+        bar.setContentsMargins(SPACING["s"], 0, SPACING["s"], 0)
         self._disk = _label("", "statusDisk")
         for widget in (
             _label("Workers idle", "statusWorkers"),

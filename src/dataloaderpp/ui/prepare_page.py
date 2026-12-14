@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.recipes import MAX_RECIPE_BYTES
+from dataloaderpp.ui import components
 from dataloaderpp.ui.prepare_view import (
     ADD_GROUPS,
     STATUS_NOTE,
@@ -47,6 +48,7 @@ from dataloaderpp.ui.prepare_view import (
     FieldSpec,
     PreparePresenter,
 )
+from dataloaderpp.ui.skins import SPACING
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
 
@@ -54,27 +56,34 @@ _TESTS: Final = ("is_null", "not_null", "equals", "not_equals", "matches", "not_
 
 
 def _named[W: QWidget](widget: W, name: str, accessible: str | None = None) -> W:
-    widget.setObjectName(name)
-    if accessible:
-        widget.setAccessibleName(accessible)
-    return widget
+    return components.named(widget, name, accessible)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
-    label = _named(QLabel(text), name)
-    if role:
-        label.setProperty("role", role)
-    return label
+    return components.label(text, name, role)
 
 
-def _button(text: str, name: str) -> QPushButton:
-    return _named(QPushButton(text), name, text.rstrip("…"))
+def _button(text: str, name: str, icon: str | None = None) -> QPushButton:
+    return components.button(text, name, icon=icon, accessible=text.rstrip("…"))
 
 
 def _panel(name: str, accessible: str) -> QFrame:
-    frame = _named(QFrame(), name, accessible)
-    frame.setProperty("panel", True)
-    return frame
+    return components.card(name, accessible)
+
+
+def _card_layout(panel: QFrame) -> QVBoxLayout:
+    column = QVBoxLayout(panel)
+    column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+    column.setSpacing(SPACING["s"])
+    return column
+
+
+#: Prepare's side panels open at their drawn widths (mockup 03); with less room they shrink
+#: to what their buttons need, never further, so the page fits 1,440 px beside the
+#: Environment Manager and the context pane (INT-054).
+STEPS_WIDTH: Final = 290
+EDITOR_WIDTH: Final = 280
+CENTRE_MIN_WIDTH: Final = 240
 
 
 def _split(text: str) -> list[str]:
@@ -162,6 +171,8 @@ class PreparePage(QWidget):
         self.choose_export_path: Callable[[str], Path | None] = _choose_export_path
         self.choose_import_path: Callable[[], Path | None] = _choose_import_path
         column = QVBoxLayout(self)
+        column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["s"])
+        column.setSpacing(SPACING["s"])
         self._empty = _label("", "emptyNote", "muted")
         self._empty.setWordWrap(True)
         column.addWidget(self._empty)
@@ -172,12 +183,16 @@ class PreparePage(QWidget):
         body.setStretchFactor(0, 0)
         body.setStretchFactor(1, 1)
         body.setStretchFactor(2, 0)
+        body.setChildrenCollapsible(False)
+        body.setSizes([STEPS_WIDTH, 10_000, EDITOR_WIDTH])
         column.addWidget(body, 1)
         bottom = QHBoxLayout()
         self._message = _label("", "messageLabel")
         self._message.setWordWrap(True)
         bottom.addWidget(self._message, 1)
-        bottom.addWidget(_label(STATUS_NOTE, "statusNote", "muted"))
+        note = _label(STATUS_NOTE, "statusNote", "muted")
+        note.setWordWrap(True)
+        bottom.addWidget(note)
         column.addLayout(bottom)
         self.refresh()
         self._rebuild_editor()
@@ -186,20 +201,19 @@ class PreparePage(QWidget):
 
     def _build_steps(self) -> QFrame:
         panel = _panel("stepsPanel", "Applied steps")
-        panel.setMinimumWidth(290)
-        column = QVBoxLayout(panel)
+        column = _card_layout(panel)
         self._tables = _named(QComboBox(), "tableCombo", "Table")
         self._tables.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self._tables.setMinimumContentsLength(20)
+        self._tables.setMinimumContentsLength(16)
         self._tables.currentIndexChanged.connect(self._table_chosen)
         column.addWidget(self._tables)
         self._recipes = _named(QComboBox(), "recipeCombo", "Recipe")
         self._recipes.currentIndexChanged.connect(self._recipe_chosen)
         chooser = QHBoxLayout()
         chooser.addWidget(self._recipes, 1)
-        self._import = _button("Import…", "importButton")
+        self._import = _button("Import…", "importButton", "download")
         self._import.setAccessibleName("Import recipe")
         self._import.setToolTip("Import a recipe file someone shared with you")
         self._import.clicked.connect(self._import_clicked)
@@ -209,20 +223,23 @@ class PreparePage(QWidget):
         self._name.setPlaceholderText("Recipe name")
         self._name.textChanged.connect(self._name_changed)
         column.addWidget(self._name)
-        head = QHBoxLayout()
         self._title = _label("", "stepsTitle", "heading")
-        head.addWidget(self._title, 1)
-        self._undo = _button("Undo", "undoButton")
+        self._title.setWordWrap(True)
+        column.addWidget(self._title)
+        head = QHBoxLayout()
+        self._undo = _button("Undo", "undoButton", "undo-2")
         self._undo.clicked.connect(lambda: self._act(self._presenter.undo, editor=True))
-        self._redo = _button("Redo", "redoButton")
+        self._redo = _button("Redo", "redoButton", "redo-2")
         self._redo.clicked.connect(lambda: self._act(self._presenter.redo, editor=True))
         head.addWidget(self._undo)
         head.addWidget(self._redo)
+        head.addStretch(1)
         column.addLayout(head)
         self._steps = _named(QListWidget(), "stepsList", "Applied steps")
         self._steps.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._steps.currentRowChanged.connect(self._step_chosen)
         self._steps.itemChanged.connect(self._step_toggled)
+        self._steps.setMouseTracking(True)
         column.addWidget(self._steps, 1)
         self._no_steps = _label("", "emptyStepsNote", "muted")
         self._no_steps.setWordWrap(True)
@@ -238,6 +255,7 @@ class PreparePage(QWidget):
         actions = QHBoxLayout()
         add = _named(QToolButton(), "addStepButton", "Add step")
         add.setText("+ Add step ▾")
+        add.setProperty("arrowInText", True)
         add.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         add.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(add)
@@ -248,7 +266,7 @@ class PreparePage(QWidget):
                 action.triggered.connect(lambda _checked=False, o=op: self.add_step(o))
         add.setMenu(menu)
         actions.addWidget(add)
-        self._replay = _button("Replay all", "replayButton")
+        self._replay = _button("Replay all", "replayButton", "play")
         self._replay.clicked.connect(lambda: self._act(self._presenter.replay, show=True))
         actions.addWidget(self._replay)
         column.addLayout(actions)
@@ -265,23 +283,30 @@ class PreparePage(QWidget):
 
     def _build_centre(self) -> QWidget:
         centre = _named(QWidget(), "prepareCentre")
+        centre.setMinimumWidth(CENTRE_MIN_WIDTH)
         column = QVBoxLayout(centre)
+        column.setContentsMargins(SPACING["xs"], 0, SPACING["xs"], 0)
+        column.setSpacing(SPACING["s"])
         head = QHBoxLayout()
         self._preview_title = _label("", "previewTitle", "heading")
-        head.addWidget(self._preview_title)
+        head.addWidget(self._preview_title, 1)
+        self._changed_only = _named(QCheckBox("Changed only"), "changedOnlyCheck", "Changed only")
+        self._changed_only.toggled.connect(self._changed_only_toggled)
+        head.addWidget(self._changed_only)
+        column.addLayout(head)
+        counts = QHBoxLayout()
+        counts.setSpacing(SPACING["m"])
         self._changed = _label("", "changedLabel")
         self._errors = _label("", "errorsLabel")
         self._alone = _label("", "aloneLabel")
         self._removed = _label("", "removedLabel")
         for widget in (self._changed, self._errors, self._alone, self._removed):
-            head.addWidget(widget)
-        head.addStretch(1)
+            counts.addWidget(widget)
+        counts.addStretch(1)
+        column.addLayout(counts)
         self._changed_only_text = _label("", "changedOnlyLabel", "muted")
-        head.addWidget(self._changed_only_text)
-        self._changed_only = _named(QCheckBox("Changed only"), "changedOnlyCheck", "Changed only")
-        self._changed_only.toggled.connect(self._changed_only_toggled)
-        head.addWidget(self._changed_only)
-        column.addLayout(head)
+        self._changed_only_text.setWordWrap(True)
+        column.addWidget(self._changed_only_text)
         self._sample = _label("", "sampleLabel", "muted")
         column.addWidget(self._sample)
         self._preview_error = _label("", "previewError", "warning")
@@ -293,9 +318,13 @@ class PreparePage(QWidget):
         self._preview.setTabKeyNavigation(False)
         self._preview.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._preview.horizontalHeader().setStretchLastSection(True)
+        components.style_table(self._preview)
+        self._preview_empty = components.attach_empty_state(
+            self._preview, "No preview yet", "Add a step or pick one to see what it changes."
+        )
         column.addWidget(self._preview, 3)
         self._groups_panel = _panel("groupsPanel", "Duplicate groups")
-        groups = QVBoxLayout(self._groups_panel)
+        groups = _card_layout(self._groups_panel)
         self._groups_title = _label("", "groupsTitle", "heading")
         groups.addWidget(self._groups_title)
         self._groups_form = QFormLayout()
@@ -308,8 +337,7 @@ class PreparePage(QWidget):
 
     def _build_editor(self) -> QFrame:
         panel = _panel("editorPanel", "Step editor")
-        panel.setMinimumWidth(280)
-        column = QVBoxLayout(panel)
+        column = _card_layout(panel)
         self._editor_title = _label("", "editorTitle", "heading")
         self._editor_title.setWordWrap(True)
         column.addWidget(self._editor_title)
@@ -439,6 +467,7 @@ class PreparePage(QWidget):
                 self._form.addRow(label, widget)
         self._editor_title.setText(p.editor_title())
         self._editor_error.setText(p.message() if p.editing() else "")
+        self._editor_error.setVisible(bool(self._editor_error.text()))
         for button in (self._apply, self._cancel):
             button.setEnabled(p.editing())
         self._delete.setEnabled(p.editing() and p.selected is not None and p.form() != [])

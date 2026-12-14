@@ -44,6 +44,12 @@ class Tokens:
     warning: str
     warning_bg: str
     disabled: str
+    #: Behind a row or button under the pointer.
+    hover: str
+    #: Behind a selected row, tree node or the current rail page; text stays ``text``.
+    selected: str
+    #: A primary button under the pointer; ``accent_text`` sits on it.
+    accent_hover: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +81,9 @@ SKINS: Final[dict[SkinId, Skin]] = {
             warning="#7a4a00",
             warning_bg="#fff4dc",
             disabled="#8a919c",
+            hover="#eef2fc",
+            selected="#dde5f9",
+            accent_hover="#1c47b3",
         ),
     ),
     SkinId.DARK: Skin(
@@ -94,6 +103,9 @@ SKINS: Final[dict[SkinId, Skin]] = {
             warning="#ffd28a",
             warning_bg="#3a2c12",
             disabled="#6c7480",
+            hover="#262e3c",
+            selected="#2d384c",
+            accent_hover="#a3c0ff",
         ),
     ),
     SkinId.HIGH_CONTRAST: Skin(
@@ -113,6 +125,9 @@ SKINS: Final[dict[SkinId, Skin]] = {
             warning="#000000",
             warning_bg="#ffff00",
             disabled="#a0a0a0",
+            hover="#2e2e00",
+            selected="#4d4d00",
+            accent_hover="#ffffff",
         ),
     ),
     SkinId.GLASS: Skin(
@@ -132,6 +147,9 @@ SKINS: Final[dict[SkinId, Skin]] = {
             warning="#6b3d00",
             warning_bg="#fff1d6",
             disabled="#6f7c90",
+            hover="#e4eaf7",
+            selected="#d3dcf1",
+            accent_hover="#143a96",
         ),
     ),
 }
@@ -148,8 +166,25 @@ GLASS_SOLID: Final = Skin(
         panel="#f7f9fd",
         panel_alpha=255,
         border="#b9c7de",
+        hover="#e6ebf7",
+        selected="#d4ddf1",
     ),
 )
+
+#: The spacing scale in pixels: margins, gaps and padding use these and nothing between.
+SPACING: Final[dict[str, int]] = {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24}
+
+#: The type scale, as multiples of the window font (which already carries the font scale).
+TYPE_SCALE: Final[dict[str, float]] = {"small": 0.92, "body": 1.0, "heading": 1.15, "title": 1.4}
+
+#: Buttons are pills: half their height. Cards and fields are rounder than before.
+PILL_RADIUS: Final = 16
+
+
+def font_sizes(base_pt: float) -> dict[str, float]:
+    """Point sizes for each step of the type scale, rounded to half a point."""
+    return {name: round(base_pt * ratio * 2) / 2 for name, ratio in TYPE_SCALE.items()}
+
 
 #: What the skin picker in Settings and the status bar offer, in order.
 PICKER: Final[tuple[tuple[Theme, str], ...]] = (
@@ -235,7 +270,11 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
         pairs.append(("muted", t.muted, background))
         pairs.append(("link", t.accent, background))
     pairs.append(("accent text on accent", t.accent_text, t.accent))
+    pairs.append(("accent text on accent hover", t.accent_text, t.accent_hover))
     pairs.append(("warning", t.warning, t.warning_bg))
+    pairs.append(("text on hover", t.text, t.hover))
+    pairs.append(("text on selected", t.text, t.selected))
+    pairs.append(("accent on selected", t.accent, t.selected))
     return pairs
 
 
@@ -250,65 +289,157 @@ def _paint(color: str, alpha: int) -> str:
     return f"rgba({r}, {g}, {b}, {alpha})"
 
 
-def stylesheet(skin: Skin) -> str:
-    """One Qt stylesheet for the whole window, built from the skin's tokens."""
+def stylesheet(skin: Skin, *, base_pt: float = 10.0) -> str:
+    """One Qt stylesheet for the whole window, built from the skin's tokens and the window
+    font's point size (headings follow it, so the font scale reaches them)."""
     t = skin.tokens
     panel = _paint(t.panel, t.panel_alpha)
+    solid_panel = blend(t.panel, t.panel_alpha, t.window)
     window = (
         t.window
         if t.window == t.window_end
         else (f"qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t.window}, stop:1 {t.window_end})")
     )
-    radius = "10px" if skin.id is SkinId.GLASS else "6px"
+    glass = skin.id is SkinId.GLASS
+    card = "14px" if glass else "12px"
+    field = "10px" if glass else "8px"
+    pill = f"{PILL_RADIUS}px"
     width = "2px" if skin.id is SkinId.HIGH_CONTRAST else "1px"
+    size = font_sizes(base_pt)
+    s = SPACING
     return f"""
 QMainWindow, QDialog {{ background: {window}; }}
 QWidget {{ color: {t.text}; }}
-QWidget#header, QWidget#rail, QDockWidget > QWidget, QStatusBar, QFrame[panel="true"] {{
-    background: {panel};
+QWidget#header, QWidget#rail, QDockWidget > QWidget, QStatusBar {{ background: {panel}; }}
+QToolBar#headerBar {{
+    background: {panel}; border: none; border-bottom: {width} solid {t.border};
+    padding: {s["xs"]}px {s["s"]}px; spacing: {s["s"]}px;
 }}
-QFrame[panel="true"] {{ border: {width} solid {t.border}; border-radius: {radius}; }}
-QDockWidget::title {{ background: {panel}; padding: 4px 8px; }}
+QScrollArea#railScroll {{ border: none; border-right: {width} solid {t.border}; }}
+QFrame[panel="true"] {{
+    background: {panel}; border: {width} solid {t.border}; border-radius: {card};
+}}
+QDockWidget {{ font-size: {size["body"]}pt; }}
+QDockWidget::title {{
+    background: {panel}; padding: {s["s"]}px {s["m"]}px; font-weight: 600;
+    border-bottom: {width} solid {t.border};
+}}
+QLabel {{ background: transparent; }}
 QLabel[role="muted"] {{ color: {t.muted}; }}
-QLabel[role="heading"] {{ font-weight: 600; }}
+QLabel[role="small"] {{ color: {t.muted}; font-size: {size["small"]}pt; }}
+QLabel[role="heading"] {{ font-weight: 600; font-size: {size["heading"]}pt; }}
+QLabel[role="title"] {{ font-weight: 600; font-size: {size["title"]}pt; }}
 QLabel[role="warning"] {{
-    color: {t.warning}; background: {t.warning_bg}; border-radius: 4px; padding: 1px 6px;
+    color: {t.warning}; background: {t.warning_bg}; border-radius: 6px;
+    padding: 2px {s["s"]}px;
 }}
-QPushButton, QToolButton, QComboBox {{
+QPushButton, QToolButton {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
-    border-radius: {radius}; padding: 4px 10px;
+    border-radius: {pill}; padding: 5px {s["m"]}px; min-height: 20px;
 }}
-QPushButton[primary="true"], QToolButton:checked {{
-    color: {t.accent_text}; background: {t.accent}; border-color: {t.accent};
+QPushButton:hover, QToolButton:hover {{ background: {t.hover}; border-color: {t.accent}; }}
+QPushButton:pressed, QToolButton:pressed {{ background: {t.selected}; }}
+QPushButton[primary="true"] {{
+    color: {t.accent_text}; background: {t.accent}; border-color: {t.accent}; font-weight: 600;
 }}
-QToolButton[rail="true"] {{ border: none; text-align: left; padding: 6px 8px; }}
-QToolButton[rail="true"]:checked {{ color: {t.accent_text}; background: {t.accent}; }}
-QAbstractItemView, QLineEdit {{
+QPushButton[primary="true"]:hover, QPushButton[primary="true"]:pressed {{
+    background: {t.accent_hover}; border-color: {t.accent_hover};
+}}
+QPushButton[flat="true"] {{
+    color: {t.accent}; background: transparent; border-color: transparent;
+    padding: 5px {s["xs"]}px;
+}}
+QPushButton[flat="true"]:hover {{ background: {t.hover}; }}
+QPushButton[iconOnly="true"] {{ padding: 5px {s["s"]}px; }}
+QPushButton:checked, QToolButton:checked {{
+    color: {t.accent}; background: {t.selected}; border-color: {t.accent};
+}}
+QToolButton::menu-indicator {{ subcontrol-position: right center; right: {s["s"]}px; }}
+QToolButton[arrowInText="true"]::menu-indicator {{ image: none; width: 0; }}
+QToolButton[arrowInText="true"] {{ padding-right: {s["m"]}px; }}
+QToolButton[rail="true"] {{
+    color: {t.text}; background: transparent; border: none; border-radius: {field};
+    padding: {s["s"]}px {s["xs"]}px; font-size: {size["small"]}pt;
+}}
+QToolButton[rail="true"]:hover {{ background: {t.hover}; }}
+QToolButton[rail="true"]:checked {{
+    color: {t.accent}; background: {t.selected}; font-weight: 600;
+    border-left: 3px solid {t.accent}; border-top-left-radius: 0; border-bottom-left-radius: 0;
+}}
+QFrame#railDivider {{ color: {t.border}; background: {t.border}; max-height: 1px; border: none; }}
+QComboBox {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
-    border-radius: {radius};
-    selection-background-color: {t.accent}; selection-color: {t.accent_text};
+    border-radius: {field}; padding: 5px {s["m"]}px; min-height: 20px;
 }}
+QComboBox:hover {{ border-color: {t.accent}; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox QAbstractItemView {{
+    background: {solid_panel}; border: {width} solid {t.border}; border-radius: {field};
+    padding: {s["xs"]}px;
+}}
+QLineEdit {{
+    color: {t.text}; background: {panel}; border: {width} solid {t.border};
+    border-radius: {field}; padding: 5px {s["m"]}px;
+}}
+QLineEdit:hover {{ border-color: {t.accent}; }}
+QAbstractItemView {{
+    color: {t.text}; background: {panel}; border: {width} solid {t.border};
+    border-radius: {field}; outline: 0;
+    selection-background-color: {t.selected}; selection-color: {t.text};
+}}
+QAbstractItemView::item {{ padding: {s["xs"]}px {s["s"]}px; }}
+QAbstractItemView::item:hover {{ background: {t.hover}; }}
+QAbstractItemView::item:selected {{ color: {t.text}; background: {t.selected}; }}
+QListView::item:selected, QTreeView::item:selected {{ border-left: 3px solid {t.accent}; }}
+QListView::item {{ border-radius: 6px; margin: 1px 2px; }}
+QTableView::item {{ border-bottom: 1px solid {t.border}; }}
+QHeaderView {{ background: {panel}; border: none; }}
 QHeaderView::section {{
     color: {t.muted}; background: {panel}; border: none;
-    border-bottom: {width} solid {t.border}; padding: 4px;
+    border-bottom: {width} solid {t.border}; padding: {s["s"]}px {s["s"]}px; font-weight: 600;
 }}
+QHeaderView::section:vertical {{ padding: 0 {s["s"]}px; border-bottom: none; font-weight: 400; }}
 QTableCornerButton::section {{ background: {panel}; border: none; }}
-QScrollBar:vertical {{ background: {panel}; width: 12px; margin: 0; border: none; }}
-QScrollBar:horizontal {{ background: {panel}; height: 12px; margin: 0; border: none; }}
-QScrollBar::handle {{ background: {t.border}; border-radius: 5px; min-height: 24px; min-width: 24px; }}
+QTabWidget::pane {{ border: none; }}
+QTabBar::tab {{
+    color: {t.muted}; background: transparent; border: {width} solid transparent;
+    border-radius: {pill}; padding: 5px {s["l"]}px; margin: 2px;
+}}
+QTabBar::tab:hover {{ background: {t.hover}; }}
+QTabBar::tab:selected {{ color: {t.accent}; background: {t.selected}; border-color: {t.accent}; }}
+QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
+QSplitter::handle {{ background: transparent; }}
+QSplitter::handle:horizontal {{ width: {s["s"]}px; }}
+QSplitter::handle:vertical {{ height: {s["s"]}px; }}
+QMenu {{
+    background: {solid_panel}; border: {width} solid {t.border}; border-radius: {field};
+    padding: {s["xs"]}px;
+}}
+QMenu::item {{ padding: 6px {s["l"]}px; border-radius: 6px; }}
+QMenu::item:selected {{ color: {t.text}; background: {t.selected}; }}
+QToolTip {{
+    color: {t.text}; background: {solid_panel}; border: {width} solid {t.border};
+    padding: {s["xs"]}px {s["s"]}px;
+}}
+QStatusBar {{ border-top: {width} solid {t.border}; }}
+QStatusBar QLabel {{ padding: 0 {s["s"]}px; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; border: none; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; border: none; }}
+QScrollBar::handle {{ background: {t.border}; border-radius: 4px; min-height: 24px; min-width: 24px; }}
+QScrollBar::handle:hover {{ background: {t.muted}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
-QCheckBox {{ color: {t.text}; }}
 QPushButton:focus, QToolButton:focus, QComboBox:focus, QAbstractItemView:focus,
-QLineEdit:focus, QCheckBox:focus {{
+QLineEdit:focus {{
     border: 2px solid {t.focus};
 }}
 QToolButton[rail="true"]:focus {{ border: 2px solid {t.focus}; }}
 QPushButton[primary="true"]:disabled {{
-    color: {t.disabled}; background: {panel}; border-color: {t.border};
+    color: {t.disabled}; background: {panel}; border-color: {t.border}; font-weight: 400;
 }}
-QPushButton:disabled, QToolButton:disabled, QComboBox:disabled, QCheckBox:disabled,
-QLabel:disabled {{
+QPushButton:disabled, QToolButton:disabled, QComboBox:disabled,
+QLabel:disabled, QLineEdit:disabled {{
     color: {t.disabled};
 }}
+QWidget[emptyState="true"] {{ background: transparent; }}
 """

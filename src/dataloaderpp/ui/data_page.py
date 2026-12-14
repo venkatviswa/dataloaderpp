@@ -43,7 +43,9 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preview import ColumnFilter, Drill, FilterOp, GridPage
+from dataloaderpp.ui import components
 from dataloaderpp.ui.data_view import BLANK_TEXT, NULL_TEXT, REIMPORT_REASON, DataPresenter
+from dataloaderpp.ui.skins import SPACING
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
 
@@ -60,21 +62,15 @@ _FILTER_OPS: Final = (
 
 
 def _named[W: QWidget](widget: W, name: str, accessible: str | None = None) -> W:
-    widget.setObjectName(name)
-    if accessible:
-        widget.setAccessibleName(accessible)
-    return widget
+    return components.named(widget, name, accessible)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
-    label = _named(QLabel(text), name)
-    if role:
-        label.setProperty("role", role)
-    return label
+    return components.label(text, name, role)
 
 
-def _button(text: str, name: str) -> QPushButton:
-    return _named(QPushButton(text), name, text.rstrip("…"))
+def _button(text: str, name: str, icon: str | None = None) -> QPushButton:
+    return components.button(text, name, icon=icon, accessible=text.rstrip("…"))
 
 
 def _waiting(button: QPushButton) -> QPushButton:
@@ -203,6 +199,8 @@ class DataPage(QWidget):
         self._search_timer.setInterval(_SEARCH_DELAY_MS)
         self._search_timer.timeout.connect(self._search)
         column = QVBoxLayout(self)
+        column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["s"])
+        column.setSpacing(SPACING["s"])
         column.addLayout(self._build_toolbar())
         column.addWidget(self._build_drill_bar())
         self._empty = _label("", "emptyNote", "muted")
@@ -220,7 +218,9 @@ class DataPage(QWidget):
 
     def _build_toolbar(self) -> QVBoxLayout:
         rows = QVBoxLayout()
+        rows.setSpacing(SPACING["s"])
         top = QHBoxLayout()
+        top.setSpacing(SPACING["s"])
         self._tables = _named(QComboBox(), "tableCombo", "Table")
         self._tables.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -228,8 +228,8 @@ class DataPage(QWidget):
         self._tables.setMinimumContentsLength(26)
         self._tables.currentIndexChanged.connect(self._table_chosen)
         top.addWidget(self._tables)
-        top.addWidget(_waiting(_button("Re-import options…", "reimportButton")))
-        self._open_prepare = _button("Open in Prepare", "openPrepareButton")
+        top.addWidget(_waiting(_button("Re-import options…", "reimportButton", "refresh-cw")))
+        self._open_prepare = _button("Open in Prepare", "openPrepareButton", "wand-sparkles")
         self._open_prepare.clicked.connect(lambda: self._to_prepare("open"))
         top.addWidget(self._open_prepare)
         top.addStretch(1)
@@ -237,6 +237,7 @@ class DataPage(QWidget):
         top.addWidget(self._count)
         rows.addLayout(top)
         row = QHBoxLayout()
+        row.setSpacing(SPACING["s"])
         self._add_filter = _button("+ Filter", "addFilterButton")
         self._add_filter.setAccessibleName("Add filter")
         self._add_filter.clicked.connect(self._filter_clicked)
@@ -248,6 +249,8 @@ class DataPage(QWidget):
         row.addWidget(self._sort)
         self._columns = _named(QToolButton(), "columnsButton", "Columns")
         self._columns.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        components.set_icon(self._columns, "columns-3")
+        self._columns.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._columns.setMenu(QMenu(self._columns))
         row.addWidget(self._columns)
         self._search_box = _named(QLineEdit(), "searchBox", "Search rows")
@@ -265,7 +268,7 @@ class DataPage(QWidget):
         self._drill_bar = _named(QFrame(), "drillBar")
         self._drill_bar.setProperty("panel", True)
         row = QHBoxLayout(self._drill_bar)
-        row.setContentsMargins(8, 4, 8, 4)
+        row.setContentsMargins(SPACING["m"], SPACING["xs"], SPACING["s"], SPACING["xs"])
         self._drill_label = _label("", "drillLabel")
         row.addWidget(self._drill_label, 1)
         clear = _button("Show all rows", "clearDrillButton")
@@ -282,7 +285,7 @@ class DataPage(QWidget):
         self._grid.setModel(self._model)
         self._grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self._grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._grid.setWordWrap(False)
+        components.style_table(self._grid, row_numbers=True)
         # Tab leaves the grid; the arrow keys move between cells (GUI-05).
         self._grid.setTabKeyNavigation(False)
         header = self._grid.horizontalHeader()
@@ -311,8 +314,10 @@ class DataPage(QWidget):
     def _build_profile_panel(self) -> QFrame:
         panel = _named(QFrame(), "profilePanel", "Profile")
         panel.setProperty("panel", True)
-        panel.setMinimumWidth(300)
+        panel.setMinimumWidth(280)
         column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["l"])
+        column.setSpacing(SPACING["s"])
         self._column_title = _label("", "columnTitle", "heading")
         column.addWidget(self._column_title)
         self._method = _label("", "methodLabel", "muted")
@@ -329,6 +334,9 @@ class DataPage(QWidget):
         self._formats.setWordWrap(True)
         self._formats.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._formats.itemActivated.connect(self._format_activated)
+        components.attach_empty_state(
+            self._formats, "No formats yet", "Profile the table to see them."
+        )
         column.addWidget(self._formats)
         column.addWidget(_label("Issues in this dataset", "issuesTitle", "heading"))
         self._issues = _named(QListWidget(), "issuesList", "Issues in this dataset")
@@ -336,6 +344,7 @@ class DataPage(QWidget):
         self._issues.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._issues.itemActivated.connect(lambda item: self._open_issue(item, drill=True))
         self._issues.currentRowChanged.connect(lambda _row: self._show_issue_buttons())
+        components.attach_empty_state(self._issues, "No issues listed")
         column.addWidget(self._issues)
         row = QHBoxLayout()
         self._show_rows = _button("Show rows", "showRowsButton")
@@ -363,7 +372,7 @@ class DataPage(QWidget):
         self._profile_note = _label("", "profileNote", "muted")
         self._profile_note.setWordWrap(True)
         column.addWidget(self._profile_note)
-        self._profile_now = _button("Profile now", "profileNowButton")
+        self._profile_now = _button("Profile now", "profileNowButton", "chart-column")
         self._profile_now.setProperty("primary", True)
         self._profile_now.clicked.connect(lambda: self._act(self._presenter.profile_now))
         column.addWidget(self._profile_now)

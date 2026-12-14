@@ -1,0 +1,276 @@
+"""The shared parts of every screen (INT-054): labels, buttons, cards, the empty-state
+overlay for item views and the row delegate for tables.
+
+Screens build from these so the look stays one look: a pill button, a card panel and a
+table read the same on Home, Data, Prepare and the screens still to come. Colors come
+from the stylesheet (`ui.skins`); icons are recolored when the skin changes
+(`ui.theme.apply_to` finds every widget that names an icon).
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QSize,
+    Qt,
+    SignalInstance,
+)
+from PySide6.QtGui import QHelpEvent, QPainter
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFrame,
+    QLabel,
+    QPushButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTableView,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
+)
+
+#: The dynamic property naming a widget's Lucide icon; the theme recolors it.
+ICON_PROPERTY: Final = "iconName"
+#: Row height for every table, in pixels: room for the text and the 4 px padding.
+ROW_HEIGHT: Final = 32
+#: The selected row's bar at the left edge, in pixels.
+BAR_WIDTH: Final = 3
+#: Icon size on buttons, in pixels.
+BUTTON_ICON: Final = 16
+
+type _Index = QModelIndex | QPersistentModelIndex
+
+
+def named[W: QWidget](widget: W, name: str, accessible: str | None = None) -> W:
+    widget.setObjectName(name)
+    if accessible:
+        widget.setAccessibleName(accessible)
+    return widget
+
+
+def label(text: str, name: str, role: str | None = None) -> QLabel:
+    """A label; ``role`` is muted, small, heading, title or warning."""
+    widget = named(QLabel(text), name)
+    if role:
+        widget.setProperty("role", role)
+    return widget
+
+
+def set_icon(widget: QWidget, name: str) -> None:
+    """Name the widget's icon; `ui.theme` draws it in the current skin's colors."""
+    widget.setProperty(ICON_PROPERTY, name)
+
+
+def button(
+    text: str,
+    name: str,
+    *,
+    primary: bool = False,
+    flat: bool = False,
+    icon: str | None = None,
+    accessible: str | None = None,
+) -> QPushButton:
+    """A pill button: plain, ``primary`` (filled accent) or ``flat`` (a link-like action)."""
+    widget = named(QPushButton(text), name, accessible)
+    if primary:
+        widget.setProperty("primary", True)
+    if flat:
+        widget.setProperty("flat", True)
+    if icon:
+        set_icon(widget, icon)
+        _draw_now(widget, icon)
+    return widget
+
+
+def icon_button(icon: str, name: str, accessible: str) -> QPushButton:
+    """A button that shows only an icon; its name doubles as its tooltip."""
+    widget = button("", name, icon=icon, accessible=accessible)
+    widget.setProperty("iconOnly", True)
+    widget.setToolTip(accessible)
+    return widget
+
+
+def _draw_now(widget: QWidget, icon: str) -> None:
+    """A first drawing in neutral colors, replaced when the window applies its skin."""
+    from dataloaderpp.ui import icons
+
+    if isinstance(widget, QPushButton):
+        widget.setIcon(icons.icon(icon, "#555d6b"))
+        widget.setIconSize(QSize(BUTTON_ICON, BUTTON_ICON))
+
+
+def card(name: str | None = None, accessible: str | None = None) -> QFrame:
+    """A card panel: the panel color, a hairline border and round corners."""
+    frame = QFrame()
+    if name:
+        named(frame, name, accessible)
+    frame.setProperty("panel", True)
+    return frame
+
+
+class EmptyState(QWidget):
+    """Words over an item view while it has no rows: what the space is for and how to
+    fill it. It lies on the view's viewport, takes no clicks and never takes focus."""
+
+    def __init__(self, view: QAbstractItemView, title: str, hint: str = "") -> None:
+        super().__init__(view.viewport())
+        self.setObjectName("emptyState")
+        self.setProperty("emptyState", True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._view = view
+        self._model: QAbstractItemModel | None = None
+        column = QVBoxLayout(self)
+        column.setContentsMargins(16, 16, 16, 16)
+        column.addStretch(1)
+        self._title = label(title, "emptyTitle", "heading")
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._title.setWordWrap(True)
+        self._hint = label(hint, "emptyHint", "muted")
+        self._hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._hint.setWordWrap(True)
+        self._hint.setVisible(bool(hint))
+        column.addWidget(self._title)
+        column.addWidget(self._hint)
+        column.addStretch(1)
+        view.viewport().installEventFilter(self)
+        view.installEventFilter(self)
+        self._watch()
+
+    def title(self) -> str:
+        return self._title.text()
+
+    def set_text(self, title: str, hint: str = "") -> None:
+        self._title.setText(title)
+        self._hint.setText(hint)
+        self._hint.setVisible(bool(hint))
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Resize and watched is self._view.viewport():
+            self.setGeometry(self._view.viewport().rect())
+        elif watched is self._view and event.type() in (QEvent.Type.Show, QEvent.Type.Polish):
+            self._watch()
+        return False
+
+    def _watch(self) -> None:
+        model = self._view.model()
+        if model is not self._model:
+            if self._model is not None:
+                for signal in self._signals(self._model):
+                    signal.disconnect(self.refresh)
+            self._model = model
+            if model is not None:
+                for signal in self._signals(model):
+                    signal.connect(self.refresh)
+        self.refresh()
+
+    @staticmethod
+    def _signals(model: QAbstractItemModel) -> tuple[SignalInstance, ...]:
+        return (model.rowsInserted, model.rowsRemoved, model.modelReset, model.layoutChanged)
+
+    def refresh(self, *_args: object) -> None:
+        """Show over an empty view, hide once it has a row."""
+        model = self._model
+        empty = model is None or model.rowCount() == 0
+        self.setGeometry(self._view.viewport().rect())
+        self.setVisible(empty)
+        if empty:
+            self.raise_()
+
+
+def attach_empty_state(view: QAbstractItemView, title: str, hint: str = "") -> EmptyState:
+    """Put an empty state on ``view``; it follows the view's model, also one set later."""
+    empty = EmptyState(view, title, hint)
+    original = view.setModel
+
+    def set_model(model: QAbstractItemModel | None) -> None:
+        original(model)
+        empty._watch()
+
+    view.setModel = set_model  # type: ignore[method-assign]
+    return empty
+
+
+def _plain(index: QPersistentModelIndex) -> QModelIndex:
+    model = index.model()
+    if model is None:
+        return QModelIndex()
+    return model.index(index.row(), index.column(), index.parent())
+
+
+class RowDelegate(QStyledItemDelegate):
+    """Tables' cells: one line, clamped with an ellipsis and the full text as a tooltip;
+    the selected row gets a bar at its left edge on top of the stylesheet's tint."""
+
+    def __init__(self, view: QAbstractItemView, accent: str = "#2457d6") -> None:
+        super().__init__(view)
+        self._accent = accent
+
+    def set_accent(self, color: str) -> None:
+        self._accent = color
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: _Index) -> None:
+        super().paint(painter, option, index)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        if selected and index.column() == 0:
+            rect = option.rect
+            painter.save()
+            painter.fillRect(rect.x(), rect.y(), BAR_WIDTH, rect.height(), self._accent)
+            painter.restore()
+
+    def tooltip(self, view: QAbstractItemView, index: _Index) -> str | None:
+        """The cell's full text when it does not fit its column, else None."""
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        if text is None:
+            return None
+        text = str(text)
+        if not text:
+            return None
+        plain = index if isinstance(index, QModelIndex) else _plain(index)
+        width = view.visualRect(plain).width() - 16
+        return text if view.fontMetrics().horizontalAdvance(text) > width else None
+
+    def helpEvent(
+        self,
+        event: QHelpEvent,
+        view: QAbstractItemView,
+        option: QStyleOptionViewItem,
+        index: _Index,
+    ) -> bool:
+        if event.type() == QEvent.Type.ToolTip and index.isValid():
+            explicit = index.data(Qt.ItemDataRole.ToolTipRole)
+            full = explicit or self.tooltip(view, index)
+            if full:
+                QToolTip.showText(event.globalPos(), str(full), view)
+                return True
+            QToolTip.hideText()
+            return True
+        return super().helpEvent(event, view, option, index)
+
+
+def style_table(view: QTableView, *, row_numbers: bool = False) -> RowDelegate:
+    """The shared table look: no grid, rows of `ROW_HEIGHT`, one clamped line per cell,
+    hover and the selected-row bar. Row numbers stay only where the screen uses them."""
+    delegate = RowDelegate(view)
+    view.setItemDelegate(delegate)
+    view.setShowGrid(False)
+    view.setWordWrap(False)
+    view.setTextElideMode(Qt.TextElideMode.ElideRight)
+    view.setMouseTracking(True)
+    view.setAlternatingRowColors(False)
+    rows = view.verticalHeader()
+    rows.setDefaultSectionSize(ROW_HEIGHT)
+    rows.setMinimumSectionSize(ROW_HEIGHT)
+    rows.setVisible(row_numbers)
+    view.horizontalHeader().setHighlightSections(False)
+    view.horizontalHeader().setDefaultAlignment(
+        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+    )
+    return delegate
