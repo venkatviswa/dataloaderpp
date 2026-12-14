@@ -104,7 +104,8 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 - [x] Every text and accent color pair passes 4.5:1 (High contrast 7:1), Glass included
 - [x] Every interactive widget has an accessible name and Tab reaches every enabled action, under each skin
 - [x] `dataloaderpp-gui --smoke` exits 0
-- [ ] Hand check by Venkat on his own machine (owed; noted in the ledger)
 - [x] Full gate green (`bash scripts/check.sh`)
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+Owed after close: a hand check by Venkat on his own machine (noted in the ledger).

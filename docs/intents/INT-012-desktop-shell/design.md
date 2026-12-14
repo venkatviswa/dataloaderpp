@@ -20,7 +20,7 @@ The first screen needs a frame every later screen sits in (§3.2), four skins Ve
 - **Applying.** `ui/theme.py` sets the palette and stylesheet on the window, not the application, so tests and dialogs don't leak a skin. System reads the desktop's color scheme and Qt 6.10's contrast preference.
 - **Theme values.** `standard`, `high_contrast` and `glass` were added to `Theme`. `system` stays the default (Standard on a light desktop) and `light` stays valid, so no saved file or test breaks.
 - **Dock.** The Environment Manager dock lists clients with Unassigned until INT-013 replaces it with the tree; picking one sets the active client for recents.
-- **Window state.** `saveGeometry` and `saveState` go to the `window` table as Base64 on close and are restored on start; a blob over the schema's limit is skipped.
+- **Window state.** `saveGeometry` and `saveState` go to the `[window]` table of `preferences.toml` as Base64 on close and are restored on start; a blob over the schema's limit is skipped.
 - **Entry point.** `dataloaderpp-gui` under `[project.gui-scripts]`, so Windows gets no console window. `--smoke` is for the packaged smoke test.
 
 ## Interfaces

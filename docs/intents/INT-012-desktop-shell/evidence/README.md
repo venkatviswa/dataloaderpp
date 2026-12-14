@@ -6,3 +6,7 @@ Pinned to commit d1fd9e5. Synthetic data only: clients and workspaces named "Acm
 |---|---|
 | `red-run.md` | The failing test run before the code existed |
 | `gates.md` | Gate summary, the done-when checks and the review |
+
+## Screenshots
+
+`screenshots/` holds the Home screen rendered offscreen under each skin (standard.png, dark.png, high_contrast.png, glass.png), with synthetic workspaces, for comparison with mockup 01.
