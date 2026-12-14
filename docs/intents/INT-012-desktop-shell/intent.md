@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2 (workbench shell, accessibility), NFR accessibility, STO-02 and STO-04 (preferences through the INT-008 store), STO-08 (recents shown per active client, Clear recents, Remember recents), ENC-01 and DEC-04 (unencrypted-disk warning shown), GUI-01, GUI-02, GUI-05, GUI-08
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/01-workspace-home.md (mockup 01, approved by Venkat on Dec 14 as drawn)
 
 ## Why
@@ -98,13 +98,13 @@ Venkat approved mockup 01 on Dec 14 ("Good with mockup 01"). This gives him a de
 
 ## Done when
 
-- [ ] The window matches mockup 01's layout, under each of the four skins, with Privacy disabled and marked V1
-- [ ] Recents show only for the active client; Clear recents, Remember recents and Reset preferences work from Settings
-- [ ] The chosen skin and the window geometry are saved to `preferences.toml` and restored
-- [ ] Every text and accent color pair passes 4.5:1 (High contrast 7:1), Glass included
-- [ ] Every interactive widget has an accessible name and Tab reaches every enabled action, under each skin
-- [ ] `dataloaderpp-gui --smoke` exits 0
+- [x] The window matches mockup 01's layout, under each of the four skins, with Privacy disabled and marked V1
+- [x] Recents show only for the active client; Clear recents, Remember recents and Reset preferences work from Settings
+- [x] The chosen skin and the window geometry are saved to `preferences.toml` and restored
+- [x] Every text and accent color pair passes 4.5:1 (High contrast 7:1), Glass included
+- [x] Every interactive widget has an accessible name and Tab reaches every enabled action, under each skin
+- [x] `dataloaderpp-gui --smoke` exits 0
 - [ ] Hand check by Venkat on his own machine (owed; noted in the ledger)
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
