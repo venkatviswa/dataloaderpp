@@ -68,7 +68,8 @@ People often start with a question ("200 accounts and 500 contacts: what should 
 
 ## Departures
 
-- None.
+- `src/dataloaderpp/application/advisor/service.py`: calls `recommend`, `estimate_cost` and `check_budget` from `core/routing.py` through the pure `core.advisor.advise()` instead of composing `RoutingService`, because the advisor needs a route per object and one total; the numbers come from the same functions.
+- `src/dataloaderpp/core/advisor.py`: the scenario's lists are tuples, like the other frozen contracts.
 
 ## Tests first
 
