@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.3 (Bulk API 2.0 query for large extracts), §9.2 (query and queryAll with explicit deleted-record semantics), EXP-01 (results become a workspace table), BUD-03 (query jobs are counted by Salesforce)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
