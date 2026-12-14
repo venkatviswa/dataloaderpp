@@ -188,6 +188,24 @@ def test_response_lost_goes_to_unknown(setup: JobSetup) -> None:
     assert record.job.remote_job_id is None
 
 
+def test_submit_refused_goes_to_unknown_from_submitting_only(setup: JobSetup) -> None:
+    approved = setup.start()
+    with pytest.raises(InvalidTransitionError):
+        setup.step("submit_refused", approved)
+    job_id = setup.start()
+    setup.step("begin_submit", job_id)
+    record = setup.step("submit_refused", job_id)
+    assert record.job.state is S.UNKNOWN
+    assert record.last.reason is JobReason.SUBMIT_REFUSED
+    assert record.job.remote_job_id is None
+    assert setup.step("collecting", job_id).last.reason is JobReason.RECONCILE_STARTED
+    finished = setup.step("finish", job_id, succeeded=0, failed=0, unprocessed=2)
+    assert finished.job.state is S.FAILED
+    running = setup.running()
+    with pytest.raises(InvalidTransitionError):
+        setup.step("submit_refused", running)
+
+
 def test_cancel_paths(setup: JobSetup) -> None:
     known = setup.running()
     assert setup.step("request_cancel", known).job.state is S.CANCEL_REQUESTED

@@ -1,0 +1,1 @@
+{"id":"7505g00000ABCDEAAA","operation":"insert","object":"Contact","state":"JobComplete","concurrencyMode":"Parallel","contentType":"CSV","apiVersion":62.0,"jobType":"V2Ingest","lineEnding":"LF","columnDelimiter":"COMMA","numberRecordsProcessed":5,"numberRecordsFailed":1,"retries":0,"totalProcessingTime":120,"apiActiveProcessingTime":80,"apexProcessingTime":0}

@@ -231,6 +231,13 @@ class JobService:
         """No answer came back, so nobody knows whether Salesforce has the records."""
         return self._step(workspace_id, job_id, active_client, _S.UNKNOWN, JobReason.RESPONSE_LOST)
 
+    def submit_refused(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobRecord:
+        """Salesforce refused the submission before giving a handle (INT-038). The job is
+        reconciled from what the run knows was saved, which is nothing."""
+        return self._step(workspace_id, job_id, active_client, _S.UNKNOWN, JobReason.SUBMIT_REFUSED)
+
     def request_cancel(
         self, workspace_id: str, job_id: str, *, active_client: str | None
     ) -> JobRecord:

@@ -53,6 +53,8 @@ class JobReason(StrEnum):
     SUBMIT_STARTED = "submit_started"
     REMOTE_HANDLE_SAVED = "remote_handle_saved"
     RESPONSE_LOST = "response_lost"
+    #: Salesforce refused the submission before giving a handle (INT-038).
+    SUBMIT_REFUSED = "submit_refused"
     INTERRUPTED = "interrupted"
     CANCEL_REQUESTED = "cancel_requested"
     CANCEL_UNCERTAIN = "cancel_uncertain"
