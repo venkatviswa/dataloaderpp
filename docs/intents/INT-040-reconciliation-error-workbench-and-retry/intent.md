@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.3 (result lineage and error workbench), §11.4 (verification), AC-12 (correct and retry a confirmed failure), T-09 (no blind replay)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
