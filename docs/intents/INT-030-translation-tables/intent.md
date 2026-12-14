@@ -4,7 +4,7 @@
 - **SPEC IDs:** XREF-01 (versioned translation table per source binding, target binding and reference type), XREF-02 (bounded, set-based, read-only queries by stable key), XREF-03 (ambiguous and missing block; explicit resolution; no fallback to the running user), XREF-04 (inactive target users flagged and blocked), XREF-05 (table version bound into the plan; rebind or metadata refresh invalidates it), XREF-09 (reports by status and reference type, no source IDs), CLI-15 (overrides file with a published JSON Schema, checked by `dlpp validate`), DEC-12 (decided December 14, 2026)
 - **ADRs touched:** none (ADR-013 cross-org translation is followed as written)
 - **Size:** two to three days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none (the Mapping screen shows these results in INT-031)
 
 ## Why
@@ -99,6 +99,7 @@ Checks (code: readiness):
 - src/dataloaderpp/connectors/salesforce/xref.py
 - src/dataloaderpp/core/validation.py
 - src/dataloaderpp/cli/commands/validate.py
+- src/dataloaderpp/cli/exit_codes.py
 - src/dataloaderpp/schemas/__init__.py
 - src/dataloaderpp/schemas/xref-overrides.schema.json
 - tests/unit/test_core_xref.py
@@ -112,7 +113,11 @@ Checks (code: readiness):
 
 ## Departures
 
-- None.
+- The query count is on `BuildOutcome` and `BuildResult`, not on `XrefReport`: queries happen when the tables are built, and `translate` sends none.
+- The `ReferenceReader` port takes one `ReferenceQuery` (object, fields, key field, values, one condition from a closed list) instead of a spec and a key field, so the connector checks every name itself and refuses a query with neither a key nor a condition.
+- `translate` takes the mapping and the describe, as `check_lookups` does, and works out the fields itself.
+- Owner fields are told from user-only fields (`XrefKind.OWNER` and `XrefKind.USER`), and non-owner IDs are checked by their key prefix too, so an ID of another object is `xref_wrong_type`.
+- `cli/exit_codes.py` gains the new error codes, all refused (exit 3), so they do not show as internal errors.
 
 ## Tests first
 
@@ -128,11 +133,11 @@ Checks (code: readiness):
 
 ## Done when
 
-- [ ] Every reference type builds a table from fake source and target readers, with each status covered
-- [ ] Missing, ambiguous and inactive owners block unless an override or the plan's default owner covers them; nothing falls back to the running user
-- [ ] The table version is stable, changes with any entry or binding, and a rebind or metadata refresh is refused as stale
-- [ ] Reports count by status and reference type and hold no source ID, key or value
-- [ ] `dlpp validate --kind xref-overrides` checks an overrides file; its JSON Schema is published
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Every reference type builds a table from fake source and target readers, with each status covered
+- [x] Missing, ambiguous and inactive owners block unless an override or the plan's default owner covers them; nothing falls back to the running user
+- [x] The table version is stable, changes with any entry or binding, and a rebind or metadata refresh is refused as stale
+- [x] Reports count by status and reference type and hold no source ID, key or value
+- [x] `dlpp validate --kind xref-overrides` checks an overrides file; its JSON Schema is published
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
