@@ -16,12 +16,15 @@ from typing import Any, Final
 
 from dataloaderpp.core.mapping import mapping_json_schema
 from dataloaderpp.core.recipes import recipe_json_schema
+from dataloaderpp.core.xref import overrides_json_schema
 
 RECIPE_SCHEMA: Final = "recipe.schema.json"
 MAPPING_SCHEMA: Final = "mapping.schema.json"
+XREF_OVERRIDES_SCHEMA: Final = "xref-overrides.schema.json"
 _SOURCES: Final[dict[str, Callable[[], dict[str, Any]]]] = {
     RECIPE_SCHEMA: recipe_json_schema,
     MAPPING_SCHEMA: mapping_json_schema,
+    XREF_OVERRIDES_SCHEMA: overrides_json_schema,
 }
 
 

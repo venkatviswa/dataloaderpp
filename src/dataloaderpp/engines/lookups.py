@@ -195,7 +195,12 @@ def _check_field(item: _Field, parents: AbcMapping[str, ObjectDescribe], asker: 
     _check_keys(item, parent, key, values, asker)
 
 
-def _lookup_fields(frame: pl.DataFrame, mapping: Mapping, describe: ObjectDescribe) -> list[_Field]:
+def _lookup_fields(
+    frame: pl.DataFrame,
+    mapping: Mapping,
+    describe: ObjectDescribe,
+    skip_fields: frozenset[str] = frozenset(),
+) -> list[_Field]:
     if mapping.operation is Operation.DELETE:
         return []
     by_name = {info.name.lower(): info for info in describe.fields}
@@ -204,7 +209,7 @@ def _lookup_fields(frame: pl.DataFrame, mapping: Mapping, describe: ObjectDescri
     for entry in mapping.fields:
         name = entry.target.lower()
         info = by_name.get(name)
-        if info is None or name in seen or name in _SKIPPED:
+        if info is None or name in seen or name in _SKIPPED or name in skip_fields:
             continue
         if info.type != "reference" and entry.lookup is None:
             continue
@@ -255,9 +260,11 @@ def check_lookups(
     *,
     diagnostics: Path,
     resolved: Path,
+    skip_fields: frozenset[str] = frozenset(),
 ) -> LookupReport:
     """Check every lookup value of ``table`` against the target org; write the row
-    diagnostics to ``diagnostics`` and the target IDs found to ``resolved``."""
+    diagnostics to ``diagnostics`` and the target IDs found to ``resolved``.
+    ``skip_fields`` (lowercase field names) are left to translation tables (INT-030)."""
     frame = pl.read_parquet(table)
     if not frame.columns or frame.columns[0] != LINEAGE_COLUMN:
         raise LookupTableError
@@ -265,7 +272,7 @@ def check_lookups(
     asker = _Asker(finder)
     found = [_empty_diagnostics(lineage.dtype)]
     resolved_columns = [lineage]
-    for item in _lookup_fields(frame, mapping, describe):
+    for item in _lookup_fields(frame, mapping, describe, skip_fields):
         _check_field(item, parents, asker)
         code, record_id = _row_columns(item)
         resolved_columns.append(record_id)

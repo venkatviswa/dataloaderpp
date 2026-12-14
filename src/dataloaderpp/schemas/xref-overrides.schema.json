@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "OverrideAction": {
+      "enum": [
+        "map",
+        "exclude"
+      ],
+      "title": "OverrideAction",
+      "type": "string"
+    },
+    "ReferenceType": {
+      "enum": [
+        "user",
+        "queue",
+        "record_type",
+        "pricebook",
+        "product"
+      ],
+      "title": "ReferenceType",
+      "type": "string"
+    },
+    "XrefOverride": {
+      "additionalProperties": false,
+      "description": "Map one source key to a named target key, or exclude its rows.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/OverrideAction",
+          "default": "map"
+        },
+        "reference_type": {
+          "$ref": "#/$defs/ReferenceType"
+        },
+        "source_key": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Source Key",
+          "type": "string"
+        },
+        "target_key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Key"
+        }
+      },
+      "required": [
+        "reference_type",
+        "source_key"
+      ],
+      "title": "XrefOverride",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The overrides file a user edits by hand. Keys only, never record IDs.",
+  "properties": {
+    "overrides": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/XrefOverride"
+      },
+      "maxItems": 10000,
+      "title": "Overrides",
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "title": "XrefOverrides",
+  "type": "object"
+}

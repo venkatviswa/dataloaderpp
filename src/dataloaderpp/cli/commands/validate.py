@@ -1,7 +1,8 @@
 """`dlpp validate` (INT-050, CLI-15): check a file against its contract.
 
 A valid file exits 0; a file with problems exits 1 and lists each problem's location and
-type, never the value that failed. It checks recipe and mapping files.
+type, never the value that failed. It checks recipe, mapping and translation overrides
+files.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ def _result(check: FileCheck) -> dict[str, object]:
     result: dict[str, object] = {"kind": check.kind.value, "valid": check.valid}
     if check.kind is FileKind.MAPPING:
         result |= {"mapping_id": check.mapping_id, "fields": check.fields}
+    elif check.kind is FileKind.XREF_OVERRIDES:
+        result |= {"overrides": check.overrides}
     else:
         result |= {"recipe_id": check.recipe_id, "steps": check.steps}
     result |= {
@@ -38,6 +41,9 @@ def _valid_text(check: FileCheck) -> str:
     if check.kind is FileKind.MAPPING:
         counted = plural(check.fields or 0, "field")
         return f"Valid mapping {check.mapping_id}: {counted}, sha256 {check.sha256}"
+    if check.kind is FileKind.XREF_OVERRIDES:
+        counted = plural(check.overrides or 0, "override")
+        return f"Valid translation overrides: {counted}, sha256 {check.sha256}"
     counted = plural(check.steps or 0, "step")
     return f"Valid recipe {check.recipe_id}: {counted}, sha256 {check.sha256}"
 
@@ -50,7 +56,7 @@ def validate(
     ],
     kind: Annotated[FileKind, typer.Option("--kind", help="What the file is.")] = FileKind.RECIPE,
 ) -> None:
-    """Check a recipe or mapping file against its published contract."""
+    """Check a recipe, mapping or translation overrides file against its published contract."""
     check = check_file(read_limited(file, SIZE_LIMITS[kind]), kind)
     result = _result(check)
     if check.valid:

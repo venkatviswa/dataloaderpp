@@ -563,6 +563,32 @@ def test_validate_refuses_a_huge_mapping(cli: Cli, tmp_path: Path) -> None:
     assert doc["error"] == "mapping_too_large"
 
 
+def test_validate_translation_overrides(cli: Cli, tmp_path: Path) -> None:
+    """INT-030: the overrides file has its own kind (CLI-15)."""
+    path = tmp_path / "overrides.json"
+    body = {
+        "version": 1,
+        "overrides": [{"reference_type": "user", "source_key": "a@x.example", "action": "exclude"}],
+    }
+    path.write_text(json.dumps(body), encoding="utf-8")
+    result = cli.result("validate", str(path), "--kind", "xref-overrides")
+    assert result == {
+        "kind": "xref-overrides",
+        "valid": True,
+        "overrides": 1,
+        "sha256": result["sha256"],
+        "problems": [],
+    }
+    code, out, _ = cli.run("validate", str(path), "--kind", "xref-overrides")
+    assert code == 0
+    assert "Valid translation overrides: 1 override" in out
+    body["overrides"][0]["action"] = "merge"
+    path.write_text(json.dumps(body), encoding="utf-8")
+    code, out, err = cli.run("validate", str(path), "--kind", "xref-overrides")
+    assert code == ExitCode.FINDINGS
+    assert "a@x.example" not in out + err
+
+
 # diff
 
 

@@ -46,8 +46,8 @@ def test_a_valid_recipe_gives_its_id_steps_and_hash() -> None:
     assert check.sha256 == recipe_sha256(parse_recipe(_raw(RECIPE)))
 
 
-def test_recipe_is_the_default_kind_and_mapping_is_the_other() -> None:
-    assert list(FileKind) == [FileKind.RECIPE, FileKind.MAPPING]
+def test_recipe_is_the_default_kind_then_mapping_and_overrides() -> None:
+    assert list(FileKind) == [FileKind.RECIPE, FileKind.MAPPING, FileKind.XREF_OVERRIDES]
     assert check_file(_raw(RECIPE)).kind is FileKind.RECIPE
     assert check_file(_raw(RECIPE), FileKind.RECIPE).valid
 
@@ -96,3 +96,34 @@ def test_problems_name_locations_and_types_never_values() -> None:
 def test_a_file_over_one_mebibyte_is_refused() -> None:
     with pytest.raises(RecipeTooLargeError):
         check_file(b" " * (MAX_RECIPE_BYTES + 1))
+
+
+# INT-030: translation overrides
+
+OVERRIDES = {
+    "version": 1,
+    "overrides": [
+        {"reference_type": "user", "source_key": "gone@acme.example", "target_key": "kim@acme.uat"},
+        {"reference_type": "queue", "source_key": "Old_Queue", "action": "exclude"},
+    ],
+}
+
+
+def test_a_valid_overrides_file_gives_its_count_and_hash() -> None:
+    from dataloaderpp.core.xref import overrides_sha256, parse_overrides
+
+    check = check_file(_raw(OVERRIDES), FileKind.XREF_OVERRIDES)
+    assert check.valid
+    assert check.overrides == 2
+    assert check.sha256 == overrides_sha256(parse_overrides(_raw(OVERRIDES)))
+
+
+def test_a_bad_overrides_file_lists_problems_without_values() -> None:
+    bad = json.loads(json.dumps(OVERRIDES))
+    bad["overrides"][0]["reference_type"] = "PlantedType"
+    del bad["overrides"][1]["action"]
+    check = check_file(_raw(bad), FileKind.XREF_OVERRIDES)
+    assert not check.valid
+    assert all(p.loc and p.type for p in check.problems)
+    assert "PlantedType" not in check.model_dump_json()
+    assert "gone@acme.example" not in check.model_dump_json()

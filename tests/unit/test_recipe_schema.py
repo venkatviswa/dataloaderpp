@@ -6,7 +6,14 @@ from importlib import resources
 from dataloaderpp.core.mapping import mapping_json_schema
 from dataloaderpp.core.recipes import recipe_json_schema
 from dataloaderpp.core.transforms import OPERATION_NAMES
-from dataloaderpp.schemas import MAPPING_SCHEMA, RECIPE_SCHEMA, published, render
+from dataloaderpp.core.xref import overrides_json_schema
+from dataloaderpp.schemas import (
+    MAPPING_SCHEMA,
+    RECIPE_SCHEMA,
+    XREF_OVERRIDES_SCHEMA,
+    published,
+    render,
+)
 from tests.unit.test_core_recipes import EXAMPLE
 
 
@@ -48,3 +55,11 @@ def test_published_mapping_schema_matches_the_model() -> None:
     assert text == render(MAPPING_SCHEMA), "run: uv run python -m dataloaderpp.schemas"
     assert published(MAPPING_SCHEMA) == text
     assert json.loads(text) == mapping_json_schema()
+
+
+def test_published_xref_overrides_schema_matches_the_model() -> None:
+    name = XREF_OVERRIDES_SCHEMA
+    text = (resources.files("dataloaderpp.schemas") / name).read_text(encoding="utf-8")
+    assert text == render(name), "run: uv run python -m dataloaderpp.schemas"
+    assert published(name) == text
+    assert json.loads(text) == overrides_json_schema()

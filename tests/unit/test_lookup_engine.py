@@ -531,3 +531,31 @@ def test_refused_keyed_query_leaves_rows_unchecked(run: Run) -> None:
     report = run(data, _mapping(_src(*data, AccountId=("Account", "Legacy_Key__c"))), finder=finder)
     assert run.found() == {(1, "AccountId", "lookup_unchecked")}
     assert (report.rows_ready, report.rows_unchecked) == (1, 1)
+
+
+def test_translated_fields_can_be_skipped(tmp_path: Path) -> None:
+    """INT-030: a field the translation tables handle is not also checked as a target ID."""
+    table = tmp_path / "table.parquet"
+    pl.DataFrame(
+        {
+            LINEAGE_COLUMN: [1],
+            "LastName": ["A"],
+            "OwnerId": ["005Dn0000000SrcAAA"],
+            "AccountId": [ACC1],
+        }
+    ).write_parquet(table)
+    finder = FakeFinder(RECORDS)
+    report = check_lookups(
+        table,
+        _mapping(_src("LastName", "OwnerId", "AccountId")),
+        CONTACT,
+        PARENTS,
+        finder,
+        diagnostics=tmp_path / "d.parquet",
+        resolved=tmp_path / "r.parquet",
+        skip_fields=frozenset({"ownerid"}),
+    )
+    assert report.readiness is Readiness.PASS_LOCAL
+    assert report.fields == 1
+    assert [call[0] for call in finder.calls] == ["Account"]
+    assert pl.read_parquet(tmp_path / "r.parquet").columns == [LINEAGE_COLUMN, "AccountId"]

@@ -141,6 +141,17 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "export_column_type": ExitCode.REFUSED,
     "diff_not_a_table": ExitCode.REFUSED,
     "diff_lineage": ExitCode.REFUSED,
+    # INT-030: translation tables. A stale table needs a new build and a new plan.
+    "xref_overrides_too_large": ExitCode.REFUSED,
+    "xref_override_invalid": ExitCode.REFUSED,
+    "xref_not_a_table": ExitCode.REFUSED,
+    "xref_access_denied": ExitCode.REFUSED,
+    "xref_query_failed": ExitCode.REFUSED,
+    "xref_response_invalid": ExitCode.REFUSED,
+    "xref_name_invalid": ExitCode.REFUSED,
+    "translation_stale": ExitCode.REFUSED,
+    "default_owner_invalid": ExitCode.REFUSED,
+    "default_owner_not_allowed": ExitCode.REFUSED,
 }
 
 
