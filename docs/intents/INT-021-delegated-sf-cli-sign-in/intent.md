@@ -116,11 +116,11 @@ A consultant usually already has the client's org authorized in the Salesforce C
 
 ## Done when
 
-- [ ] `dlpp login --method sf-cli --alias <alias>` signs in through `sf` with no display, verifies the org and user, and binds the leaf after a typed confirmation of the org ID and type
-- [ ] `dlpp verify` checks a profile again and blocks on a changed org, user or type with exit 12, writing nothing
-- [ ] `sf` runs with fixed arguments only; the token stays in memory and is fetched again on 401
-- [ ] A blocked connected app, a missing or old `sf`, an expired sign-in and an unknown alias each give a plain message (CON-10 among them) with tests on `FakeSfCli`
-- [ ] The HTTPS client keeps to Salesforce hosts, follows no redirect and uses the OS trust store
-- [ ] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] `dlpp login --method sf-cli --alias <alias>` signs in through `sf` with no display, verifies the org and user, and binds the leaf after a typed confirmation of the org ID and type
+- [x] `dlpp verify` checks a profile again and blocks on a changed org, user or type with exit 12, writing nothing
+- [x] `sf` runs with fixed arguments only; the token stays in memory and is fetched again on 401
+- [x] A blocked connected app, a missing or old `sf`, an expired sign-in and an unknown alias each give a plain message (CON-10 among them) with tests on `FakeSfCli`
+- [x] The HTTPS client keeps to Salesforce hosts, follows no redirect and uses the OS trust store
+- [x] Full gate green on local checks (the network-blocked audit excepted); CI run owed while Actions is stopped
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
