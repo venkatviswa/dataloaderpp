@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-02, EXP-05, EXP-03, EXP-06, GUI-01, GUI-03, GUI-05
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/grid-profile.md (approved by Venkat on Dec 14 as drawn)
 
 ## Why
