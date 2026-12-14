@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.recipes import MAX_RECIPE_BYTES
 from dataloaderpp.ui.prepare_view import (
     ADD_GROUPS,
     STATUS_NOTE,
@@ -126,6 +127,21 @@ class StepDiffModel(QAbstractTableModel):
         return str(section + 1) if 0 <= section < len(self._rows) else None
 
 
+def _choose_import_path() -> Path | None:
+    chosen, _ = QFileDialog.getOpenFileName(None, "Import recipe", "", "Recipe (*.json)")
+    return Path(chosen) if chosen else None
+
+
+def _read_recipe_file(path: Path) -> bytes | None:
+    """At most one byte over the recipe limit, so the parser can refuse a larger file
+    without reading it all; None when the file can't be read."""
+    try:
+        with path.open("rb") as file:
+            return file.read(MAX_RECIPE_BYTES + 1)
+    except OSError:
+        return None
+
+
 def _choose_export_path(name: str) -> Path | None:
     chosen, _ = QFileDialog.getSaveFileName(None, "Export recipe", name, "Recipe (*.json)")
     return Path(chosen) if chosen else None
@@ -144,6 +160,7 @@ class PreparePage(QWidget):
         self._field_widgets: dict[str, QWidget] = {}
         self._group_combos: dict[int, QComboBox] = {}
         self.choose_export_path: Callable[[str], Path | None] = _choose_export_path
+        self.choose_import_path: Callable[[], Path | None] = _choose_import_path
         column = QVBoxLayout(self)
         self._empty = _label("", "emptyNote", "muted")
         self._empty.setWordWrap(True)
@@ -180,7 +197,14 @@ class PreparePage(QWidget):
         column.addWidget(self._tables)
         self._recipes = _named(QComboBox(), "recipeCombo", "Recipe")
         self._recipes.currentIndexChanged.connect(self._recipe_chosen)
-        column.addWidget(self._recipes)
+        chooser = QHBoxLayout()
+        chooser.addWidget(self._recipes, 1)
+        self._import = _button("Import…", "importButton")
+        self._import.setAccessibleName("Import recipe")
+        self._import.setToolTip("Import a recipe file someone shared with you")
+        self._import.clicked.connect(self._import_clicked)
+        chooser.addWidget(self._import)
+        column.addLayout(chooser)
         self._name = _named(QLineEdit(), "recipeNameEdit", "Recipe name")
         self._name.setPlaceholderText("Recipe name")
         self._name.textChanged.connect(self._name_changed)
@@ -457,6 +481,7 @@ class PreparePage(QWidget):
         self._replay.setEnabled(p.can_save() and p.table_id is not None)
         self._save.setEnabled(p.can_save())
         self._export.setEnabled(p.can_save())
+        self._import.setEnabled(p.can_import())
         self._show_preview()
         self._show_groups()
 
@@ -605,6 +630,18 @@ class PreparePage(QWidget):
         if self._syncing or index <= 0:
             return
         self._act(lambda: self._presenter.pick_survivor(group_row, rows[index - 1]))
+
+    def _import_clicked(self) -> None:
+        source = self.choose_import_path()
+        if source is None:
+            return
+        raw = _read_recipe_file(source)
+        if raw is None:
+            shown = "Couldn't read that file."
+            self._message.setText(shown)
+            self.message.emit(shown)
+            return
+        self._act(lambda: self._presenter.import_recipe(raw), editor=True, show=True)
 
     def _export_clicked(self) -> None:
         try:

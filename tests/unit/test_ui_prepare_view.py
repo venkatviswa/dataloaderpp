@@ -15,7 +15,7 @@ import pytest
 from dataloaderpp.application.preview import TablePreview, preview_table
 from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff
 from dataloaderpp.core.preview import TableChoice, TableKind
-from dataloaderpp.core.recipes import Recipe, parse_recipe, step_operation
+from dataloaderpp.core.recipes import MAX_RECIPE_BYTES, Recipe, parse_recipe, step_operation
 from dataloaderpp.core.transforms import OPERATION_NAMES
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.recipes import apply_recipe, preview_step
@@ -333,3 +333,98 @@ def test_a_large_group_says_how_many_rows_and_versions_it_has() -> None:
         group_label(many)
         == f"Group of row 3: 1,200 rows, 150 versions, first {MAX_GROUP_CHOICES} shown"
     )
+
+
+# Import recipe (added to INT-018 on Dec 14 at Venkat's request)
+
+SHARED = {
+    "schema_version": 1,
+    "recipe_id": "shared-cleanup",
+    "name": "Shared cleanup",
+    "steps": [
+        {"id": "trim-name", "op": "trim", "columns": ["Name"]},
+        {"id": "dedupe", "op": "deduplicate_exact", "keys": ["Legacy_Id"], "enabled": False},
+    ],
+}
+
+
+def _file(data: object) -> bytes:
+    return json.dumps(data).encode()
+
+
+def test_an_imported_recipe_is_checked_saved_and_opened(
+    presenter: PreparePresenter, recipes: FakeRecipes
+) -> None:
+    assert presenter.can_import()
+    assert presenter.import_recipe(_file(SHARED)) == "Imported the recipe Shared cleanup: 2 steps."
+    assert list(recipes.saved) == ["shared-cleanup"]
+    assert presenter.recipe_name() == "Shared cleanup"
+    assert presenter.recipe_labels()[presenter.recipe_index] == "Shared cleanup"
+    assert [r.text for r in presenter.steps()] == [
+        "1 Trim spaces: Name",
+        "2 Exact duplicates: Legacy_Id (off)",
+    ]
+    assert presenter.recipe().steps == parse_recipe(_file(SHARED)).steps
+
+
+def test_importing_needs_an_open_workspace(recipes: FakeRecipes) -> None:
+    p = PreparePresenter(FakePreviews(_content()), recipes)
+    assert not p.can_import()
+    assert p.import_recipe(_file(SHARED)) == "Open a workspace before importing a recipe."
+    assert recipes.saved == {}
+
+
+@pytest.mark.parametrize(
+    ("raw", "reason"),
+    [
+        (b"not json", "Recipe failed validation"),
+        (b"[1, 2]", "Recipe failed validation"),
+        (
+            _file({**SHARED, "steps": [{"id": "x", "op": "run_shell", "command": "rm"}]}),
+            "Recipe failed validation",
+        ),
+        (
+            _file({**SHARED, "steps": [{"id": "x", "op": "trim", "columns": ["__dlpp_pick"]}]}),
+            "Recipe failed validation",
+        ),
+        (b"{" + b" " * (MAX_RECIPE_BYTES + 1) + b"}", "at most"),
+    ],
+)
+def test_a_file_that_is_not_a_usable_recipe_is_refused_and_nothing_is_saved(
+    presenter: PreparePresenter, recipes: FakeRecipes, raw: bytes, reason: str
+) -> None:
+    message = presenter.import_recipe(raw)
+    assert message.startswith("Couldn't import that file: ")
+    assert reason in message
+    assert "run_shell" not in message
+    assert "__dlpp_pick" not in message
+    assert recipes.saved == {}
+    assert presenter.steps() == []
+
+
+def test_importing_the_same_recipe_again_opens_the_saved_one(
+    presenter: PreparePresenter, recipes: FakeRecipes
+) -> None:
+    presenter.import_recipe(_file(SHARED))
+    assert presenter.import_recipe(_file(SHARED)) == (
+        "This workspace already has the recipe Shared cleanup; opened it."
+    )
+    assert list(recipes.saved) == ["shared-cleanup"]
+
+
+def test_a_different_recipe_with_the_same_name_is_kept_beside_it(
+    presenter: PreparePresenter, recipes: FakeRecipes
+) -> None:
+    presenter.import_recipe(_file(SHARED))
+    other = {
+        **SHARED,
+        "steps": [{"id": "upper", "op": "change_case", "columns": ["Name"], "case": "upper"}],
+    }
+    assert presenter.import_recipe(_file(other)) == (
+        "Imported the recipe Shared cleanup (imported): 1 step. "
+        "A different recipe named Shared cleanup was already here."
+    )
+    assert sorted(recipes.saved) == ["shared-cleanup", "shared-cleanup-imported"]
+    assert presenter.import_recipe(
+        _file({**other, "steps": [{"id": "t", "op": "trim", "columns": ["Phone"]}]})
+    ).startswith("Imported the recipe Shared cleanup (imported 2): 1 step.")

@@ -30,6 +30,7 @@ from dataloaderpp.core.recipes import (
     Recipe,
     Step,
     dump_recipe,
+    parse_recipe,
     parse_step,
 )
 from dataloaderpp.core.transforms import DeduplicateExact
@@ -1012,6 +1013,46 @@ class PreparePresenter:
 
     def export_name(self) -> str:
         return f"{self.recipe().recipe_id}.json"
+
+    # Import (added to INT-018 on Dec 14 at Venkat's request).
+
+    def can_import(self) -> bool:
+        return self._workspace is not None
+
+    def import_recipe(self, raw: bytes) -> str:
+        """Check a shared recipe file with the same parser and size limit as
+        ``dlpp validate``, save it in the workspace and open it. Nothing in the file runs:
+        a recipe is data, read as JSON only. Reasons name no value from the file."""
+        if self._workspace is None:
+            self._message = "Open a workspace before importing a recipe."
+            return self._message
+        try:
+            recipe = parse_recipe(raw)
+        except DataLoaderError as error:
+            self._message = f"Couldn't import that file: {error}"
+            return self._message
+        self._saved = self._recipes.list(self._workspace, active_client=self._scope)
+        saved = {item.recipe_id: item for item in self._saved}
+        same = saved.get(_slug(recipe.name))
+        if same is not None and same.steps == recipe.steps and same.name == recipe.name:
+            self.choose_recipe(self._saved.index(same) + 1)
+            self._message = f"This workspace already has the recipe {recipe.name}; opened it."
+            return self._message
+        name = recipe.name
+        if same is not None:
+            base = recipe.name[:180]
+            name, number = f"{base} (imported)", 2
+            while _slug(name) in saved:
+                name, number = f"{base} (imported {number})", number + 1
+        self._new_recipe()
+        self._name, self._steps, self._selected = name, tuple(recipe.steps), 0
+        self._refresh()
+        if self.save() != f"Saved the recipe {name}.":
+            return self._message
+        self._message = f"Imported the recipe {name}: {_plural(len(recipe.steps), 'step')}."
+        if same is not None:
+            self._message += f" A different recipe named {recipe.name} was already here."
+        return self._message
 
     def message(self) -> str:
         return self._message

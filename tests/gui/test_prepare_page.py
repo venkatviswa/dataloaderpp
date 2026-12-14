@@ -182,6 +182,45 @@ def test_save_replay_and_export(
     assert json.loads(target.read_text())["recipe_id"] == "account-cleanup"
 
 
+def test_import_recipe_loads_a_shared_file(
+    page: PreparePage, fake_services: FakeServices, opened: tuple[str, str], tmp_path: Path
+) -> None:
+    """Added to INT-018 on Dec 14 at Venkat's request: a shared recipe file is checked,
+    saved in the workspace and opened."""
+    shared = tmp_path / "shared.json"
+    shared.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "recipe_id": "shared-cleanup",
+                "name": "Shared cleanup",
+                "steps": [{"id": "trim-name", "op": "trim", "columns": ["Name"]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    button = find(page, QPushButton, "importButton")
+    assert button.isEnabled()
+    page.choose_import_path = lambda: shared
+    button.click()
+    assert (
+        find(page, QLabel, "messageLabel").text() == "Imported the recipe Shared cleanup: 1 step."
+    )
+    assert find(page, QComboBox, "recipeCombo").currentText() == "Shared cleanup"
+    workspace_id, client_id = opened
+    assert [
+        r.recipe_id for r in fake_services.recipes.list(workspace_id, active_client=client_id)
+    ] == ["shared-cleanup"]
+    bad = tmp_path / "bad.json"
+    bad.write_bytes(b"not a recipe")
+    page.choose_import_path = lambda: bad
+    button.click()
+    assert find(page, QLabel, "messageLabel").text().startswith("Couldn't import that file: ")
+    page.choose_import_path = lambda: tmp_path / "missing.json"
+    button.click()
+    assert find(page, QLabel, "messageLabel").text() == "Couldn't read that file."
+
+
 SKINS = [Theme.STANDARD, Theme.DARK, Theme.HIGH_CONTRAST, Theme.GLASS]
 
 
