@@ -23,10 +23,10 @@ def _family(n: int) -> str:
     return f"family_{n:032x}"
 
 
-def test_schema_is_version_3_with_a_tree_state_table(tmp_path: Path) -> None:
+def test_schema_has_a_tree_state_table(tmp_path: Path) -> None:
     path = tmp_path / "registry.sqlite"
     with SqliteRegistry.open(path) as store:
-        assert store.schema_version() == SCHEMA_VERSION == 3
+        assert store.schema_version() == SCHEMA_VERSION >= 3
     with closing(sqlite3.connect(path)) as raw, raw:
         columns = [row[1] for row in raw.execute("PRAGMA table_info(tree_state)")]
     assert columns == ["node_id"]
@@ -84,7 +84,7 @@ def test_a_version_2_file_migrates_and_keeps_its_rows(tmp_path: Path) -> None:
             (_client(1),),
         )
     with SqliteRegistry.open(path) as store:
-        assert store.schema_version() == 3
+        assert store.schema_version() == SCHEMA_VERSION
         assert [c.display_name for c in store.list_clients(include_archived=False)] == [
             "Acme Synthetic"
         ]

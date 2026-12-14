@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Self
 
+from dataloaderpp.core.connections import ConnectionProfile, KeyringRef
 from dataloaderpp.core.registry import (
     Client,
     Environment,
@@ -44,6 +45,8 @@ _CONFLICTS: Final = {
     "workspaces.scope_key, workspaces.name_key": "Another active workspace of this client "
     "already has this name.",
     "workspaces.folder": "Another workspace already uses this folder.",
+    "connection_profiles.environment_id, connection_profiles.name_key": "Another active "
+    "connection profile of this environment already has this name.",
 }
 
 
@@ -304,6 +307,80 @@ class SqliteRegistry:
             {"family_id": family_id, "all": include_archived},
         )
         return [Environment.model_validate(row) for row in rows]
+
+    # Connection profiles (INT-020, ENV-07)
+
+    @staticmethod
+    def _profile_params(profile: ConnectionProfile) -> dict[str, Any]:
+        ref = profile.secret_ref
+        return {
+            "id": profile.id,
+            "environment_id": profile.environment_id,
+            "display_name": profile.display_name,
+            "name_key": name_key(profile.display_name),
+            "method": profile.method.value,
+            "login_host": profile.login_host.value,
+            "my_domain": profile.my_domain,
+            "sf_target": profile.sf_target,
+            "keychain_service": None if ref is None else ref.service,
+            "keychain_account": None if ref is None else ref.account,
+            "status": profile.status.value,
+            "created_at": _iso(profile.created_at),
+            "archived_at": _iso(profile.archived_at),
+        }
+
+    @staticmethod
+    def _profile(row: dict[str, Any]) -> ConnectionProfile:
+        service, account = row.pop("keychain_service"), row.pop("keychain_account")
+        if service is not None:
+            row["secret_ref"] = KeyringRef(service=service, account=account)
+        return ConnectionProfile.model_validate(row)
+
+    def add_profile(self, profile: ConnectionProfile) -> None:
+        self._write(
+            "environment",
+            "INSERT INTO connection_profiles VALUES (:id, :environment_id, :display_name, "
+            ":name_key, :method, :login_host, :my_domain, :sf_target, :keychain_service, "
+            ":keychain_account, :status, :created_at, :archived_at)",
+            self._profile_params(profile),
+        )
+
+    def update_profile(self, profile: ConnectionProfile) -> None:
+        changed = self._write(
+            "connection profile",
+            "UPDATE connection_profiles SET display_name = :display_name, "
+            "name_key = :name_key, login_host = :login_host, my_domain = :my_domain, "
+            "sf_target = :sf_target, keychain_service = :keychain_service, "
+            "keychain_account = :keychain_account, status = :status, archived_at = :archived_at "
+            "WHERE id = :id AND environment_id = :environment_id AND method = :method",
+            self._profile_params(profile),
+        )
+        if changed == 0:
+            raise RegistryNotFoundError("connection profile")
+
+    _PROFILE_COLUMNS: Final = (
+        "id, environment_id, display_name, method, login_host, my_domain, sf_target, "
+        "keychain_service, keychain_account, status, created_at, archived_at"
+    )
+
+    def get_profile(self, profile_id: str) -> ConnectionProfile:
+        row = self._one(
+            "connection profile",
+            f"SELECT {self._PROFILE_COLUMNS} FROM connection_profiles WHERE id = :id",  # noqa: S608 - fixed columns
+            {"id": profile_id},
+        )
+        return self._profile(row)
+
+    def list_profiles(
+        self, environment_id: str, *, include_archived: bool
+    ) -> list[ConnectionProfile]:
+        rows = self._rows(
+            f"SELECT {self._PROFILE_COLUMNS} FROM connection_profiles "  # noqa: S608 - fixed columns
+            "WHERE environment_id = :environment_id AND (:all OR status = 'active') "
+            "ORDER BY name_key, created_at",
+            {"environment_id": environment_id, "all": include_archived},
+        )
+        return [self._profile(row) for row in rows]
 
     # Recents (STO-08)
 

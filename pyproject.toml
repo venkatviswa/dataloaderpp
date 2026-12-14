@@ -7,11 +7,13 @@ license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = [
     "duckdb>=2.0",
+    "keyring>=25.7",
     "openpyxl>=3.1",
     "platformdirs>=4.5",
     "polars>=2.2",
     "pydantic>=2.12",
     "tomli-w>=1.2",
+    "truststore>=0.10",
     "typer>=0.20",
 ]
 
@@ -40,12 +42,10 @@ dev = [
     "pyyaml",
     "pytest-qt>=4.5",
 ]
-# INT-002 packaging spike only; not installed by default. Keyring moves to [project]
-# dependencies when the intent that uses it starts. Polars and DuckDB moved on Dec 13, 2026
-# (Venkat: "Add both").
+# INT-002 packaging spike only; not installed by default. Polars and DuckDB moved on
+# Dec 13, 2026, keyring and truststore on Dec 14, 2026 (Venkat: "Add both").
 spike = [
     "pyinstaller>=6.22",
-    "keyring>=25.7",
 ]
 
 [tool.pytest.ini_options]

@@ -22,6 +22,7 @@ forbidden_modules =
     polars
     duckdb
     keyring
+    truststore
 
 [importlinter:contract:engines]
 name = engines import only core, Polars, DuckDB and openpyxl from the package
@@ -36,6 +37,8 @@ forbidden_modules =
     dataloaderpp.ui
     PySide6
     httpx
+    keyring
+    truststore
 
 [importlinter:contract:application]
 name = application never imports connectors, infrastructure, clients, PySide6 or HTTPX
@@ -49,6 +52,8 @@ forbidden_modules =
     dataloaderpp.ui
     PySide6
     httpx
+    keyring
+    truststore
 
 [importlinter:contract:connectors]
 name = connectors.salesforce never imports application, engines, clients or PySide6

@@ -135,6 +135,38 @@ V3: Final[tuple[str, ...]] = (
     """,
 )
 
+# INT-020, ENV-07, CON-03: connection profiles under an environment leaf. A profile keeps
+# a keyring reference at most, never a secret; an sf CLI profile keeps none (CON-08).
+V4: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE connection_profiles (
+        id TEXT PRIMARY KEY,
+        environment_id TEXT NOT NULL REFERENCES environments (id) ON DELETE RESTRICT,
+        display_name TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        method TEXT NOT NULL CHECK (method IN ('sf_cli', 'pkce')),
+        login_host TEXT NOT NULL CHECK (login_host IN ('production', 'sandbox', 'my_domain')),
+        my_domain TEXT,
+        sf_target TEXT,
+        keychain_service TEXT,
+        keychain_account TEXT,
+        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+        created_at TEXT NOT NULL,
+        archived_at TEXT,
+        CHECK ((login_host = 'my_domain') = (my_domain IS NOT NULL)),
+        CHECK ((method = 'sf_cli') = (sf_target IS NOT NULL)),
+        CHECK ((keychain_service IS NULL) = (keychain_account IS NULL)),
+        CHECK (method = 'pkce' OR keychain_service IS NULL),
+        CHECK ((status = 'archived') = (archived_at IS NOT NULL))
+    ) STRICT
+    """,
+    "CREATE INDEX connection_profiles_environment ON connection_profiles (environment_id)",
+    "CREATE UNIQUE INDEX connection_profiles_active_name "
+    f"ON connection_profiles (environment_id, name_key) WHERE {_ACTIVE}",
+    "CREATE TRIGGER connection_profiles_never_deleted BEFORE DELETE ON connection_profiles "
+    "BEGIN SELECT RAISE(ABORT, 'registry rows are archived, never deleted'); END",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
