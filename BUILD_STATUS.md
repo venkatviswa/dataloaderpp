@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 39 of 52
-- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013, INT-014, INT-018, INT-052
+- **MVP intents done:** 40 of 53
+- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013, INT-014, INT-018, INT-052, INT-053
 
 ## 0.1.0 Foundation (7 of 8 done)
 
@@ -22,7 +22,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | In progress |  |  |  |
 
-## 0.2.0 Offline studio (16 of 16 done)
+## 0.2.0 Offline studio (17 of 17 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -42,6 +42,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 14 | INT-014 Virtual grid and profile view | Done | 2026-12-14 | 1e33fde |  |
 | 15 | INT-018 Prepare screen | Done | 2026-12-14 | 7321335 |  |
 | 16 | INT-052 Safe artifact writes, memory and wide profiling | Done | 2026-12-14 | e21ec9b |  |
+| 17 | INT-053 Streaming recipe runs, import spill and memory guard | Done | 2026-12-14 | dbeb87f |  |
 
 ## 0.3.0 Connected read (6 of 13 done)
 
