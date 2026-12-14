@@ -1,0 +1,18 @@
+{
+  "id": "750R0000000zLfWIAU",
+  "operation": "query",
+  "object": "Contact",
+  "createdById": "005R0000000aAaAIAU",
+  "createdDate": "2026-12-13T10:00:00.000+0000",
+  "systemModstamp": "2026-12-13T10:00:07.000+0000",
+  "state": "JobComplete",
+  "concurrencyMode": "Parallel",
+  "contentType": "CSV",
+  "apiVersion": 62.0,
+  "jobType": "V2Query",
+  "lineEnding": "LF",
+  "columnDelimiter": "COMMA",
+  "numberRecordsProcessed": 5,
+  "retries": 0,
+  "totalProcessingTime": 334
+}

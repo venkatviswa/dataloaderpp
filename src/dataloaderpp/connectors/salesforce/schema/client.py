@@ -8,7 +8,8 @@ typed errors that never quote the response body.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Final, Protocol
 
 from dataloaderpp.connectors.salesforce.schema.parse import (
@@ -39,6 +40,15 @@ _RECORD_TYPE_ID: Final = re.compile(RECORD_TYPE_ID_PATTERN.removeprefix("^").rem
 class HttpReply:
     status: int
     body: bytes
+    #: Reply headers as the transport gives them; read them without regard to case.
+    headers: Mapping[str, str] = field(default_factory=dict)
+
+    def header(self, name: str) -> str | None:
+        wanted = name.lower()
+        for key, value in self.headers.items():
+            if key.lower() == wanted:
+                return value
+        return None
 
 
 class HttpGet(Protocol):

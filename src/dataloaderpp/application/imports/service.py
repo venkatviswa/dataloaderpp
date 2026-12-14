@@ -15,7 +15,7 @@ import hashlib
 import json
 import logging
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -85,6 +85,40 @@ class ImportService:
     ) -> CsvImport:
         """Parse ``source_path`` with ``options`` and store it in the workspace. A file with
         malformed lines is refused and nothing is stored, unless ``skip_malformed`` is on."""
+        return self._import_csv(
+            workspace_id,
+            lambda copy: shutil.copyfile(source_path, copy),
+            options,
+            active_client=active_client,
+        )
+
+    def import_csv_stream(
+        self,
+        workspace_id: str,
+        chunks: Iterable[bytes],
+        options: CsvOptions,
+        *,
+        active_client: str | None,
+    ) -> CsvImport:
+        """Like ``import_csv``, for CSV bytes that arrive in pieces, such as query result
+        pages (INT-039). The pieces go straight into the scratch copy; if the iterator
+        raises, the copy is deleted and nothing is stored."""
+
+        def fill(copy: Path) -> None:
+            with copy.open("wb") as handle:
+                for chunk in chunks:
+                    handle.write(chunk)
+
+        return self._import_csv(workspace_id, fill, options, active_client=active_client)
+
+    def _import_csv(
+        self,
+        workspace_id: str,
+        fill: Callable[[Path], object],
+        options: CsvOptions,
+        *,
+        active_client: str | None,
+    ) -> CsvImport:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
@@ -95,7 +129,7 @@ class ImportService:
             copy = scratch / f"{token}.csv"
             table_path = scratch / f"{token}.parquet"
             try:
-                shutil.copyfile(source_path, copy)
+                fill(copy)
                 content = copy.read_bytes()
                 parsed = parse_csv(con, copy, table_path, options)
                 table_bytes = table_path.read_bytes()

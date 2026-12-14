@@ -1,0 +1,14 @@
+{
+  "id": "750R0000000zLfWIAU",
+  "operation": "query",
+  "object": "Contact",
+  "createdById": "005R0000000aAaAIAU",
+  "createdDate": "2026-12-13T10:00:00.000+0000",
+  "systemModstamp": "2026-12-13T10:00:00.000+0000",
+  "state": "UploadComplete",
+  "concurrencyMode": "Parallel",
+  "contentType": "CSV",
+  "apiVersion": 62.0,
+  "lineEnding": "LF",
+  "columnDelimiter": "COMMA"
+}

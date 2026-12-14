@@ -1,0 +1,173 @@
+"""Bulk API 2.0 query jobs (INT-039, §9.3): contracts, polling policy and the source port.
+
+A large extract runs as a server-side query job: create it, poll until it finishes, then
+read its result pages, each a CSV with the header row, until Salesforce sends no next
+locator. The connector implements ``BulkQuerySource``; the application service drives it
+and stores the result in a workspace. Error texts are written here and never quote the
+SOQL, a response body or a record value: a query's WHERE clause can hold client data.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from enum import StrEnum
+from typing import Annotated, ClassVar, Final, Protocol, Self
+
+from pydantic import Field, field_validator, model_validator
+
+from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.models import Count, _Contract
+
+MAX_SOQL_CHARS: Final = 100_000
+MAX_PAGE_SIZE: Final = 1_000_000
+JOB_ID_PATTERN: Final = r"^750[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$"
+LOCATOR_PATTERN: Final = r"^[A-Za-z0-9+=_-]{1,256}$"
+
+
+class QueryOperation(StrEnum):
+    """``query`` returns live records; ``queryAll`` also returns deleted and archived records
+    (those in the Recycle Bin and archived activities)."""
+
+    QUERY = "query"
+    QUERY_ALL = "queryAll"
+
+
+class QueryJobState(StrEnum):
+    UPLOAD_COMPLETE = "UploadComplete"
+    IN_PROGRESS = "InProgress"
+    JOB_COMPLETE = "JobComplete"
+    FAILED = "Failed"
+    ABORTED = "Aborted"
+
+    @property
+    def finished(self) -> bool:
+        return self in (QueryJobState.JOB_COMPLETE, QueryJobState.FAILED, QueryJobState.ABORTED)
+
+
+class QueryRequest(_Contract):
+    soql: Annotated[str, Field(min_length=1, max_length=MAX_SOQL_CHARS)]
+    operation: QueryOperation = QueryOperation.QUERY
+    #: ``maxRecords`` per result page; none lets Salesforce choose.
+    page_size: Annotated[int | None, Field(ge=1, le=MAX_PAGE_SIZE)] = None
+
+    @field_validator("soql")
+    @classmethod
+    def _select_only(cls, value: str) -> str:
+        if any(ord(char) < 32 and char not in "\t\n\r" for char in value):
+            raise ValueError("control characters are not allowed")
+        words = value.split(maxsplit=1)
+        if not words or words[0].upper() != "SELECT":
+            raise ValueError("a query starts with SELECT")
+        return value
+
+
+class QueryJob(_Contract):
+    id: Annotated[str, Field(pattern=JOB_ID_PATTERN)]
+    state: QueryJobState
+    records_processed: Count = 0
+
+
+class ResultPage(_Contract):
+    """One page of CSV results; ``locator`` is none on the last page."""
+
+    body: bytes
+    locator: Annotated[str | None, Field(pattern=LOCATOR_PATTERN)] = None
+    records: Count = 0
+
+
+class QueryPolicy(_Contract):
+    first_poll_seconds: Annotated[float, Field(gt=0, le=60)] = 1
+    max_poll_seconds: Annotated[float, Field(gt=0, le=300)] = 30
+    timeout_seconds: Annotated[float, Field(gt=0, le=24 * 3600)] = 3600
+    max_pages: Annotated[int, Field(ge=1)] = 10_000
+    max_page_bytes: Annotated[int, Field(ge=1)] = 256 * 1024 * 1024
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.first_poll_seconds > self.max_poll_seconds:
+            raise ValueError("the first poll cannot wait longer than the longest poll")
+        return self
+
+
+def poll_delays(policy: QueryPolicy) -> Iterator[float]:
+    """Waits between status reads: doubling from the first poll up to the longest."""
+    delay = policy.first_poll_seconds
+    while True:
+        yield delay
+        delay = min(delay * 2, policy.max_poll_seconds)
+
+
+class BulkQuerySource(Protocol):
+    def create(self, request: QueryRequest) -> QueryJob: ...
+    def status(self, job_id: str) -> QueryJob: ...
+    def page(self, job_id: str, locator: str | None, max_records: int | None) -> ResultPage: ...
+    def abort(self, job_id: str) -> None: ...
+
+
+class QueryInputError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_input_invalid"
+
+
+class QueryRefusedError(DataLoaderError):
+    """Salesforce refused the request; ``error_code`` is its code, such as MALFORMED_QUERY."""
+
+    code: ClassVar[str] = "bulk_query_refused"
+
+    def __init__(self, status: int, error_code: str | None) -> None:
+        detail = f" (error code {error_code})" if error_code else ""
+        super().__init__(f"Salesforce refused the query request with HTTP {status}{detail}.")
+        self.status = status
+        self.error_code = error_code
+
+
+class QueryAccessDeniedError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_access_denied"
+
+
+class QueryFetchError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_fetch_failed"
+
+
+class QueryJobFailedError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_failed"
+
+
+class QueryJobAbortedError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_aborted"
+
+
+class QueryTimeoutError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_timeout"
+
+
+class QueryResponseInvalidError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_response_invalid"
+
+
+class QueryIncompleteError(DataLoaderError):
+    code: ClassVar[str] = "bulk_query_incomplete"
+
+
+__all__ = [
+    "JOB_ID_PATTERN",
+    "LOCATOR_PATTERN",
+    "MAX_PAGE_SIZE",
+    "MAX_SOQL_CHARS",
+    "BulkQuerySource",
+    "QueryAccessDeniedError",
+    "QueryFetchError",
+    "QueryIncompleteError",
+    "QueryInputError",
+    "QueryJob",
+    "QueryJobAbortedError",
+    "QueryJobFailedError",
+    "QueryJobState",
+    "QueryOperation",
+    "QueryPolicy",
+    "QueryRefusedError",
+    "QueryRequest",
+    "QueryResponseInvalidError",
+    "QueryTimeoutError",
+    "ResultPage",
+    "poll_delays",
+]
