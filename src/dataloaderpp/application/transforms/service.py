@@ -19,6 +19,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
 
+from dataloaderpp.application.imports import (
+    PARQUET_STEP_VERSION,
+    XLSX_STEP_VERSION,
+)
 from dataloaderpp.application.imports import STEP_VERSION as IMPORT_STEP
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
@@ -41,14 +45,16 @@ RECIPE_PREFIX: Final = "recipe/"
 #: A retry table's step (INT-040, ``core.reconcile.RETRY_STEP``).
 RETRY_PREFIX: Final = "retry/"
 _QUARANTINE_PREFIX: Final = "quarantine/"
+#: Every import step makes a table of the same shape (CSV, XLSX and Parquet, INT-051).
+IMPORT_STEPS: Final = frozenset({IMPORT_STEP, XLSX_STEP_VERSION, PARQUET_STEP_VERSION})
 _LOGGER = logging.getLogger("dataloaderpp.transforms")
 
 
 def is_table(step_version: str | None) -> bool:
-    """Whether an artifact made by this step is a table: an import, a transform, a recipe
-    run or a retry table."""
+    """Whether an artifact made by this step is a table: an import (CSV, XLSX or Parquet),
+    a transform, a recipe run or a retry table."""
     step = step_version or ""
-    return step == IMPORT_STEP or step.startswith((STEP_PREFIX, RECIPE_PREFIX, RETRY_PREFIX))
+    return step in IMPORT_STEPS or step.startswith((STEP_PREFIX, RECIPE_PREFIX, RETRY_PREFIX))
 
 
 def _utc_now() -> datetime:

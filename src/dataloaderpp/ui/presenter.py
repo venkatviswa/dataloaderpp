@@ -188,6 +188,11 @@ class ShellPresenter:
         return None if self._open is None else self._open[0]
 
     @property
+    def open_workspace_scope(self) -> str | None:
+        """The client the open workspace belongs to (``None`` for Unassigned)."""
+        return None if self._open is None else self._open[1]
+
+    @property
     def open_workspace_name(self) -> str | None:
         return None if self._open is None else self._open_name
 

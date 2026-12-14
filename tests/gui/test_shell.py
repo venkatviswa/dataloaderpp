@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QStackedWidget,
+    QTableView,
     QTableWidget,
     QToolButton,
     QTreeView,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.preferences import Theme
+from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import EnvironmentDock
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import NAV_PAGES, MainWindow
@@ -64,8 +66,8 @@ def presenter(fake_services: FakeServices) -> Iterator[ShellPresenter]:
 
 
 @pytest.fixture
-def window(qtbot: QtBot, presenter: ShellPresenter) -> MainWindow:
-    win = MainWindow(presenter)
+def window(qtbot: QtBot, presenter: ShellPresenter, fake_services: FakeServices) -> MainWindow:
+    win = MainWindow(presenter, data=DataPresenter(fake_services.previews, fake_services.profiles))
     qtbot.addWidget(win)
     win.resize(1280, 800)
     win.show()
@@ -112,8 +114,25 @@ def test_rail_switches_pages(qtbot: QtBot, window: MainWindow) -> None:
     qtbot.mouseClick(find(window, QToolButton, "nav_data"), Qt.MouseButton.LeftButton)
     page = pages.currentWidget()
     assert page.objectName() == "page_data"
-    note = find(window, QLabel, "note_data")
-    assert "0.2.0" in note.text()
+    assert window.current_page() == "data"
+    assert page.findChild(QTableView, "dataGrid") is not None
+    qtbot.mouseClick(find(window, QToolButton, "nav_profile"), Qt.MouseButton.LeftButton)
+    assert pages.currentWidget().objectName() == "page_data"
+    assert window.current_page() == "profile"
+    assert find(window, QToolButton, "nav_profile").isChecked()
+    assert find(window, QToolButton, "nav_data").isChecked() is False
+    qtbot.mouseClick(find(window, QToolButton, "nav_query"), Qt.MouseButton.LeftButton)
+    assert "0.3.0" in find(window, QLabel, "note_query").text()
+
+
+def test_opening_a_workspace_loads_its_tables(
+    window: MainWindow, presenter: ShellPresenter
+) -> None:
+    note = find(window, QLabel, "emptyNote")
+    assert note.text() == "Open a workspace to see its tables."
+    presenter.open_workspace(presenter.create_workspace("Acme Q4").workspace_id)
+    window.refresh()
+    assert note.text() == "This workspace has no tables yet. Import a file first."
 
 
 def test_client_tree_switches_the_active_client_and_its_recents(

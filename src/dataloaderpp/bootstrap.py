@@ -15,6 +15,7 @@ from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import JobService, ReconcileService
 from dataloaderpp.application.plans import PlanService
+from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.transforms import TransformService
@@ -138,6 +139,7 @@ class OfflineServices:
     workspaces: WorkspaceService
     imports: ImportService
     profiles: ProfileService
+    previews: PreviewService
     recipes: RecipeService
     exports: ExportService
     diffs: DiffService
@@ -156,6 +158,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             workspaces=workspaces,
             imports=ImportService(workspaces, files),
             profiles=ProfileService(workspaces, files),
+            previews=PreviewService(workspaces),
             recipes=RecipeService(workspaces, files),
             exports=ExportService(workspaces, files),
             diffs=DiffService(workspaces, files),

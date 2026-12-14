@@ -1,6 +1,7 @@
 """The desktop shell (INT-012), laid out as mockup 01 (docs/diagrams/mockups/).
 
-Header, Environment Manager dock (INT-013, mockup 02), navigation rail, the main pages, the context pane and the
+Header, Environment Manager dock (INT-013, mockup 02), navigation rail, the main pages (the
+Data page, INT-014, serves both Data and Profile), the context pane and the
 status bar. Widgets only show what the `ShellPresenter` returns and pass clicks to it; no
 rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 """
@@ -41,6 +42,8 @@ from PySide6.QtWidgets import (
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.data_page import DataPage
+from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
@@ -62,9 +65,9 @@ NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("settings", "Settings"),
 )
 _DIVIDER_BEFORE: Final = "quick_load"
+#: Rail keys that show the Data page (INT-014).
+_DATA_KEYS: Final = ("data", "profile")
 _COMING: Final = {
-    "data": "0.2.0",
-    "profile": "0.2.0",
     "query": "0.3.0",
     "prepare": "0.2.0",
     "map": "0.3.0",
@@ -108,10 +111,17 @@ class MainWindow(QMainWindow):
     """The workbench window. Pass presenters; the window never builds services."""
 
     def __init__(
-        self, presenter: ShellPresenter, environments: EnvironmentPresenter | None = None
+        self,
+        presenter: ShellPresenter,
+        environments: EnvironmentPresenter | None = None,
+        *,
+        data: DataPresenter | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
+        self._data = data
+        self._data_page: DataPage | None = None
+        self._current = "home"
         self._environments = environments or EnvironmentPresenter(
             cast(EnvironmentRegistryPort, presenter.registry)
         )
@@ -238,10 +248,15 @@ class MainWindow(QMainWindow):
         for key, text in NAV_PAGES:
             if key == "privacy":
                 continue
+            if key == "profile":
+                self._page_index[key] = self._page_index["data"]
+                continue
             if key == "home":
                 page = self._build_home()
             elif key == "settings":
                 page = self._build_settings()
+            elif key == "data":
+                page = self._build_data_page()
             else:
                 page = self._placeholder(key, text)
             page.setObjectName(f"page_{key}")
@@ -249,6 +264,20 @@ class MainWindow(QMainWindow):
         row.addWidget(self._pages, 1)
         self.setCentralWidget(center)
         self.go("home")
+
+    def _build_data_page(self) -> QWidget:
+        if self._data is None:
+            page = QWidget()
+            column = QVBoxLayout(page)
+            column.addWidget(_label("Data", "title_data", "heading"))
+            column.addWidget(
+                _label("This window was opened without the data services.", "note_data", "muted")
+            )
+            column.addStretch(1)
+            return page
+        self._data_page = DataPage(self._data)
+        self._data_page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        return self._data_page
 
     def _placeholder(self, key: str, text: str) -> QWidget:
         page = QWidget()
@@ -271,7 +300,7 @@ class MainWindow(QMainWindow):
         new.clicked.connect(self._new_workspace)
         quick = _button("Quick offline import", "quickImportButton", primary=True)
         quick.setEnabled(False)
-        quick.setToolTip("Quick offline import arrives with the data grid in release 0.2.0.")
+        quick.setToolTip("Quick offline import arrives later in release 0.2.0.")
         for button in (self._open_button, new, quick):
             actions.addWidget(button)
         actions.addStretch(1)
@@ -404,13 +433,15 @@ class MainWindow(QMainWindow):
     # Showing
 
     def current_page(self) -> str:
-        index = self._pages.currentIndex()
-        return next(key for key, i in self._page_index.items() if i == index)
+        return self._current
 
     def go(self, key: str) -> None:
         self._pages.setCurrentIndex(self._page_index[key])
+        self._current = key
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
+        if key == "profile" and self._data_page is not None:
+            self._data_page.focus_profile()
 
     def refresh(self) -> None:
         """Show what the presenter holds now."""
@@ -424,6 +455,8 @@ class MainWindow(QMainWindow):
         self._fill_unassigned(p.unassigned())
         self._show_workspace_button()
         self._show_details()
+        if self._data_page is not None:
+            self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())

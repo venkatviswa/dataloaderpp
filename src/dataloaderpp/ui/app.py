@@ -15,7 +15,8 @@ from importlib.metadata import PackageNotFoundError, version
 
 from PySide6.QtWidgets import QApplication
 
-from dataloaderpp.bootstrap import build_cli_services, workspace_services
+from dataloaderpp.bootstrap import build_cli_services, offline_services
+from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
@@ -53,13 +54,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     font = app.font()
     if font.pointSizeF() > 0:
         font.setPointSizeF(font.pointSizeF() * loaded.preferences.appearance.font_scale)
-    with workspace_services(environ) as (registry, workspaces):
+    with offline_services(environ) as services:
+        registry = services.registry
         presenter = ShellPresenter(
-            registry, workspaces, store, loaded=loaded.preferences, environ=environ
+            registry, services.workspaces, store, loaded=loaded.preferences, environ=environ
         )
         clients = presenter.clients()
         presenter.select_client(clients[0].client_id)
-        window = MainWindow(presenter, EnvironmentPresenter(registry))
+        window = MainWindow(
+            presenter,
+            EnvironmentPresenter(registry),
+            data=DataPresenter(services.previews, services.profiles),
+        )
         window.setFont(font)
         window.refresh()
         if loaded.notice:

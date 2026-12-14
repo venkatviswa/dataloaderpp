@@ -292,6 +292,12 @@ QHeaderView::section {{
     color: {t.muted}; background: {panel}; border: none;
     border-bottom: {width} solid {t.border}; padding: 4px;
 }}
+QTableCornerButton::section {{ background: {panel}; border: none; }}
+QScrollBar:vertical {{ background: {panel}; width: 12px; margin: 0; border: none; }}
+QScrollBar:horizontal {{ background: {panel}; height: 12px; margin: 0; border: none; }}
+QScrollBar::handle {{ background: {t.border}; border-radius: 5px; min-height: 24px; min-width: 24px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QCheckBox {{ color: {t.text}; }}
 QPushButton:focus, QToolButton:focus, QComboBox:focus, QAbstractItemView:focus,
 QLineEdit:focus, QCheckBox:focus {{
