@@ -78,9 +78,9 @@ Before approving a load, the user should see which Salesforce API it will use an
 
 ## Done when
 
-- [ ] Collections and Bulk 2.0 estimates for fixed record counts match the documented formulas (AC-29)
-- [ ] A plan below the block line is refused, and a drop in allocation between approval and submit stops the run (AC-29)
-- [ ] The route names the adapter, the threshold and the reason, and the plan hash binds the adapter
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Collections and Bulk 2.0 estimates for fixed record counts match the documented formulas (AC-29)
+- [x] A plan below the block line is refused, and a drop in allocation between approval and submit stops the run (AC-29)
+- [x] The route names the adapter, the threshold and the reason, and the plan hash binds the adapter
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
