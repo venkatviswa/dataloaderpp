@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 24 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034
+- **MVP intents done:** 25 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035
 
 ## 0.1.0 Foundation (6 of 8 done)
 
@@ -60,13 +60,13 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 12 | INT-023 Connect, verify, switch and rebind | Not started |  |  | Mockup 04 |
 | 13 | INT-031 Mapping and Validation screens | Not started |  |  | Mockups 06, 07 |
 
-## 0.4.0 MVP loader (2 of 15 done)
+## 0.4.0 MVP loader (3 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
 | 1 | INT-033 Frozen plans and approval records | Done | 2026-12-13 | f2d0bd6 |  |
 | 2 | INT-034 Load settings and serializers | Done | 2026-12-14 | c6b80d8 |  |
-| 3 | INT-035 API router and budget preflight | Not started |  |  | DEC-10 and DEC-13 defaults accepted |
+| 3 | INT-035 API router and budget preflight | Done | 2026-12-14 | 652235f |  |
 | 4 | INT-036 Job journal and recovery | Not started |  |  | **DEC-04 answered or interim rule confirmed** |
 | 5 | INT-037 REST Collections adapter | Not started |  |  |  |
 | 6 | INT-038 Bulk 2.0 ingest adapter | Not started |  |  |  |
