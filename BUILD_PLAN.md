@@ -52,6 +52,13 @@ Right after INT-018 and before INT-052, one fix (not a new intent): every import
 
 Branch `build/0.3.0-connected-read`. Sign in, verify, read schema and check data against a real org, without writing. Exit gate: SPEC §18.1 row 0.3.0.
 
+Metadata cache freshness (decided Dec 14; CON-06, ENV-04, ENV-12). Metadata stays optional for offline prep and is fetched per object on demand, never as an org-wide pull. The INT-024 cache has no age or freshness checks yet; 0.3.0 adds them in four places:
+
+1. **INT-024 addition, built first in 0.3.0:** each cache entry records when it was fetched; a cached object is revalidated with a conditional describe (If-Modified-Since), so an unchanged object costs one call with no body (304); the cache for an environment is cleared when its org ID, signed-in user or API version changes; `refresh(objects)` forces a fresh describe of named objects, for the submit check.
+2. **INT-023:** each environment shows its metadata age ("fetched 3 days ago") and a Refresh metadata action (ENV-04); a rebind after a sandbox refresh clears the cache (ENV-12); fetches run in the background with progress and never block the screen.
+3. **INT-032:** `dlpp schema pull` prints each object's age and takes `--refresh`.
+4. **INT-035 (0.4.0):** right before submit, every object in the plan gets a fresh describe through `refresh(objects)` (CON-06), so a load never runs on old metadata.
+
 | Intent | What | SPEC | Done when |
 |---|---|---|---|
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | Credential profiles store only keyring references; per-client keyring namespaces; no password or security token accepted in any schema, field or option (test). |
@@ -61,11 +68,11 @@ Branch `build/0.3.0-connected-read`. Sign in, verify, read schema and check data
 | INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | Length, precision, dates, Booleans, restricted picklists, record types, duplicate keys; no silent truncation; readiness counts and row diagnostics. |
 | INT-028 | Lookup validation | VAL-04 | Set-based, bounded lookup checks by target external ID; orphans reported; query count bounded (test). |
 | INT-030 | Translation tables | XREF-01–05, XREF-09 | Owner, queue and record-type tables by stable key; ambiguous and missing block; table version bound into plan hash; report without source IDs. |
-| INT-032 | CLI read commands and offline advise stub | CLI-04, AC-25 (read), AC-32 (read) | `dlpp env list|verify|schema pull|mapping check|xref build|budget estimate`; parity tests; `advise` returns "not built" with exit code until INT-041. |
+| INT-032 | CLI read commands and offline advise stub | CLI-04, AC-25 (read), AC-32 (read) | `dlpp env list|verify|schema pull|mapping check|xref build|budget estimate`; `schema pull` prints each object's metadata age and takes `--refresh`; parity tests; `advise` returns "not built" with exit code until INT-041. |
 | INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | Both formats parsed with documented errors; round trip to the internal mapping; synthetic sample files committed. |
 | INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | Browser PKCE with loopback redirect; refresh token in keyring; verification and binding; refresh and revoke paths tested with fake transport; one live run by Venkat; `dlpp login --method pkce` opens the system browser and prints the sign-in URL when no browser can be opened (CLI-14; terminal-only behavior TBC from the INT-003 spike). |
 | INT-025 | SOQL workbench | §9.2, EXP-02 | Read-only SOQL with pagination into an artifact; literals never logged; matches mockup 05; hand check. |
-| INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | Connection states, verify action, source and target selectors with breadcrumbs, rebind after sandbox refresh invalidates plans; matches mockup 04; hand check. |
+| INT-023 | Connect, verify, switch and rebind | ENV-04, ENV-06, ENV-08, ENV-11, ENV-12 | Connection states, verify action, source and target selectors with breadcrumbs, rebind after sandbox refresh invalidates plans and clears the metadata cache; metadata age and a Refresh metadata action per environment; metadata fetches run in the background with progress and never block the screen; matches mockup 04; hand check. |
 | INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | Mapping editor and validation results with drill-down; matches mockups 06 and 07; hand check. |
 
 ### 0.4.0 MVP loader
@@ -76,7 +83,7 @@ Branch `build/0.4.0-mvp-loader`. Approved plans, Collections and Bulk 2.0 writes
 |---|---|---|---|
 | INT-033 | Frozen plans and approval records | CLI-05, §11.2, AC-11, AC-24 | Plan hash covers artifact, mapping, settings, translation version and binding; approval bound to hash; any change voids it; production read-only by default (tests). |
 | INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | Assignment rule always explicit; duplicate-rule header; insert-nulls only for clear-intent fields; time zone and date rules; CSV options; serializer golden tests per adapter. |
-| INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | `ApiRouter.recommend()` with threshold and reason; `/limits` read; estimates per adapter; warn and block headroom; re-check at submit. |
+| INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | `ApiRouter.recommend()` with threshold and reason; `/limits` read; estimates per adapter; warn and block headroom; re-check at submit, including a fresh describe of every object in the plan (CON-06). |
 | INT-036 | Job journal and recovery | §11.2, §11.4, T-09, §18.2 | Job state machine with unknown-outcome state; recovery after forced stop; no automatic resubmit. Needs DEC-04 answered or the interim storage rule confirmed before result files are written. |
 | INT-037 | REST Collections adapter | §9.3, LDS-05 | Insert, update, upsert up to 200 per request with explicit allOrNone; contract tests for partial failure and errors. |
 | INT-038 | Bulk 2.0 ingest adapter | §9.3, LDS-05, LDS-08 | Job lifecycle, partitioning by bytes and records, polling, results download; contract tests incl. unknown submission. |
