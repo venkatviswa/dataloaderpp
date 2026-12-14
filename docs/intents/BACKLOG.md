@@ -24,3 +24,5 @@ Parked ideas. No IDs, no estimates, no commitment. An idea leaves this file only
 | Old Excel `.xls` files | INT-010 refuses `.xls` (Excel 97-2003); reading it needs another library (xlrd). Users save as `.xlsx` for now | When asked for | Dec 13, 2026 |
 | PricebookEntry translation | INT-030 translates price books and products but not PricebookEntry (Pricebook key + Product key + currency, §10.1); no MVP object (DEC-08) needs it | With OpportunityLineItem support (V1) | Dec 14, 2026 |
 | Profile charts (histograms, missingness bars) | EXP-05 lists them; the grid and profile mockup draws none for 0.2.0, so INT-014 shows counts and shapes only | A later profile intent, before 1.0 | Dec 14, 2026 |
+| Keep every saved version of a recipe | The store keeps one file per recipe, so Save on the Prepare screen replaces it; mockup 03 draws "Save as v4" | A later prep intent | Dec 14, 2026 |
+| Save the Prepare screen's column sizes | The splitter between steps, preview and editor can be dragged but its sizes are not kept between sessions | With the next Prepare change | Dec 14, 2026 |

@@ -59,9 +59,7 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 - src/dataloaderpp/engines/transforms.py
 - src/dataloaderpp/engines/recipes.py
 - src/dataloaderpp/engines/prepare.py
-- src/dataloaderpp/application/recipes/__init__.py
 - src/dataloaderpp/application/recipes/service.py
-- src/dataloaderpp/bootstrap.py
 - src/dataloaderpp/ui/prepare_view.py
 - src/dataloaderpp/ui/prepare_page.py
 - src/dataloaderpp/ui/data_view.py
@@ -77,13 +75,22 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 - tests/unit/test_ui_data_view.py
 - tests/gui/test_prepare_page.py
 - tests/gui/test_data_page.py
-- tests/gui/test_shell.py
 - tests/gui/harness/services.py
-- docs/diagrams/mockups/03-prepare.md
+- src/dataloaderpp/schemas/recipe.schema.json
 
 ## Departures
 
-- None.
+- `bootstrap.py`, `application/recipes/__init__.py` and `tests/gui/test_shell.py` did not change: the app already had the recipe service through `offline_services`, and the shell keeps the placeholder when no Prepare presenter is given, so the rail test still holds.
+- `schemas/recipe.schema.json` regenerated for `enabled` and `keep_rows`.
+- Steps move with Move up and Move down buttons instead of dragging, so the order can be changed by keyboard and checked in tests.
+- The presenter keeps its own undo and redo history of the step list instead of `RecipeHistory`, because a recipe on screen can have no steps yet, which a `Recipe` refuses.
+- Add fix step adds a trim step on the selected column; Exclude column adds its step at once, so its button loses the ellipsis.
+- `null_columns` and `exclude_from_payload` are left out of the Add step menu; they belong to the privacy studio (0.5.0) and still run from a recipe file.
+- A recipe with every step off is refused, so a duplicate step whose groups still need a survivor stays on, with its warning, when it is the only step; with other steps on it starts off until every group has a survivor.
+- The preview's counts read "N rows changed", "N errors", "N left alone" and, when the step removes rows, "N removed".
+- `DiffRow.kept` added, so a row a step removes or sets aside shows as such.
+- Re-import from the Data page stays disabled with a new reason (`REIMPORT_REASON`); the null and blank labels moved to `ui/data_view.py`, shared by both pages.
+- The engine's survivor picks use the internal column names `__dlpp_pick`, `__dlpp_picked` and `__dlpp_variant:<n>`; reserving the whole `__dlpp_` prefix is the next fix from the outside review.
 
 ## Tests first
 
@@ -99,12 +106,14 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 
 ## Done when
 
-- [ ] The Prepare page matches mockup 03 with the departures above, under each skin
-- [ ] Steps can be added, edited, reordered, switched off, undone and redone; the preview shows what the selected step changes on the sample
-- [ ] Conflicting duplicate groups can each get a survivor; the rows replaced go to quarantine, never dropped silently
-- [ ] Save, Replay all and Export recipe work; existing recipe files and hashes stay valid
-- [ ] Open in Prepare, Add fix step and Exclude column work from the Data page
-- [ ] Words, never color alone; every widget named and reachable by Tab under each skin
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The Prepare page matches mockup 03 with the departures above, under each skin
+- [x] Steps can be added, edited, reordered, switched off, undone and redone; the preview shows what the selected step changes on the sample
+- [x] Conflicting duplicate groups can each get a survivor; the rows replaced go to quarantine, never dropped silently
+- [x] Save, Replay all and Export recipe work; existing recipe files and hashes stay valid
+- [x] Open in Prepare, Add fix step and Exclude column work from the Data page
+- [x] Words, never color alone; every widget named and reachable by Tab under each skin
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+Closed on local checks. Owed: the Linux, Windows and macOS CI run (GitHub Actions is stopped, `docs/delivery/ci-owed.md`) and Venkat's hand check of the real window under each skin.
