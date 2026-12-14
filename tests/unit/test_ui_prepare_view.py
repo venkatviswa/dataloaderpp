@@ -13,7 +13,7 @@ import polars as pl
 import pytest
 
 from dataloaderpp.application.preview import TablePreview, preview_table
-from dataloaderpp.core.prepare import ConflictGroup, StepDiff
+from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff
 from dataloaderpp.core.preview import TableChoice, TableKind
 from dataloaderpp.core.recipes import Recipe, parse_recipe, step_operation
 from dataloaderpp.core.transforms import OPERATION_NAMES
@@ -27,6 +27,7 @@ from dataloaderpp.ui.prepare_view import (
     NO_TABLE,
     FieldKind,
     PreparePresenter,
+    group_label,
 )
 
 CREATED = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
@@ -312,3 +313,23 @@ def test_fix_step_and_exclude_from_the_data_page(presenter: PreparePresenter) ->
     presenter.cancel()
     presenter.exclude_column("Name")
     assert [r.text for r in presenter.steps()] == ["1 Exclude columns: Name"]
+
+
+def test_a_large_group_says_how_many_rows_and_versions_it_has() -> None:
+    """Outside review (Dec 14): a group lists one row per version, so its label gives the
+    counts the choices leave out."""
+    small = ConflictGroup(group_row=1, rows=(1, 2), columns=("Name",), size=2, versions=2)
+    assert group_label(small) == "Group of row 1"
+    copies = ConflictGroup(group_row=1, rows=(1, 9), columns=("Name",), size=500, versions=2)
+    assert group_label(copies) == "Group of row 1: 500 rows, 2 versions"
+    many = ConflictGroup(
+        group_row=3,
+        rows=tuple(range(3, 3 + MAX_GROUP_CHOICES)),
+        columns=("Name",),
+        size=1_200,
+        versions=150,
+    )
+    assert (
+        group_label(many)
+        == f"Group of row 3: 1,200 rows, 150 versions, first {MAX_GROUP_CHOICES} shown"
+    )

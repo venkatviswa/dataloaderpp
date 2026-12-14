@@ -32,7 +32,7 @@ import polars as pl
 from polars.exceptions import ComputeError, InvalidOperationError
 from pydantic import TypeAdapter
 
-from dataloaderpp.core.prepare import MAX_CONFLICT_GROUPS, ConflictGroup
+from dataloaderpp.core.prepare import MAX_CONFLICT_GROUPS, MAX_GROUP_CHOICES, ConflictGroup
 from dataloaderpp.core.transforms import (
     BlankToNull,
     Cast,
@@ -686,8 +686,10 @@ def _deduplicated(
 
 def conflict_groups(source: Path, operation: DeduplicateExact) -> tuple[ConflictGroup, ...]:
     """The duplicate groups whose rows differ, for picking a survivor on the Prepare screen
-    (INT-018): the row the survivor rule keeps, the member rows, the columns that differ
-    and the row picked by hand. At most ``MAX_CONFLICT_GROUPS``, earliest group first."""
+    (INT-018): the row the survivor rule keeps, one row per version (at most
+    ``MAX_GROUP_CHOICES``) plus the row picked by hand, the columns that differ, and the
+    group's size and number of versions. At most ``MAX_CONFLICT_GROUPS``, earliest group
+    first."""
     frame = pl.read_parquet(source)
     data = [name for name in frame.columns if name != LINEAGE_COLUMN]
     keys = list(operation.keys) if operation.keys is not None else data
@@ -716,26 +718,42 @@ def conflict_groups(source: Path, operation: DeduplicateExact) -> tuple[Conflict
             for i, name in enumerate(data)
         ],
     )
-    picks = set(operation.keep_rows or ())
-    groups: list[ConflictGroup] = []
+    picks = list(operation.keep_rows or ())
+    first = "__dlpp_first_of_version"
+    work = work.with_columns(
+        (pl.col(LINEAGE_COLUMN) == pl.col(LINEAGE_COLUMN).min().over(_VARIANT)).alias(first)
+    )
     summary = (
         work.group_by(GROUP_COLUMN)
         .agg(
-            pl.col(LINEAGE_COLUMN).sort().alias("rows"),
+            pl.len().alias("size"),
+            pl.col(_VARIANT).n_unique().alias("versions"),
+            pl.col(LINEAGE_COLUMN)
+            .filter(pl.col(first))
+            .sort()
+            .head(MAX_GROUP_CHOICES)
+            .alias("rows"),
+            pl.col(LINEAGE_COLUMN)
+            .filter(pl.col(LINEAGE_COLUMN).is_in(picks))
+            .min()
+            .alias("picked"),
             *[pl.col(f"{_VARIANT}:{i}").first() for i in range(len(data))],
         )
         .sort(GROUP_COLUMN)
         .head(MAX_CONFLICT_GROUPS)
     )
+    groups: list[ConflictGroup] = []
     for record in summary.iter_rows(named=True):
-        rows = tuple(int(row) for row in record["rows"])
-        chosen = sorted(picks.intersection(rows))
+        picked = None if record["picked"] is None else int(record["picked"])
+        rows = {int(row) for row in record["rows"]} | ({picked} if picked is not None else set())
         groups.append(
             ConflictGroup(
                 group_row=int(record[GROUP_COLUMN]),
-                rows=rows,
+                rows=tuple(sorted(rows)),
                 columns=tuple(name for i, name in enumerate(data) if record[f"{_VARIANT}:{i}"]),
-                picked=chosen[0] if chosen else None,
+                picked=picked,
+                size=int(record["size"]),
+                versions=int(record["versions"]),
             )
         )
     return tuple(groups)

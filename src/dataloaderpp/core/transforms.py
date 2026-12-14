@@ -24,6 +24,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Count, EntityId, Sha256
 
 LINEAGE_NAME: Final = "__dlpp_row"
+RESERVED_PREFIX: Final = "__dlpp_"
 _ZONE = re.compile(r"^(UTC|[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){1,2})$")
 _OFFSET = re.compile(r"%[:#]?z")
 
@@ -32,9 +33,15 @@ class _Contract(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
 
+def is_reserved_name(name: str) -> bool:
+    """True for a name DataLoader++ keeps for its own columns: anything starting
+    ``__dlpp_``, in any case, because DuckDB compares column names without case."""
+    return name.casefold().startswith(RESERVED_PREFIX)
+
+
 def _column_name(name: str) -> str:
-    if name == LINEAGE_NAME:
-        raise ValueError("the lineage column is never transformed")
+    if is_reserved_name(name):
+        raise ValueError("names starting __dlpp_ are kept for DataLoader++'s own columns")
     return name
 
 

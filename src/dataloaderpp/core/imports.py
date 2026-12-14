@@ -155,7 +155,9 @@ class CsvReservedColumnError(DataLoaderError):
     code = "csv_reserved_column"
 
     def __init__(self) -> None:
-        super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
+        super().__init__(
+            "A column name starts with __dlpp_, which DataLoader++ keeps for its own columns."
+        )
 
 
 # XLSX (INT-010)
@@ -261,7 +263,9 @@ class XlsxReservedColumnError(DataLoaderError):
     code = "xlsx_reserved_column"
 
     def __init__(self) -> None:
-        super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
+        super().__init__(
+            "A column name starts with __dlpp_, which DataLoader++ keeps for its own columns."
+        )
 
 
 # Delimiter guess and Parquet (INT-051)
@@ -341,7 +345,9 @@ class ParquetReservedColumnError(DataLoaderError):
     code = "parquet_reserved_column"
 
     def __init__(self) -> None:
-        super().__init__("A column uses the name DataLoader++ keeps for row lineage.")
+        super().__init__(
+            "A column name starts with __dlpp_, which DataLoader++ keeps for its own columns."
+        )
 
 
 # Port

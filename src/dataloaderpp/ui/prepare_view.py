@@ -22,7 +22,7 @@ from typing import Any, Final, Literal, Protocol, Union, get_args, get_origin
 from pydantic_core import PydanticUndefined
 
 from dataloaderpp.core.errors import ContractError, DataLoaderError, parse_contract
-from dataloaderpp.core.prepare import ConflictGroup, StepDiff
+from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff
 from dataloaderpp.core.preview import TableChoice
 from dataloaderpp.core.recipes import (
     MAX_HISTORY,
@@ -198,6 +198,17 @@ class GroupRow:
     choices: tuple[str, ...]
     rows: tuple[int, ...]
     current: int
+
+
+def group_label(group: ConflictGroup) -> str:
+    """The group's name, with its size and versions when the choices don't show them all."""
+    label = f"Group of row {group.group_row}"
+    if group.size == len(group.rows):
+        return label
+    label += f": {group.size:,} rows, {group.versions:,} versions"
+    if group.versions > MAX_GROUP_CHOICES:
+        label += f", first {MAX_GROUP_CHOICES} shown"
+    return label
 
 
 class TablesPort(Protocol):
@@ -923,7 +934,7 @@ class PreparePresenter:
             rows.append(
                 GroupRow(
                     group_row=group.group_row,
-                    label=f"Group of row {group.group_row}",
+                    label=group_label(group),
                     columns=f"{names} {verb}",
                     choices=choices,
                     rows=group.rows,

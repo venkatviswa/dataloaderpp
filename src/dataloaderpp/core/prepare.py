@@ -17,6 +17,8 @@ from dataloaderpp.core.models import Count
 MAX_DIFF_ROWS: Final = 10_000
 #: The most conflicting duplicate groups listed for picking.
 MAX_CONFLICT_GROUPS: Final = 200
+#: The most rows offered as survivors in one group: one per version of the row.
+MAX_GROUP_CHOICES: Final = 100
 
 RowNumber = Annotated[int, Field(ge=1)]
 
@@ -28,17 +30,26 @@ class _Contract(BaseModel):
 class ConflictGroup(_Contract):
     """Rows that share a duplicate key but differ elsewhere. ``group_row`` is the row the
     survivor rule would keep, ``columns`` the columns whose values differ and ``picked``
-    the row chosen by hand, if any."""
+    the row chosen by hand, if any.
+
+    ``rows`` offers one row per version (the earliest row with those values), at most
+    ``MAX_GROUP_CHOICES``, plus the picked row; identical copies are interchangeable, so a
+    group of a million rows in two versions offers two. ``size`` counts every row in the
+    group and ``versions`` every distinct version."""
 
     group_row: RowNumber
-    rows: Annotated[tuple[RowNumber, ...], Field(min_length=2)]
+    rows: Annotated[tuple[RowNumber, ...], Field(min_length=2, max_length=MAX_GROUP_CHOICES + 1)]
     columns: tuple[str, ...]
     picked: RowNumber | None = None
+    size: Annotated[int, Field(ge=2)]
+    versions: Annotated[int, Field(ge=2)]
 
     @model_validator(mode="after")
     def _check(self) -> Self:
         if self.picked is not None and self.picked not in self.rows:
             raise ValueError("the picked row must be one of the group's rows")
+        if not len(self.rows) <= self.size or self.versions > self.size:
+            raise ValueError("a group offers no more rows or versions than it has")
         return self
 
 

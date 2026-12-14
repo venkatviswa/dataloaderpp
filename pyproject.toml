@@ -57,6 +57,7 @@ filterwarnings = ["error"]
 markers = [
     "live: talks to a real Developer Edition, scratch org or sandbox; Venkat runs these with -m live",
     "slow: performance fixtures, left out of the fast loop",
+    "benchmark: local measurements on large synthetic tables; the gate leaves them out, run with -m benchmark",
 ]
 
 [tool.ruff]

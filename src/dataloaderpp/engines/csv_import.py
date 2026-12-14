@@ -27,6 +27,7 @@ from dataloaderpp.core.imports import (
     RejectedLine,
     RejectReason,
 )
+from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
@@ -129,7 +130,7 @@ def parse_csv(
     if source.stat().st_size == 0:
         raise CsvEmptyError
     header = _header(source, options)
-    if LINEAGE_COLUMN in header:
+    if any(is_reserved_name(name) for name in header):
         raise CsvReservedColumnError
     query = f"SELECT * FROM {_read_csv(source, options, header)}"  # noqa: S608 - names are quoted literals
     try:

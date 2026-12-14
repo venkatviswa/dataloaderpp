@@ -25,6 +25,7 @@ from dataloaderpp.core.imports import (
     ParquetUnsupportedColumnError,
     ParsedParquet,
 )
+from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
@@ -127,7 +128,7 @@ def parse_parquet(
         if refused:
             raise ParquetUnsupportedColumnError(refused)
         names = unique_names([raw for raw, _, _ in columns])
-        if LINEAGE_COLUMN in names:
+        if any(is_reserved_name(name) for name in names):
             raise ParquetReservedColumnError
         expressions = [str(_as_text(name, kind)) for _, name, kind in columns]
         _check_text_size(con, file, expressions, max_uncompressed)

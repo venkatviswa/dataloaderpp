@@ -38,6 +38,7 @@ from dataloaderpp.core.imports import (
     XlsxSheetNotFoundError,
     XlsxTooLargeError,
 )
+from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
@@ -224,7 +225,7 @@ def parse_xlsx(
         else:
             data = texts
             columns = tuple(f"column{index}" for index in range(len(texts[0])))
-        if LINEAGE_COLUMN in columns:
+        if any(is_reserved_name(name) for name in columns):
             raise XlsxReservedColumnError
         frame = pl.DataFrame(
             {

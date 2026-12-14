@@ -86,9 +86,10 @@ def test_two_picks_in_one_group_keep_the_earlier(source: Path, tmp_path: Path) -
 def test_conflict_groups_lists_groups_rows_and_differing_columns(source: Path) -> None:
     operation = DeduplicateExact(keys=("K",))
     groups = conflict_groups(source, operation)
-    assert [(g.group_row, g.rows, g.columns) for g in groups] == [
-        (1, (1, 2, 3), ("Name",)),
-        (6, (6, 7), ("Name", "Phone")),
+    # Rows 1 and 3 are the same version, so the group offers 1 and 2 (outside review).
+    assert [(g.group_row, g.rows, g.columns, g.size, g.versions) for g in groups] == [
+        (1, (1, 2), ("Name",), 3, 2),
+        (6, (6, 7), ("Name", "Phone"), 2, 2),
     ]
 
 

@@ -3,7 +3,13 @@
 import pytest
 from pydantic import ValidationError
 
-from dataloaderpp.core.prepare import MAX_DIFF_ROWS, ConflictGroup, DiffRow, StepDiff
+from dataloaderpp.core.prepare import (
+    MAX_DIFF_ROWS,
+    MAX_GROUP_CHOICES,
+    ConflictGroup,
+    DiffRow,
+    StepDiff,
+)
 
 
 def _diff(**changes: object) -> StepDiff:
@@ -45,9 +51,24 @@ def test_a_diff_holds_at_most_the_row_limit() -> None:
 
 
 def test_a_conflict_group_needs_two_rows_and_a_pick_among_them() -> None:
-    group = ConflictGroup(group_row=4, rows=(4, 9), columns=("Phone",), picked=9)
+    group = ConflictGroup(
+        group_row=4, rows=(4, 9), columns=("Phone",), picked=9, size=3, versions=2
+    )
     assert group.picked == 9
     with pytest.raises(ValidationError):
-        ConflictGroup(group_row=4, rows=(4,), columns=("Phone",))
+        ConflictGroup(group_row=4, rows=(4,), columns=("Phone",), size=2, versions=2)
     with pytest.raises(ValidationError):
-        ConflictGroup(group_row=4, rows=(4, 9), columns=("Phone",), picked=5)
+        ConflictGroup(group_row=4, rows=(4, 9), columns=("Phone",), picked=5, size=2, versions=2)
+
+
+def test_a_conflict_group_offers_at_most_the_choice_limit_and_counts_the_rest() -> None:
+    """Outside review (Dec 14): one row per version, capped, with the group's real size."""
+    with pytest.raises(ValidationError):
+        ConflictGroup(group_row=1, rows=(1, 2, 3), columns=("A",), size=2, versions=2)
+    with pytest.raises(ValidationError):
+        ConflictGroup(group_row=1, rows=(1, 2), columns=("A",), size=5, versions=1)
+    with pytest.raises(ValidationError):
+        ConflictGroup(group_row=1, rows=(1, 2), columns=("A",), size=5, versions=6)
+    too_many = tuple(range(1, MAX_GROUP_CHOICES + 3))
+    with pytest.raises(ValidationError):
+        ConflictGroup(group_row=1, rows=too_many, columns=("A",), size=500, versions=500)

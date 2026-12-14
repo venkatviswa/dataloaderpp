@@ -22,7 +22,7 @@ gate "ruff lint" uv run --frozen ruff check .
 gate "ruff format" uv run --frozen ruff format --check .
 gate "mypy (strict)" uv run --frozen mypy
 gate "import contracts" uv run --frozen lint-imports
-gate "tests" uv run --frozen pytest -m "not live" --cov --cov-branch --cov-report= -q --tb=short
+gate "tests" uv run --frozen pytest -m "not live and not benchmark" --cov --cov-branch --cov-report= -q --tb=short
 gate "core branch coverage of at least 90%" uv run --frozen coverage report --include="*/dataloaderpp/core/*" --fail-under=90
 gate "model allowlist" uv run --frozen python scripts/check_models.py
 gate "deny-list scan" uv run --frozen python scripts/scan_deny_list.py
