@@ -10,7 +10,6 @@ Parked ideas. No IDs, no estimates, no commitment. An idea leaves this file only
 | Auto-update channel for signed releases | Fewer manual upgrades | After V1, SPEC §17 | Dec 9, 2026 |
 | Restore an archived client, org family or environment | Archive is one-way in INT-006; a mistaken archive needs a new entry | V1.x, SPEC ENV-02 | Dec 13, 2026 |
 | Recovery check for an interrupted workspace assign | A crash between the folder move and the index write leaves the index on the old folder; open refuses, but nothing repairs it | With INT-012 or the first workspace repair tool | Dec 13, 2026 |
-| Zone data for showing date-times in Python | Transforms keep zone-aware date-times inside Polars, which carries its own zone data; turning them into Python values (for example in the grid, INT-014) needs the `tzdata` package on Windows, a new dependency that needs Venkat's yes | Before INT-014 | Dec 13, 2026 |
 | `normalize_email` and derived expressions | §7.2 names `normalize_email`; INT-015 has `derive_copy` only, and INT-016 recipes use the INT-015 steps | A later prep intent | Dec 13, 2026 |
 | Stream large CSV imports | INT-009 reads the whole file into memory to hash and store it; very large files need streaming | With the performance fixtures (SPEC §14) | Dec 13, 2026 |
 | YAML recipe files | §7.2 shows recipes as YAML; INT-016 reads JSON only, because reading YAML at run time needs PyYAML as an app dependency, which is Venkat's call | When Venkat decides on PyYAML | Dec 13, 2026 |
@@ -24,3 +23,4 @@ Parked ideas. No IDs, no estimates, no commitment. An idea leaves this file only
 | Split one plan across several Bulk jobs | INT-038 sends one Bulk ingest job per plan and refuses an upload over 100 MB (LDS-05); bigger loads need several jobs, each journaled, with results joined for reconciliation | With INT-040 or V1 | Dec 14, 2026 |
 | Old Excel `.xls` files | INT-010 refuses `.xls` (Excel 97-2003); reading it needs another library (xlrd). Users save as `.xlsx` for now | When asked for | Dec 13, 2026 |
 | PricebookEntry translation | INT-030 translates price books and products but not PricebookEntry (Pricebook key + Product key + currency, §10.1); no MVP object (DEC-08) needs it | With OpportunityLineItem support (V1) | Dec 14, 2026 |
+| Profile charts (histograms, missingness bars) | EXP-05 lists them; the grid and profile mockup draws none for 0.2.0, so INT-014 shows counts and shapes only | A later profile intent, before 1.0 | Dec 14, 2026 |
