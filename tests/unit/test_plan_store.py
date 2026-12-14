@@ -72,7 +72,7 @@ def store(tmp_path: Path) -> FileWorkspaceStore:
 
 
 def test_schema_9_adds_plans_and_approvals(store: FileWorkspaceStore, folder: str) -> None:
-    assert STATE_SCHEMA_VERSION == 9
+    assert STATE_SCHEMA_VERSION >= 9
     store.list_plans(folder)
     with closing(sqlite3.connect(Path(folder) / STATE_FILE)) as raw:
         plans = [row[1] for row in raw.execute("PRAGMA table_info(plans)")]

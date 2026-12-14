@@ -66,6 +66,8 @@ A load that crashes or loses its connection halfway must never be sent twice. Be
 - src/dataloaderpp/application/jobs/__init__.py
 - src/dataloaderpp/application/jobs/service.py
 - src/dataloaderpp/cli/exit_codes.py
+- tests/unit/test_plan_store.py
+- tests/unit/test_workspace_store.py
 - tests/unit/test_core_journal.py
 - tests/unit/test_job_store.py
 - tests/unit/test_job_service.py
@@ -74,6 +76,10 @@ A load that crashes or loses its connection halfway must never be sent twice. Be
 - tests/security/test_journal_no_values.py
 
 ## Departures
+
+- `tests/unit/test_plan_store.py`: the schema check reads "at least 9" instead of "exactly 9", as the earlier migration tests do, because schema 10 adds the journal.
+- `tests/unit/test_workspace_store.py`: the version-4 rewind also drops the three journal tables, as INT-033 did for plans and approvals.
+- `src/dataloaderpp/application/jobs/service.py`: `store_result` reads the plan through `PlanService.show` to set the result artifact's parent to the plan's artifact, for lineage.
 
 ## Tests first
 

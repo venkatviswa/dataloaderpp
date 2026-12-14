@@ -203,5 +203,53 @@ V9: Final[tuple[str, ...]] = (
     ),
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8, V9)
+V10: Final[tuple[str, ...]] = (
+    # INT-036: the job journal. A job names its plan and approval; each step is a new event
+    # row, numbered from 1, so the current state is the last event and a step already taken
+    # by another process is refused. Result files are restricted artifacts, linked here by
+    # ID. IDs, states, reasons, counts and times only (ENC-06).
+    """
+    CREATE TABLE jobs (
+        id TEXT PRIMARY KEY,
+        plan_id TEXT NOT NULL REFERENCES plans (id),
+        plan_hash TEXT NOT NULL,
+        approval_id TEXT NOT NULL REFERENCES approvals (id),
+        api TEXT NOT NULL CHECK (api IN ('rest_collections', 'bulk_ingest')),
+        expected INTEGER NOT NULL CHECK (expected >= 0),
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    """
+    CREATE TABLE job_events (
+        job_id TEXT NOT NULL REFERENCES jobs (id),
+        seq INTEGER NOT NULL CHECK (seq >= 1),
+        state TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        remote_job_id TEXT,
+        submitted INTEGER NOT NULL CHECK (submitted >= 0),
+        succeeded INTEGER NOT NULL CHECK (succeeded >= 0),
+        failed INTEGER NOT NULL CHECK (failed >= 0),
+        unprocessed INTEGER NOT NULL CHECK (unprocessed >= 0),
+        at TEXT NOT NULL,
+        PRIMARY KEY (job_id, seq)
+    ) STRICT
+    """,
+    """
+    CREATE TABLE job_results (
+        artifact_id TEXT PRIMARY KEY REFERENCES artifacts (id),
+        job_id TEXT NOT NULL REFERENCES jobs (id),
+        kind TEXT NOT NULL CHECK (kind IN ('success', 'failure', 'unprocessed')),
+        rows INTEGER NOT NULL CHECK (rows >= 0)
+    ) STRICT
+    """,
+    "CREATE INDEX job_results_by_job ON job_results (job_id)",
+    *(
+        f"CREATE TRIGGER {table}_never_{action}d BEFORE {action.upper()} ON {table} "
+        f"BEGIN SELECT RAISE(ABORT, 'job journal rows are never {action}d'); END"
+        for table in ("jobs", "job_events", "job_results")
+        for action in ("delete", "update")
+    ),
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8, V9, V10)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

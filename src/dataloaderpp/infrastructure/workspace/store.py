@@ -31,8 +31,18 @@ from typing import Any, Final
 import duckdb
 from pydantic import ValidationError
 
+from dataloaderpp.core.errors import ApprovalMismatchError
 from dataloaderpp.core.exports import ExportRecord
 from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
+from dataloaderpp.core.journal import (
+    JobConflictError,
+    JobEvent,
+    JobHeader,
+    JobNotFoundError,
+    JobRecord,
+    JobRecordInvalidError,
+    JobResult,
+)
 from dataloaderpp.core.models import Approval, Artifact, ExecutionPlan
 from dataloaderpp.core.plans import PlanIntegrityError, PlanNotFoundError
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
@@ -517,6 +527,138 @@ class FileWorkspaceStore:
             names = [column[0] for column in cursor.description]
             rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
         return [Approval.model_validate(row) for row in rows]
+
+    # The job journal (INT-036). Never deleted or updated; an event must take the next
+    # sequence number, so two processes cannot both move one job.
+
+    _JOB_COLUMNS: Final = "id, plan_id, plan_hash, approval_id, api, expected, created_at"
+    _EVENT_COLUMNS: Final = (
+        "job_id, seq, state, reason, remote_job_id, submitted, succeeded, failed, unprocessed, at"
+    )
+
+    @staticmethod
+    def _placeholders(columns: str) -> str:
+        return ", ".join(f":{name.strip()}" for name in columns.split(","))
+
+    @staticmethod
+    def _event_params(event: JobEvent) -> dict[str, Any]:
+        return event.model_dump(mode="json") | {"at": _iso(event.at)}
+
+    def create_job(self, folder: str, header: JobHeader, first: JobEvent) -> None:
+        params = header.model_dump(mode="json") | {"created_at": _iso(header.created_at)}
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                found = db.execute(
+                    "SELECT 1 FROM approvals WHERE id = ? AND plan_id = ? AND plan_hash = ?",
+                    (header.approval_id, header.plan_id, header.plan_hash),
+                ).fetchone()
+                if found is None:
+                    msg = "No approval matches this job's plan and hash."
+                    raise ApprovalMismatchError(msg)
+                try:
+                    db.execute(
+                        f"INSERT INTO jobs ({self._JOB_COLUMNS}) "  # noqa: S608 - fixed columns
+                        f"VALUES ({self._placeholders(self._JOB_COLUMNS)})",
+                        params,
+                    )
+                except sqlite3.IntegrityError:
+                    raise JobConflictError from None
+                self._insert_event(db, first)
+
+    def _insert_event(self, db: sqlite3.Connection, event: JobEvent) -> None:
+        try:
+            db.execute(
+                f"INSERT INTO job_events ({self._EVENT_COLUMNS}) "  # noqa: S608 - fixed columns
+                f"VALUES ({self._placeholders(self._EVENT_COLUMNS)})",
+                self._event_params(event),
+            )
+        except sqlite3.IntegrityError:
+            raise JobConflictError from None
+
+    def append_event(self, folder: str, event: JobEvent) -> None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                row = db.execute(
+                    "SELECT MAX(seq) FROM job_events WHERE job_id = ?", (event.job_id,)
+                ).fetchone()
+                if row[0] is None:
+                    raise JobNotFoundError
+                if event.seq != int(row[0]) + 1:
+                    raise JobConflictError
+                self._insert_event(db, event)
+
+    def record_result(self, folder: str, result: JobResult) -> None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                if (
+                    db.execute("SELECT 1 FROM jobs WHERE id = ?", (result.job_id,)).fetchone()
+                    is None
+                ):
+                    raise JobNotFoundError
+                found = db.execute(
+                    "SELECT 1 FROM artifacts WHERE id = ? AND deleted_at IS NULL",
+                    (result.artifact_id,),
+                ).fetchone()
+                if found is None:
+                    raise ArtifactNotFoundError
+                db.execute(
+                    "INSERT INTO job_results (artifact_id, job_id, kind, rows) "
+                    "VALUES (:artifact_id, :job_id, :kind, :rows)",
+                    result.model_dump(mode="json"),
+                )
+
+    @staticmethod
+    def _rows(db: sqlite3.Connection, sql: str, params: tuple[object, ...]) -> list[dict[str, Any]]:
+        cursor = db.execute(sql, params)
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+    def _job_records(self, folder: str, job_id: str | None) -> list[JobRecord]:
+        where, params = ("WHERE id = ?", (job_id,)) if job_id is not None else ("", ())
+        by_job = "WHERE job_id = ?" if job_id is not None else ""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            jobs = self._rows(
+                db,
+                f"SELECT {self._JOB_COLUMNS} FROM jobs {where} "  # noqa: S608 - fixed text
+                "ORDER BY created_at, id",
+                params,
+            )
+            events = self._rows(
+                db,
+                f"SELECT {self._EVENT_COLUMNS} FROM job_events {by_job} "  # noqa: S608 - fixed text
+                "ORDER BY job_id, seq",
+                params,
+            )
+            results = self._rows(
+                db,
+                f"SELECT job_id, kind, artifact_id, rows FROM job_results {by_job} "  # noqa: S608 - fixed text
+                "ORDER BY job_id, rowid",
+                params,
+            )
+        try:
+            return [
+                JobRecord.model_validate(
+                    {
+                        "header": job,
+                        "events": [e for e in events if e["job_id"] == job["id"]],
+                        "results": [r for r in results if r["job_id"] == job["id"]],
+                    }
+                )
+                for job in jobs
+            ]
+        except ValidationError:
+            raise JobRecordInvalidError from None
+
+    def get_job(self, folder: str, job_id: str) -> JobRecord | None:
+        found = self._job_records(folder, job_id)
+        return found[0] if found else None
+
+    def list_jobs(self, folder: str) -> list[JobRecord]:
+        return self._job_records(folder, None)
 
     def recover(self, folder: str) -> int:
         tmp = Path(folder) / TMP
