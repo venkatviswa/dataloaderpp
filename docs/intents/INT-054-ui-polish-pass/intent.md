@@ -89,7 +89,8 @@ On Dec 14 Venkat launched the window and said it doesn't feel polished or modern
 - [x] Home, Data and Prepare fit 1,440 × 900 with the dock and context pane open, in all four skins (test)
 - [x] New tokens pass contrast in all four skins and solid Glass (test)
 - [x] Before and after screenshots for all four skins in `evidence/screenshots/`
-- [ ] Hand check by Venkat (owed; the intent closes on the local checks and the screenshots)
 - [x] Full gate green (`bash scripts/check.sh`)
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+Closed on local checks. Owed: the Linux, Windows and macOS CI run (GitHub Actions is stopped, `docs/delivery/ci-owed.md`) and Venkat's hand check of Home, Data and Prepare in the four skins on his Mac.
