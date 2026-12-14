@@ -60,8 +60,12 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 - Documentation set and coding standards (profiles A and D).
 - ain-kit 0.2.0 guardrails: intent template with Out of scope, Constraints, Open questions, Files that change and Departures; `docs/REVIEW.md`; `scripts/ain/` scope check, secret scanner and the Salesforce write guard, wired as a Claude Code hook in `.claude/settings.json`.
 
+- Profiling depth (INT-052): `dlpp profile --depth auto|full|light`. A light profile keeps counts, types, distinct values, lengths and flags and skips number and date summaries and top values; `auto`, the default, is light above 100 columns. The profile records its depth, and the Data page says "light" beside the method.
+
 ### Changed
 
+- Artifact files and the record that names them are now kept in one step (INT-052): files are written to the workspace's `tmp/` folder first and moved in only when the whole step commits, and opening a workspace removes any file a crash left behind. Engines read stored tables in place instead of copying them into memory, and exports stream to the file. A 1M x 300 CSV now imports on a 16 GB machine; recipe runs on tables this large still need more memory (Known issues).
+- Profiling a wide table holds far less memory (INT-052): about 2.6 GB instead of 9 GB for 1M rows x 300 columns, and about 35% faster at light depth.
 - `dlpp import` guesses a CSV's delimiter by default (INT-051); before, it assumed a comma unless `--delimiter` was given. Comma files import as before.
 
 ### Fixed
@@ -75,6 +79,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Known issues
 
+- A recipe run on very large tables (5M rows x 50 columns, or 1M x 300) runs out of memory on a 16 GB machine; running steps out of core is planned.
 - See BUILD_PLAN.md "Known issues".
 
 <!--
