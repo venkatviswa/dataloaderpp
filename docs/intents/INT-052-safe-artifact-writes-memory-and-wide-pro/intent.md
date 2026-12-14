@@ -4,7 +4,7 @@
 - **SPEC IDs:** STO-06, STO-07, EXP-03, EXP-05, §14 (dataset scale, reliability)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none (one label on the Data page's profile pane)
 
 ## Why
@@ -115,11 +115,11 @@ From the outside code review Venkat approved on Dec 14 ("Go with that"): no new 
 
 ## Done when
 
-- [ ] Every writer stores its files and record in one commit; a failure before the commit leaves nothing behind
-- [ ] Startup recovery removes orphan artifact files and never one being committed
-- [ ] No service reads a whole table into memory as bytes to run an engine on it
-- [ ] Profiling a 1M x 300 table is faster than the baseline and its depth is recorded and shown
-- [ ] Benchmarks at 100K x 30, 1M x 30, 5M x 50 and 1M x 300, before and after, in `evidence/benchmarks.md`
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Every writer stores its files and record in one commit; a failure before the commit leaves nothing behind
+- [x] Startup recovery removes orphan artifact files and never one being committed
+- [x] No service reads a whole table into memory as bytes to run an engine on it
+- [x] Profiling a 1M x 300 table is faster than the baseline and its depth is recorded and shown
+- [x] Benchmarks at 100K x 30, 1M x 30, 5M x 50 and 1M x 300, before and after, in `evidence/benchmarks.md`
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
