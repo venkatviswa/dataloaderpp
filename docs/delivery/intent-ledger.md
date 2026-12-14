@@ -44,7 +44,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-038 | Bulk 2.0 ingest adapter | §9.3, LDS-05, LDS-08 | — | v0.4.0 (planned) | planned | |
 | INT-039 | Bulk 2.0 query adapter | §9.3, EXP-01 | — | v0.4.0 (planned) | planned | |
 | INT-040 | Reconciliation, error workbench and retry | §11.3, §11.4, AC-12 | — | v0.4.0 (planned) | planned | |
-| INT-041 | Load Advisor engine and `dlpp advise` | ADV-01–09, ADV-11, AC-35 | — | v0.4.0 (planned) | in progress |  |
+| INT-041 | Load Advisor engine and `dlpp advise` | ADV-01–09, ADV-11, AC-35 | ad6b9f3 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-042 | Jobs and Errors screens | §11.3, ENV-06, GUI-04 | — | v0.4.0 (planned) | planned | |
 | INT-043 | Load Advisor screen | ADV-01–09, §3.2, GUI-04 | — | v0.4.0 (planned) | planned | |
 | INT-044 | Quick Load | QL-01–05, QL-08, REL-03, GUI-04 | — | v0.4.0 (planned) | planned | |

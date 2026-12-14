@@ -4,8 +4,8 @@
 - **SPEC IDs:** §11.8, ADV-01 to ADV-09 and ADV-11 (ADV-10 is V2), AC-35, CLI-04 (`advise`, offline mode needs no connection)
 - **ADRs touched:** none (ADR-014 already chose a rule-based advisor for the MVP)
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
-- **Mockup:** none (the screen is INT-043)
+- **Status:** done
+- **Mockup:** none
 
 ## Why
 
@@ -29,6 +29,7 @@ People often start with a question ("200 accounts and 500 contacts: what should 
 ## Out of scope
 
 - The LLM follow-up layer (ADV-10): V2.
+- The advisor screen: INT-043, with its own mockup.
 - Connected `dlpp advise` (sign-in and transports): INT-023 wires the describe reader and limits client into the CLI. The service already takes both ports.
 - "Create draft plan from this advice" (ADV-09): with the plan screen, INT-043 and INT-045.
 - Translation status (owners, queues, record types): listed as not checked until translation tables exist (INT-030, waiting on DEC-12).
@@ -82,9 +83,9 @@ People often start with a question ("200 accounts and 500 contacts: what should 
 
 ## Done when
 
-- [ ] For the synthetic 200-account / 500-contact and 30,000-contact scenarios, the advice orders parents first, names the external ID link, picks Collections and Bulk 2.0 with the threshold cited, lists seeded blockers and an API cost matching AC-29's formulas (AC-35)
-- [ ] Every line cites a check ID; offline mode marks org checks "not checked" (AC-35, ADV-07, ADV-08)
-- [ ] No advisor path creates, approves or runs a plan or makes a write call (AC-35, ADV-09)
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] For the synthetic 200-account / 500-contact and 30,000-contact scenarios, the advice orders parents first, names the external ID link, picks Collections and Bulk 2.0 with the threshold cited, lists seeded blockers and an API cost matching AC-29's formulas (AC-35)
+- [x] Every line cites a check ID; offline mode marks org checks "not checked" (AC-35, ADV-07, ADV-08)
+- [x] No advisor path creates, approves or runs a plan or makes a write call (AC-35, ADV-09)
+- [x] Full gate green (`bash scripts/check.sh`)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
