@@ -283,7 +283,7 @@ QPushButton[primary="true"], QToolButton:checked {{
 }}
 QToolButton[rail="true"] {{ border: none; text-align: left; padding: 6px 8px; }}
 QToolButton[rail="true"]:checked {{ color: {t.accent_text}; background: {t.accent}; }}
-QListWidget, QTableWidget, QLineEdit {{
+QAbstractItemView, QLineEdit {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
     border-radius: {radius};
     selection-background-color: {t.accent}; selection-color: {t.accent_text};
@@ -293,8 +293,8 @@ QHeaderView::section {{
     border-bottom: {width} solid {t.border}; padding: 4px;
 }}
 QCheckBox {{ color: {t.text}; }}
-QPushButton:focus, QToolButton:focus, QComboBox:focus, QListWidget:focus,
-QTableWidget:focus, QLineEdit:focus, QCheckBox:focus {{
+QPushButton:focus, QToolButton:focus, QComboBox:focus, QAbstractItemView:focus,
+QLineEdit:focus, QCheckBox:focus {{
     border: 2px solid {t.focus};
 }}
 QToolButton[rail="true"]:focus {{ border: 2px solid {t.focus}; }}

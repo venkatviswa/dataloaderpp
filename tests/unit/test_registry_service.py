@@ -273,3 +273,66 @@ def test_bootstrap_opens_the_registry_in_the_data_folder(tmp_path: Path) -> None
     assert (tmp_path / "registry.sqlite").exists()
     with registry_service({"DLPP_DATA_DIR": str(tmp_path)}) as service:
         assert service.get_client(client.id).display_name == "Acme"
+
+
+# INT-013: Edit… in the Environment Manager changes name, type and writes in one change.
+
+
+def _family_with_prod(service: RegistryService) -> tuple[str, str, str]:
+    client = service.create_client("Edit Synthetic")
+    family = service.create_family(client.id, "Sales")
+    prod = service.create_environment(family.id, "PROD", ExpectedType.PRODUCTION)
+    uat = service.create_environment(family.id, "UAT", ExpectedType.SANDBOX)
+    return family.id, prod.id, uat.id
+
+
+def test_edit_environment_changes_name_type_and_writes_together(service: RegistryService) -> None:
+    _, _, uat = _family_with_prod(service)
+    edited = service.edit_environment(
+        uat,
+        alias="UAT 2",
+        expected_type=ExpectedType.DEVELOPER,
+        access_policy=AccessPolicy.READ_ONLY,
+    )
+    assert edited.id == uat
+    assert (edited.alias, edited.expected_type, edited.access_policy) == (
+        "UAT 2",
+        ExpectedType.DEVELOPER,
+        AccessPolicy.READ_ONLY,
+    )
+    assert service.get_environment(uat) == edited
+
+
+def test_edit_environment_refuses_a_second_production(service: RegistryService) -> None:
+    _, _, uat = _family_with_prod(service)
+    with pytest.raises(RegistryConflictError):
+        service.edit_environment(
+            uat,
+            alias="UAT",
+            expected_type=ExpectedType.PRODUCTION,
+            access_policy=AccessPolicy.READ_ONLY,
+        )
+    assert service.get_environment(uat).expected_type is ExpectedType.SANDBOX
+
+
+def test_edit_environment_refuses_an_archived_one(service: RegistryService) -> None:
+    _, prod, _ = _family_with_prod(service)
+    service.archive_environment(prod)
+    with pytest.raises(RegistryArchivedError):
+        service.edit_environment(
+            prod,
+            alias="PROD",
+            expected_type=ExpectedType.PRODUCTION,
+            access_policy=AccessPolicy.READ_WRITE,
+        )
+
+
+def test_edit_environment_refuses_a_bad_name(service: RegistryService) -> None:
+    _, _, uat = _family_with_prod(service)
+    with pytest.raises(ContractError):
+        service.edit_environment(
+            uat,
+            alias="   ",
+            expected_type=ExpectedType.SANDBOX,
+            access_policy=AccessPolicy.READ_WRITE,
+        )

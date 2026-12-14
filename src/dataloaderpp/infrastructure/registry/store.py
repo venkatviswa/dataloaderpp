@@ -12,7 +12,7 @@ import contextlib
 import os
 import sqlite3
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Self
@@ -368,6 +368,19 @@ class SqliteRegistry:
                 "UPDATE app_settings SET remember_recents = :enabled WHERE id = 1",
                 {"enabled": int(enabled)},
             )
+
+    # Environment Manager tree state (INT-013, ENV-03)
+
+    def expanded_nodes(self) -> frozenset[str]:
+        rows = self._db.execute("SELECT node_id FROM tree_state").fetchall()
+        return frozenset(str(row[0]) for row in rows)
+
+    def set_expanded_nodes(self, node_ids: Iterable[str]) -> None:
+        """Replace the expanded set whole, in one transaction."""
+        wanted = sorted(set(node_ids))
+        with self._transaction() as db:
+            db.execute("DELETE FROM tree_state")
+            db.executemany("INSERT INTO tree_state VALUES (?)", [(n,) for n in wanted])
 
     # Workspace index (INT-007, STO-06)
 

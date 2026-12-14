@@ -20,10 +20,12 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QToolButton,
+    QTreeView,
 )
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.preferences import Theme
+from dataloaderpp.ui.environment_dock import EnvironmentDock
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import NAV_PAGES, MainWindow
 from tests.gui.harness.services import FakeServices
@@ -114,7 +116,7 @@ def test_rail_switches_pages(qtbot: QtBot, window: MainWindow) -> None:
     assert "0.2.0" in note.text()
 
 
-def test_client_list_switches_the_active_client_and_its_recents(
+def test_client_tree_switches_the_active_client_and_its_recents(
     qtbot: QtBot, window: MainWindow, presenter: ShellPresenter
 ) -> None:
     presenter.open_workspace(presenter.create_workspace("Acme Q4").workspace_id)
@@ -122,13 +124,12 @@ def test_client_list_switches_the_active_client_and_its_recents(
     table = find(window, QTableWidget, "recentTable")
     assert table.rowCount() == 1
     assert table.item(0, 0).text() == "Acme Q4"
-    clients = find(window, QListWidget, "clientList")
-    assert [clients.item(i).text() for i in range(clients.count())] == [
-        "Acme Synthetic",
-        "Globex Synthetic",
-        "Unassigned",
-    ]
-    clients.setCurrentRow(1)
+    tree = find(window, QTreeView, "envTree")
+    model = tree.model()
+    labels = [str(model.index(r, 0).data(EnvironmentDock.LABEL_ROLE)) for r in range(3)]
+    assert labels == ["Acme Synthetic", "Globex Synthetic", "Unassigned"]
+    assert model.rowCount() == 3
+    tree.setCurrentIndex(model.index(1, 0))
     assert table.rowCount() == 0
     assert find(window, QLabel, "recentTitle").text() == "Recent in Globex Synthetic"
     assert find(window, QLabel, "breadcrumb").text().startswith("Globex Synthetic /")

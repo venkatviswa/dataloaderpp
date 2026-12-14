@@ -47,7 +47,7 @@ Venkat approved mockup 02 on Dec 14 ("Good with mockups 02 and 03 too"). The lef
 - No new library.
 - Names stay out of logs and errors (STO-01); `tree_state` keeps IDs only.
 - Never color alone (GUI-05): production, archived and connection state are words, with a symbol beside them.
-- Tests that must not change: all existing tests. Assertions that may change, and why: `tests/gui/test_shell.py`'s client-list test now picks the client in the tree, and the two shell test fixtures pass the new `EnvironmentPresenter`; the registry schema-version tests see version 3.
+- Tests that must not change: all existing tests. Assertions that may change, and why: `tests/gui/test_shell.py`'s client-list test now picks the client in the tree; the registry schema-version tests see version 3. The shell fixtures stay as they are, because `MainWindow` builds its own `EnvironmentPresenter` when none is passed.
 
 ## Decisions made before starting
 
@@ -67,6 +67,7 @@ Venkat approved mockup 02 on Dec 14 ("Good with mockups 02 and 03 too"). The lef
 - src/dataloaderpp/ui/shell.py
 - src/dataloaderpp/ui/presenter.py
 - src/dataloaderpp/ui/app.py
+- src/dataloaderpp/ui/skins.py
 - src/dataloaderpp/application/environments/registry.py
 - src/dataloaderpp/core/registry.py
 - src/dataloaderpp/infrastructure/registry/migrations.py
@@ -82,7 +83,8 @@ Venkat approved mockup 02 on Dec 14 ("Good with mockups 02 and 03 too"). The lef
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/ui/skins.py` changed too: the item-view style named `QListWidget` and `QTableWidget` only, so the tree stayed white under Dark. It now targets `QAbstractItemView`.
+- The header's Environments button is its own checkable button, not the dock's toggle action, which Qt disables while the dock can't be closed.
 
 ## Tests first
 

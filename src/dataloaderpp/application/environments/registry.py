@@ -9,7 +9,7 @@ Log events carry IDs, kinds and counts only, never a name or a path (§5.4, SEC-
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Final
 
@@ -26,6 +26,7 @@ from dataloaderpp.core.registry import (
     RegistryArchivedError,
     RegistryRepository,
     RegistryStatus,
+    TreeState,
     name_key,
     new_client_id,
     new_environment_id,
@@ -209,6 +210,32 @@ class RegistryService:
         self._log("environment_renamed", environment_id=environment.id)
         return renamed
 
+    def edit_environment(
+        self,
+        environment_id: str,
+        *,
+        alias: str,
+        expected_type: ExpectedType,
+        access_policy: AccessPolicy,
+    ) -> Environment:
+        """Change name, declared type and writes in one change (INT-013, Edit…). The store
+        still refuses a second production in the family (ENV-02)."""
+        environment = self._active_environment(environment_id)
+        self._active_family(environment.org_family_id)
+        edited = parse_contract(
+            Environment,
+            environment.model_dump()
+            | {"alias": alias, "expected_type": expected_type, "access_policy": access_policy},
+        )
+        self._repo.update_environment(edited)
+        self._log(
+            "environment_edited",
+            environment_id=environment.id,
+            expected_type=expected_type.value,
+            access_policy=access_policy.value,
+        )
+        return edited
+
     def archive_environment(self, environment_id: str) -> Environment:
         environment = self._active_environment(environment_id)
         archived = parse_contract(
@@ -225,6 +252,15 @@ class RegistryService:
     ) -> list[Environment]:
         self._repo.get_family(family_id)
         return self._repo.list_environments(family_id, include_archived=include_archived)
+
+    # Environment Manager tree state (INT-013, ENV-03, ENV-05)
+
+    def expanded_nodes(self) -> frozenset[str]:
+        return self._repo.expanded_nodes()
+
+    def set_expanded_nodes(self, node_ids: Iterable[str]) -> None:
+        state = parse_contract(TreeState, {"expanded": list(node_ids)})
+        self._repo.set_expanded_nodes(state.expanded)
 
     # Recents (STO-08)
 

@@ -1,6 +1,6 @@
 """The desktop shell (INT-012), laid out as mockup 01 (docs/diagrams/mockups/).
 
-Header, Environment Manager dock, navigation rail, the main pages, the context pane and the
+Header, Environment Manager dock (INT-013, mockup 02), navigation rail, the main pages, the context pane and the
 status bar. Widgets only show what the `ShellPresenter` returns and pass clicks to it; no
 rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 """
@@ -8,7 +8,7 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Final
+from typing import Final, cast
 
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QCloseEvent
@@ -41,6 +41,8 @@ from PySide6.QtWidgets import (
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
+from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
 from dataloaderpp.ui.skins import PICKER, Skin, picker_theme, resolve_skin
 
@@ -103,12 +105,18 @@ def _panel() -> QFrame:
 
 
 class MainWindow(QMainWindow):
-    """The workbench window. Pass a presenter; the window never builds services."""
+    """The workbench window. Pass presenters; the window never builds services."""
 
-    def __init__(self, presenter: ShellPresenter) -> None:
+    def __init__(
+        self, presenter: ShellPresenter, environments: EnvironmentPresenter | None = None
+    ) -> None:
         super().__init__()
         self._presenter = presenter
+        self._environments = environments or EnvironmentPresenter(
+            cast(EnvironmentRegistryPort, presenter.registry)
+        )
         self._selected: str | None = None
+        self._node: tuple[NodeKind, str | None] | None = None
         self._syncing = False
         self.skin: Skin
         self.setWindowTitle("DataLoader++")
@@ -118,7 +126,7 @@ class MainWindow(QMainWindow):
         self._build_center()
         self._build_context_pane()
         self._build_status_bar()
-        self._fill_clients()
+        self._env_dock.select(self._presenter.active_client or UNASSIGNED_KEY, quiet=True)
         self.apply_skin()
         self._restore_window()
         self.refresh()
@@ -145,6 +153,9 @@ class MainWindow(QMainWindow):
         help_button.setText("Help")
         help_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         help_button.clicked.connect(self.show_help)
+        self._environment_toggle = _named(QToolButton(), "environmentToggle")
+        self._environment_toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        row.addWidget(self._environment_toggle)
         row.addWidget(self._workspace_button)
         row.addWidget(self._breadcrumb, 1)
         row.addWidget(activity)
@@ -160,26 +171,27 @@ class MainWindow(QMainWindow):
         return dock
 
     def _build_environment_dock(self) -> None:
-        body = QWidget()
-        column = QVBoxLayout(body)
-        column.addWidget(_label("Clients", "clientsHeading", "heading"))
-        self._clients = _named(QListWidget(), "clientList")
-        self._clients.setAccessibleName("Clients")
-        self._clients.currentRowChanged.connect(self._client_changed)
-        column.addWidget(self._clients, 1)
-        note = _label(
-            "Org families and environments arrive with the Environment Manager.",
-            "treeNote",
-            "muted",
-        )
-        note.setWordWrap(True)
-        column.addWidget(note)
-        self._active_footer = _label("", "activeFooter", "muted")
-        column.addWidget(self._active_footer)
+        self._env_dock = EnvironmentDock(self._environments)
+        self._env_dock.nodeSelected.connect(self._node_selected)
+        self._env_dock.changed.connect(self._registry_changed)
+        self._env_dock.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         dock = self._dock(
-            "Environment Manager", "environmentDock", Qt.DockWidgetArea.LeftDockWidgetArea, body
+            "Environment Manager",
+            "environmentDock",
+            Qt.DockWidgetArea.LeftDockWidgetArea,
+            self._env_dock,
         )
-        dock.setMinimumWidth(220)
+        dock.setMinimumWidth(260)
+        self._env_dock.hideRequested.connect(dock.hide)
+        # The dock's own toggle action stays disabled while the dock is not closable, so the
+        # header has its own checkable button that follows the dock (mockup 02).
+        toggle = self._environment_toggle
+        toggle.setText("Environments")
+        toggle.setToolTip("Show or hide the Environment Manager")
+        toggle.setCheckable(True)
+        toggle.setChecked(True)
+        toggle.toggled.connect(lambda shown: dock.setVisible(shown))
+        dock.visibilityChanged.connect(lambda _shown: toggle.setChecked(not dock.isHidden()))
 
     def _build_rail(self) -> QWidget:
         rail = _named(QWidget(), "rail")
@@ -345,6 +357,7 @@ class MainWindow(QMainWindow):
         return page
 
     def _build_context_pane(self) -> None:
+        self._context = _named(QStackedWidget(), "contextStack")
         body = QWidget()
         column = QVBoxLayout(body)
         column.addWidget(_label("Workspace details", "detailsTitle", "heading"))
@@ -366,7 +379,12 @@ class MainWindow(QMainWindow):
         self._details_open.clicked.connect(self._open_selected)
         column.addWidget(self._details_open, 0, Qt.AlignmentFlag.AlignLeft)
         column.addStretch(1)
-        dock = self._dock("Context", "contextPane", Qt.DockWidgetArea.RightDockWidgetArea, body)
+        self._node_details = EnvironmentDetails()
+        self._context.addWidget(body)
+        self._context.addWidget(self._node_details)
+        dock = self._dock(
+            "Context", "contextPane", Qt.DockWidgetArea.RightDockWidgetArea, self._context
+        )
         dock.setMinimumWidth(240)
 
     def _build_status_bar(self) -> None:
@@ -394,24 +412,10 @@ class MainWindow(QMainWindow):
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
 
-    def _fill_clients(self) -> None:
-        self._syncing = True
-        try:
-            self._clients.clear()
-            for choice in self._presenter.clients():
-                item = QListWidgetItem(choice.label)
-                item.setData(Qt.ItemDataRole.UserRole, choice.client_id)
-                self._clients.addItem(item)
-                if choice.client_id == self._presenter.active_client:
-                    self._clients.setCurrentItem(item)
-        finally:
-            self._syncing = False
-
     def refresh(self) -> None:
         """Show what the presenter holds now."""
         p = self._presenter
         self._breadcrumb.setText(f"{p.breadcrumb()} · Not connected")
-        self._active_footer.setText(f"Active: {p.active_label()}")
         self._recent_title.setText(f"Recent in {p.active_label()}")
         self._disk.setText(disk_text(p.disk_state))
         self._disk.setProperty("role", "warning" if "Warning" in self._disk.text() else None)
@@ -512,12 +516,38 @@ class MainWindow(QMainWindow):
             return False
         return True
 
-    def _client_changed(self, row: int) -> None:
-        if self._syncing or row < 0:
+    def _node_selected(self, kind: str, node_id: str | None) -> None:
+        """The tree's selection sets the active client and the breadcrumb (ENV-08); it never
+        changes a job, mapping or workspace."""
+        node_kind = NodeKind(kind)
+        envs = self._environments
+        client_id = envs.client_of(node_kind, node_id)
+        if client_id != self._presenter.active_client:
+            self._selected = None
+        if not self._guard(lambda: self._presenter.select_client(client_id)):
             return
-        client_id = self._clients.item(row).data(Qt.ItemDataRole.UserRole)
-        self._presenter.select_client(client_id)
-        self._selected = None
+        self._presenter.set_location(*envs.location(node_kind, node_id))
+        self._node = (node_kind, node_id)
+        self._show_node()
+        self.refresh()
+
+    def _show_node(self) -> None:
+        if self._node is None:
+            return
+        kind, node_id = self._node
+        try:
+            details = self._environments.details(kind, node_id)
+        except DataLoaderError:
+            self._node = None
+            self._context.setCurrentIndex(0)
+            return
+        self._node_details.show_details(
+            details, lambda key: self._env_dock.run_action(key, kind, node_id)
+        )
+        self._context.setCurrentWidget(self._node_details)
+
+    def _registry_changed(self) -> None:
+        self._show_node()
         self.refresh()
 
     def _recent_selected(self) -> None:
@@ -525,15 +555,18 @@ class MainWindow(QMainWindow):
         if items:
             self._selected = items[0].data(Qt.ItemDataRole.UserRole)
             self._show_details()
+            self._context.setCurrentIndex(0)
 
     def _unassigned_selected(self, item: QListWidgetItem | None) -> None:
         if item is not None:
             self._selected = item.data(Qt.ItemDataRole.UserRole)
             self._show_details()
+            self._context.setCurrentIndex(0)
 
     def _open(self, workspace_id: str) -> None:
         self._selected = workspace_id
         self._guard(lambda: self._presenter.open_workspace(workspace_id))
+        self._context.setCurrentIndex(0)
         self.refresh()
 
     def _open_selected(self) -> None:
@@ -612,7 +645,8 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self,
             "DataLoader++ help",
-            "Pick a client on the left, then open or create a workspace. "
+            "Pick a client, org family or environment on the left, then open or create a "
+            "workspace. Right-click a node in the tree for what you can do with it. "
             "Settings holds the skin, recents and Reset preferences.",
         )
 

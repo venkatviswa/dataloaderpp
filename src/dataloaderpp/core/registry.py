@@ -13,6 +13,7 @@ which keeps a pasted token out of the registry (STO-01).
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Annotated, Final, Protocol, Self
 
@@ -37,6 +38,8 @@ ClientId = Annotated[str, Field(pattern=r"^client_[0-9a-f]{32}$")]
 FamilyId = Annotated[str, Field(pattern=r"^family_[0-9a-f]{32}$")]
 EnvironmentId = Annotated[str, Field(pattern=r"^env_[0-9a-f]{32}$")]
 RecentId = Annotated[str, Field(pattern=r"^recent_[0-9a-f]{32}$")]
+#: The tree nodes whose expanded state is kept (INT-013, ENV-03): clients and org families.
+TreeNodeId = Annotated[str, Field(pattern=r"^(client|family)_[0-9a-f]{32}$")]
 EntityRef = Annotated[str, Field(pattern=ID_PATTERN)]
 
 
@@ -191,6 +194,12 @@ class RecentEntry(_Record):
         return str(self.ref_id)
 
 
+class TreeState(_Record):
+    """The Environment Manager's expanded clients and org families, IDs only (ENV-03)."""
+
+    expanded: frozenset[TreeNodeId] = frozenset()
+
+
 class RegistryConflictError(DataLoaderError):
     """A change would break a registry rule (sibling names, one production per family)."""
 
@@ -250,6 +259,9 @@ class RegistryRepository(Protocol):
     def remember_recents(self) -> bool: ...
     def set_remember_recents(self, *, enabled: bool) -> None: ...
 
+    def expanded_nodes(self) -> frozenset[str]: ...
+    def set_expanded_nodes(self, node_ids: Iterable[str]) -> None: ...
+
 
 __all__ = [
     "NAME_MAX",
@@ -269,6 +281,8 @@ __all__ = [
     "RegistryRepository",
     "RegistryStatus",
     "RegistryVersionError",
+    "TreeNodeId",
+    "TreeState",
     "name_key",
     "new_client_id",
     "new_environment_id",

@@ -132,9 +132,15 @@ class ShellPresenter:
         self._prefs = loaded
         self._environ = dict(environ)
         self._active: str | None = None
+        self._location: tuple[str | None, str | None] = (None, None)
         self._open: tuple[str, str | None] | None = None
         self._open_name: str | None = None
         self._disk = DiskState.NOT_CHECKED
+
+    @property
+    def registry(self) -> RegistryPort:
+        """The registry the shell was given; the Environment Manager uses it too (INT-013)."""
+        return self._registry
 
     # Clients and context
 
@@ -149,7 +155,14 @@ class ShellPresenter:
     def select_client(self, client_id: str | None) -> None:
         if client_id is not None:
             self._registry.get_client(client_id)
+        if client_id != self._active:
+            self._location = (None, None)
         self._active = client_id
+
+    def set_location(self, family: str | None, environment: str | None) -> None:
+        """What the Environment Manager has selected under the active client (ENV-08: it
+        changes the breadcrumb only, never a job, mapping or workspace)."""
+        self._location = (family, environment)
 
     def _label(self, client_id: str | None) -> str:
         return (
@@ -162,7 +175,11 @@ class ShellPresenter:
     def breadcrumb(self) -> str:
         if self._active is None:
             return f"{UNASSIGNED} / Offline workspaces"
-        return f"{self.active_label()} / No org selected / No environment"
+        family, environment = self._location
+        return (
+            f"{self.active_label()} / {family or 'No org selected'} / "
+            f"{environment or 'No environment'}"
+        )
 
     # Workspaces
 

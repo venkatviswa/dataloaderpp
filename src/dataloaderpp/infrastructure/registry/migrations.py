@@ -120,6 +120,21 @@ V2: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'registry rows are archived, never deleted'); END",
 )
 
+# INT-013, ENV-03, ENV-05: the Environment Manager's expanded nodes, as IDs only.
+V3: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE tree_state (
+        node_id TEXT PRIMARY KEY
+            CHECK (length(node_id) = 39 AND (
+                (substr(node_id, 1, 7) = 'client_'
+                    AND substr(node_id, 8) NOT GLOB '*[^0-9a-f]*')
+                OR (substr(node_id, 1, 7) = 'family_'
+                    AND substr(node_id, 8) NOT GLOB '*[^0-9a-f]*')
+            ))
+    ) STRICT
+    """,
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

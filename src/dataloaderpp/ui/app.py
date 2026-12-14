@@ -16,6 +16,7 @@ from importlib.metadata import PackageNotFoundError, version
 from PySide6.QtWidgets import QApplication
 
 from dataloaderpp.bootstrap import build_cli_services, workspace_services
+from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 
@@ -58,7 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         clients = presenter.clients()
         presenter.select_client(clients[0].client_id)
-        window = MainWindow(presenter)
+        window = MainWindow(presenter, EnvironmentPresenter(registry))
         window.setFont(font)
         window.refresh()
         if loaded.notice:
