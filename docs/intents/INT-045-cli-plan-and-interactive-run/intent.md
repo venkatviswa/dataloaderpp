@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-05 (plans and runs; a run needs an approval bound to the plan hash, made by a person; `--yes`-style flags never approve), CLI-07 (JSON output and exit codes), AC-32 (a write without a matching approval fails with the documented exit code), §11.3 (results and retry from the terminal)
 - **ADRs touched:** none
 - **Size:** one day part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
