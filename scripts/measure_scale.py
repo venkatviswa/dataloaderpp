@@ -11,7 +11,9 @@ Local measurement, not a CI gate:
 
     uv run python scripts/measure_scale.py --rows 1000000 --columns 30 --out report.json
 
-Peak memory is read from the finished child with ``os.wait4`` on Linux and macOS.
+Peak memory is read from the finished child with ``os.wait4`` on Linux and macOS. A child
+starts with its parent's peak, so the CSV is built in a process of its own and this
+script stays small (INT-053).
 """
 
 from __future__ import annotations
@@ -75,6 +77,17 @@ def build_csv(path: Path, *, rows: int, columns: int) -> None:
         )
 
 
+def _build_apart(path: Path, *, rows: int, columns: int) -> None:
+    """Build the CSV in a child process, so this process's peak stays low.
+
+    A child inherits its parent's peak memory, so a CSV built here would set a floor
+    under every stage's reading.
+    """
+    script = str(Path(__file__).resolve())
+    command = [sys.executable, script, "--build-csv", str(path), "--rows", str(rows)]
+    subprocess.run([*command, "--columns", str(columns)], check=True)  # noqa: S603 - fixed argument list
+
+
 def _megabytes(maxrss: int) -> float:
     divisor = 1_048_576 if sys.platform == "darwin" else 1024  # bytes on macOS, KB on Linux
     return round(maxrss / divisor, 1)
@@ -115,7 +128,7 @@ def run(rows: int, columns: int, keep: Path | None) -> dict[str, Any]:
         recipe = folder / "recipe.json"
         recipe.write_text(json.dumps(_RECIPE), encoding="utf-8")
         started = time.perf_counter()
-        build_csv(csv, rows=rows, columns=columns)
+        _build_apart(csv, rows=rows, columns=columns)
         built = round(time.perf_counter() - started, 2)
         base = [dlpp, "--json"]
         _run([*base, "client", "create", "Scale"], env)
@@ -182,9 +195,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=1_000_000)
     parser.add_argument("--columns", type=int, default=30)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--build-csv", type=Path, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--keep", type=Path, default=None, help="Keep the data folder here.")
     args = parser.parse_args(argv)
+    if args.build_csv is not None:
+        build_csv(args.build_csv, rows=args.rows, columns=args.columns)
+        return 0
+    if args.out is None:
+        parser.error("--out is required")
     report = run(args.rows, args.columns, args.keep)
     args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))

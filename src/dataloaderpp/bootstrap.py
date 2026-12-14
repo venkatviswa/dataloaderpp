@@ -23,6 +23,7 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.infrastructure.locations import data_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
+from dataloaderpp.infrastructure.system_memory import OsResourceProbe
 from dataloaderpp.infrastructure.volume import OsVolumeProbe
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
@@ -72,7 +73,7 @@ def import_service(environ: Mapping[str, str] | None = None) -> Iterator[ImportS
         registry = RegistryService(store)
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
-        yield ImportService(workspaces, files)
+        yield ImportService(workspaces, files, resources=OsResourceProbe())
 
 
 @contextmanager
@@ -108,7 +109,7 @@ def recipe_service(environ: Mapping[str, str] | None = None) -> Iterator[RecipeS
         registry = RegistryService(store)
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
-        yield RecipeService(workspaces, files)
+        yield RecipeService(workspaces, files, resources=OsResourceProbe())
 
 
 @contextmanager
@@ -156,10 +157,10 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
         yield OfflineServices(
             registry=registry,
             workspaces=workspaces,
-            imports=ImportService(workspaces, files),
+            imports=ImportService(workspaces, files, resources=OsResourceProbe()),
             profiles=ProfileService(workspaces, files),
             previews=PreviewService(workspaces),
-            recipes=RecipeService(workspaces, files),
+            recipes=RecipeService(workspaces, files, resources=OsResourceProbe()),
             exports=ExportService(workspaces, files),
             diffs=DiffService(workspaces, files),
         )

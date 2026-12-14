@@ -4,7 +4,9 @@ The connection is set up in a fixed order and then locked, so no later statement
 change it:
 
 1. ``temp_directory`` is the workspace's ``tmp/``, so spill files stay in the owner-only
-   folder and are removed when the workspace opens.
+   folder and are removed when the workspace opens. ``memory_limit`` is 40% of the
+   computer's memory and at least 1 GiB (INT-053), so big imports, profiles and the
+   duplicate step spill there instead of running the computer out of memory.
 2. Extensions never install or load on their own, and unsigned or community extensions
    are refused.
 3. File access is limited to this workspace's ``artifacts/`` and ``tmp/``; external access
@@ -27,6 +29,9 @@ from typing import Final
 
 import duckdb
 
+from dataloaderpp.core.resources import duckdb_memory_limit
+from dataloaderpp.infrastructure.system_memory import OsResourceProbe
+
 DATA_FILE: Final = "data.duckdb"
 _WAL_SUFFIX: Final = ".wal"
 _POSIX: Final = sys.platform != "win32"
@@ -45,12 +50,23 @@ def _literal(path: Path) -> str:
 
 @contextlib.contextmanager
 def connect(
-    folder: Path, *, tmp: Path, readable: tuple[Path, ...]
+    folder: Path,
+    *,
+    tmp: Path,
+    readable: tuple[Path, ...],
+    physical_memory: int | None = None,
 ) -> Iterator[duckdb.DuckDBPyConnection]:
-    """Open ``folder/data.duckdb`` read-write with the locked settings above."""
+    """Open ``folder/data.duckdb`` read-write with the locked settings above.
+    ``physical_memory`` is the computer's memory in bytes; ``None`` asks the operating
+    system."""
     path = folder / DATA_FILE
     new = not path.exists()
-    connection = duckdb.connect(str(path), config=_START_CONFIG | {"temp_directory": str(tmp)})
+    memory = physical_memory if physical_memory is not None else OsResourceProbe().physical_memory()
+    config = _START_CONFIG | {
+        "temp_directory": str(tmp),
+        "memory_limit": f"{duckdb_memory_limit(memory) // (1024 * 1024)}MiB",
+    }
+    connection = duckdb.connect(str(path), config=config)
     try:
         if new and _POSIX:
             path.chmod(0o600)

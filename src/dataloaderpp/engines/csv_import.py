@@ -35,6 +35,7 @@ from dataloaderpp.core.imports import (
 )
 from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
+from dataloaderpp.engines.row_groups import row_group_rows
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
 _TABLE: Final = "__dlpp_import"
@@ -171,7 +172,8 @@ def parse_csv(
         columns = tuple(str(row[0]) for row in con.execute(f"DESCRIBE {_TABLE}").fetchall())
         con.execute(
             f'COPY (SELECT rowid + 1 AS "{LINEAGE_COLUMN}", * FROM {_TABLE} ORDER BY rowid) '  # noqa: S608
-            f"TO {_literal(str(target))} (FORMAT parquet)"
+            f"TO {_literal(str(target))} "
+            f"(FORMAT parquet, ROW_GROUP_SIZE {row_group_rows(len(columns) + 1)})"
         )
         counted = con.execute(f"SELECT count(*) FROM {_TABLE}").fetchone()  # noqa: S608
     except duckdb.Error as error:

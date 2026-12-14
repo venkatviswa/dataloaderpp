@@ -603,6 +603,19 @@ class TransformDuplicateConflictError(TransformBlockedError):
         self.rows = rows[:10]
 
 
+class TransformDuplicateCheckError(DataLoaderError):
+    """Two rows that differ looked like copies (their row hashes matched) when every copy
+    was compared value by value with the row kept (INT-053); nothing was written. This
+    should never happen in practice; the check makes sure no row is lost if it does."""
+
+    code = "transform_duplicate_check"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Two different rows looked like copies of each other; nothing was written."
+        )
+
+
 class TransformStore(Protocol):
     """The workspace's lock, its scratch folder and its transform records."""
 

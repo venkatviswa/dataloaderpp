@@ -39,6 +39,7 @@ from dataloaderpp.core.imports import (
 from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.resources import ResourceProbe, guard, import_needs, physical
 from dataloaderpp.core.workspace import StagedArtifact
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN, parse_csv
 from dataloaderpp.engines.delimiter_guess import guess_delimiter
@@ -70,9 +71,11 @@ class ImportService:
         *,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
+        resources: ResourceProbe | None = None,
     ) -> None:
         self._workspaces = workspaces
         self._store = store
+        self._resources = resources
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
 
@@ -91,6 +94,7 @@ class ImportService:
             lambda copy: shutil.copyfile(source_path, copy),
             options,
             active_client=active_client,
+            size=source_path.stat().st_size,
         )
 
     def import_csv_stream(
@@ -110,7 +114,7 @@ class ImportService:
                 for chunk in chunks:
                     handle.write(chunk)
 
-        return self._import_csv(workspace_id, fill, options, active_client=active_client)
+        return self._import_csv(workspace_id, fill, options, active_client=active_client, size=0)
 
     def _import_csv(
         self,
@@ -119,11 +123,15 @@ class ImportService:
         options: CsvOptions,
         *,
         active_client: str | None,
+        size: int,
     ) -> CsvImport:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         folder = workspace.folder
+        transcoded = options.encoding == "cp1252"
+        needs = import_needs(size, transcoded=transcoded, physical=physical(self._resources))
+        guard(self._resources, needs, Path(folder), "import")
         token = new_id("imp")
         with self._store.database(folder) as con:
             scratch = self._store.scratch(folder)
@@ -250,6 +258,10 @@ class ImportService:
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         folder = workspace.folder
+        needs = import_needs(
+            source_path.stat().st_size, transcoded=False, physical=physical(self._resources)
+        )
+        guard(self._resources, needs, Path(folder), "import")
         token = new_id("imp")
         with self._store.database(folder):
             scratch = self._store.scratch(folder)
@@ -319,6 +331,10 @@ class ImportService:
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         folder = workspace.folder
+        needs = import_needs(
+            source_path.stat().st_size, transcoded=False, physical=physical(self._resources)
+        )
+        guard(self._resources, needs, Path(folder), "import")
         token = new_id("imp")
         with self._store.database(folder) as con:
             scratch = self._store.scratch(folder)

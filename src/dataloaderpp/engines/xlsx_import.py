@@ -40,6 +40,7 @@ from dataloaderpp.core.imports import (
 )
 from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
+from dataloaderpp.engines.row_groups import row_group_rows
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
 _OLE_HEADER: Final = bytes.fromhex("d0cf11e0a1b11ae1")
@@ -236,7 +237,7 @@ def parse_xlsx(
                 },
             }
         )
-        frame.write_parquet(target)
+        frame.write_parquet(target, row_group_size=row_group_rows(frame.width))
     except BaseException:
         target.unlink(missing_ok=True)
         raise

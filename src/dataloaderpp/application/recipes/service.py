@@ -39,6 +39,7 @@ from dataloaderpp.core.recipes import (
 )
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.resources import ResourceProbe, guard, recipe_needs
 from dataloaderpp.core.transforms import (
     DeduplicateExact,
     TransformNotATableError,
@@ -100,9 +101,11 @@ class RecipeService:
         *,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
+        resources: ResourceProbe | None = None,
     ) -> None:
         self._workspaces = workspaces
         self._store = store
+        self._resources = resources
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
 
@@ -165,14 +168,17 @@ class RecipeService:
         """Run the recipe on the table read in place, writing into a scratch folder under
         the workspace lock; ``collect`` reads or stores what it needs before the folder is
         removed."""
-        with self._store.database(workspace.folder):
+        with self._store.database(workspace.folder) as con:
             source = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
             )
+            if rows is None:
+                needs = recipe_needs(source.stat().st_size)
+                guard(self._resources, needs, Path(workspace.folder), "recipe run")
             work = self._store.scratch(workspace.folder) / new_id("rcp")
             try:
                 work.mkdir()
-                return collect(apply_recipe(source, work / "steps", recipe, rows=rows))
+                return collect(apply_recipe(source, work / "steps", recipe, rows=rows, con=con))
             finally:
                 shutil.rmtree(work, ignore_errors=True)
 

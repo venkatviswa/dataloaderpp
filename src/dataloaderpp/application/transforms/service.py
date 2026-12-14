@@ -113,7 +113,7 @@ class TransformService:
             raise TransformNotATableError
         run_id = new_id("trf")
         step = f"{operation.op}/{operation.version}"
-        with self._store.database(workspace.folder):
+        with self._store.database(workspace.folder) as con:
             source = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
             )
@@ -121,7 +121,7 @@ class TransformService:
             paths = [scratch / f"{run_id}-{part}.parquet" for part in ("out", "q")]
             target, quarantine = paths
             try:
-                result = apply_operation(source, target, quarantine, operation)
+                result = apply_operation(source, target, quarantine, operation, con=con)
                 output = self._artifact(
                     table, target, schema_hash(target), result.rows_out, f"{STEP_PREFIX}{step}"
                 )

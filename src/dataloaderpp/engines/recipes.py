@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import duckdb
 import polars as pl
 
 from dataloaderpp.core.errors import DataLoaderError
@@ -72,10 +73,16 @@ def _blocked(position: int, error: DataLoaderError) -> RecipeBlockedError:
 
 
 def apply_recipe(
-    source: Path, workdir: Path, recipe: Recipe, *, rows: int | None = None
+    source: Path,
+    workdir: Path,
+    recipe: Recipe,
+    *,
+    rows: int | None = None,
+    con: duckdb.DuckDBPyConnection | None = None,
 ) -> RecipeOutcome:
     """Run ``recipe`` on the table at ``source``, which is never changed. ``rows`` limits
-    the input to its first rows, for a dry run."""
+    the input to its first rows, for a dry run. ``con`` is the workspace's DuckDB
+    connection, for steps that spill to its ``tmp/`` (INT-053)."""
     workdir.mkdir(parents=True, exist_ok=True)
     current = source
     if rows is not None:
@@ -89,7 +96,7 @@ def apply_recipe(
         target = workdir / f"step-{position:03d}.parquet"
         quarantine = workdir / f"step-{position:03d}-quarantine.parquet"
         try:
-            result = apply_operation(current, target, quarantine, step_operation(step))
+            result = apply_operation(current, target, quarantine, step_operation(step), con=con)
         except DataLoaderError as error:
             raise _blocked(position, error) from error
         finally:

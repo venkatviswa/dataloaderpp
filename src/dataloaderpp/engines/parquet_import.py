@@ -27,6 +27,7 @@ from dataloaderpp.core.imports import (
 )
 from dataloaderpp.core.transforms import is_reserved_name
 from dataloaderpp.engines._names import unique_names
+from dataloaderpp.engines.row_groups import row_group_rows
 
 LINEAGE_COLUMN: Final = "__dlpp_row"
 _CAST: Final = frozenset(
@@ -139,7 +140,8 @@ def parse_parquet(
         con.execute(
             f'COPY (SELECT file_row_number + 1 AS "{LINEAGE_COLUMN}", {selected} '  # noqa: S608
             f"FROM read_parquet({file}, file_row_number = true) ORDER BY file_row_number) "
-            f"TO {_literal(str(target))} (FORMAT parquet)"
+            f"TO {_literal(str(target))} "
+            f"(FORMAT parquet, ROW_GROUP_SIZE {row_group_rows(len(names) + 1)})"
         )
         counted = con.execute(
             f"SELECT count(*) FROM read_parquet({_literal(str(target))})"  # noqa: S608
