@@ -53,6 +53,7 @@ The loader services exist (INT-033 to INT-040), but nothing in the terminal lets
 - src/dataloaderpp/cli/commands/jobs.py
 - src/dataloaderpp/cli/main.py
 - src/dataloaderpp/bootstrap.py
+- src/dataloaderpp/cli/commands/_shared.py
 - tests/unit/test_cli_plans.py
 - tests/unit/test_cli_jobs.py
 - tests/security/test_cli_approval_needs_a_person.py
