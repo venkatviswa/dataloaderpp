@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 35 of 51
-- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
-- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003
+- **MVP intents done:** 36 of 51
+- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-024, INT-026, INT-027, INT-028, INT-030, INT-029, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039
+- **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013
 
 ## 0.1.0 Foundation (7 of 8 done)
 
@@ -22,7 +22,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | Waiting on Venkat |  |  | an answer on installing DuckDB httpfs in CI for the secure measurement, and the volume probe run on his Windows and Mac laptops |
 
-## 0.2.0 Offline studio (12 of 15 done)
+## 0.2.0 Offline studio (13 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -38,7 +38,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 10 | INT-051 Delimiter guess and Parquet import | Done | 2026-12-13 | d2febc7 |  |
 | 11 | INT-048 GUI test harness | Done | 2026-12-13 | 5179071 |  |
 | 12 | INT-012 Desktop shell | Done | 2026-12-14 | d1fd9e5 |  |
-| 13 | INT-013 Environment Manager dock (offline) | Not started |  |  | Mockup 02 |
+| 13 | INT-013 Environment Manager dock (offline) | Done | 2026-12-14 | 44e123b |  |
 | 14 | INT-014 Virtual grid and profile view | Not started |  |  | Mockup for the grid (starter names none; use 01's layout) |
 | 15 | INT-018 Prepare screen | Not started |  |  | Mockup 03 |
 
