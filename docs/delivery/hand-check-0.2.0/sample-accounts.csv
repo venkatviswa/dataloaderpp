@@ -1,0 +1,502 @@
+Id,Name,Email,Region,Amount,Since
+00001,Farah,farah1@example.com,North,2472.50,2025-02-27
+00002,Ivo,ivo2@example.com,North,1543.46,2025-09-07
+00003,Ann,ann3@example.com,WEST,1409.55,2025-02-08
+00004,Bo,bo4@example.com,North,9029.54,2025-10-04
+00005,Dana,dana5@example.com,WEST,9552.07,2025-01-08
+00006,Ann,ann6@example.com, east ,9121.17,2025-07-05
+00007,Ivo,ivo7@example.com, east ,1930.73,2025-09-27
+00008,Zoë,zoë8@example.com,South,2962.13,2025-06-04
+00009,Ivo,ivo9@example.com,North,1029.72,2025-10-07
+00010,Hana,hana10@example.com, east ,8712.54,2025-08-19
+00011,Hana,hana11@example.com,South,5925.38,2025-03-23
+00012,Dana,dana12@example.com, east ,1342.73,2025-09-16
+00013,Farah,farah13@example.com,North,7354.36,2025-02-17
+00014,Gus,gus14@example.com, east ,2703.96,2025-03-16
+00015,Gus,gus15@example.com,North,643.85,2025-09-19
+00016,Farah,farah16@example.com, east ,5573.88,2025-10-16
+00017,José,,North,7475.08,2025-05-16
+00018,Mei,mei18@example.com, east ,1065.07,2025-11-19
+00019,Zoë,zoë19@example.com,WEST,7302.36,2025-11-12
+00020,Ann,ann20@example.com,South,7565.45,2025-10-04
+00021,Hana,hana21@example.com, east ,966.27,2025-03-24
+00022,Dana,dana22@example.com,WEST,6520.50,2025-02-06
+00023,Hana,hana23@example.com, east ,6581.70,2025-03-27
+00024,Gus,gus24@example.com,WEST,9015.35,2025-06-22
+00025,Gus,gus25@example.com,North,3781.19,2025-03-05
+00026,Dana,dana26@example.com,WEST,3823.01,2025-10-06
+00027,Eli,eli27@example.com,South,4620.00,2025-07-18
+00028,Farah,farah28@example.com, east ,9992.72,2025-03-23
+00029,Ivo,ivo29@example.com,WEST,885.58,2025-07-13
+00030,Gus,gus30@example.com,WEST,1697.61,2025-01-07
+00031,Bo,bo31@example.com,South,3421.56,2025-02-11
+00032,José,josé32@example.com,North,862.13,2025-10-05
+00033,Ivo,ivo33@example.com,North,1663.46,2025-02-28
+00034,Dana,, east ,6165.19,2025-06-20
+00035,Farah,farah35@example.com,North,7769.15,2025-08-15
+00036,Hana,hana36@example.com,North,7928.39,2025-03-04
+00037,Mei,mei37@example.com, east ,5614.94,2025-08-27
+00038,Mei,mei38@example.com,North,2646.66,2025-04-17
+00039,Farah,farah39@example.com,North,2402.88,2025-09-10
+00040,Zoë,zoë40@example.com, east ,1492.89,2025-09-12
+00041,Chen,chen41@example.com,South,5828.98,2025-09-18
+00042,Ivo,ivo42@example.com,South,5402.81,2025-10-26
+00043,Dana,dana43@example.com,South,3923.51,2025-04-17
+00044,Hana,hana44@example.com,North,5826.93,2025-01-26
+00045,Eli,eli45@example.com,South,7738.33,2025-12-20
+00046,Farah,farah46@example.com, east ,7328.92,2025-06-03
+00047,Dana,dana47@example.com,WEST,1674.29,2025-04-11
+00048,Dana,dana48@example.com,North,7908.79,2025-08-21
+00049,Farah,farah49@example.com,North,1390.84,2025-07-26
+00050,Mei,mei50@example.com,South,n/a,2025-07-26
+00051,Zoë,,WEST,5448.11,2025-08-13
+00052,Mei,mei52@example.com,South,1392.92,2025-03-05
+00053,Ann,ann53@example.com,WEST,2477.75,2025-11-05
+00054,José,josé54@example.com, east ,9763.60,2025-03-18
+00055,Ivo,ivo55@example.com,North,2147.02,2025-12-21
+00056,Bo,bo56@example.com,South,8628.95,2025-07-28
+00057,Dana,dana57@example.com, east ,3458.03,2025-04-10
+00058,Ivo,ivo58@example.com, east ,3941.97,2025-05-18
+00059,Gus,gus59@example.com, east ,2148.07,2025-08-22
+00060,José,josé60@example.com,South,8467.53,2025-09-05
+00061,Ivo,ivo61@example.com,WEST,8365.02,2025-03-20
+00062,Ann,ann62@example.com,South,2455.22,2025-08-20
+00063,Mei,mei63@example.com,North,1972.71,2025-06-22
+00064,Ivo,ivo64@example.com,WEST,8696.71,2025-02-18
+00065,Ann,ann65@example.com, east ,4072.24,2025-01-25
+00066,Bo,bo66@example.com,North,8319.57,2025-02-15
+00067,Farah,farah67@example.com,South,8283.77,2025-12-09
+00068,Hana,,WEST,8326.68,2025-09-08
+00069,Mei,mei69@example.com,South,8573.33,2025-08-05
+00070,Gus,gus70@example.com,WEST,1993.50,2025-06-03
+00071,Zoë,zoë71@example.com,North,3943.54,2025-04-22
+00072,Eli,eli72@example.com,South,2005.99,2025-12-21
+00073,Zoë,zoë73@example.com, east ,6000.18,2025-03-15
+00074,Dana,dana74@example.com,WEST,1543.50,2025-03-22
+00075,Dana,dana75@example.com,WEST,2646.90,2025-09-13
+00076,Farah,farah76@example.com, east ,6903.25,2025-06-03
+00077,Mei,mei77@example.com, east ,5996.02,2025-09-15
+00078,Hana,hana78@example.com, east ,297.49,2025-09-20
+00079,Eli,eli79@example.com,North,8393.08,2025-04-04
+00080,Bo,bo80@example.com,North,4352.34,2025-03-09
+00081,Chen,chen81@example.com, east ,6919.86,2025-07-05
+00082,Ivo,ivo82@example.com,WEST,8435.73,2025-12-11
+00083,Bo,bo83@example.com,South,4573.07,2025-07-03
+00084,Eli,eli84@example.com,North,276.81,2025-05-03
+00085,José,, east ,3644.08,2025-02-15
+00086,Ann,ann86@example.com,WEST,5557.70,2025-05-20
+00087,Chen,chen87@example.com,South,708.67,2025-02-06
+00088,Eli,eli88@example.com,South,826.23,2025-05-21
+00089,Eli,eli89@example.com,South,8702.97,2025-05-15
+00090,Ivo,ivo90@example.com, east ,2915.34,2025-01-09
+00091,Ann,ann91@example.com,South,252.02,2025-09-16
+00092,Dana,dana92@example.com,WEST,7325.13,2025-11-16
+00093,Ivo,ivo93@example.com, east ,6441.64,2025-12-07
+00094,Dana,dana94@example.com,South,5615.25,2025-07-12
+00095,Ann,ann95@example.com,North,2127.01,2025-11-24
+00096,Eli,eli96@example.com,North,7058.20,2025-02-22
+00097,Gus,gus97@example.com, east ,8290.85,2025-10-08
+00098,Mei,mei98@example.com,WEST,4802.05,2025-03-06
+00099,Eli,eli99@example.com, east ,7305.00,2025-06-11
+00100,Ivo,ivo100@example.com,North,n/a,2025-05-07
+00101,Farah,farah101@example.com, east ,2998.00,2025-07-03
+00102,Hana,,South,4570.64,2025-04-17
+00103,Ann,ann103@example.com,North,1489.33,2025-03-13
+00104,José,josé104@example.com,North,683.50,2025-05-10
+00105,Zoë,zoë105@example.com,South,3815.10,2025-11-23
+00106,José,josé106@example.com, east ,6382.97,2025-12-16
+00107,Chen,chen107@example.com,South,4656.92,2025-01-27
+00108,Mei,mei108@example.com,WEST,8405.80,2025-12-23
+00109,Ivo,ivo109@example.com,North,2283.67,2025-11-19
+00110,Mei,mei110@example.com,North,3768.10,2025-01-05
+00111,Zoë,zoë111@example.com,WEST,5910.13,2025-08-18
+00112,Ann,ann112@example.com,South,309.80,2025-08-09
+00113,Ann,ann113@example.com,North,7487.08,2025-11-17
+00114,Bo,bo114@example.com,North,7764.32,2025-05-08
+00115,Mei,mei115@example.com,WEST,3363.29,2025-08-28
+00116,Gus,gus116@example.com, east ,1258.61,2025-01-20
+00117,Zoë,zoë117@example.com,South,3249.09,2025-06-09
+00118,Zoë,zoë118@example.com,South,4988.79,2025-01-16
+00119,Ann,,North,7960.34,2025-12-07
+00120,Zoë,zoë120@example.com, east ,8022.37,2025-08-15
+00121,Hana,hana121@example.com,South,1942.70,2025-05-03
+00122,Hana,hana122@example.com,WEST,287.37,2025-02-27
+00123,Ivo,ivo123@example.com,WEST,7364.34,2025-04-07
+00124,Bo,bo124@example.com,South,9527.11,2025-12-17
+00125,Eli,eli125@example.com, east ,5891.16,2025-02-23
+00126,Farah,farah126@example.com,WEST,3791.63,2025-07-01
+00127,Chen,chen127@example.com,WEST,59.62,2025-07-10
+00128,Mei,mei128@example.com, east ,2306.53,2025-07-11
+00129,Bo,bo129@example.com, east ,5429.00,2025-06-27
+00130,Gus,gus130@example.com,North,1967.25,2025-12-10
+00131,Eli,eli131@example.com,WEST,6099.08,2025-07-28
+00132,José,josé132@example.com,WEST,1252.46,2025-05-28
+00133,Ann,ann133@example.com,North,4598.13,2025-11-10
+00134,Zoë,zoë134@example.com, east ,2440.31,2025-07-17
+00135,Farah,farah135@example.com, east ,3111.98,2025-07-01
+00136,Zoë,,South,6555.70,2025-12-03
+00137,Ann,ann137@example.com,South,6732.57,2025-11-28
+00138,Eli,eli138@example.com,South,7956.06,2025-03-16
+00139,Gus,gus139@example.com, east ,5631.36,2025-05-24
+00140,Mei,mei140@example.com,South,4263.51,2025-05-16
+00141,Ivo,ivo141@example.com,South,6462.15,2025-11-06
+00142,Bo,bo142@example.com,WEST,3406.64,2025-09-08
+00143,Hana,hana143@example.com,WEST,5454.97,2025-07-05
+00144,Ivo,ivo144@example.com,North,3153.31,2025-03-11
+00145,Ivo,ivo145@example.com,South,1493.40,2025-06-09
+00146,José,josé146@example.com,WEST,3312.02,2025-07-14
+00147,Mei,mei147@example.com,WEST,8588.26,2025-05-11
+00148,Ann,ann148@example.com, east ,8162.35,2025-03-22
+00149,Ivo,ivo149@example.com,South,8671.80,2025-02-09
+00150,Dana,dana150@example.com,WEST,n/a,2025-07-10
+00151,Ann,ann151@example.com,WEST,2085.04,2025-12-25
+00152,Hana,hana152@example.com,North,9621.62,2025-02-13
+00153,Ivo,,South,7671.57,2025-02-08
+00154,Chen,chen154@example.com,North,2492.66,2025-12-23
+00155,Zoë,zoë155@example.com,North,7493.10,2025-01-26
+00156,Chen,chen156@example.com,North,3811.72,2025-11-23
+00157,Eli,eli157@example.com, east ,2097.80,2025-09-21
+00158,Gus,gus158@example.com,North,1838.12,2025-05-17
+00159,José,josé159@example.com, east ,3141.49,2025-04-26
+00160,José,josé160@example.com, east ,19.01,2025-08-09
+00161,Farah,farah161@example.com,South,3971.60,2025-09-08
+00162,Ann,ann162@example.com, east ,6748.90,2025-01-01
+00163,Dana,dana163@example.com,WEST,8165.86,2025-02-09
+00164,Dana,dana164@example.com,South,6953.47,2025-08-02
+00165,Mei,mei165@example.com,WEST,5539.91,2025-06-22
+00166,Gus,gus166@example.com, east ,3246.00,2025-12-28
+00167,Ivo,ivo167@example.com,WEST,1105.26,2025-04-10
+00168,Dana,dana168@example.com,South,3782.59,2025-05-25
+00169,Eli,eli169@example.com,WEST,1786.79,2025-10-06
+00170,Dana,,North,7948.53,2025-10-05
+00171,Gus,gus171@example.com,North,891.27,2025-10-05
+00172,Gus,gus172@example.com,North,850.90,2025-03-13
+00173,Hana,hana173@example.com,North,5148.93,2025-02-06
+00174,Farah,farah174@example.com,WEST,3125.23,2025-01-10
+00175,Zoë,zoë175@example.com, east ,6204.47,2025-08-06
+00176,Bo,bo176@example.com, east ,48.10,2025-02-12
+00177,Gus,gus177@example.com,South,2027.71,2025-07-12
+00178,Eli,eli178@example.com,North,7086.11,2025-12-16
+00179,Dana,dana179@example.com,WEST,6107.69,2025-04-11
+00180,Farah,farah180@example.com,WEST,7775.03,2025-04-26
+00181,Zoë,zoë181@example.com,WEST,6632.05,2025-01-15
+00182,Bo,bo182@example.com,South,1016.32,2025-12-03
+00183,José,josé183@example.com, east ,5556.46,2025-06-20
+00184,Ann,ann184@example.com, east ,4296.95,2025-05-10
+00185,Ann,ann185@example.com,North,9758.81,2025-01-27
+00186,Dana,dana186@example.com,WEST,1758.60,2025-07-26
+00187,Eli,,South,7045.63,2025-08-06
+00188,Ann,ann188@example.com,South,4970.88,2025-10-08
+00189,Farah,farah189@example.com, east ,5236.58,2025-10-03
+00190,Ivo,ivo190@example.com,South,3233.50,2025-04-14
+00191,Bo,bo191@example.com, east ,555.61,2025-03-14
+00192,Bo,bo192@example.com,North,1183.33,2025-04-04
+00193,Gus,gus193@example.com,WEST,8168.90,2025-03-08
+00194,Chen,chen194@example.com,South,6830.58,2025-12-18
+00195,Zoë,zoë195@example.com, east ,1986.99,2025-05-09
+00196,José,josé196@example.com, east ,4386.47,2025-12-09
+00197,Dana,dana197@example.com,South,7200.31,2025-04-08
+00198,Chen,chen198@example.com,South,4610.74,2025-06-03
+00199,Gus,gus199@example.com,South,4124.31,2025-11-26
+00200,Bo,bo200@example.com,North,n/a,2025-01-16
+00201,Dana,dana201@example.com,North,7345.47,2025-05-08
+00202,Bo,bo202@example.com,South,826.24,2025-02-12
+00203,Ivo,ivo203@example.com, east ,2913.57,2025-11-01
+00204,Bo,, east ,9768.90,2025-04-02
+00205,Farah,farah205@example.com,North,5571.18,2025-04-09
+00206,Ann,ann206@example.com,South,9821.93,2025-01-27
+00207,Farah,farah207@example.com, east ,6701.86,2025-03-20
+00208,Eli,eli208@example.com,North,1277.26,2025-08-18
+00209,Hana,hana209@example.com,North,1037.52,2025-07-22
+00210,Ivo,ivo210@example.com,North,2533.81,2025-11-06
+00211,Gus,gus211@example.com, east ,4443.52,2025-11-10
+00212,Gus,gus212@example.com, east ,842.39,2025-07-14
+00213,Ann,ann213@example.com,South,5961.82,2025-07-24
+00214,Gus,gus214@example.com,WEST,3337.00,2025-03-14
+00215,Bo,bo215@example.com, east ,1483.51,2025-08-25
+00216,Chen,chen216@example.com,North,2130.01,2025-09-05
+00217,Zoë,zoë217@example.com, east ,6500.11,2025-12-17
+00218,Chen,chen218@example.com, east ,2391.44,2025-03-17
+00219,Chen,chen219@example.com,WEST,1100.13,2025-08-25
+00220,Dana,dana220@example.com,North,4942.16,2025-08-11
+00221,Ann,,WEST,9956.81,2025-02-23
+00222,José,josé222@example.com,South,2626.81,2025-10-13
+00223,José,josé223@example.com,South,3214.60,2025-10-07
+00224,Ann,ann224@example.com,South,6550.66,2025-07-12
+00225,Bo,bo225@example.com,South,2449.31,2025-01-18
+00226,Zoë,zoë226@example.com, east ,625.85,2025-02-13
+00227,José,josé227@example.com, east ,7467.70,2025-11-14
+00228,Eli,eli228@example.com,WEST,9546.31,2025-07-22
+00229,Farah,farah229@example.com,WEST,7321.64,2025-03-01
+00230,Ann,ann230@example.com,South,8020.59,2025-08-25
+00231,José,josé231@example.com,WEST,7509.22,2025-07-04
+00232,Bo,bo232@example.com,WEST,2105.45,2025-06-03
+00233,Hana,hana233@example.com,North,8264.65,2025-01-21
+00234,Chen,chen234@example.com, east ,1348.93,2025-12-17
+00235,Bo,bo235@example.com,WEST,890.96,2025-11-26
+00236,Chen,chen236@example.com,North,424.08,2025-04-05
+00237,Hana,hana237@example.com,South,4717.21,2025-02-27
+00238,Farah,, east ,4133.20,2025-10-09
+00239,Hana,hana239@example.com,WEST,2353.32,2025-04-19
+00240,Eli,eli240@example.com, east ,8291.30,2025-06-02
+00241,Dana,dana241@example.com,South,2984.51,2025-11-09
+00242,Zoë,zoë242@example.com,South,5372.48,2025-05-04
+00243,Ivo,ivo243@example.com, east ,796.81,2025-08-18
+00244,Ivo,ivo244@example.com,North,9504.88,2025-05-18
+00245,Zoë,zoë245@example.com, east ,6460.94,2025-05-13
+00246,Farah,farah246@example.com, east ,9460.18,2025-06-25
+00247,Bo,bo247@example.com,South,7247.29,2025-10-24
+00248,Ann,ann248@example.com, east ,4856.66,2025-05-21
+00249,José,josé249@example.com,North,5123.93,2025-12-02
+00250,Dana,dana250@example.com,WEST,n/a,2025-07-17
+00251,Farah,farah251@example.com,WEST,783.16,2025-04-20
+00252,Zoë,zoë252@example.com,North,747.02,2025-01-19
+00253,Farah,farah253@example.com, east ,4977.13,2025-09-08
+00254,Gus,gus254@example.com,South,9562.38,2025-04-12
+00255,José,,South,7781.20,2025-01-26
+00256,Dana,dana256@example.com,North,2447.57,2025-02-21
+00257,Chen,chen257@example.com, east ,4420.51,2025-01-02
+00258,Zoë,zoë258@example.com,WEST,9214.44,2025-10-17
+00259,Mei,mei259@example.com,South,8075.31,2025-01-02
+00260,Ann,ann260@example.com,WEST,8709.03,2025-03-08
+00261,Chen,chen261@example.com,North,957.99,2025-01-20
+00262,Ivo,ivo262@example.com,WEST,3232.18,2025-04-17
+00263,José,josé263@example.com,WEST,8306.82,2025-10-06
+00264,Ivo,ivo264@example.com, east ,5069.08,2025-11-02
+00265,Mei,mei265@example.com,North,7831.91,2025-07-28
+00266,Gus,gus266@example.com,WEST,7623.10,2025-03-08
+00267,Bo,bo267@example.com,North,4284.29,2025-02-11
+00268,Mei,mei268@example.com,North,4314.91,2025-05-21
+00269,Ivo,ivo269@example.com, east ,7145.87,2025-05-21
+00270,Dana,dana270@example.com,North,1400.64,2025-03-09
+00271,Dana,dana271@example.com, east ,3323.20,2025-04-13
+00272,Farah,,WEST,9851.30,2025-11-23
+00273,Zoë,zoë273@example.com,WEST,8788.60,2025-09-23
+00274,Ann,ann274@example.com,South,435.55,2025-10-10
+00275,Dana,dana275@example.com,North,6416.79,2025-10-06
+00276,Chen,chen276@example.com,North,540.03,2025-02-20
+00277,Chen,chen277@example.com,North,5651.18,2025-01-02
+00278,Chen,chen278@example.com,North,699.89,2025-12-02
+00279,Bo,bo279@example.com, east ,9675.97,2025-04-27
+00280,Ivo,ivo280@example.com,WEST,1081.96,2025-02-08
+00281,Dana,dana281@example.com,North,3329.14,2025-01-28
+00282,Zoë,zoë282@example.com, east ,1434.96,2025-08-04
+00283,Chen,chen283@example.com,South,1604.96,2025-05-11
+00284,Farah,farah284@example.com,North,6943.33,2025-06-09
+00285,Eli,eli285@example.com, east ,794.91,2025-06-25
+00286,José,josé286@example.com, east ,8254.60,2025-10-24
+00287,Ann,ann287@example.com,WEST,6766.03,2025-09-25
+00288,Bo,bo288@example.com,North,5682.60,2025-09-19
+00289,Dana,, east ,1490.73,2025-03-14
+00290,Ann,ann290@example.com, east ,8578.25,2025-01-01
+00291,Farah,farah291@example.com,WEST,8042.12,2025-12-26
+00292,Chen,chen292@example.com, east ,8104.75,2025-09-09
+00293,José,josé293@example.com,South,2604.36,2025-12-08
+00294,Hana,hana294@example.com,North,2717.14,2025-08-26
+00295,Mei,mei295@example.com, east ,9196.13,2025-06-04
+00296,Gus,gus296@example.com,North,6466.95,2025-07-21
+00297,Ann,ann297@example.com, east ,6095.26,2025-05-14
+00298,Ivo,ivo298@example.com,WEST,8212.21,2025-11-08
+00299,Hana,hana299@example.com,North,2079.68,2025-06-19
+00300,Farah,farah300@example.com,WEST,n/a,2025-11-18
+00301,Mei,mei301@example.com,WEST,5298.21,2025-08-23
+00302,Eli,eli302@example.com,South,9490.29,2025-06-15
+00303,Zoë,zoë303@example.com,South,3899.64,2025-05-10
+00304,Mei,mei304@example.com,South,2533.92,2025-04-24
+00305,Farah,farah305@example.com, east ,9878.66,2025-03-08
+00306,Farah,,North,3102.33,2025-03-22
+00307,Bo,bo307@example.com,South,3202.49,2025-03-26
+00308,Eli,eli308@example.com, east ,4873.55,2025-04-04
+00309,Zoë,zoë309@example.com,South,1751.35,2025-07-15
+00310,Ann,ann310@example.com,WEST,207.51,2025-12-08
+00311,Ivo,ivo311@example.com,North,4854.59,2025-03-09
+00312,José,josé312@example.com,South,6631.00,2025-07-23
+00313,José,josé313@example.com,WEST,9625.95,2025-04-22
+00314,Mei,mei314@example.com,South,9565.29,2025-11-04
+00315,Hana,hana315@example.com, east ,7087.40,2025-11-23
+00316,Bo,bo316@example.com,WEST,6875.31,2025-12-23
+00317,Zoë,zoë317@example.com,WEST,2564.32,2025-08-15
+00318,Ann,ann318@example.com,South,6707.66,2025-11-11
+00319,Ann,ann319@example.com,North,6369.62,2025-01-09
+00320,Ivo,ivo320@example.com,South,3570.20,2025-09-12
+00321,Bo,bo321@example.com,South,9414.58,2025-12-16
+00322,Ivo,ivo322@example.com, east ,264.81,2025-09-11
+00323,Gus,,South,7487.26,2025-07-17
+00324,Bo,bo324@example.com,North,5825.81,2025-05-09
+00325,Gus,gus325@example.com,North,6549.07,2025-02-14
+00326,Gus,gus326@example.com, east ,5770.74,2025-02-08
+00327,Eli,eli327@example.com,South,6562.67,2025-07-15
+00328,Dana,dana328@example.com,North,2696.16,2025-11-07
+00329,Hana,hana329@example.com,South,9209.92,2025-03-12
+00330,Zoë,zoë330@example.com, east ,6772.59,2025-09-21
+00331,Chen,chen331@example.com,South,7691.45,2025-05-23
+00332,Gus,gus332@example.com,South,4155.54,2025-08-01
+00333,Mei,mei333@example.com,South,4608.45,2025-11-10
+00334,Farah,farah334@example.com,WEST,7857.62,2025-10-21
+00335,Bo,bo335@example.com, east ,5939.19,2025-07-02
+00336,Bo,bo336@example.com,South,9251.41,2025-09-27
+00337,Farah,farah337@example.com,North,9543.01,2025-04-03
+00338,Zoë,zoë338@example.com,North,4801.32,2025-10-05
+00339,Dana,dana339@example.com,WEST,3042.99,2025-06-26
+00340,Chen,,South,3417.51,2025-10-23
+00341,José,josé341@example.com, east ,1482.85,2025-04-16
+00342,Mei,mei342@example.com,North,3492.67,2025-12-27
+00343,Hana,hana343@example.com,North,1917.71,2025-05-14
+00344,Dana,dana344@example.com,WEST,2283.60,2025-09-02
+00345,Hana,hana345@example.com,WEST,7653.18,2025-04-16
+00346,Chen,chen346@example.com,North,8840.76,2025-03-27
+00347,Farah,farah347@example.com,WEST,7668.89,2025-11-10
+00348,Hana,hana348@example.com,WEST,6144.54,2025-11-03
+00349,Chen,chen349@example.com,North,5905.81,2025-01-20
+00350,Ann,ann350@example.com,WEST,n/a,2025-08-25
+00351,Chen,chen351@example.com,WEST,556.27,2025-11-05
+00352,Farah,farah352@example.com, east ,1548.84,2025-06-16
+00353,Ivo,ivo353@example.com,South,9079.98,2025-05-14
+00354,Farah,farah354@example.com,North,6921.32,2025-05-10
+00355,Farah,farah355@example.com, east ,8090.51,2025-09-09
+00356,Ivo,ivo356@example.com,WEST,5650.26,2025-02-11
+00357,Dana,, east ,5196.91,2025-03-19
+00358,Zoë,zoë358@example.com,WEST,1435.05,2025-12-18
+00359,Gus,gus359@example.com,North,8936.73,2025-07-10
+00360,Bo,bo360@example.com,South,102.05,2025-08-20
+00361,Zoë,zoë361@example.com,WEST,986.64,2025-10-05
+00362,Zoë,zoë362@example.com,North,9770.87,2025-04-02
+00363,Zoë,zoë363@example.com,South,7502.80,2025-02-22
+00364,Chen,chen364@example.com,North,606.53,2025-11-01
+00365,Farah,farah365@example.com, east ,2273.39,2025-05-06
+00366,Gus,gus366@example.com,North,562.40,2025-07-19
+00367,Zoë,zoë367@example.com,WEST,9475.06,2025-10-17
+00368,Ann,ann368@example.com,WEST,1948.99,2025-10-23
+00369,Gus,gus369@example.com,North,7315.08,2025-11-13
+00370,José,josé370@example.com,South,9699.84,2025-08-25
+00371,Gus,gus371@example.com,North,8992.13,2025-11-16
+00372,Dana,dana372@example.com,North,2487.80,2025-07-01
+00373,Ann,ann373@example.com,South,1994.11,2025-02-05
+00374,Hana,,South,292.35,2025-08-24
+00375,Mei,mei375@example.com, east ,3071.06,2025-12-23
+00376,Mei,mei376@example.com,North,2373.93,2025-05-21
+00377,Ivo,ivo377@example.com, east ,8161.58,2025-01-23
+00378,Ann,ann378@example.com,North,187.07,2025-11-22
+00379,José,josé379@example.com, east ,1306.49,2025-05-24
+00380,José,josé380@example.com,North,2720.62,2025-06-12
+00381,José,josé381@example.com,South,7189.60,2025-03-26
+00382,Bo,bo382@example.com,South,5952.82,2025-11-26
+00383,Gus,gus383@example.com,WEST,7815.49,2025-05-26
+00384,José,josé384@example.com, east ,5471.37,2025-01-20
+00385,Zoë,zoë385@example.com,North,9829.42,2025-03-20
+00386,Eli,eli386@example.com,South,9580.54,2025-07-13
+00387,Zoë,zoë387@example.com,South,6164.77,2025-08-10
+00388,Mei,mei388@example.com, east ,28.41,2025-05-14
+00389,Chen,chen389@example.com,North,9612.97,2025-05-27
+00390,Chen,chen390@example.com, east ,9371.18,2025-09-22
+00391,Hana,,North,5683.68,2025-09-18
+00392,Hana,hana392@example.com,South,6255.25,2025-05-20
+00393,Ann,ann393@example.com,South,6480.59,2025-05-19
+00394,Ann,ann394@example.com,North,6308.58,2025-09-26
+00395,Farah,farah395@example.com,WEST,1027.29,2025-10-17
+00396,Eli,eli396@example.com,WEST,8551.41,2025-09-19
+00397,Dana,dana397@example.com,South,3100.27,2025-02-06
+00398,Mei,mei398@example.com, east ,4749.46,2025-07-25
+00399,Ivo,ivo399@example.com,North,2442.31,2025-08-12
+00400,Bo,bo400@example.com,WEST,n/a,2025-02-05
+00401,Farah,farah401@example.com, east ,9785.03,2025-05-17
+00402,José,josé402@example.com,North,338.12,2025-04-28
+00403,José,josé403@example.com,South,7968.75,2025-05-25
+00404,Eli,eli404@example.com,WEST,6979.12,2025-10-27
+00405,José,josé405@example.com,North,2145.32,2025-06-07
+00406,Chen,chen406@example.com,North,6197.10,2025-01-02
+00407,Ivo,ivo407@example.com,WEST,6057.90,2025-08-28
+00408,Bo,,WEST,9799.81,2025-02-23
+00409,Bo,bo409@example.com,South,4214.40,2025-11-03
+00410,Zoë,zoë410@example.com,South,8299.50,2025-08-28
+00411,Chen,chen411@example.com,South,6078.30,2025-03-02
+00412,Eli,eli412@example.com,North,5768.07,2025-01-09
+00413,Ivo,ivo413@example.com,North,7921.07,2025-03-11
+00414,Ann,ann414@example.com, east ,3260.86,2025-10-19
+00415,Hana,hana415@example.com, east ,1728.60,2025-06-09
+00416,Gus,gus416@example.com,WEST,2034.47,2025-07-06
+00417,Hana,hana417@example.com,North,3907.18,2025-08-23
+00418,Dana,dana418@example.com,South,591.20,2025-02-20
+00419,Farah,farah419@example.com,WEST,2290.99,2025-02-13
+00420,Ann,ann420@example.com, east ,1232.57,2025-06-27
+00421,Dana,dana421@example.com, east ,7824.14,2025-03-11
+00422,Dana,dana422@example.com,WEST,930.23,2025-09-05
+00423,Hana,hana423@example.com,WEST,2448.34,2025-07-08
+00424,Chen,chen424@example.com, east ,417.34,2025-06-26
+00425,Chen,,North,4271.62,2025-06-15
+00426,Hana,hana426@example.com,North,1871.19,2025-11-26
+00427,Zoë,zoë427@example.com,WEST,3460.71,2025-05-04
+00428,Eli,eli428@example.com,WEST,3304.46,2025-05-08
+00429,Dana,dana429@example.com, east ,1599.49,2025-07-06
+00430,Ann,ann430@example.com,North,4810.18,2025-08-26
+00431,Ivo,ivo431@example.com,South,5586.65,2025-08-01
+00432,Ivo,ivo432@example.com, east ,4693.23,2025-07-02
+00433,Gus,gus433@example.com,South,3577.35,2025-03-27
+00434,Chen,chen434@example.com,South,8547.98,2025-12-06
+00435,Dana,dana435@example.com,North,9842.10,2025-10-24
+00436,Hana,hana436@example.com,South,4488.22,2025-03-20
+00437,Zoë,zoë437@example.com, east ,3149.74,2025-04-01
+00438,Bo,bo438@example.com,North,8513.52,2025-09-26
+00439,Farah,farah439@example.com,WEST,5493.36,2025-02-01
+00440,Gus,gus440@example.com, east ,7809.17,2025-04-06
+00441,José,josé441@example.com,South,6015.04,2025-12-12
+00442,José,, east ,9747.00,2025-09-15
+00443,Ivo,ivo443@example.com, east ,1169.15,2025-12-08
+00444,Farah,farah444@example.com,North,6249.73,2025-05-28
+00445,Bo,bo445@example.com,North,8107.57,2025-09-26
+00446,Ivo,ivo446@example.com,South,2202.02,2025-02-08
+00447,José,josé447@example.com,North,2989.21,2025-05-09
+00448,Ivo,ivo448@example.com,North,493.02,2025-12-24
+00449,Dana,dana449@example.com,WEST,4284.02,2025-09-08
+00450,Mei,mei450@example.com, east ,n/a,2025-02-23
+00451,Chen,chen451@example.com,North,741.34,2025-08-16
+00452,José,josé452@example.com, east ,8205.97,2025-02-04
+00453,Bo,bo453@example.com,South,6647.17,2025-04-05
+00454,Zoë,zoë454@example.com,WEST,9386.59,2025-03-27
+00455,Ann,ann455@example.com,WEST,6370.88,2025-10-27
+00456,José,josé456@example.com,WEST,8612.04,2025-01-25
+00457,Farah,farah457@example.com,South,5547.51,2025-06-23
+00458,Gus,gus458@example.com,WEST,9248.41,2025-09-02
+00459,Farah,, east ,8477.18,2025-04-28
+00460,Gus,gus460@example.com,North,190.46,2025-09-06
+00461,Bo,bo461@example.com,South,5315.55,2025-09-22
+00462,Ann,ann462@example.com,WEST,3695.17,2025-07-25
+00463,Hana,hana463@example.com,North,767.05,2025-11-20
+00464,Eli,eli464@example.com,North,4480.80,2025-10-04
+00465,Eli,eli465@example.com,North,1994.66,2025-07-08
+00466,Ann,ann466@example.com, east ,4711.14,2025-06-21
+00467,Chen,chen467@example.com, east ,1973.07,2025-02-15
+00468,José,josé468@example.com,WEST,8747.18,2025-02-17
+00469,Chen,chen469@example.com, east ,4811.52,2025-05-08
+00470,Mei,mei470@example.com, east ,1440.94,2025-08-20
+00471,Mei,mei471@example.com,WEST,9342.28,2025-04-18
+00472,Mei,mei472@example.com, east ,6010.58,2025-10-16
+00473,Hana,hana473@example.com,South,5088.03,2025-06-08
+00474,Dana,dana474@example.com,WEST,8396.69,2025-10-13
+00475,Ann,ann475@example.com,South,5778.20,2025-06-18
+00476,Farah,, east ,8052.34,2025-04-10
+00477,Ann,ann477@example.com,North,357.20,2025-10-28
+00478,Farah,farah478@example.com,North,7209.84,2025-09-13
+00479,Hana,hana479@example.com,North,5802.94,2025-09-08
+00480,Zoë,zoë480@example.com, east ,2532.53,2025-11-12
+00481,Chen,chen481@example.com, east ,3318.78,2025-09-04
+00482,Mei,mei482@example.com,South,7787.34,2025-07-28
+00483,Bo,bo483@example.com,North,71.52,2025-08-13
+00484,José,josé484@example.com, east ,2452.53,2025-10-20
+00485,Bo,bo485@example.com,WEST,6219.57,2025-05-24
+00486,Farah,farah486@example.com,WEST,4800.45,2025-09-18
+00487,José,josé487@example.com, east ,6300.82,2025-01-26
+00488,Mei,mei488@example.com,WEST,8185.48,2025-05-06
+00489,Ivo,ivo489@example.com,WEST,4982.18,2025-10-13
+00490,José,josé490@example.com, east ,3801.11,2025-06-27
+00491,José,josé491@example.com,South,3976.41,2025-07-01
+00492,Ann,ann492@example.com,WEST,778.32,2025-05-18
+00493,Eli,,WEST,8823.79,2025-09-27
+00494,Ivo,ivo494@example.com,WEST,7047.49,2025-06-02
+00495,José,josé495@example.com,North,5753.57,2025-11-03
+00496,Ivo,ivo496@example.com,WEST,3757.12,2025-06-17
+00497,Gus,gus497@example.com,South,9197.73,2025-04-14
+00498,Hana,hana498@example.com, east ,6581.56,2025-12-17
+00499,Mei,mei499@example.com, east ,1512.21,2025-06-12
+00500,Bo,bo500@example.com,South,n/a,2025-02-21
+00010,Hana,hana10@example.com, east ,8712.54,2025-08-19
