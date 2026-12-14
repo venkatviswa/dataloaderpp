@@ -41,7 +41,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | 652235f | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-036 | Job journal and recovery | §11.2, §11.4, T-09, §18.2 | 7b3f68a | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-037 | REST Collections adapter | §9.3, LDS-05 | 88e3d0f | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-038 | Bulk 2.0 ingest adapter | §9.3, LDS-05, LDS-08 | — | v0.4.0 (planned) | in progress |  |
+| INT-038 | Bulk 2.0 ingest adapter | §9.3, LDS-05, LDS-08 | 0b26d92 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-039 | Bulk 2.0 query adapter | §9.3, EXP-01 | 7eb3763 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-040 | Reconciliation, error workbench and retry | §11.3, §11.4, AC-12 | — | v0.4.0 (planned) | planned | |
 | INT-041 | Load Advisor engine and `dlpp advise` | ADV-01–09, ADV-11, AC-35 | ad6b9f3 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |

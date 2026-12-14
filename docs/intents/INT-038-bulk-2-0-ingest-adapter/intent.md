@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.3 (Bulk API 2.0 ingest), LDS-01 (assignment rule ID for Case and Lead), LDS-05 (records and bytes per job), LDS-08 (column delimiter and line ending), §11.2 (job states), T-09 (no duplicate writes after a timeout)
 - **ADRs touched:** none
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
