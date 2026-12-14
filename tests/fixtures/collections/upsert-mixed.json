@@ -1,0 +1,1 @@
+[{"id":"003000000000011AAA","success":true,"errors":[],"created":true},{"id":"003000000000012AAA","success":true,"errors":[],"created":false},{"success":false,"errors":[{"statusCode":"DUPLICATE_EXTERNAL_ID","message":"Ext_Id__c: more than one record found for external id field: [003000000000013AAA, 003000000000014AAA]","fields":["Ext_Id__c"]}],"created":false}]
