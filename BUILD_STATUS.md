@@ -81,6 +81,6 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 10 | INT-039 Bulk 2.0 query adapter | Done | 2026-12-14 | 7eb3763 |  |
 | 11 | INT-042 Jobs and Errors screens | Done | 2026-12-15 | f8a36a1 |  |
 | 12 | INT-043 Load Advisor screen | Done | 2026-12-15 | ee557ec |  |
-| 13 | INT-044 Quick Load | Not started |  |  | Mockup 10 |
+| 13 | INT-044 Quick Load | In progress |  |  |  |
 | 14 | INT-049 Packaged smoke and headless CLI journey | Not started |  |  | Windows and Mac display runs |
 | 15 | INT-046 MVP acceptance and preview builds | Not started |  |  | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
