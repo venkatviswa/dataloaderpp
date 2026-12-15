@@ -61,3 +61,4 @@ without a run as owing CI.
 | INT-061 | 2026-12-15 | 7274fef | The method cards, step marks, warning cards and the dialogs fitted to each state draw differently under Fusion on Windows and macOS; the monospace font in the details differs per OS |
 | INT-062 | 2026-12-15 | eb23f5d | The status chips, the Connect view's arrows and the drag with a real mouse or trackpad draw and behave differently under Fusion on Windows and macOS; scroll bars there overlay the lists, so the arrow ends may sit closer to the items |
 | INT-063 | 2026-12-15 | cd1718d | The tiles' icons, the quality bar's rounded ends and the washed cells draw differently under Fusion on Windows and macOS; the navigator's painted rows and chips use the platform font metrics |
+| INT-064 | 2026-12-15 | 133239b | The history rows, the state chips and the timeline rail are painted with the platform font metrics; the underlined tabs and the stage chips draw differently under Fusion on Windows and macOS |
