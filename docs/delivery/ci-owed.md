@@ -68,3 +68,4 @@ without a run as owing CI.
 | INT-066 | 2026-12-15 | bf7fdcd | Run 49642813667 on ac8dbea, green on Linux, Windows and macOS |
 | INT-068 | 2026-12-15 | 31ac0a7 |  |
 | INT-069 | 2026-12-15 | 0b1b7ff |  |
+| INT-076 | 2026-12-15 | 812abac |  |
