@@ -97,12 +97,13 @@ def test_title_and_regions_match_mockup_01(window: MainWindow) -> None:
     assert find(window, QLabel, "statusDisk").text() == "Disk encryption: not checked yet"
 
 
-def test_navigation_rail_has_text_labels_and_privacy_is_greyed(window: MainWindow) -> None:
-    labels = [find(window, QToolButton, f"nav_{key}").text() for key, _ in NAV_PAGES]
-    assert [label.split("\n")[0] for label in labels] == RAIL
+def test_navigation_rail_names_every_page_and_privacy_is_greyed(window: MainWindow) -> None:
+    # INT-025: the rail shows icons only; each page's name is its accessible name.
+    names = [find(window, QToolButton, f"nav_{key}").accessibleName() for key, _ in NAV_PAGES]
+    assert [name.split(",")[0] for name in names] == RAIL
     privacy = find(window, QToolButton, "nav_privacy")
     assert privacy.isEnabled() is False
-    assert "V1" in privacy.text()
+    assert "V1" in privacy.toolTip()
     assert "V1" in privacy.accessibleName()
     assert find(window, QToolButton, "nav_home").isChecked()
 

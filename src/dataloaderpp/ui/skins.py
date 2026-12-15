@@ -358,14 +358,15 @@ QToolButton::menu-indicator {{ subcontrol-position: right center; right: {s["s"]
 QToolButton[arrowInText="true"]::menu-indicator {{ image: none; width: 0; }}
 QToolButton[arrowInText="true"] {{ padding-right: {s["m"]}px; }}
 QToolButton[rail="true"] {{
-    color: {t.text}; background: transparent; border: none; border-radius: {field};
-    padding: {s["s"]}px {s["xs"]}px; font-size: {size["small"]}pt;
+    color: {t.text}; background: transparent; border: 2px solid transparent;
+    border-radius: 12px; padding: 0;
+    min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px;
 }}
 QToolButton[rail="true"]:hover {{ background: {t.hover}; }}
 QToolButton[rail="true"]:checked {{
-    color: {t.accent}; background: {t.selected}; font-weight: 600;
-    border-left: 3px solid {t.accent}; border-top-left-radius: 0; border-bottom-left-radius: 0;
+    color: {t.accent}; background: {t.selected}; border: 1px solid {t.accent};
 }}
+QToolButton[rail="true"]:checked:hover {{ background: {t.selected}; }}
 QFrame#railDivider {{ color: {t.border}; background: {t.border}; max-height: 1px; border: none; }}
 QComboBox {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
@@ -382,6 +383,13 @@ QLineEdit {{
     border-radius: {field}; padding: 5px {s["m"]}px;
 }}
 QLineEdit:hover {{ border-color: {t.accent}; }}
+QPlainTextEdit {{
+    color: {t.text}; background: {panel}; border: {width} solid {t.border};
+    border-radius: {field}; padding: {s["xs"]}px;
+    selection-color: {t.accent_text}; selection-background-color: {t.accent};
+}}
+QPlainTextEdit:hover {{ border-color: {t.accent}; }}
+QPlainTextEdit:focus {{ border: 2px solid {t.focus}; }}
 QAbstractItemView {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
     border-radius: {field}; outline: 0;

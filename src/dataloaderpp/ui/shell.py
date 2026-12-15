@@ -9,9 +9,9 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Final, cast
+from typing import Final, cast, override
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -31,7 +31,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -52,6 +51,8 @@ from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegist
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
+from dataloaderpp.ui.query_page import QueryPage
+from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
@@ -70,8 +71,13 @@ NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("settings", "Settings"),
 )
 _DIVIDER_BEFORE: Final = "quick_load"
-#: The rail's width in pixels (mockup 01 draws 84; 88 leaves room for the icons' padding).
-RAIL_WIDTH: Final = 88
+#: The rail's width in pixels: icons only since INT-025 (Venkat, Dec 14: "Yes show the
+#: icons. And make them very elegant"), each page named in its tooltip.
+RAIL_WIDTH: Final = 64
+#: The rail icons' size, and each rail button's square (the stylesheet draws 40 px
+#: inside a 2 px border).
+RAIL_ICON_SIZE: Final = icons.SIZE
+RAIL_BUTTON: Final = 44
 #: The docks' narrowest widths, so Home, Data and Prepare fit 1,440 px with both open.
 DOCK_MIN_WIDTH: Final = 260
 CONTEXT_MIN_WIDTH: Final = 240
@@ -124,6 +130,19 @@ def _card_layout(card: QFrame) -> QVBoxLayout:
     return column
 
 
+class _RailButton(QToolButton):
+    """A rail button that asks for exactly its square, so the style's button margin never
+    makes it look clipped (INT-025)."""
+
+    @override
+    def sizeHint(self) -> QSize:
+        return QSize(RAIL_BUTTON, RAIL_BUTTON)
+
+    @override
+    def minimumSizeHint(self) -> QSize:
+        return QSize(RAIL_BUTTON, RAIL_BUTTON)
+
+
 class MainWindow(QMainWindow):
     """The workbench window. Pass presenters; the window never builds services."""
 
@@ -134,6 +153,7 @@ class MainWindow(QMainWindow):
         *,
         data: DataPresenter | None = None,
         prepare: PreparePresenter | None = None,
+        query: QueryPresenter | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
@@ -141,6 +161,11 @@ class MainWindow(QMainWindow):
         self._data_page: DataPage | None = None
         self._prepare = prepare
         self._prepare_page: PreparePage | None = None
+        self._query = query
+        self._query_page: QueryPage | None = None
+        #: The environment the Query page reads: (id, breadcrumb, production). The page
+        #: connects only when it is shown, so a click in the tree never signs in.
+        self._query_target: tuple[str | None, str, bool] = (None, "", False)
         self._current = "home"
         self._environments = environments or EnvironmentPresenter(
             cast(EnvironmentRegistryPort, presenter.registry)
@@ -245,7 +270,7 @@ class MainWindow(QMainWindow):
                 line = _named(QFrame(), "railDivider")
                 line.setFrameShape(QFrame.Shape.HLine)
                 column.addWidget(line)
-            column.addWidget(self._rail_button(key, text))
+            column.addWidget(self._rail_button(key, text), 0, Qt.AlignmentFlag.AlignHCenter)
         return rail
 
     @staticmethod
@@ -262,20 +287,24 @@ class MainWindow(QMainWindow):
         return scroll
 
     def _rail_button(self, key: str, text: str) -> QToolButton:
-        button = _named(QToolButton(), f"nav_{key}")
+        button = _named(_RailButton(), f"nav_{key}")
         button.setProperty("rail", True)
         button.setCheckable(True)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        # Icons only (INT-025): the page's name is the tooltip and what a screen reader says.
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.setFixedSize(RAIL_BUTTON, RAIL_BUTTON)
         components.set_icon(button, icons.RAIL[key])
+        button.setIconSize(QSize(RAIL_ICON_SIZE, RAIL_ICON_SIZE))
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        button.setText(text)
         if key == "privacy":
-            button.setText(f"{text}\nV1")
             button.setAccessibleName("Privacy, coming in V1")
-            button.setToolTip("The privacy studio arrives in V1.")
+            button.setToolTip("Privacy: the privacy studio arrives in V1.")
             button.setEnabled(False)
         else:
-            button.setText(text)
+            button.setAccessibleName(text)
+            coming = None if key == "query" and self._query is not None else _COMING.get(key)
+            button.setToolTip(f"{text} (arrives in {coming})" if coming else text)
             button.clicked.connect(lambda _checked=False, k=key: self.go(k))
         self._nav.addButton(button)
         return button
@@ -301,6 +330,8 @@ class MainWindow(QMainWindow):
                 page = self._build_data_page()
             elif key == "prepare" and self._prepare is not None:
                 page = self._build_prepare_page(self._prepare)
+            elif key == "query" and self._query is not None:
+                page = self._build_query_page(self._query)
             else:
                 page = self._placeholder(key, text)
             page.setObjectName(f"page_{key}")
@@ -333,6 +364,28 @@ class MainWindow(QMainWindow):
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(page)
         return holder
+
+    def _build_query_page(self, presenter: QueryPresenter) -> QWidget:
+        page = QueryPage(presenter)
+        page.datasetOpened.connect(self._query_dataset_opened)
+        self._query_page = page
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
+
+    def _query_dataset_opened(self, _artifact_id: str) -> None:
+        p = self._presenter
+        if self._data_page is not None:
+            self._data_page.reload(p.open_workspace_id, p.open_workspace_scope)
+        self.statusBar().showMessage("Query result kept as a table. It's on the Data page.", 8000)
+
+    def _sync_query(self) -> None:
+        page = self._query_page
+        if page is None:
+            return
+        environment_id, label, production = self._query_target
+        page.set_environment(environment_id, label, production=production)
 
     def _prepare_requested(self, action: str, artifact_id: str, column: str) -> None:
         """Open in Prepare, Add fix step and Exclude column from the Data page."""
@@ -525,6 +578,8 @@ class MainWindow(QMainWindow):
             button.setChecked(button.objectName() == f"nav_{key}")
         if key == "profile" and self._data_page is not None:
             self._data_page.focus_profile()
+        if key == "query":
+            self._sync_query()
 
     def refresh(self) -> None:
         """Show what the presenter holds now."""
@@ -542,6 +597,8 @@ class MainWindow(QMainWindow):
             self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._prepare_page is not None:
             self._prepare_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._query_page is not None:
+            self._query_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -646,6 +703,16 @@ class MainWindow(QMainWindow):
             return
         self._presenter.set_location(*envs.location(node_kind, node_id))
         self._node = (node_kind, node_id)
+        if node_kind is NodeKind.ENVIRONMENT and node_id is not None:
+            self._query_target = (
+                node_id,
+                envs.breadcrumb(node_kind, node_id),
+                envs.is_production(node_id),
+            )
+        else:
+            self._query_target = (None, "", False)
+        if self._current == "query":
+            self._sync_query()
         self._show_node()
         self.refresh()
 
@@ -783,5 +850,7 @@ class MainWindow(QMainWindow):
         self._presenter.save_window(
             bytes(self.saveGeometry().data()), bytes(self.saveState().data())
         )
+        if self._query_page is not None:
+            self._query_page.shutdown()
         self._presenter.shutdown()
         super().closeEvent(event)

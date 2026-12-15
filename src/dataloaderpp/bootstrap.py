@@ -31,6 +31,7 @@ from dataloaderpp.connectors.salesforce.auth.pkce_session import PkceSessionOpen
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
 from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
+from dataloaderpp.connectors.salesforce.soql import RestSoqlReader
 from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
 from dataloaderpp.core.bindings import (
     BrowserSettings,
@@ -42,6 +43,7 @@ from dataloaderpp.core.bindings import (
 )
 from dataloaderpp.core.redaction import Redactor
 from dataloaderpp.core.schema import SchemaKey
+from dataloaderpp.core.soql import SoqlReader
 from dataloaderpp.core.xref import ReferenceReader
 from dataloaderpp.infrastructure.locations import data_dir, schema_cache_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
@@ -302,18 +304,19 @@ class ConnectedReads:
     references: ReferenceReader
     identity: OrgIdentity
     binding: EnvironmentBinding
+    soql: SoqlReader
 
 
-@contextmanager
-def connected_reads(
+def open_connected_reads(
     environ: Mapping[str, str] | None,
     environment_id: str,
     *,
     redactor: Redactor | None = None,
-) -> Iterator[ConnectedReads]:
+) -> ConnectedReads:
     """Sign in with the environment's one profile, check the org and user against its
-    binding, then yield the read services at the binding's API version. A mismatch raises
-    before any request is made; an unbound environment is refused."""
+    binding, then return the read services at the binding's API version. A mismatch raises
+    before any request is made; an unbound environment is refused. The window keeps the
+    result for as long as it shows the environment (INT-025)."""
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         signin = _signin(store, env, redactor, None)
@@ -330,7 +333,7 @@ def connected_reads(
         api_version=version,
         user_id=identity.user_id,
     )
-    yield ConnectedReads(
+    return ConnectedReads(
         schema=SchemaService(
             DescribeClient(http, version), FileSchemaCache(schema_cache_dir(env)), key
         ),
@@ -338,4 +341,16 @@ def connected_reads(
         references=reference_reader(http, version),
         identity=identity,
         binding=binding,
+        soql=RestSoqlReader(http, version),
     )
+
+
+@contextmanager
+def connected_reads(
+    environ: Mapping[str, str] | None,
+    environment_id: str,
+    *,
+    redactor: Redactor | None = None,
+) -> Iterator[ConnectedReads]:
+    """``open_connected_reads`` for one command (INT-032)."""
+    yield open_connected_reads(environ, environment_id, redactor=redactor)

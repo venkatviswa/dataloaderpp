@@ -10,16 +10,23 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import PackageNotFoundError, version
 
 from PySide6.QtWidgets import QApplication
 
-from dataloaderpp.bootstrap import build_cli_services, offline_services
+from dataloaderpp.application.soql import SoqlWorkbench
+from dataloaderpp.bootstrap import (
+    OfflineServices,
+    build_cli_services,
+    offline_services,
+    open_connected_reads,
+)
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
+from dataloaderpp.ui.query_view import QueryPresenter, QuerySession
 from dataloaderpp.ui.shell import MainWindow
 
 #: The notice from the last start, if the preferences file had to be set aside.
@@ -31,6 +38,28 @@ def _version() -> str:
         return version("dataloaderpp")
     except PackageNotFoundError:
         return "unknown"
+
+
+def query_connector(
+    environ: Mapping[str, str], services: OfflineServices
+) -> Callable[[str], QuerySession]:
+    """The Query page's port (INT-025): the environment's saved sign-in (from
+    ``dlpp login``), checked against its binding, over a read-only SOQL workbench."""
+
+    def connect(environment_id: str) -> QuerySession:
+        reads = open_connected_reads(environ, environment_id)
+        org_id = reads.identity.org_id
+        bench = SoqlWorkbench(
+            reads.soql,
+            services.workspaces,
+            services.imports,
+            services.exports,
+            org_id=org_id,
+            api_version=reads.binding.api_version,
+        )
+        return QuerySession(workbench=bench, schema=reads.schema, org_id=org_id)
+
+    return connect
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -69,6 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             EnvironmentPresenter(registry),
             data=DataPresenter(services.previews, services.profiles),
             prepare=PreparePresenter(services.previews, services.recipes),
+            query=QueryPresenter(query_connector(environ, services)),
         )
         window.refresh()
         if loaded.notice:

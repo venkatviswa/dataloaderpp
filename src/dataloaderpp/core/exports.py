@@ -18,6 +18,7 @@ from pydantic import AwareDatetime, Field
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Classification, Count, EntityId, Sha256, _Contract
+from dataloaderpp.core.soql import QuerySource
 
 UTC_NOTE: Final = "Date-time values are UTC."
 _NAME = Annotated[str, Field(min_length=1, max_length=255)]
@@ -67,6 +68,8 @@ class ExportManifest(_Contract):
     datetime_note: Literal["Date-time values are UTC."] = UTC_NOTE
     warnings: tuple[ExportWarning, ...] = (ExportWarning.UNMASKED,)
     created_at: AwareDatetime
+    #: Where the table came from, for a SOQL workbench export (INT-025); left out otherwise.
+    source: QuerySource | None = None
 
 
 class ExportRecord(_Contract):

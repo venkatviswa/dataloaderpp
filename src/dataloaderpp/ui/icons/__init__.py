@@ -73,6 +73,9 @@ RAIL: Final[dict[str, str]] = {
 
 #: The pixel size icons are drawn at; buttons show them at 16, the rail at 20.
 SIZE: Final = 20
+#: The rail's lighter line (INT-025): Lucide draws at 2; 1.75 reads finer at 20 px.
+RAIL_STROKE: Final = 1.75
+_STROKE: Final = 'stroke-width="2"'
 
 
 @cache
@@ -82,12 +85,16 @@ def _source(name: str) -> str:
     return (files(__name__) / f"{name}.svg").read_text(encoding="utf-8")
 
 
-def svg_bytes(name: str, color: str) -> bytes:
-    """The icon's SVG with ``currentColor`` replaced by ``color`` (``#rrggbb``)."""
-    return _source(name).replace("currentColor", color).encode("utf-8")
+def svg_bytes(name: str, color: str, *, stroke: float | None = None) -> bytes:
+    """The icon's SVG with ``currentColor`` replaced by ``color`` (``#rrggbb``) and, when
+    given, the line width replaced by ``stroke``."""
+    text = _source(name).replace("currentColor", color)
+    if stroke is not None:
+        text = text.replace(_STROKE, f'stroke-width="{stroke:g}"')
+    return text.encode("utf-8")
 
 
-def _pixmap(name: str, color: str, size: int) -> QPixmap:
+def _pixmap(name: str, color: str, size: int, stroke: float | None = None) -> QPixmap:
     ratio = 1.0
     screen = QGuiApplication.primaryScreen()
     if screen is not None:
@@ -95,7 +102,7 @@ def _pixmap(name: str, color: str, size: int) -> QPixmap:
     pixels = round(size * ratio)
     image = QImage(pixels, pixels, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.transparent)
-    renderer = QSvgRenderer(QByteArray(svg_bytes(name, color)))
+    renderer = QSvgRenderer(QByteArray(svg_bytes(name, color, stroke=stroke)))
     painter = QPainter(image)
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -113,16 +120,24 @@ def icon(
     *,
     checked: str | None = None,
     disabled: str | None = None,
+    hover: str | None = None,
     size: int = SIZE,
+    stroke: float | None = None,
 ) -> QIcon:
-    """The icon in ``color``; ``checked`` colors it when its button is checked and
-    ``disabled`` when its button is disabled."""
+    """The icon in ``color``; ``checked`` colors it when its button is checked,
+    ``hover`` while the pointer is over it and ``disabled`` when its button is disabled.
+    ``stroke`` draws a lighter or heavier line than the bundled 2."""
     made = QIcon()
-    made.addPixmap(_pixmap(name, color, size), QIcon.Mode.Normal, QIcon.State.Off)
-    made.addPixmap(_pixmap(name, checked or color, size), QIcon.Mode.Normal, QIcon.State.On)
-    made.addPixmap(_pixmap(name, color, size), QIcon.Mode.Active, QIcon.State.Off)
-    made.addPixmap(_pixmap(name, checked or color, size), QIcon.Mode.Active, QIcon.State.On)
+    on = checked or color
+
+    def add(tint: str, mode: QIcon.Mode, state: QIcon.State) -> None:
+        made.addPixmap(_pixmap(name, tint, size, stroke), mode, state)
+
+    add(color, QIcon.Mode.Normal, QIcon.State.Off)
+    add(on, QIcon.Mode.Normal, QIcon.State.On)
+    add(hover or color, QIcon.Mode.Active, QIcon.State.Off)
+    add(on, QIcon.Mode.Active, QIcon.State.On)
     if disabled is not None:
         for state in (QIcon.State.Off, QIcon.State.On):
-            made.addPixmap(_pixmap(name, disabled, size), QIcon.Mode.Disabled, state)
+            add(disabled, QIcon.Mode.Disabled, state)
     return made

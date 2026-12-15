@@ -31,6 +31,7 @@ from dataloaderpp.core.exports import (
 from dataloaderpp.core.models import new_id
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.soql import QuerySource
 from dataloaderpp.engines.export import export_table
 
 MANIFEST_SUFFIX: Final = ".manifest.json"
@@ -77,6 +78,7 @@ class ExportService:
         *,
         active_client: str | None,
         overwrite: bool = False,
+        source: QuerySource | None = None,
     ) -> ExportRun:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
@@ -94,10 +96,10 @@ class ExportService:
         target = Path(path).absolute()
         export_id = new_id("exp")
         with self._store.database(workspace.folder):
-            source = self._workspaces.artifact_path(
+            table_path = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
             )
-            result = export_table(source, target, fmt, overwrite=overwrite)
+            result = export_table(table_path, target, fmt, overwrite=overwrite)
         manifest = parse_contract(
             ExportManifest,
             {
@@ -111,12 +113,15 @@ class ExportService:
                 "columns": result.columns,
                 "columns_excluded": result.columns_excluded,
                 "created_at": self._now(),
+                "source": source,
             },
         )
         manifest_path = target.with_name(f"{target.name}{MANIFEST_SUFFIX}")
         partial = manifest_path.with_name(f".{manifest_path.name}.dlpp-partial")
         try:
-            partial.write_text(manifest.model_dump_json(indent=2) + "\n", encoding="utf-8")
+            partial.write_text(
+                manifest.model_dump_json(indent=2, exclude_none=True) + "\n", encoding="utf-8"
+            )
             partial.replace(manifest_path)
         finally:
             partial.unlink(missing_ok=True)

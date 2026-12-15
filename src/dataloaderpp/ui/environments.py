@@ -342,6 +342,12 @@ class EnvironmentPresenter:
         _, family, env = self._environment_chain(node_id)
         return family.display_name, env.alias
 
+    def is_production(self, environment_id: str) -> bool:
+        """Whether the environment is saved as production (the Query page says so, INT-025)."""
+        return self._registry.get_environment(environment_id).expected_type is (
+            ExpectedType.PRODUCTION
+        )
+
     def breadcrumb(self, kind: NodeKind, node_id: str | None) -> str:
         if node_id is None or kind is NodeKind.UNASSIGNED:
             return UNASSIGNED

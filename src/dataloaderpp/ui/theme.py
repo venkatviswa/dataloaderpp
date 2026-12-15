@@ -82,12 +82,27 @@ def recolor(root: QWidget, skin: Skin) -> None:
     for item in [root, *root.findChildren(QWidget)]:
         name = item.property(ICON_PROPERTY)
         if isinstance(name, str) and isinstance(item, QAbstractButton):
-            rail = bool(item.property("rail"))
-            primary = bool(item.property("primary"))
-            color = t.accent_text if primary else t.text
-            size = icons.SIZE if rail else BUTTON_ICON
-            item.setIcon(icons.icon(name, color, checked=t.accent, disabled=t.disabled, size=size))
-            item.setIconSize(QSize(size, size))
+            if item.property("rail"):
+                # INT-025: the rail's icons rest in the muted tone, darken on hover and
+                # take the accent when their page is shown, with the lighter line.
+                item.setIcon(
+                    icons.icon(
+                        name,
+                        t.muted,
+                        checked=t.accent,
+                        hover=t.text,
+                        disabled=t.disabled,
+                        size=icons.SIZE,
+                        stroke=icons.RAIL_STROKE,
+                    )
+                )
+                item.setIconSize(QSize(icons.SIZE, icons.SIZE))
+            else:
+                color = t.accent_text if item.property("primary") else t.text
+                item.setIcon(
+                    icons.icon(name, color, checked=t.accent, disabled=t.disabled, size=BUTTON_ICON)
+                )
+                item.setIconSize(QSize(BUTTON_ICON, BUTTON_ICON))
         if isinstance(item, QAbstractItemView):
             delegate = item.itemDelegate()
             if isinstance(delegate, RowDelegate):
