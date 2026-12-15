@@ -299,7 +299,7 @@ def card_muted(skin: Skin) -> str:
 
 
 #: The tones a chip can take (INT-058) and how strongly each tints its chip.
-CHIP_TONES: Final = ("info", "success", "danger", "neutral")
+CHIP_TONES: Final = ("info", "success", "warning", "danger", "neutral")
 CHIP_TINT_ALPHA: Final = 30
 
 
@@ -307,7 +307,12 @@ def chip_colors(skin: Skin, tone: str) -> tuple[str, str]:
     """A chip's text and background: a wash of the tone's color over the panel, and the
     tone's color moved toward the text color only as far as it takes to keep 4.5:1."""
     t = skin.tokens
-    base = {"info": t.accent, "success": t.success, "danger": t.danger}.get(tone, t.muted)
+    # High contrast keeps its warning token for text on its yellow, so its chip takes the
+    # yellow itself (INT-062).
+    warning = t.warning_bg if skin.id is SkinId.HIGH_CONTRAST else t.warning
+    base = {"info": t.accent, "success": t.success, "warning": warning, "danger": t.danger}.get(
+        tone, t.muted
+    )
     background = blend(base, CHIP_TINT_ALPHA, blend(t.panel, t.panel_alpha, t.window))
     for alpha in range(0, 256, 8):
         color = blend(t.text, alpha, base)

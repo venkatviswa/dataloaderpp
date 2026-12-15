@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPlainTextEdit,
     QPushButton,
+    QTabBar,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -54,6 +55,8 @@ from dataloaderpp.core.registry import Environment  # noqa: E402
 from dataloaderpp.ui.connect_view import Method  # noqa: E402
 from dataloaderpp.ui.data_page import DataPage  # noqa: E402
 from dataloaderpp.ui.data_view import DataPresenter  # noqa: E402
+from dataloaderpp.ui.mapping_page import MappingPage  # noqa: E402
+from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
 from dataloaderpp.ui.prepare_view import PreparePresenter  # noqa: E402
 from dataloaderpp.ui.presenter import ShellPresenter  # noqa: E402
@@ -566,6 +569,124 @@ def render_query(
     return written
 
 
+_MAP_COLUMNS = (
+    "Legacy Key",
+    "Account Name",
+    "Parent Key",
+    "Tier",
+    "Annual Revenue",
+    "Rating Score",
+    "Owner Email",
+    "Fax",
+    "Created",
+)
+
+
+def _map_csv() -> bytes:
+    rows = [
+        f"NW-{i:04d},Account {i},NW-{i // 10:04d},Gold,{i * 1000},{i % 10},"
+        f"owner{i % 4}@example.com,,2024-0{i % 9 + 1}-1{i % 9}"
+        for i in range(1, 121)
+    ]
+    return (",".join(_MAP_COLUMNS) + "\n" + "\n".join(rows) + "\n").encode()
+
+
+def render_map(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``map-<skin>-<width>x<height>.png`` for each skin and size (INT-062): a
+    synthetic 9-column accounts table mapped to the test suite's Account describe, after
+    Auto-suggest, with the key and one suggestion kept, a lookup chosen and a suggestion
+    picked in the inspector."""
+    from tests.unit.test_mapping_view import Schema
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        workspace = services.workspaces.create(client.id, "Q4 migration").workspace
+        source = Path(tmp) / "accounts.csv"
+        source.write_bytes(_map_csv())
+        services.imports.import_csv(workspace.id, source, CsvOptions(), active_client=client.id)
+        session = TargetSession(schema=Schema())
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            presenter = MappingPresenter(
+                services.mappings, services.previews, lambda _env, _sign_in: session
+            )
+            window = MainWindow(shell, mapping=presenter)
+            window.show()
+            window.go("map")
+            page = window.findChild(MappingPage)
+            assert page is not None  # noqa: S101
+            page.show_workspace(workspace.id, client.id)
+            page.set_environment("env_uat", "Acme Synthetic / Sales / UAT")
+            tables = presenter.tables()
+            page.choose_table(tables[0][0])
+            presenter.set_object("Account", "upsert")
+            presenter.set_external_id("Legacy_Key__c")
+            presenter.auto_suggest()
+            presenter.accept("Legacy Key")
+            presenter.accept("Annual Revenue")
+            presenter.set_target("Parent Key", "ParentId")
+            presenter.link("Account Name", "Name")
+            presenter.link("Tier", "Type")
+            page.refresh()
+            canvas = page.canvas
+            canvas.linkPicked.emit("Tier", "Type")
+            canvas.lane.picked.emit("Tier", "Type")
+
+            def settle(width: int, height: int, window: MainWindow = window) -> None:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+
+            for width, height in sizes:
+                settle(width, height)
+                target = out / f"map-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            width, height = sizes[len(sizes) // 2]
+            settle(width, height)
+            tabs = page.findChild(QTabBar, "mapViewTabs")
+            assert tabs is not None  # noqa: S101
+            tabs.setCurrentIndex(1)
+            settle(width, height)
+            target = out / f"map-grid-{skin}-{width}x{height}.png"
+            window.grab().save(str(target))
+            written.append(target)
+            tabs.setCurrentIndex(0)
+            canvas.field_search.setText("type")
+            settle(width, height)
+            field = canvas.item(canvas.fields, "Sub_Type__c")
+            source = canvas.item(canvas.sources, "Tier")
+            if field is not None and source is not None:
+                port = canvas.fields.viewport()
+                spot = port.mapToGlobal(canvas.fields.visualItemRect(field).center())
+                canvas.drag_move("Tier", spot)
+                settle(width, height)
+                target = out / f"map-drag-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
     stop = time.monotonic() + seconds
     while not done() and time.monotonic() < stop:
@@ -708,12 +829,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--connect", action="store_true", help="Only the Connect and Rebind dialogs."
     )
+    parser.add_argument("--map", action="store_true", help="Only the Map page, at each size.")
     parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare and --query."
+            "--prepare, --query and --map."
         ),
     )
     args = parser.parse_args(argv)
@@ -731,6 +853,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_prepare(args.out, skins, sizes)
     elif args.query:
         written = render_query(args.out, skins, sizes)
+    elif args.map:
+        written = render_map(args.out, skins, sizes)
     elif args.connect:
         written = render_connect(args.out, skins)
     else:

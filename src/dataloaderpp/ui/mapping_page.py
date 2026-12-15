@@ -1,27 +1,36 @@
-"""The Map page (INT-031), laid out as the approved mockup 06.
+"""The Map page (INT-031), re-laid as a mapping studio by INT-062 (mockup 06 in the Dec 15
+visual standard, with the outside review's Mapping notes).
 
-Top, the table and target (object, operation, upsert key) with Open, Import .sdl or Excel,
-Auto-suggest and Save. Middle, the grid: one row per source column with its target field,
-how the match was made, the confidence and a note. Right, the selected row's target field
-facts, a picker to change it and the mapping's checks. Widgets show only what the
+Top, the title row: the mark, Map and the target line, with Open saved mapping, Import .sdl
+or Excel and Save (the one primary). Under it, the target card: the table, the object, the
+operation and the upsert key on one line. Then the columns card (Auto-suggest, the completion
+summary, and two views: Connect, where a column is dragged onto a field and each link is an
+arrow (``MapCanvas``), and Grid, one row per link with its Salesforce field, the confidence
+and a status chip painted by ``MapDelegate``) beside the inspector, which shows the picked
+link's kind, the field's facts and the mapping's checks. A column can fill several fields. Widgets show only what the
 ``MappingPresenter`` holds and pass clicks to it (GUI-01). Everything here reads the
 workspace and the metadata cache, so nothing runs on a worker or touches the network.
 """
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, override
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QCompleter,
     QFileDialog,
+    QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QSplitter,
+    QStackedWidget,
+    QStyleOptionViewItem,
+    QTabBar,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -30,17 +39,40 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.mapping import Readiness
-from dataloaderpp.ui import components
-from dataloaderpp.ui.mapping_view import NOT_MAPPED, OPERATIONS, REVIEW_NOTE, MappingPresenter
-from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui import components, icons
+from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.mapping_canvas import Link, MapCanvas
+from dataloaderpp.ui.mapping_view import (
+    NOT_MAPPED,
+    OPERATIONS,
+    REVIEW_NOTE,
+    STATUS_TONES,
+    MappingPresenter,
+    confidence_words,
+)
+from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
 
-HEADERS: Final = ("Source column", "Target field", "Match", "Confidence", "Note")
+HEADERS: Final = ("Source column", "Salesforce field", "Confidence", "Status")
+#: The status cell's chip tone (``mapping_view.STATUS_TONES``).
+TONE_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 41
+#: A cell drawn in the secondary color: a column that is not mapped.
+MUTED_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 42
+_TARGET_COLUMN: Final = 1
+_INSPECTOR_WIDTH: Final = 300
 _READINESS_WORDS: Final = {
-    Readiness.PASS_LOCAL: "✓ The mapping passes its checks.",
-    Readiness.WARNING: "⚠ The mapping has warnings.",
-    Readiness.UNKNOWN: "? Some checks need the object's metadata.",
-    Readiness.BLOCKED: "✗ The mapping can't be used yet.",
+    Readiness.PASS_LOCAL: "The mapping passes its checks.",
+    Readiness.WARNING: "The mapping has warnings.",
+    Readiness.UNKNOWN: "Some checks need the object's metadata.",
+    Readiness.BLOCKED: "The mapping can't be used yet.",
 }
+_READINESS_ICONS: Final = {
+    Readiness.PASS_LOCAL: "circle-check",
+    Readiness.WARNING: "triangle-alert",
+    Readiness.UNKNOWN: "circle-help",
+    Readiness.BLOCKED: "x",
+}
+
+type _Index = QModelIndex | QPersistentModelIndex
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -71,6 +103,88 @@ def _combo(name: str, accessible: str) -> QComboBox:
     return box
 
 
+def _icon_label(name: str, icon: str, *, mark: bool = False) -> QLabel:
+    """A picture, not a control: the theme paints it in the accent (a page mark) or muted."""
+    made = components.named(QLabel(), name)
+    made.setProperty("pageMark" if mark else "inlineIcon", True)
+    made.setProperty(components.ICON_PROPERTY, icon)
+    side = 40 if mark else 18
+    made.setFixedSize(side, side)
+    made.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return made
+
+
+def _repolish(widget: QWidget) -> None:
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+class MapDelegate(components.RowDelegate):
+    """The grid's cells (INT-062): the shared row look, an arrow before the Salesforce
+    field, a column that is not mapped in the secondary color, and the status as a chip."""
+
+    def __init__(self, view: QAbstractItemView) -> None:
+        super().__init__(view)
+        self._skin: Skin = SKINS[SkinId.STANDARD]
+        self._arrow = QIcon()
+        self.set_skin(self._skin)
+
+    def set_skin(self, skin: Skin) -> None:
+        self._skin = skin
+        self.set_accent(skin.tokens.accent)
+        self._arrow = icons.icon("arrow-right", skin.tokens.muted, size=14)
+
+    def skin(self) -> Skin:
+        return self._skin
+
+    @override
+    def initStyleOption(self, option: QStyleOptionViewItem, index: _Index) -> None:
+        super().initStyleOption(option, index)
+        if index.data(MUTED_ROLE):
+            option.palette.setColor(QPalette.ColorRole.Text, QColor(self._skin.tokens.muted))
+        if index.column() == _TARGET_COLUMN:
+            option.icon = self._arrow
+            option.decorationSize = QSize(14, 14)
+            option.features |= QStyleOptionViewItem.ViewItemFeature.HasDecoration
+        if index.data(TONE_ROLE):
+            option.text = ""
+
+    @override
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: _Index) -> None:
+        super().paint(painter, option, index)
+        tone = index.data(TONE_ROLE)
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        if not tone or not text:
+            return
+        fg, bg = chip_colors(self._skin, str(tone))
+        metrics = option.fontMetrics
+        width = metrics.horizontalAdvance(str(text)) + 16
+        height = min(22, option.rect.height() - 6)
+        chip = QRect(
+            option.rect.x() + SPACING["s"],
+            option.rect.y() + (option.rect.height() - height) // 2,
+            min(width, option.rect.width() - SPACING["s"] * 2),
+            height,
+        )
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(bg))
+        painter.drawRoundedRect(chip, 6, 6)
+        painter.setPen(QColor(fg))
+        painter.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), str(text))
+        painter.restore()
+
+    @override
+    def sizeHint(self, option: QStyleOptionViewItem, index: _Index) -> QSize:
+        hint = super().sizeHint(option, index)
+        if index.data(TONE_ROLE):
+            text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+            hint.setWidth(max(hint.width(), option.fontMetrics.horizontalAdvance(text) + 40))
+        return hint
+
+
 class MappingPage(QWidget):
     """The mapping editor over a ``MappingPresenter``."""
 
@@ -84,6 +198,9 @@ class MappingPage(QWidget):
         self.setObjectName("mappingPage")
         self._presenter = presenter
         self._filling = False
+        self._skin: Skin = SKINS[SkinId.STANDARD]
+        #: The picked link: a column and its field (None for a column not mapped).
+        self._picked: tuple[str, str | None] | None = None
         self._build()
         self.refresh()
 
@@ -93,26 +210,55 @@ class MappingPage(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACING["m"])
-        column.addWidget(components.label("Map", "mapTitle", "title"))
+        column.addWidget(self._build_title())
         column.addWidget(self._build_header())
-        self._banner = _label("", "mapBanner", "muted")
-        column.addWidget(self._banner)
         splitter = components.named(QSplitter(Qt.Orientation.Horizontal), "mapSplitter")
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._build_grid())
-        splitter.addWidget(self._build_details())
+        splitter.addWidget(self._build_inspector())
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
-        splitter.setSizes([820, 320])
+        splitter.setSizes([840, _INSPECTOR_WIDTH])
         column.addWidget(splitter, 1)
         self._status = _label("", "mapStatus", "small")
         column.addWidget(self._status)
 
+    def _build_title(self) -> QWidget:
+        """The title row (INT-062): the mark, Map and the target line, then the page's
+        actions with Save as the one primary."""
+        row_widget = components.named(QWidget(), "mapTitleRow")
+        row = QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(SPACING["m"])
+        mark = _icon_label("mapMark", "arrow-left-right", mark=True)
+        mark.setAccessibleName("Map")
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(components.label("Map", "mapTitle", "pageTitle"))
+        self._banner = _label("", "mapBanner", "muted")
+        names.addWidget(self._banner)
+        row.addLayout(names, 1)
+        self._saved = _combo("mapSaved", "Open a saved mapping")
+        self._saved.setPlaceholderText("Open saved mapping")
+        self._saved.setMinimumContentsLength(18)
+        self._saved.activated.connect(self._open_saved)
+        self._import = components.button("Import .sdl or Excel", "mapImport", icon="upload")
+        self._import.setToolTip(
+            "Reads a Data Loader .sdl file or a mapping sheet; nothing is saved."
+        )
+        self._import.clicked.connect(self._import_clicked)
+        self._save = components.button("Save mapping v1", "mapSave", primary=True, icon="save")
+        self._save.clicked.connect(self._save_clicked)
+        for widget in (self._saved, self._import, self._save):
+            row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        return row_widget
+
     def _build_header(self) -> QWidget:
         panel = components.card("mapHeader", "Table and target")
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
-        top = QHBoxLayout()
+        top = QHBoxLayout(panel)
+        top.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        top.setSpacing(SPACING["s"])
         self._table = _combo("mapTable", "Table to map")
         self._table.setMinimumContentsLength(16)
         self._table.activated.connect(self._table_chosen)
@@ -127,81 +273,126 @@ class MappingPage(QWidget):
         self._object.setMinimumContentsLength(12)
         self._external.setMinimumContentsLength(12)
         self._external.activated.connect(self._external_chosen)
+        arrow = _icon_label("mapArrow", "arrow-right")
+        arrow.setToolTip("Maps into")
         top.addWidget(self._table, 2)
-        top.addWidget(components.label("→", "mapArrow", "muted"))
+        top.addWidget(arrow)
         top.addWidget(self._object, 2)
         top.addWidget(self._operation, 1)
         top.addWidget(components.label("on", "mapOn", "muted"))
         top.addWidget(self._external, 2)
-        layout.addLayout(top)
-        actions = QHBoxLayout()
-        self._saved = _combo("mapSaved", "Open a saved mapping")
-        self._saved.setPlaceholderText("Open saved mapping")
-        self._saved.activated.connect(self._open_saved)
-        self._import = components.button("Import .sdl or Excel", "mapImport", icon="upload")
-        self._import.setToolTip(
-            "Reads a Data Loader .sdl file or a mapping sheet; nothing is saved."
-        )
-        self._import.clicked.connect(self._import_clicked)
-        self._suggest = components.button("Auto-suggest", "mapSuggest", icon="wand-sparkles")
-        self._suggest.setToolTip("Proposes a field for each column not mapped yet.")
-        self._suggest.clicked.connect(self._suggest_clicked)
-        self._save = components.button("Save mapping v1", "mapSave", primary=True)
-        self._save.clicked.connect(self._save_clicked)
-        actions.addWidget(self._saved, 1)
-        actions.addStretch(1)
-        for widget in (self._import, self._suggest, self._save):
-            actions.addWidget(widget)
-        layout.addLayout(actions)
         return panel
 
     def _build_grid(self) -> QWidget:
         panel = components.card("mapGridCard", "Columns")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        layout.setSpacing(SPACING["s"])
+        top = QHBoxLayout()
+        top.addWidget(components.label("Columns", "mapGridTitle", "panel"))
+        top.addStretch(1)
+        self._suggest = components.button("Auto-suggest", "mapSuggest", icon="wand-sparkles")
+        self._suggest.setToolTip("Proposes a field for each column not mapped yet.")
+        self._suggest.clicked.connect(self._suggest_clicked)
+        top.addWidget(self._suggest)
+        layout.addLayout(top)
         self._chips = _label("", "mapChips", "muted")
+        self._chips.setAccessibleName("Mapping summary")
         layout.addWidget(self._chips)
+        self._views = components.named(QTabBar(), "mapViewTabs", "Map view")
+        self._views.setDocumentMode(True)
+        self._views.setProperty("underline", True)
+        self._views.setDrawBase(False)
+        self._views.addTab("Connect")
+        self._views.addTab("Grid")
+        self._views.setTabToolTip(0, "Drag a column onto a field to draw a link.")
+        self._views.setTabToolTip(1, "One row per link, with its confidence and status.")
+        layout.addWidget(self._views, 0, Qt.AlignmentFlag.AlignLeft)
+        self._stack = components.named(QStackedWidget(), "mapViews")
+        self._canvas = MapCanvas()
+        self._canvas.linkRequested.connect(self._link_requested)
+        self._canvas.removeRequested.connect(self._unlink_requested)
+        self._canvas.linkPicked.connect(lambda s, f: self._pick(s, f))
+        self._canvas.sourcePicked.connect(self._source_picked)
+        self._stack.addWidget(self._canvas)
+        self._views.currentChanged.connect(self._stack.setCurrentIndex)
         self._grid = components.named(QTableWidget(0, len(HEADERS)), "mapGrid", "Mapping")
         self._grid.setHorizontalHeaderLabels(list(HEADERS))
         self._grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         components.style_table(self._grid)
+        self._delegate = MapDelegate(self._grid)
+        self._grid.setItemDelegate(self._delegate)
         header = self._grid.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(True)
-        self._grid.verticalHeader().setVisible(False)
+        header.setSectionResizeMode(_TARGET_COLUMN, QHeaderView.ResizeMode.Stretch)
+        header.setStretchLastSection(False)
         self._grid.itemSelectionChanged.connect(self._row_selected)
         components.attach_empty_state(
             self._grid, "No table chosen", "Pick a table above to list its columns."
         )
-        layout.addWidget(self._grid, 1)
+        self._stack.addWidget(self._grid)
+        layout.addWidget(self._stack, 1)
         layout.addWidget(_label(REVIEW_NOTE, "mapReviewNote", "small"))
         return panel
 
-    def _build_details(self) -> QWidget:
-        panel = components.card("mapDetails", "Target field")
+    def _build_inspector(self) -> QWidget:
+        panel = components.card("mapInspector", "Selected column")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        layout.setSpacing(SPACING["s"])
+        self._kind_chip = components.label("", "mapInspectorChip")
+        self._kind_chip.setVisible(False)
+        layout.addWidget(self._kind_chip, 0, Qt.AlignmentFlag.AlignLeft)
         self._fact_title = components.label("Details", "mapFactTitle", "heading")
+        self._fact_title.setWordWrap(True)
         layout.addWidget(self._fact_title)
-        self._facts = _label("Pick a row to see its target field.", "mapFacts", "muted")
-        layout.addWidget(self._facts)
+        self._route = _label("Pick a row to see its target field.", "mapRoute", "muted")
+        layout.addWidget(self._route)
+        self._matched = _label("", "mapMatched", "small")
+        self._matched.setVisible(False)
+        layout.addWidget(self._matched)
         layout.addWidget(components.label("Map this column to", "mapTargetLabel"))
         self._target = _searchable(
             _combo("mapTarget", "Target field for the selected column"), "Field"
         )
+        self._target.setMinimumContentsLength(10)
         self._target.activated.connect(lambda _i: self._target_field_chosen())
         layout.addWidget(self._target)
         self._accept = components.button("Keep this suggestion", "mapAccept", flat=True)
         self._accept.clicked.connect(self._accept_clicked)
         layout.addWidget(self._accept, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(components.label("Checks", "mapChecksTitle", "heading"))
+        self._kind = _label("", "mapKind")
+        layout.addWidget(self._kind)
+        facts_host = components.named(QWidget(), "mapFactsForm", "Field facts")
+        self._facts = QFormLayout(facts_host)
+        self._facts.setContentsMargins(0, SPACING["xs"], 0, 0)
+        self._facts.setHorizontalSpacing(SPACING["m"])
+        self._facts.setVerticalSpacing(SPACING["xs"])
+        layout.addWidget(facts_host)
+        checks = QHBoxLayout()
+        checks.setSpacing(SPACING["s"])
+        self._checks_mark = _icon_label("mapChecksMark", "circle-help")
+        checks.addWidget(self._checks_mark)
+        checks.addWidget(components.label("Checks", "mapChecksTitle", "heading"), 1)
+        layout.addSpacing(SPACING["s"])
+        layout.addLayout(checks)
         self._checks = _label("", "mapChecks")
         layout.addWidget(self._checks)
         layout.addStretch(1)
-        panel.setMinimumWidth(260)
+        panel.setMinimumWidth(_INSPECTOR_WIDTH - 20)
+        panel.setMaximumWidth(_INSPECTOR_WIDTH + 40)
         return panel
+
+    def set_skin(self, skin: Skin) -> None:
+        """Take the window's skin for what the page paints itself: the status chips, the
+        arrow and the cells of columns not mapped."""
+        self._skin = skin
+        self._delegate.set_skin(skin)
+        self._canvas.set_skin(skin)
+        qt_theme.recolor(self, skin)
+        self._grid.viewport().update()
 
     # -- public -------------------------------------------------------------------------
 
@@ -244,10 +435,11 @@ class MappingPage(QWidget):
             self._external.setEnabled(p.operation.value == "upsert" and bool(choices))
             self._fill_combo(self._saved, p.saved(), None)
             self._fill_grid()
+            self._fill_canvas()
         finally:
             self._filling = False
         self._banner.setText(p.banner())
-        self._chips.setText(p.chips() if p.rows else "")
+        self._chips.setText(p.summary() if p.rows else "")
         reason = p.can_save()
         self._save.setText(p.save_label())
         self._save.setEnabled(reason is None)
@@ -256,7 +448,7 @@ class MappingPage(QWidget):
         self._import.setEnabled(bool(p.object_name) and p.table_id is not None)
         self._show_checks()
         self._show_status()
-        self._row_selected()
+        self._show_inspector()
 
     # -- filling ------------------------------------------------------------------------
 
@@ -268,30 +460,68 @@ class MappingPage(QWidget):
         box.setCurrentIndex(box.findData(current) if current is not None else -1)
 
     def _fill_grid(self) -> None:
-        rows = self._presenter.rows
-        selected = self._selected_source()
+        p = self._presenter
+        rows = p.rows
+        self._grid.clearSelection()
         self._grid.setRowCount(len(rows))
         for index, row in enumerate(rows):
-            cells = (row.source, row.target or NOT_MAPPED, row.match, row.confidence, row.note)
+            status = p.status_at(index)
+            cells = (
+                row.source,
+                row.target or NOT_MAPPED,
+                confidence_words(row.score),
+                status.value,
+            )
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
-                if col == 1 and row.target is None:
+                if col == _TARGET_COLUMN and row.target is None:
+                    item.setData(MUTED_ROLE, True)
                     item.setData(Qt.ItemDataRole.ToolTipRole, "Not mapped: left out of the load")
+                if col == len(cells) - 1:
+                    item.setData(TONE_ROLE, STATUS_TONES[status])
+                    if row.note:
+                        item.setToolTip(row.note)
                 self._grid.setItem(index, col, item)
-        for index, row in enumerate(rows):
-            if row.source == selected:
-                self._grid.selectRow(index)
+        picked = self._picked_index()
+        if picked is not None:
+            self._grid.selectRow(picked)
         self._grid.resizeColumnsToContents()
+
+    def _fill_canvas(self) -> None:
+        p = self._presenter
+        counts: dict[str, int] = {}
+        for row in p.rows:
+            counts[row.source] = counts.get(row.source, 0) + (row.target is not None)
+        links = tuple(
+            Link(row.source, row.target, STATUS_TONES[p.status_at(index)])
+            for index, row in enumerate(p.rows)
+            if row.target is not None
+        )
+        picked = self._picked
+        self._canvas.show_mapping(
+            tuple(counts.items()),
+            p.target_fields(),
+            links,
+            (picked[0], picked[1]) if picked and picked[1] else None,
+            picked[0] if picked else None,
+        )
 
     def _show_checks(self) -> None:
         readiness, lines = self._presenter.check_lines()
         if self._presenter.describe is None or not self._presenter.rows:
-            self._checks.setText("")
-            return
-        text = "\n".join([_READINESS_WORDS[readiness], *lines[:12]])
-        if len(lines) > 12:
-            text += f"\n…and {len(lines) - 12} more"
-        self._checks.setText(text)
+            readiness, lines = Readiness.UNKNOWN, ()
+            self._checks.setText(
+                "Pick a table and an object to check the mapping."
+                if self._presenter.describe is None
+                else ""
+            )
+        else:
+            text = "\n".join([_READINESS_WORDS[readiness], *lines[:12]])
+            if len(lines) > 12:
+                text += f"\n…and {len(lines) - 12} more"
+            self._checks.setText(text)
+        self._checks_mark.setProperty(components.ICON_PROPERTY, _READINESS_ICONS[readiness])
+        qt_theme.recolor(self._checks_mark.parentWidget() or self, self._skin)
 
     def _show_status(self) -> None:
         p = self._presenter
@@ -303,28 +533,92 @@ class MappingPage(QWidget):
             parts.append(status)
         self._status.setText(" · ".join(parts))
 
-    def _selected_source(self) -> str | None:
-        items = self._grid.selectedItems()
-        if not items:
+    def _picked_index(self) -> int | None:
+        """The presenter's row for the picked link, or None."""
+        if self._picked is None:
             return None
-        first = self._grid.item(items[0].row(), 0)
-        return first.text() if first is not None else None
+        source, target = self._picked
+        p = self._presenter
+        found = p.row_index(source, target) if target else None
+        return found if found is not None else p.row_index(source)
+
+    def _selected_source(self) -> str | None:
+        index = self._picked_index()
+        return None if index is None else self._presenter.rows[index].source
+
+    def _pick(self, source: str, target: str | None) -> None:
+        """Show ``source``'s link to ``target`` in the inspector and the grid."""
+        self._picked = (source, target or None)
+        index = self._picked_index()
+        self._filling = True
+        try:
+            self._grid.clearSelection()
+            if index is not None:
+                self._grid.selectRow(index)
+        finally:
+            self._filling = False
+        self._show_inspector()
+
+    def _source_picked(self, source: str) -> None:
+        targets = self._presenter.targets_of(source)
+        self._pick(source, targets[0] if targets else None)
+
+    def _show_facts(self, facts: tuple[tuple[str, str], ...]) -> None:
+        while self._facts.rowCount():
+            self._facts.removeRow(0)
+        for index, (label, value) in enumerate(facts):
+            name = components.label(label, f"mapFactLabel_{index}", "muted")
+            shown = _label(value, f"mapFactValue_{index}")
+            self._facts.addRow(name, shown)
 
     def _row_selected(self) -> None:
-        source = self._selected_source()
+        """The grid's selection changed: pick that row's link."""
+        if self._filling:
+            return
+        items = self._grid.selectedItems()
+        rows = self._presenter.rows
+        if items and items[0].row() < len(rows):
+            row = rows[items[0].row()]
+            self._picked = (row.source, row.target)
+            self._fill_canvas_picked()
+        self._show_inspector()
+
+    def _fill_canvas_picked(self) -> None:
+        self._filling = True
+        try:
+            self._fill_canvas()
+        finally:
+            self._filling = False
+
+    def _show_inspector(self) -> None:
         p = self._presenter
-        self._target.setEnabled(source is not None and p.describe is not None)
-        row = next((r for r in p.rows if r.source == source), None)
+        index = self._picked_index()
+        rows = p.rows
+        row = rows[index] if index is not None else None
+        self._target.setEnabled(row is not None and p.describe is not None)
         self._accept.setEnabled(
             row is not None and row.target is not None and row.score is not None
         )
-        if source is None:
+        view = p.inspector_at(index) if index is not None else None
+        if index is None or view is None:
+            self._kind_chip.setVisible(False)
             self._fact_title.setText("Details")
-            self._facts.setText("Pick a row to see its target field.")
+            self._route.setText("Pick a row to see its target field.")
+            self._matched.setVisible(False)
+            self._kind.setText("")
+            self._show_facts(())
             return
-        heading, facts = p.field_facts(source)
-        self._fact_title.setText(heading)
-        self._facts.setText("\n".join(f"{label}: {value}" for label, value in facts))
+        self._kind_chip.setText(view.status.value)
+        self._kind_chip.setProperty("chip", view.tone)
+        self._kind_chip.setVisible(True)
+        _repolish(self._kind_chip)
+        self._fact_title.setText(view.heading)
+        self._route.setText(f"{view.route[0]} → {view.route[1]}")
+        self._matched.setText(view.matched)
+        self._matched.setVisible(bool(view.matched))
+        self._kind.setText(view.kind)
+        _heading, facts = p.facts_at(index)
+        self._show_facts(tuple(f for f in facts if f[0] != "Target"))
         self._filling = True
         try:
             self._target.clear()
@@ -359,21 +653,41 @@ class MappingPage(QWidget):
         self.refresh()
 
     def _target_field_chosen(self) -> None:
-        source = self._selected_source()
-        if self._filling or source is None:
+        index = self._picked_index()
+        if self._filling or index is None:
             return
         chosen = self._target.currentText().strip()
         if chosen != NOT_MAPPED and chosen not in self._presenter.target_choices():
             self.message.emit(f"{chosen} isn't a field this operation can fill.")
             return
-        self._presenter.set_target(source, chosen)
+        source = self._presenter.rows[index].source
+        self._presenter.set_row_target(index, chosen)
+        self._picked = (source, None if chosen == NOT_MAPPED else chosen)
         self.refresh()
 
     def _accept_clicked(self) -> None:
-        source = self._selected_source()
-        if source is not None:
-            self._presenter.accept(source)
+        index = self._picked_index()
+        if index is not None:
+            self._presenter.accept_row(index)
             self.refresh()
+
+    def _link_requested(self, source: str, target: str) -> None:
+        self.message.emit(self._presenter.link(source, target))
+        if target in self._presenter.targets_of(source):
+            self._picked = (source, target)
+        self.refresh()
+
+    def _unlink_requested(self, source: str, target: str) -> None:
+        words = self._presenter.unlink(source, target)
+        if words:
+            self.message.emit(words)
+        rest = self._presenter.targets_of(source)
+        self._picked = (source, rest[0] if rest else None)
+        self.refresh()
+
+    @property
+    def canvas(self) -> MapCanvas:
+        return self._canvas
 
     def _suggest_clicked(self) -> None:
         self.message.emit(self._presenter.auto_suggest())

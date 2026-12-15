@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from typing import Final, Protocol
 
@@ -69,12 +70,76 @@ FINDING_WORDS: Final = {
     "stale_source": "The table changed since the mapping was saved",
     "stale_target": "The object changed since the mapping was saved",
 }
+
+
+class MapStatus(StrEnum):
+    """A row's status chip (INT-062), from the review's mapping studio."""
+
+    REVIEW = "Review"
+    KEY = "Upsert key"
+    LOOKUP = "Lookup"
+    MAPPED = "Mapped"
+    EXCLUDED = "Excluded"
+
+
+#: Each status's chip tone.
+STATUS_TONES: Final = {
+    MapStatus.REVIEW: "warning",
+    MapStatus.KEY: "info",
+    MapStatus.LOOKUP: "info",
+    MapStatus.MAPPED: "success",
+    MapStatus.EXCLUDED: "neutral",
+}
+_KIND_WORDS: Final = {
+    MapStatus.REVIEW: (
+        "A suggestion from the column's name. Keep it or pick another field: "
+        "Save waits until you do."
+    ),
+    MapStatus.KEY: (
+        "Upsert matches existing records on this field: a row whose key is found "
+        "updates that record, and the others are inserted."
+    ),
+    MapStatus.MAPPED: "The column's values fill this field.",
+    MapStatus.EXCLUDED: "This column is left out of the load. Pick a field to map it.",
+}
+
+
+def confidence_words(score: float | None) -> str:
+    """A suggestion's confidence in words and percent; empty for a row nobody suggested."""
+    if score is None:
+        return ""
+    level = "High" if score >= 0.95 else "Medium" if score >= 0.8 else "Low"
+    return f"{level} · {round(score * 100)}%"
+
+
+@dataclass(frozen=True, slots=True)
+class InspectorView:
+    """What the Map page's inspector shows for the picked row (INT-062)."""
+
+    status: MapStatus
+    tone: str
+    heading: str
+    route: tuple[str, str]
+    matched: str
+    kind: str
+
+
 _READINESS_MARK: Final = {
     Readiness.PASS_LOCAL: "✓",
     Readiness.WARNING: "⚠",
     Readiness.UNKNOWN: "?",
     Readiness.BLOCKED: "✗",
 }
+
+
+@dataclass(frozen=True, slots=True)
+class TargetField:
+    """A field in the Connect view's list (INT-062)."""
+
+    name: str
+    label: str
+    type: str
+    required: bool
 
 
 class SchemaPort(Protocol):
@@ -399,12 +464,108 @@ class MappingPresenter:
         )
 
     def set_target(self, source: str, target: str | None) -> None:
-        """Map ``source`` to ``target`` (None or "Not mapped" to leave it out)."""
+        """Map ``source``'s first link to ``target`` (None or "Not mapped" to leave it out)."""
+        index = self.row_index(source)
+        if index is not None:
+            self.set_row_target(index, target)
+
+    # -- links: one column to one or more fields (INT-062) ---------------------------------
+
+    def row_index(self, source: str, target: str | None = None) -> int | None:
+        """The grid row of ``source``'s link to ``target``, or of its first row."""
+        for index, row in enumerate(self._state.rows):
+            if row.source == source and (target is None or row.target == target):
+                return index
+        return None
+
+    def links(self) -> tuple[tuple[str, str], ...]:
+        """Every (column, field) link, in grid order."""
+        return tuple((r.source, r.target) for r in self._state.rows if r.target)
+
+    def targets_of(self, source: str) -> tuple[str, ...]:
+        """The fields a column fills, in grid order."""
+        return tuple(r.target for r in self._state.rows if r.source == source and r.target)
+
+    def source_of(self, target: str) -> str | None:
+        """The column that fills ``target``, if any: a field takes one column."""
+        return next((r.source for r in self._state.rows if r.target == target), None)
+
+    def _drop_row(self, index: int) -> None:
+        """Remove the link in row ``index``; a column's last row stays, as not mapped."""
+        rows = self._state.rows
+        row = rows[index]
+        if sum(1 for r in rows if r.source == row.source) > 1:
+            del rows[index]
+        else:
+            row.target, row.reason, row.score, row.note = None, "", None, ""
+        self._state.dirty = True
+
+    def set_row_target(self, index: int, target: str | None) -> None:
+        """Point grid row ``index`` at ``target``; a field already filled by another row
+        moves here, and "Not mapped" removes this link."""
+        rows = self._state.rows
+        if not 0 <= index < len(rows):
+            return
         chosen = None if target in (None, "", NOT_MAPPED) else target
-        for row in self._state.rows:
-            if row.source == source and row.target != chosen:
-                row.target, row.reason, row.score, row.note = chosen, "", None, ""
-                self._state.dirty = True
+        row = rows[index]
+        if row.target == chosen:
+            return
+        if chosen is None:
+            self._drop_row(index)
+            return
+        taken = self.row_index_of_target(chosen)
+        if taken is not None:
+            self._drop_row(taken)
+        row.target, row.reason, row.score, row.note = chosen, "", None, ""
+        self._state.dirty = True
+
+    def row_index_of_target(self, target: str) -> int | None:
+        return next((i for i, r in enumerate(self._state.rows) if r.target == target), None)
+
+    def link(self, source: str, target: str) -> str:
+        """Add a link from ``source`` to ``target`` (a drag in the Connect view). A field
+        takes one column, so a field filled by another column moves to this one; a column
+        can fill several fields. Returns the words for the status line."""
+        if target in ("", NOT_MAPPED) or target not in self.target_choices():
+            return f"{target} isn't a field this operation can fill."
+        rows = self._state.rows
+        first = self.row_index(source)
+        if first is None:
+            return f"{source} isn't a column of this table."
+        if self.row_index(source, target) is not None:
+            return f"{source} already fills {target}."
+        moved_from = self.source_of(target)
+        taken = self.row_index_of_target(target)
+        if taken is not None:
+            self._drop_row(taken)
+        mine = [i for i, r in enumerate(rows) if r.source == source]
+        if len(mine) == 1 and rows[mine[0]].target is None:
+            row = rows[mine[0]]
+            row.target, row.reason, row.score, row.note = target, "", None, ""
+        else:
+            rows.insert(mine[-1] + 1, MapRow(source, target))
+        self._state.dirty = True
+        if moved_from is not None and moved_from != source:
+            return f"{target} now comes from {source} instead of {moved_from}."
+        count = len(self.targets_of(source))
+        if count > 1:
+            return f"{source} now fills {count} fields."
+        return f"{source} fills {target}."
+
+    def unlink(self, source: str, target: str) -> str:
+        """Remove the link from ``source`` to ``target``."""
+        index = self.row_index(source, target)
+        if index is None:
+            return ""
+        self._drop_row(index)
+        return f"{source} no longer fills {target}."
+
+    def accept_row(self, index: int) -> None:
+        """Keep the suggestion in grid row ``index`` as reviewed."""
+        rows = self._state.rows
+        if 0 <= index < len(rows) and rows[index].target:
+            rows[index].reason, rows[index].score, rows[index].note = "", None, "Reviewed"
+            self._state.dirty = True
 
     def accept(self, source: str) -> None:
         """Keep a suggestion as reviewed."""
@@ -413,16 +574,156 @@ class MappingPresenter:
                 row.reason, row.score, row.note = "", None, "Reviewed"
                 self._state.dirty = True
 
+    # -- statuses and summary (INT-062) ----------------------------------------------------
+
+    def _row(self, source: str) -> MapRow | None:
+        return next((r for r in self._state.rows if r.source == source), None)
+
+    def _status_of(self, row: MapRow) -> MapStatus:
+        state = self._state
+        if row.target is None:
+            return MapStatus.EXCLUDED
+        if row.reason in _REASONS:
+            return MapStatus.REVIEW
+        if state.operation is Operation.UPSERT and row.target == state.external_id:
+            return MapStatus.KEY
+        info = self._field(row.target)
+        if info is not None and info.type == "reference":
+            return MapStatus.LOOKUP
+        return MapStatus.MAPPED
+
+    def _field(self, name: str) -> FieldInfo | None:
+        described = self._state.describe
+        if described is None:
+            return None
+        return next((f for f in described.fields if f.name == name), None)
+
+    def row_status(self, source: str) -> MapStatus:
+        """The status chip of a source column; Excluded for a column not in the table."""
+        row = self._row(source)
+        return MapStatus.EXCLUDED if row is None else self._status_of(row)
+
+    def required_missing(self) -> tuple[str, ...]:
+        """Fields the operation needs that no column fills; empty without metadata."""
+        mapped = {r.target for r in self._state.rows if r.target}
+        return tuple(name for name in self.required_fields() if name not in mapped)
+
+    def target_fields(self) -> tuple[TargetField, ...]:
+        """The Connect view's field list: every field this operation can fill, with its
+        label, type and whether the operation needs it."""
+        described = self._state.describe
+        if described is None:
+            return ()
+        needed = set(self.required_fields())
+        by_name = {f.name: f for f in described.fields}
+        return tuple(
+            TargetField(
+                name=name,
+                label=by_name[name].label,
+                type=by_name[name].type,
+                required=name in needed,
+            )
+            for name in self.target_choices()
+            if name in by_name
+        )
+
+    def required_fields(self) -> tuple[str, ...]:
+        """Fields the operation needs a column for; empty without metadata."""
+        state = self._state
+        described = state.describe
+        if described is None:
+            return ()
+        if state.operation in (Operation.UPDATE, Operation.DELETE):
+            needed = ["Id"]
+        else:
+            needed = [
+                f.name
+                for f in described.fields
+                if f.name != "Id"
+                and f.createable
+                and f.nillable is False
+                and not f.defaulted_on_create
+            ]
+            key = state.external_id
+            if state.operation is Operation.UPSERT and key and key not in needed:
+                needed.append(key)
+        return tuple(needed)
+
+    def summary(self) -> str:
+        """The completion line above the grid: mapped, to review, excluded, required."""
+        statuses = [self._status_of(r) for r in self._state.rows]
+        review = statuses.count(MapStatus.REVIEW)
+        excluded = statuses.count(MapStatus.EXCLUDED)
+        mapped = len(statuses) - review - excluded
+        parts = [f"{mapped} mapped", f"{review} to review", f"{excluded} excluded"]
+        if self._state.describe is not None:
+            missing = self.required_missing()
+            if not missing:
+                parts.append("All required fields covered")
+            elif len(missing) == 1:
+                parts.append(f"{missing[0]} has no column")
+            else:
+                parts.append(f"{len(missing)} required fields have no column")
+        return " · ".join(parts)
+
+    def inspector(self, source: str) -> InspectorView | None:
+        """The inspector's words for a column's first row, or None for a column not in the
+        table."""
+        index = self.row_index(source)
+        return None if index is None else self.inspector_at(index)
+
+    def status_at(self, index: int) -> MapStatus:
+        """The status chip of grid row ``index``."""
+        return self._status_of(self._state.rows[index])
+
+    def inspector_at(self, index: int) -> InspectorView | None:
+        """The inspector's words for grid row ``index``, or None past the end."""
+        if not 0 <= index < len(self._state.rows):
+            return None
+        row = self._state.rows[index]
+        status = self._status_of(row)
+        if row.target is None:
+            matched = ""
+        elif row.reason in _REASONS:
+            matched = f"{_REASONS[row.reason]} · {confidence_words(row.score)}"
+        elif row.note in ("Reviewed", "From file"):
+            matched = row.note
+        else:
+            matched = "Chosen by you"
+        if status is MapStatus.LOOKUP:
+            info = self._field(row.target or "")
+            points = ", ".join(info.reference_to) if info and info.reference_to else "a record"
+            kind = (
+                f"A lookup to {points}. The column must hold the record IDs; matching on "
+                "another key isn't set on this page yet."
+            )
+        else:
+            kind = _KIND_WORDS[status]
+        return InspectorView(
+            status=status,
+            tone=STATUS_TONES[status],
+            heading=row.target or row.source,
+            route=(row.source, row.target or NOT_MAPPED),
+            matched=matched,
+            kind=kind,
+        )
+
     # -- details panel ---------------------------------------------------------------------
 
     def field_facts(self, source: str) -> tuple[str, tuple[tuple[str, str], ...]]:
         """The details panel: a heading and (label, value) facts of the mapped field."""
-        row = next((r for r in self._state.rows if r.source == source), None)
+        index = self.row_index(source)
+        return ("Details", ()) if index is None else self.facts_at(index)
+
+    def facts_at(self, index: int) -> tuple[str, tuple[tuple[str, str], ...]]:
+        """The details panel for grid row ``index``."""
+        rows = self._state.rows
         described = self._state.describe
-        if row is None:
+        if not 0 <= index < len(rows):
             return "Details", ()
+        row = rows[index]
         if row.target is None or described is None:
-            return source, (("Target", NOT_MAPPED),)
+            return row.source, (("Target", NOT_MAPPED),)
         info = next((f for f in described.fields if f.name == row.target), None)
         if info is None:
             return row.target, (("Target", "Not on this object"),)
@@ -550,14 +851,22 @@ class MappingPresenter:
         return f"Opened {mapping_id} v{record.version}."
 
     def _apply(self, mapping: Mapping) -> int:
-        by_source = {e.source: e.target for e in mapping.fields if e.source}
+        """Show a mapping's links; a column that fills several fields keeps them all."""
+        by_source: dict[str, list[str]] = {}
+        for entry in mapping.fields:
+            if entry.source:
+                by_source.setdefault(entry.source, []).append(entry.target)
         state = self._state
+        rows: list[MapRow] = []
         matched = 0
-        for row in state.rows:
-            target = by_source.get(row.source)
-            row.target, row.reason, row.score = target, "", None
-            row.note = "From file" if target else ""
-            matched += target is not None
+        for name in dict.fromkeys(r.source for r in state.rows):
+            targets = by_source.get(name, [])
+            if not targets:
+                rows.append(MapRow(name))
+                continue
+            matched += 1
+            rows.extend(MapRow(name, target, note="From file") for target in targets)
+        state.rows = rows
         return matched
 
     # -- imports ---------------------------------------------------------------------------
@@ -637,12 +946,17 @@ __all__ = [
     "NOT_MAPPED",
     "OPERATIONS",
     "REVIEW_NOTE",
+    "STATUS_TONES",
+    "InspectorView",
     "MapRow",
+    "MapStatus",
     "MappingPresenter",
     "MappingsPort",
     "SchemaPort",
     "TablesPort",
+    "TargetField",
     "TargetPort",
     "TargetSession",
+    "confidence_words",
     "mapping_id_for",
 ]
