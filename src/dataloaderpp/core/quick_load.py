@@ -18,6 +18,7 @@ from typing import ClassVar, Final
 from dataloaderpp.core.advisor import Advice
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.mapping import MappingReport, Readiness
+from dataloaderpp.core.mapping_versions import MappingVersion
 from dataloaderpp.core.models import Operation
 from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType
 from dataloaderpp.core.routing import BudgetReport, BudgetState, Route
@@ -80,6 +81,19 @@ class QuickLoadNotReadyError(DataLoaderError):
             "or the file and check again."
         )
         self.reasons = reasons
+
+
+class QuickLoadMappingChangedError(DataLoaderError):
+    """The mapping is not the saved version the check used (INT-068): it changed after the
+    check, or a plan names another version. The person checks again."""
+
+    code: ClassVar[str] = "quick_load_mapping_changed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The mapping changed after the check, so no plan was made. Check again to load "
+            "the mapping as it is now."
+        )
 
 
 class UpsertKeyError(DataLoaderError):
@@ -185,6 +199,8 @@ class QuickCheck:
     budget: BudgetReport
     advice: Advice
     settings_lines: tuple[str, ...]
+    #: The saved mapping version the check used; the plan freezes its hash (INT-068).
+    mapping_version: MappingVersion
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:

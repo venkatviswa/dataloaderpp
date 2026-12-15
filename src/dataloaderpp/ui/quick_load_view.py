@@ -561,9 +561,16 @@ class QuickLoadPresenter:
             self._service,
             self._port,
         )
-        if workspace_id is None or s.table is None or s.mapping is None or s.target is None:
+        if (
+            workspace_id is None
+            or s.table is None
+            or s.mapping is None
+            or s.target is None
+            or s.mapping_version is None
+        ):
             raise QuickLoadUiError("Save the mapping first.")
         environment_id, table_id, mapping_id = s.environment_id, s.table.id, s.mapping.mapping_id
+        version = s.mapping_version
         object_name, settings = s.target.object_name, self._settings
         assert environment_id is not None  # noqa: S101
 
@@ -582,6 +589,7 @@ class QuickLoadPresenter:
                 active_client=client,
                 settings=settings,
                 finder=session.finder,
+                version=version,
             )
             return session, check
 

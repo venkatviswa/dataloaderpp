@@ -343,3 +343,26 @@ def test_the_approver_is_the_operating_system_user(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(getpass, "getuser", fails)
     assert view.approver() == view.UNKNOWN_USER
+
+
+# INT-068: the page checks the version it saved
+
+
+def test_the_page_checks_the_version_it_saved(setup: Setup) -> None:
+    made = setup.presenter()
+    assert made.choose_target("Account", Operation.INSERT, None)
+    made.imported(made.import_job(setup.clean)())
+    version = made.save_mapping()
+    job = made.check_job()
+    # Another window saves a newer version of the same mapping before the check runs.
+    newest = setup.mappings.mappings(setup.ws, active_client=setup.cid)[0]
+    _, mapping = setup.mappings.load(setup.ws, newest.mapping_id, active_client=setup.cid)
+    newer = mapping.model_copy(update={"fields": mapping.fields[:1]})
+    assert setup.mappings.save(setup.ws, newer, active_client=setup.cid).version == version + 1
+    assert made.checked(job())
+    check = made.check
+    assert check is not None
+    assert check.mapping_version.version == version
+    assert check.validation.mapping_version == version
+    assert made.plan is not None
+    assert made.plan.plan.mapping_sha256 == check.mapping_version.sha256

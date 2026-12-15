@@ -15,6 +15,7 @@ import pytest
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
 from dataloaderpp.connectors.salesforce.schema import HttpReply
+from dataloaderpp.core.mapping import mapping_sha256, parse_mapping
 from tests.unit._reads_fakes import BASE, TARGET_ORG, FakeOrgHttp, ReadOpener
 from tests.unit._signin_fakes import ACCESS_TOKEN
 
@@ -145,6 +146,14 @@ def test_create_freezes_a_checked_plan_and_never_approves(cli: Cli) -> None:
     assert result["approvals"] == []
     assert len(result["phrase"]) > 0
     assert cli.http.writes == []
+
+
+def test_create_freezes_the_version_it_saved_from_the_file(cli: Cli) -> None:
+    """INT-068: the plan names the saved version of the mapping file it was given."""
+    result = cli.create()["result"]
+    path = cli.tmp / "accounts.mapping.json"
+    saved = mapping_sha256(parse_mapping(path.read_bytes()))
+    assert result["plan"]["mapping_sha256"] == saved
 
 
 def test_create_in_text_says_how_to_approve(cli: Cli) -> None:

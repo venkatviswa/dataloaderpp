@@ -23,6 +23,7 @@ from dataloaderpp.core.models import JobState, Operation, new_id
 from dataloaderpp.core.quick_load import (
     BoundOrg,
     QuickCheck,
+    QuickLoadMappingChangedError,
     QuickLoadNeedsWorkbenchError,
     QuickLoadNotReadyError,
     QuickTarget,
@@ -251,3 +252,64 @@ def test_blocked_rows_block_the_plan(setup: QuickSetup) -> None:
 
 def test_without_a_gate_nothing_is_strict() -> None:
     assert NoStrictMode().strict("client", "workspace") is False
+
+
+# INT-068: one mapping version from the check to the frozen plan
+
+
+def _check(setup: QuickSetup, table_id: str, mapping_id: str, version: int | None) -> QuickCheck:
+    return setup.quick.check(
+        setup.ws,
+        table_id,
+        mapping_id,
+        ACCOUNT,
+        RoutingService(None, clock=lambda: NOW),
+        AdvisorService(),
+        active_client=setup.cid,
+        version=version,
+    )
+
+
+def test_a_check_pins_the_version_it_was_given(setup: QuickSetup) -> None:
+    table_id, _, first = setup.checked()
+    saved = first.mapping_version
+    # Another window saves a newer version of the same mapping before this page checks.
+    newer = setup.mapping.model_copy(update={"fields": setup.mapping.fields[:1]})
+    later = setup.quick.save_mapping(setup.ws, newer, active_client=setup.cid)
+    assert later.version == saved.version + 1
+    check = _check(setup, table_id, saved.mapping_id, saved.version)
+    assert check.mapping_version == saved
+    assert check.validation.mapping_version == saved.version
+
+
+def test_a_check_with_no_version_names_the_newest_it_used(setup: QuickSetup) -> None:
+    table_id, _, first = setup.checked()
+    newer = setup.mapping.model_copy(update={"fields": setup.mapping.fields[:1]})
+    later = setup.quick.save_mapping(setup.ws, newer, active_client=setup.cid)
+    check = _check(setup, table_id, first.mapping_version.mapping_id, None)
+    assert check.mapping_version == later
+    assert check.validation.mapping_version == later.version
+
+
+def test_the_frozen_plan_names_the_checked_version(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    request = setup.quick.request(table_id, target, setup.mapping, check, setup.bound)
+    assert request.mapping_sha256 == check.mapping_version.sha256
+    view = setup.quick.draft_plan(setup.ws, request, check, active_client=setup.cid)
+    assert view.plan.mapping_sha256 == check.mapping_version.sha256
+
+
+def test_a_mapping_changed_after_the_check_is_refused(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    changed = setup.mapping.model_copy(update={"fields": setup.mapping.fields[:1]})
+    with pytest.raises(QuickLoadMappingChangedError):
+        setup.quick.request(table_id, target, changed, check, setup.bound)
+
+
+def test_a_plan_for_another_mapping_hash_is_refused(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    request = setup.quick.request(table_id, target, setup.mapping, check, setup.bound)
+    other = request.model_copy(update={"mapping_sha256": "c" * 64})
+    with pytest.raises(QuickLoadMappingChangedError):
+        setup.quick.draft_plan(setup.ws, other, check, active_client=setup.cid)
+    assert setup.plans.list(setup.ws, active_client=setup.cid) == []

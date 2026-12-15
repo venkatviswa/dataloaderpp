@@ -38,6 +38,7 @@ from dataloaderpp.core.quick_load import (
     BoundOrg,
     QuickCheck,
     QuickContext,
+    QuickLoadMappingChangedError,
     QuickLoadNotReadyError,
     QuickLoadStrictPrivacyError,
     QuickTarget,
@@ -230,12 +231,17 @@ class QuickLoadService:
         settings: LoadSettings | None = None,
         finder: TargetChecks | None = None,
         preferred: Adapter | None = None,
+        version: int | None = None,
     ) -> QuickCheck:
         """Everything the workbench checks, read-only: the mapping, the rows, the API route
         and budget, and the Load Advisor's summary for this one object (QL-08). ``preferred``
-        asks the router for that API instead of its own pick (`dlpp plan create --api`)."""
+        asks the router for that API instead of its own pick (`dlpp plan create --api`).
+        ``version`` is the saved mapping version to check (the newest when None); it is
+        loaded once, and the validation run and the plan use that same version (INT-068)."""
         chosen = settings if settings is not None else LoadSettings()
-        _, mapping = self._mappings.load(workspace_id, mapping_id, active_client=active_client)
+        saved, mapping = self._mappings.load(
+            workspace_id, mapping_id, version, active_client=active_client
+        )
         columns = self._mappings.columns(workspace_id, artifact_id, active_client=active_client)
         report = self._mappings.check(mapping, describe, columns)
         run = self._validation.run(
@@ -244,6 +250,7 @@ class QuickLoadService:
             mapping_id,
             describe,
             active_client=active_client,
+            version=saved.version,
             target=finder,
             options=PreflightOptions(
                 source_time_zone=chosen.source_time_zone, date_order=chosen.date_order
@@ -270,6 +277,7 @@ class QuickLoadService:
             budget=assessment.budget,
             advice=advice,
             settings_lines=chosen.summary_lines(),
+            mapping_version=saved,
         )
 
     def _artifact(self, workspace_id: str, artifact_id: str, active_client: str | None) -> Artifact:
@@ -290,7 +298,10 @@ class QuickLoadService:
         settings: LoadSettings | None = None,
     ) -> PlanRequest:
         """The plan request for this load. Rebuilt from the current binding before the run,
-        it is what the job service compares with the approved plan."""
+        it is what the job service compares with the approved plan. The mapping hash is the
+        checked version's; a ``mapping`` that is not that version is refused (INT-068)."""
+        if mapping_sha256(mapping) != check.mapping_version.sha256:
+            raise QuickLoadMappingChangedError
         chosen = settings if settings is not None else LoadSettings()
         pairs = dict(chosen.to_plan_settings())
         pairs.update(route_settings(check.route))
@@ -298,7 +309,7 @@ class QuickLoadService:
             PlanRequest,
             {
                 "artifact_id": artifact_id,
-                "mapping_sha256": mapping_sha256(mapping),
+                "mapping_sha256": check.mapping_version.sha256,
                 "target_environment_id": target.environment_id,
                 "target_org_id": bound.org_id,
                 "target_binding_id": bound.binding_id,
@@ -323,6 +334,8 @@ class QuickLoadService:
         require_operation(request.operation)
         if not check.ready:
             raise QuickLoadNotReadyError(check.blocking_reasons)
+        if request.mapping_sha256 != check.mapping_version.sha256:
+            raise QuickLoadMappingChangedError
         plan = self._plans.create(workspace_id, request, active_client=active_client)
         log_event(
             self._logger,

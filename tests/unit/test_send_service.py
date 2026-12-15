@@ -160,9 +160,14 @@ class SendSetup(QuickSetup):
         )
         assert check.ready, check.blocking_reasons
         request = self.quick.request(table.id, chosen, mapping, check, self.bound, settings)
-        if mapping_sha256 is not None:
+        if mapping_sha256 is None:
+            view = self.quick.draft_plan(self.ws, request, check, active_client=self.cid)
+        else:
+            # Quick Load refuses a plan for another mapping hash (INT-068), so this plan is
+            # frozen through the plan service directly, as the workbench could.
             request = request.model_copy(update={"mapping_sha256": mapping_sha256})
-        view = self.quick.draft_plan(self.ws, request, check, active_client=self.cid)
+            plan = self.plans.create(self.ws, request, active_client=self.cid)
+            view = self.plans.show(self.ws, plan.id, active_client=self.cid)
         self.quick.approve(
             self.ws, view.plan.id, typed=view.phrase, approved_by="venkat", active_client=self.cid
         )

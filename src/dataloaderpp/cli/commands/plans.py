@@ -149,7 +149,7 @@ def create(
     ):
         leaf = find_environment(services.registry, environment)
         mapping = parse_mapping(read_limited(mapping_file, MAX_MAPPING_BYTES))
-        mapping_id = services.mappings.save(workspace.id, mapping, active_client=client).mapping_id
+        saved = services.mappings.save(workspace.id, mapping, active_client=client)
         quick = QuickLoadService(
             services.registry,
             services.workspaces,
@@ -164,13 +164,14 @@ def create(
             check = quick.check(
                 workspace.id,
                 table_id,
-                mapping_id,
+                saved.mapping_id,
                 describe,
                 reads.routing,
                 AdvisorService(describes=reads.schema, limits=reads.limits),
                 active_client=client,
                 finder=TargetChecks(finder=reads.records),
                 preferred=api,
+                version=saved.version,
             )
             bound = BoundOrg(
                 org_id=reads.identity.org_id,

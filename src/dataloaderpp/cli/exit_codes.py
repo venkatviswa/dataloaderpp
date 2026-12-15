@@ -210,6 +210,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "quick_load_needs_workbench": ExitCode.REFUSED,
     "quick_load_strict_privacy": ExitCode.PRIVACY_GATE_BLOCKED,
     "quick_load_not_ready": ExitCode.VALIDATION_BLOCKED,
+    "quick_load_mapping_changed": ExitCode.VALIDATION_BLOCKED,
     "quick_load_upsert_key": ExitCode.REFUSED,
 }
 
