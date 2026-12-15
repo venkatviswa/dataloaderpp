@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final, Protocol
 
 from dataloaderpp.core.preview import (
@@ -104,6 +105,66 @@ class FormatRow:
     drill: Drill | None
 
 
+class ColumnKind(StrEnum):
+    """What a column holds, as the grid header's icon shows it (INT-056)."""
+
+    TEXT = "text"
+    NUMBER = "number"
+    DATE = "date"
+    BOOLEAN = "boolean"
+    ID = "id"
+    EMPTY = "empty"
+    MIXED = "mixed"
+
+
+#: The Lucide icon for each kind, in the grid header.
+KIND_ICONS: Final = {
+    ColumnKind.TEXT: "type",
+    ColumnKind.NUMBER: "hash",
+    ColumnKind.DATE: "calendar",
+    ColumnKind.BOOLEAN: "toggle-left",
+    ColumnKind.ID: "key-round",
+    ColumnKind.EMPTY: "circle-dashed",
+    ColumnKind.MIXED: "triangle-alert",
+}
+_KIND_WORDS: Final = {
+    ColumnKind.TEXT: "Text",
+    ColumnKind.NUMBER: "Number",
+    ColumnKind.DATE: "Date",
+    ColumnKind.BOOLEAN: "True or false",
+    ColumnKind.ID: "Possible ID",
+    ColumnKind.EMPTY: "Empty",
+    ColumnKind.MIXED: "Mixed types",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ColumnMeta:
+    """A profiled column as the grid header draws it (INT-056): its kind, the share of rows
+    with a value, the share of rows flagged (off the main type or format) and a tooltip.
+    Shares are 0 to 1; filled plus flagged never passes 1."""
+
+    kind: ColumnKind
+    filled: float
+    flagged: float
+    numeric: bool
+    tooltip: str
+
+    @property
+    def icon(self) -> str:
+        return KIND_ICONS[self.kind]
+
+
+@dataclass(frozen=True, slots=True)
+class FormatBar:
+    """One row of the inspector's format list: the shape, its share and how to drill."""
+
+    label: str
+    share: float
+    percent: str
+    drill: Drill | None
+
+
 @dataclass(frozen=True, slots=True)
 class IssueRow:
     text: str
@@ -124,6 +185,28 @@ def _rows(count: int) -> str:
 
 def _share(count: int, base: int) -> str:
     return f"{round(100 * count / base) if base else 0}%"
+
+
+def column_kind(column: ColumnProfile) -> ColumnKind:
+    if column.inferred_type is InferredType.EMPTY:
+        return ColumnKind.EMPTY
+    if ColumnFlag.MIXED_FORMAT in column.flags:
+        return ColumnKind.MIXED
+    if ColumnFlag.CANDIDATE_ID in column.flags:
+        return ColumnKind.ID
+    match column.inferred_type:
+        case InferredType.INTEGER | InferredType.DECIMAL:
+            return ColumnKind.NUMBER
+        case InferredType.DATE | InferredType.DATETIME:
+            return ColumnKind.DATE
+        case InferredType.BOOLEAN:
+            return ColumnKind.BOOLEAN
+        case _:
+            return ColumnKind.TEXT
+
+
+def _percent(share: float) -> str:
+    return f"{round(100 * share)}%"
 
 
 def _type_word(column: ColumnProfile) -> str:
@@ -158,6 +241,7 @@ class DataPresenter:
         self._selected: str | None = None
         self._elapsed = 0.0
         self._issues: list[IssueRow] | None = None
+        self._meta: dict[str, ColumnMeta | None] = {}
         self.page: GridPage | None = None
 
     # Workspace and table
@@ -171,6 +255,7 @@ class DataPresenter:
         self._workspace, self._scope = workspace_id, active_client
         self._tables, self._preview, self.page, self._selected = (), None, None, None
         self._issues = None
+        self._meta = {}
         self._query = GridQuery(limit=self._page_size)
         if workspace_id is None:
             return
@@ -195,6 +280,7 @@ class DataPresenter:
         self._query = GridQuery(limit=self._page_size)
         self._selected = self._preview.columns[0] if self._preview.columns else None
         self._issues = None
+        self._meta = {}
         self._run()
 
     def _run(self) -> None:
@@ -323,6 +409,7 @@ class DataPresenter:
         )
         self._preview = self._previews.open(self._workspace, artifact_id, active_client=self._scope)
         self._issues = None
+        self._meta = {}
         self._run()
 
     def header(self, column: str) -> str:
@@ -464,6 +551,128 @@ class DataPresenter:
         if self._issues is None:
             self._issues = [i for column in profile.columns for i in self._column_issues(column)]
         return list(self._issues)
+
+    # The redesigned Data Explorer (INT-056)
+
+    def title_text(self) -> str:
+        """The open table's name, for the page title; empty when none is open."""
+        if self._preview is None or not self._tables:
+            return ""
+        return _KIND_LABELS[self._tables[self._table_index].kind]
+
+    def meta_text(self) -> str:
+        """Rows, columns and when the open table was made, under the title."""
+        if self._preview is None or not self._tables:
+            return ""
+        table = self._tables[self._table_index]
+        when = table.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
+        columns = len(self.all_columns())
+        noun = "column" if columns == 1 else "columns"
+        return f"{_rows(self._preview.rows)} · {columns:,} {noun} · made {when}"
+
+    def _off_main_format(self, column: ColumnProfile) -> int:
+        """Values off a text column's main digit shape when it reads as mixed format."""
+        assert self._preview is not None  # noqa: S101 - callers check
+        if column.inferred_type is not InferredType.TEXT or ColumnFlag.CANDIDATE_ID in column.flags:
+            return 0
+        found = self._preview.formats(column.name, limit=_MAX_FORMATS)
+        if not 2 <= found.distinct <= _MAX_FORMATS or "9" not in found.shapes[0].shape:
+            return 0
+        return found.values - found.shapes[0].count
+
+    def column_meta(self, column: str) -> ColumnMeta | None:
+        """How the grid header draws ``column``: None until the table is profiled."""
+        if column in self._meta:
+            return self._meta[column]
+        found = self._column(column)
+        meta: ColumnMeta | None = None
+        if found is not None:
+            kind = column_kind(found)
+            rows = found.rows
+            filled_rows = max(0, rows - found.nulls - found.blanks)
+            if kind is ColumnKind.MIXED:
+                off = round(filled_rows * (1 - found.type_share))
+            else:
+                off = self._off_main_format(found)
+            filled = filled_rows / rows if rows else 0.0
+            flagged = min(off, filled_rows) / rows if rows else 0.0
+            parts = [
+                _KIND_WORDS[kind],
+                f"{_percent(filled)} filled",
+                f"{_percent(1 - filled)} missing",
+            ]
+            if off:
+                parts.append(f"{_percent(flagged)} off the main format or type")
+            meta = ColumnMeta(
+                kind=kind,
+                filled=filled - flagged,
+                flagged=flagged,
+                numeric=kind is ColumnKind.NUMBER,
+                tooltip=f"{column}: " + ", ".join(parts),
+            )
+        self._meta[column] = meta
+        return meta
+
+    def kind_text(self) -> str:
+        """The selected column's kind in words, with how it was profiled."""
+        found = self._column(self._selected)
+        if found is None:
+            return ""
+        method = self.method_text()
+        word = _KIND_WORDS[column_kind(found)]
+        return f"{word} · {method}" if method else word
+
+    def stat_rows(self) -> list[tuple[str, str]]:
+        """The inspector's figures for the selected column, as label and value."""
+        found = self._column(self._selected)
+        if found is None:
+            return []
+        missing = found.nulls + found.blanks
+        values = dict(self.profile_rows())
+        return [
+            ("Total rows", values["Rows"]),
+            ("Filled", f"{max(0, found.rows - missing):,}"),
+            ("Missing", f"{missing:,}"),
+            ("Unique", values["Unique"]),
+            ("Duplicates", values["Duplicates"]),
+            ("Length", values["Length"]),
+            ("Formats", values["Formats"]),
+        ]
+
+    def format_bars(self) -> list[FormatBar]:
+        """The selected column's formats with their shares, for the inspector's bars; the
+        same rows, in the same order, as `formats`."""
+        if self._preview is None or self._selected is None or not self.has_profile():
+            return []
+        column = self._selected
+        found = self._preview.formats(column)
+        base = found.values + found.missing
+
+        def share(count: int) -> float:
+            return count / base if base else 0.0
+
+        bars = [
+            FormatBar(
+                s.shape,
+                share(s.count),
+                _share(s.count, base),
+                Drill(column=column, kind=DrillKind.SHAPE, shape=s.shape),
+            )
+            for s in found.shapes
+        ]
+        if found.other:
+            bars.append(
+                FormatBar("Other formats", share(found.other), _share(found.other, base), None)
+            )
+        blank = Drill(column=column, kind=DrillKind.BLANK) if found.missing else None
+        bars.append(
+            FormatBar("Null or blank", share(found.missing), _share(found.missing, base), blank)
+        )
+        return bars
+
+    def column_issues(self) -> list[IssueRow]:
+        """The dataset's issues about the selected column."""
+        return [issue for issue in self.issues() if issue.column == self._selected]
 
     def advice_text(self) -> str:
         return ADVICE

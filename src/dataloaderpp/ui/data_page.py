@@ -1,25 +1,21 @@
-"""The Data page (INT-014), laid out as the approved grid and profile mockup.
+"""The Data page (INT-014), redesigned as the Data Explorer (INT-056) to the approved
+Dec 15, 2026 concept.
 
-A toolbar (table, filters, sort, columns, row count), a search box, the paged grid and the
-profile panel for the selected column: its counts, its formats, the issues in the table
-and the advice. Widgets show only what the `DataPresenter` holds and pass clicks to it; no
-rule lives here (GUI-01). Nulls and blanks are marked in words, not color (GUI-05).
+A title with the table's size and the one primary action (Open in Prepare); a compact
+toolbar (search, filter, sort, columns, more); the paged grid, flat, with each column's
+type icon and quality bar painted in its header; and an inspector on the right for the
+selected column: its figures, its formats as bars, the table's data quality findings and
+the advice. Widgets show only what the `DataPresenter` holds and pass clicks to it; no rule
+lives here (GUI-01). Nulls and blanks are marked in words as well as color (GUI-05).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Final, override
+from typing import Final
 
-from PySide6.QtCore import (
-    QAbstractTableModel,
-    QModelIndex,
-    QPersistentModelIndex,
-    Qt,
-    QTimer,
-    Signal,
-)
-from PySide6.QtGui import QAction, QFont
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -27,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -34,6 +31,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTableView,
     QToolButton,
@@ -42,17 +40,45 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.preview import ColumnFilter, Drill, FilterOp, GridPage
+from dataloaderpp.core.preview import ColumnFilter, Drill, FilterOp
 from dataloaderpp.ui import components
 from dataloaderpp.ui.data_view import BLANK_TEXT, NULL_TEXT, REIMPORT_REASON, DataPresenter
-from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.design import typography
+from dataloaderpp.ui.design.tokens import SIZE, SPACE
+from dataloaderpp.ui.grid.bars import (
+    LABEL_ROLE,
+    PERCENT_ROLE,
+    SHARE_ROLE,
+    BarListDelegate,
+    MetricBar,
+)
+from dataloaderpp.ui.grid.delegates import GridDelegate
+from dataloaderpp.ui.grid.header import GridHeader
+from dataloaderpp.ui.grid.model import GridTableModel
+
+__all__ = ["BLANK_TEXT", "NULL_TEXT", "DataPage", "FilterDialog", "GridTableModel"]
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
 
 DRILL_ROLE: Final = Qt.ItemDataRole.UserRole + 1
 COLUMN_ROLE: Final = Qt.ItemDataRole.UserRole + 2
-_PROFILE_LABELS: Final = ("Rows", "Null or blank", "Unique", "Duplicates", "Length", "Formats")
+#: The inspector's figures and the object names they keep from the first Data page.
+_STAT_NAMES: Final = {
+    "Total rows": "profile_Rows",
+    "Filled": "profile_Filled",
+    "Missing": "profile_Null_or_blank",
+    "Unique": "profile_Unique",
+    "Duplicates": "profile_Duplicates",
+    "Length": "profile_Length",
+    "Formats": "profile_Formats",
+}
 _SEARCH_DELAY_MS: Final = 200
+#: The band the grid's columns are sized within, in pixels (INT-056).
+_MIN_COLUMN: Final = 96
+_MAX_COLUMN: Final = 280
+_TABLE_MIN: Final = 140
+_SEARCH_MIN: Final = 104
+
 _FILTER_OPS: Final = (
     (FilterOp.CONTAINS, "contains"),
     (FilterOp.EQUALS, "equals"),
@@ -73,75 +99,36 @@ def _button(text: str, name: str, icon: str | None = None) -> QPushButton:
     return components.button(text, name, icon=icon, accessible=text.rstrip("…"))
 
 
-def _waiting(button: QPushButton) -> QPushButton:
-    button.setEnabled(False)
-    button.setToolTip(REIMPORT_REASON)
-    button.setAccessibleDescription(REIMPORT_REASON)
-    return button
+def _shrinkable(label: QLabel) -> QLabel:
+    """Let a supporting label give up width so the page fits 1,440 px with both panes open."""
+    label.setMinimumWidth(1)
+    return label
 
 
-class GridTableModel(QAbstractTableModel):
-    """One page of the grid: text values with null and blank marked in words."""
+def _separator() -> QFrame:
+    line = QFrame()
+    line.setProperty("separator", True)
+    line.setFrameShape(QFrame.Shape.HLine)
+    return line
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._page: GridPage | None = None
-        self._headers: tuple[str, ...] = ()
 
-    def set_page(self, page: GridPage | None, headers: tuple[str, ...]) -> None:
-        self.beginResetModel()
-        self._page = page
-        self._headers = headers if page is not None else ()
-        self.endResetModel()
+class SearchBox(QLineEdit):
+    """A line edit with a magnifier inside its left edge (INT-056). The magnifier is a
+    picture that ignores the mouse; the theme paints it in the muted tone."""
 
-    @override
-    def rowCount(self, parent: AnyIndex = QModelIndex()) -> int:  # noqa: B008 - Qt API
-        return 0 if parent.isValid() or self._page is None else len(self._page.rows)
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lens = QLabel(self)
+        self._lens.setObjectName("searchLens")
+        self._lens.setProperty("inlineIcon", True)
+        self._lens.setProperty(components.ICON_PROPERTY, "search")
+        self._lens.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._lens.setFixedSize(SIZE.icon, SIZE.icon)
+        self.setTextMargins(SIZE.icon + SPACE.component, 0, 0, 0)
 
-    @override
-    def columnCount(self, parent: AnyIndex = QModelIndex()) -> int:  # noqa: B008 - Qt API
-        return 0 if parent.isValid() or self._page is None else len(self._page.columns)
-
-    def _value(self, index: AnyIndex) -> tuple[bool, str | None]:
-        if self._page is None or not index.isValid():
-            return False, None
-        row, column = index.row(), index.column()
-        if not (0 <= row < len(self._page.rows) and 0 <= column < len(self._page.columns)):
-            return False, None
-        return True, self._page.rows[row][column]
-
-    @override
-    def data(self, index: AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> object:
-        found, value = self._value(index)
-        if not found:
-            return None
-        missing = value is None or not value.strip()
-        if role == Qt.ItemDataRole.DisplayRole:
-            if value is None:
-                return NULL_TEXT
-            return BLANK_TEXT if missing else value
-        if role == Qt.ItemDataRole.FontRole and missing:
-            font = QFont()
-            font.setItalic(True)
-            return font
-        return None
-
-    @override
-    def headerData(
-        self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
-    ) -> object:
-        if role != Qt.ItemDataRole.DisplayRole or self._page is None:
-            return None
-        if orientation is Qt.Orientation.Horizontal:
-            return self._headers[section] if 0 <= section < len(self._headers) else None
-        numbers = self._page.row_numbers
-        return str(numbers[section]) if 0 <= section < len(numbers) else None
-
-    @override
-    def flags(self, index: AnyIndex) -> Qt.ItemFlag:
-        if not index.isValid():
-            return Qt.ItemFlag.NoItemFlags
-        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._lens.move(SPACE.section - 4, (self.height() - SIZE.icon) // 2)
 
 
 class FilterDialog(QDialog):
@@ -192,72 +179,139 @@ class DataPage(QWidget):
 
     def __init__(self, presenter: DataPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        # The new look's font, on this page only until the redesign is accepted (INT-056).
+        typography.apply(self)
         self._presenter = presenter
         self._syncing = False
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(_SEARCH_DELAY_MS)
         self._search_timer.timeout.connect(self._search)
-        column = QVBoxLayout(self)
-        column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["s"])
-        column.setSpacing(SPACING["s"])
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self._body = _named(QSplitter(Qt.Orientation.Horizontal), "dataSplitter")
+        self._body.setChildrenCollapsible(False)
+        main = QWidget()
+        column = QVBoxLayout(main)
+        column.setContentsMargins(SPACE.page, SPACE.page - 4, SPACE.component, SPACE.section)
+        column.setSpacing(SPACE.section - 4)
+        column.addLayout(self._build_title())
         column.addLayout(self._build_toolbar())
         column.addWidget(self._build_drill_bar())
         self._empty = _label("", "emptyNote", "muted")
         self._empty.setWordWrap(True)
         column.addWidget(self._empty)
-        self._body = _named(QSplitter(Qt.Orientation.Horizontal), "dataSplitter")
-        self._body.addWidget(self._build_grid())
-        self._body.addWidget(self._build_profile_panel())
-        self._body.setStretchFactor(0, 3)
-        self._body.setStretchFactor(1, 1)
-        column.addWidget(self._body, 1)
+        self._grid_holder = self._build_grid()
+        column.addWidget(self._grid_holder, 1)
+        self._body.addWidget(main)
+        self._inspector = self._build_profile_panel()
+        self._body.addWidget(self._inspector)
+        self._body.setStretchFactor(0, 1)
+        self._body.setStretchFactor(1, 0)
+        outer.addWidget(self._body)
         self.refresh()
 
     # Building
 
+    def _build_title(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(SPACE.section - 4)
+        # A picture, not a control: the theme paints the icon in the skin's accent.
+        mark = _named(QLabel(), "tableIcon", "Table")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "file-text")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        self._title = _label("", "tableTitle", "pageTitle")
+        names.addWidget(self._title)
+        line = QHBoxLayout()
+        line.setSpacing(SPACE.component)
+        self._meta = _shrinkable(_label("", "tableMeta", "supporting"))
+        line.addWidget(self._meta)
+        self._tables = _named(QComboBox(), "tableCombo", "Table")
+        self._tables.setProperty("compact", True)
+        self._tables.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        # Full width when there is room; it may shrink to this so the page fits 1,440 px.
+        self._tables.setMinimumWidth(_TABLE_MIN)
+        self._tables.setToolTip("Switch to another table in this workspace")
+        self._tables.currentIndexChanged.connect(self._table_chosen)
+        line.addWidget(self._tables)
+        line.addStretch(1)
+        names.addLayout(line)
+        row.addLayout(names, 1)
+        self._open_prepare = _button("Open in Prepare", "openPrepareButton", "arrow-right")
+        self._open_prepare.setProperty("primary", True)
+        # The arrow follows the words, as in the concept.
+        self._open_prepare.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._open_prepare.clicked.connect(lambda: self._to_prepare("open"))
+        row.addWidget(self._open_prepare, 0, Qt.AlignmentFlag.AlignTop)
+        return row
+
     def _build_toolbar(self) -> QVBoxLayout:
         rows = QVBoxLayout()
-        rows.setSpacing(SPACING["s"])
-        top = QHBoxLayout()
-        top.setSpacing(SPACING["s"])
-        self._tables = _named(QComboBox(), "tableCombo", "Table")
-        self._tables.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self._tables.setMinimumContentsLength(26)
-        self._tables.currentIndexChanged.connect(self._table_chosen)
-        top.addWidget(self._tables)
-        top.addWidget(_waiting(_button("Re-import options…", "reimportButton", "refresh-cw")))
-        self._open_prepare = _button("Open in Prepare", "openPrepareButton", "wand-sparkles")
-        self._open_prepare.clicked.connect(lambda: self._to_prepare("open"))
-        top.addWidget(self._open_prepare)
-        top.addStretch(1)
-        self._count = _label("", "countLabel")
-        top.addWidget(self._count)
-        rows.addLayout(top)
+        rows.setSpacing(SPACE.component)
         row = QHBoxLayout()
-        row.setSpacing(SPACING["s"])
-        self._add_filter = _button("+ Filter", "addFilterButton")
+        row.setSpacing(SPACE.component)
+        self._search_box = _named(SearchBox(), "searchBox", "Search rows")
+        self._search_box.setPlaceholderText("Search rows")
+        self._search_box.setClearButtonEnabled(True)
+        self._search_box.setMinimumWidth(_SEARCH_MIN)
+        self._search_box.setMaximumWidth(320)
+        self._search_box.textChanged.connect(lambda _text: self._search_timer.start())
+        row.addWidget(self._search_box)
+        self._add_filter = _button("Filter", "addFilterButton", "filter")
         self._add_filter.setAccessibleName("Add filter")
         self._add_filter.clicked.connect(self._filter_clicked)
         row.addWidget(self._add_filter)
-        self._clear_filters = _button("Clear filters", "clearFiltersButton")
-        self._clear_filters.clicked.connect(lambda: self._act(self._presenter.clear_filters))
-        row.addWidget(self._clear_filters)
-        self._sort = _label("", "sortLabel")
-        row.addWidget(self._sort)
+        self._sort_button = _named(QToolButton(), "sortButton", "Sort")
+        self._sort_button.setText("Sort")
+        components.set_icon(self._sort_button, "arrow-up-down")
+        self._sort_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._sort_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._sort_button.setProperty("arrowInText", True)
+        sort_menu = QMenu(self._sort_button)
+        self._sort_up = sort_menu.addAction("Sort by the selected column")
+        self._sort_up.setObjectName("sortSelectedAction")
+        self._sort_up.triggered.connect(self._sort_selected)
+        clear_sort = sort_menu.addAction("Clear sort")
+        clear_sort.setObjectName("clearSortAction")
+        clear_sort.triggered.connect(lambda: self._act(self._presenter.clear_sort))
+        self._sort_button.setMenu(sort_menu)
+        row.addWidget(self._sort_button)
         self._columns = _named(QToolButton(), "columnsButton", "Columns")
+        self._columns.setText("Columns")
         self._columns.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._columns.setProperty("arrowInText", True)
         components.set_icon(self._columns, "columns-3")
         self._columns.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._columns.setMenu(QMenu(self._columns))
         row.addWidget(self._columns)
-        self._search_box = _named(QLineEdit(), "searchBox", "Search rows")
-        self._search_box.setPlaceholderText("Search the visible columns")
-        self._search_box.setClearButtonEnabled(True)
-        self._search_box.textChanged.connect(lambda _text: self._search_timer.start())
-        row.addWidget(self._search_box, 1)
+        self._more = _named(QToolButton(), "moreButton", "More actions")
+        self._more.setToolTip("More actions")
+        self._more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._more.setProperty("arrowInText", True)
+        components.set_icon(self._more, "ellipsis")
+        more = QMenu(self._more)
+        more.setToolTipsVisible(True)
+        self._reimport = more.addAction("Re-import options…")
+        self._reimport.setObjectName("reimportAction")
+        self._reimport.setEnabled(False)
+        self._reimport.setToolTip(REIMPORT_REASON)
+        self._more.setMenu(more)
+        row.addWidget(self._more)
+        self._clear_filters = _button("Clear filters", "clearFiltersButton")
+        self._clear_filters.setProperty("flat", True)
+        self._clear_filters.clicked.connect(lambda: self._act(self._presenter.clear_filters))
+        row.addWidget(self._clear_filters)
+        row.addStretch(1)
+        self._sort = _shrinkable(_label("", "sortLabel", "supporting"))
+        row.addWidget(self._sort)
+        self._count = _shrinkable(_label("", "countLabel", "supporting"))
+        row.addWidget(self._count)
         rows.addLayout(row)
         self._filters = _label("", "filterLabel", "muted")
         self._filters.setWordWrap(True)
@@ -268,10 +322,11 @@ class DataPage(QWidget):
         self._drill_bar = _named(QFrame(), "drillBar")
         self._drill_bar.setProperty("panel", True)
         row = QHBoxLayout(self._drill_bar)
-        row.setContentsMargins(SPACING["m"], SPACING["xs"], SPACING["s"], SPACING["xs"])
+        row.setContentsMargins(SPACE.section - 4, SPACE.tight, SPACE.component, SPACE.tight)
         self._drill_label = _label("", "drillLabel")
         row.addWidget(self._drill_label, 1)
         clear = _button("Show all rows", "clearDrillButton")
+        clear.setProperty("flat", True)
         clear.clicked.connect(lambda: self._act(self._presenter.clear_drill))
         row.addWidget(clear)
         return self._drill_bar
@@ -280,21 +335,29 @@ class DataPage(QWidget):
         holder = QWidget()
         column = QVBoxLayout(holder)
         column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACE.section - 4)
         self._model = GridTableModel()
         self._grid = _named(QTableView(), "dataGrid", "Data grid")
+        self._grid.setProperty("flatGrid", True)
+        self._header = GridHeader(self._grid)
+        self._grid.setHorizontalHeader(self._header)
         self._grid.setModel(self._model)
         self._grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self._grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         components.style_table(self._grid, row_numbers=True)
+        self._cells = GridDelegate(self._grid)
+        self._grid.setItemDelegate(self._cells)
+        rows = self._grid.verticalHeader()
+        rows.setDefaultSectionSize(SIZE.row_comfortable)
+        rows.setMinimumSectionSize(SIZE.row_compact)
         # Tab leaves the grid; the arrow keys move between cells (GUI-05).
         self._grid.setTabKeyNavigation(False)
-        header = self._grid.horizontalHeader()
-        header.setSectionsClickable(True)
-        header.setDefaultSectionSize(150)
-        header.sectionClicked.connect(self._header_clicked)
+        self._header.setDefaultSectionSize(160)
+        self._header.sectionClicked.connect(self._header_clicked)
         self._grid.selectionModel().currentChanged.connect(self._cell_changed)
         column.addWidget(self._grid, 1)
         row = QHBoxLayout()
+        row.setSpacing(SPACE.component)
         self._previous = _button("\N{SINGLE LEFT-POINTING ANGLE QUOTATION MARK} Prev", "prevButton")
         self._previous.setAccessibleName("Previous page")
         self._previous.clicked.connect(lambda: self._act(self._presenter.previous_page))
@@ -306,40 +369,65 @@ class DataPage(QWidget):
         self._next.clicked.connect(lambda: self._act(self._presenter.next_page))
         row.addWidget(self._next)
         row.addStretch(1)
-        self._timing = _label("", "timingLabel", "muted")
+        self._timing = _shrinkable(_label("", "timingLabel", "supporting"))
         row.addWidget(self._timing)
         column.addLayout(row)
         return holder
 
     def _build_profile_panel(self) -> QFrame:
-        panel = _named(QFrame(), "profilePanel", "Profile")
-        panel.setProperty("panel", True)
-        panel.setMinimumWidth(280)
-        column = QVBoxLayout(panel)
-        column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["l"])
-        column.setSpacing(SPACING["s"])
-        self._column_title = _label("", "columnTitle", "heading")
+        panel = _named(QFrame(), "profilePanel", "Column profile")
+        panel.setProperty("inspector", True)
+        panel.setMinimumWidth(SIZE.inspector_min)
+        panel.setMaximumWidth(SIZE.inspector_max)
+        holder = QVBoxLayout(panel)
+        holder.setContentsMargins(0, 0, 0, 0)
+        scroll = _named(QScrollArea(), "profileScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        holder.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        column = QVBoxLayout(body)
+        column.setContentsMargins(SPACE.page, SPACE.page - 4, SPACE.page, SPACE.page)
+        column.setSpacing(SPACE.component)
+        column.addWidget(_label("Column profile", "inspectorOverline", "overline"))
+        self._column_title = _label("", "columnTitle", "pageTitle")
+        self._column_title.setWordWrap(True)
         column.addWidget(self._column_title)
-        self._method = _label("", "methodLabel", "muted")
-        column.addWidget(self._method)
-        form = QFormLayout()
+        self._kind = _label("", "kindLabel", "muted")
+        column.addWidget(self._kind)
+        self._quality = _named(MetricBar(), "columnQuality", "Column quality")
+        column.addWidget(self._quality)
+        column.addSpacing(SPACE.tight)
+        stats = QGridLayout()
+        stats.setHorizontalSpacing(SPACE.component)
+        stats.setVerticalSpacing(SPACE.component)
         self._profile_values: dict[str, QLabel] = {}
-        for text in _PROFILE_LABELS:
-            value = _label("", f"profile_{text.replace(' ', '_')}")
+        for index, (text, name) in enumerate(_STAT_NAMES.items()):
+            stats.addWidget(_label(text, f"{name}Label", "muted"), index, 0)
+            value = _label("", name, "value")
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self._profile_values[text] = value
-            form.addRow(text, value)
-        column.addLayout(form)
-        column.addWidget(_label("Formats found", "formatsTitle", "heading"))
+            stats.addWidget(value, index, 1)
+        column.addLayout(stats)
+        column.addSpacing(SPACE.tight)
+        column.addWidget(_separator())
+        column.addWidget(_label("Formats", "formatsTitle", "panel"))
         self._formats = _named(QListWidget(), "formatsList", "Formats found")
-        self._formats.setWordWrap(True)
+        self._formats.setProperty("bars", True)
+        self._format_bars = BarListDelegate(self._formats)
+        self._formats.setItemDelegate(self._format_bars)
         self._formats.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._formats.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._formats.setMouseTracking(True)
         self._formats.itemActivated.connect(self._format_activated)
         components.attach_empty_state(
             self._formats, "No formats yet", "Profile the table to see them."
         )
         column.addWidget(self._formats)
-        column.addWidget(_label("Issues in this dataset", "issuesTitle", "heading"))
-        self._issues = _named(QListWidget(), "issuesList", "Issues in this dataset")
+        column.addWidget(_separator())
+        column.addWidget(_label("Data quality", "issuesTitle", "panel"))
+        self._issues = _named(QListWidget(), "issuesList", "Data quality findings")
         self._issues.setWordWrap(True)
         self._issues.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._issues.itemActivated.connect(lambda item: self._open_issue(item, drill=True))
@@ -347,18 +435,22 @@ class DataPage(QWidget):
         components.attach_empty_state(self._issues, "No issues listed")
         column.addWidget(self._issues)
         row = QHBoxLayout()
-        self._show_rows = _button("Show rows", "showRowsButton")
+        self._show_rows = _button("Review rows", "showRowsButton", "arrow-right")
+        self._show_rows.setProperty("flat", True)
+        self._show_rows.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._show_rows.clicked.connect(
             lambda: self._open_issue(self._issues.currentItem(), drill=True)
         )
         row.addWidget(self._show_rows)
         self._details = _button("Details", "detailsButton")
+        self._details.setProperty("flat", True)
         self._details.clicked.connect(
             lambda: self._open_issue(self._issues.currentItem(), drill=False)
         )
         row.addWidget(self._details)
+        row.addStretch(1)
         column.addLayout(row)
-        self._advice = _label(self._presenter.advice_text(), "adviceLabel", "muted")
+        self._advice = _label(self._presenter.advice_text(), "adviceLabel", "supporting")
         self._advice.setWordWrap(True)
         column.addWidget(self._advice)
         row = QHBoxLayout()
@@ -369,11 +461,11 @@ class DataPage(QWidget):
         row.addWidget(self._add_fix)
         row.addWidget(self._exclude)
         column.addLayout(row)
+        column.addWidget(_separator())
         self._profile_note = _label("", "profileNote", "muted")
         self._profile_note.setWordWrap(True)
         column.addWidget(self._profile_note)
         self._profile_now = _button("Profile now", "profileNowButton", "chart-column")
-        self._profile_now.setProperty("primary", True)
         self._profile_now.clicked.connect(lambda: self._act(self._presenter.profile_now))
         column.addWidget(self._profile_now)
         column.addStretch(1)
@@ -407,13 +499,18 @@ class DataPage(QWidget):
         empty = p.empty_text()
         self._empty.setText(empty)
         self._empty.setVisible(bool(empty))
-        self._body.setVisible(not empty)
+        self._grid_holder.setVisible(not empty)
+        self._inspector.setVisible(not empty)
+        self._title.setText(p.title_text() or "Data")
+        self._meta.setText(p.meta_text())
         for widget in (
             self._add_filter,
             self._clear_filters,
             self._columns,
             self._search_box,
             self._open_prepare,
+            self._sort_button,
+            self._more,
         ):
             widget.setEnabled(not empty)
         column_chosen = not empty and p.selected_column is not None
@@ -432,13 +529,18 @@ class DataPage(QWidget):
             action.setChecked(name in visible)
             action.toggled.connect(lambda _on, n=name: self._column_toggled(n))
             menu.addAction(action)
-        self._columns.setText(p.columns_text())
+        self._show_column_count()
 
     def _refresh_grid(self) -> None:
         p = self._presenter
         visible = p.visible_columns()
-        self._model.set_page(p.page, tuple(p.header(c) for c in visible))
-        self._count.setText(p.count_text())
+        self._model.set_page(p.page, visible, tuple(p.column_meta(c) for c in visible))
+        self._fit_columns()
+        self._mark_selected()
+        hidden = len(p.all_columns()) - len(visible)
+        count = p.count_text()
+        noun = "column" if hidden == 1 else "columns"
+        self._count.setText(f"{count} · {hidden:,} hidden {noun}" if count and hidden else count)
         self._range.setText(p.range_text())
         self._timing.setText(p.timing_text())
         self._sort.setText(p.sort_text() if p.page is not None else "")
@@ -451,33 +553,86 @@ class DataPage(QWidget):
         drill = p.drill_text()
         self._drill_label.setText(drill)
         self._drill_bar.setVisible(bool(drill))
-        self._columns.setText(p.columns_text())
+        self._show_column_count()
         self._refresh_panel()
+
+    def _show_column_count(self) -> None:
+        # The button keeps one short label so its width never changes; the count is in the
+        # tooltip, and hidden columns are named next to the row count.
+        text = self._presenter.columns_text()
+        self._columns.setToolTip(text)
+        self._columns.setAccessibleDescription(text)
 
     def _refresh_panel(self) -> None:
         p = self._presenter
-        self._column_title.setText(p.column_title())
-        self._method.setText(p.method_text())
-        values = dict(p.profile_rows())
+        column = p.selected_column
+        self._column_title.setText(column or "")
+        self._kind.setText(p.kind_text())
+        meta = p.column_meta(column) if column is not None else None
+        self._quality.setVisible(meta is not None)
+        if meta is not None:
+            self._quality.set_shares(meta.filled, meta.flagged)
+        values = dict(p.stat_rows())
         for text, label in self._profile_values.items():
             label.setText(values.get(text, ""))
         self._formats.clear()
-        for row in p.formats():
+        for row, bar in zip(p.formats(), p.format_bars(), strict=False):
             item = QListWidgetItem(row.text)
             item.setData(DRILL_ROLE, row.drill)
+            item.setData(LABEL_ROLE, bar.label)
+            item.setData(SHARE_ROLE, bar.share)
+            item.setData(PERCENT_ROLE, bar.percent)
+            item.setToolTip(row.text)
             self._formats.addItem(item)
+        self._fit_list(self._formats)
         self._issues.clear()
         for issue in p.issues():
             item = QListWidgetItem(issue.text)
             item.setData(DRILL_ROLE, issue.drill)
             item.setData(COLUMN_ROLE, issue.column)
             self._issues.addItem(item)
+        self._fit_list(self._issues)
         note = p.profile_note()
         self._profile_note.setText(note)
         self._profile_note.setVisible(bool(note))
         self._profile_now.setVisible(p.page is not None)
         self._profile_now.setText("Profile again" if p.has_profile() else "Profile now")
         self._show_issue_buttons()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # The inspector's width can change with the window; wrapped findings follow it.
+        self._fit_list(self._issues)
+
+    @staticmethod
+    def _fit_list(view: QListWidget) -> None:
+        """Size a short list to its rows, so the inspector scrolls as one column."""
+        rows = view.count()
+        view.doItemsLayout()
+        if rows:
+            # Wrapped rows are laid out at the list's own width, so measure them there.
+            last = view.visualItemRect(view.item(rows - 1))
+            first = view.visualItemRect(view.item(0))
+            height = last.bottom() - first.top() + 1
+        else:
+            height = 72
+        view.setFixedHeight(height + 2 * view.frameWidth() + 8)
+
+    def _fit_columns(self) -> None:
+        """Size each column to its header and the page's values, within a sensible band,
+        so short columns don't push the rest off the screen."""
+        for column in range(self._model.columnCount()):
+            wanted = max(self._header.sectionSizeHint(column), self._grid.sizeHintForColumn(column))
+            self._header.resizeSection(column, max(_MIN_COLUMN, min(_MAX_COLUMN, wanted + 8)))
+
+    def _mark_selected(self) -> None:
+        """Underline and tint the selected column, as the concept shows."""
+        visible = self._presenter.visible_columns()
+        column = self._presenter.selected_column
+        index = visible.index(column) if column in visible else -1
+        self._header.set_selected(index)
+        self._cells.set_column(index)
+        self._grid.viewport().update()
 
     def _show_issue_buttons(self) -> None:
         item = self._issues.currentItem()
@@ -516,6 +671,13 @@ class DataPage(QWidget):
         if chosen is not None:
             self._act(lambda: self._presenter.add_filter(chosen))
 
+    def _sort_selected(self) -> None:
+        column = self._presenter.selected_column
+        if column is None:
+            self.message.emit("Pick a column in the grid to sort by it.")
+            return
+        self._act(lambda: self._presenter.sort_by(column))
+
     def _header_clicked(self, section: int) -> None:
         visible = self._presenter.visible_columns()
         if 0 <= section < len(visible):
@@ -535,6 +697,7 @@ class DataPage(QWidget):
         visible = self._presenter.visible_columns()
         if current.isValid() and 0 <= current.column() < len(visible):
             self._presenter.select_column(visible[current.column()])
+            self._mark_selected()
             self._refresh_panel()
 
     def _format_activated(self, item: QListWidgetItem) -> None:

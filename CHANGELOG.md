@@ -14,6 +14,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Added
 
+- A new look for the Data page (INT-056), the first screen in the Dec 15 visual standard: the table's name and size at the top with Open in Prepare as the main button; a compact toolbar with search, Filter, Sort, Columns and More; each column header shows a type icon and a small bar for how full and how clean the column is; the selected column is underlined and tinted; and a panel on the right shows the column's figures, its formats as bars and its data quality findings. The Data page uses the Inter typeface, bundled with the app; other screens follow with their own redesign. The Environment Manager and Context panels step aside on the Data page and come back on other pages.
 - Repository skeleton (INT-001): the `dataloaderpp` package with its seven layers, `dlpp` and `dataloaderpp` commands that say the app is not built yet, and one gate script, `scripts/check.sh`, that runs every check and fails if any one fails.
 - Safety checks from the first commit: import rules between layers, a model allowlist that refuses Chinese-origin models (Qwen, BGE, GTE and others), a no-client-names scan, a secret scan, no network in tests, and tests kept away from the real data and home folders.
 - CI workflow running the full gate on Windows and macOS, and a job that proves the CLI runs without PySide6.
@@ -77,6 +78,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Changed
 
+- New colors in every screen (INT-056): Standard and Dark use a calmer slate-and-blue palette, controls are 36 pixels tall with 8-pixel corners, and each skin has its own green and red for good and bad states. Only the Data page has the new layout so far.
 - Recipe runs stream big tables (INT-053): each step reads and writes the table in pieces instead of holding it whole, and exact duplicates are worked out in DuckDB, which spills to disk. A 5M row x 50 column recipe run now finishes in about 17 seconds at 1.4 GB, where it was stopped by the system at 13.6 GB; at 1M x 30 it takes 3.4 seconds instead of 12.8, and half the memory.
 - Imports and profiles stay under a memory cap of 40% of the computer's memory and spill to the workspace's `tmp/` folder beyond it (INT-053); a 5M x 50 import peaks at 6.7 GB instead of 10.2 GB. Tables are written in smaller pieces when they are wide, so a pass over a 300-column table holds far less.
 - An import or recipe run that won't fit in the computer's free memory or disk is refused before it starts, with how much it needs and how much is free (INT-053, exit code 3). Nothing is stored.

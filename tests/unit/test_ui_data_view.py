@@ -25,7 +25,7 @@ from dataloaderpp.core.preview import (
 from dataloaderpp.core.profiling import DatasetProfile, Method, ProfileOptions
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.profiling import profile_table
-from dataloaderpp.ui.data_view import REIMPORT_REASON, DataPresenter
+from dataloaderpp.ui.data_view import REIMPORT_REASON, ColumnKind, DataPresenter
 
 CREATED = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
 IDS = [f"001SYN00000{n:04d}AAA" for n in range(1, 13)]
@@ -329,3 +329,88 @@ def test_changing_workspace_starts_again(data: DataPresenter) -> None:
     assert data.page is None
     assert data.table_labels() == []
     assert data.count_text() == ""
+
+
+# INT-056: what the redesigned Data Explorer shows, still without Qt.
+
+
+def test_the_title_names_the_table_and_its_size(data: DataPresenter) -> None:
+    when = CREATED.astimezone().strftime("%Y-%m-%d %H:%M")
+    assert data.title_text() == "Transformed table"
+    assert data.meta_text() == f"12 rows · 6 columns · made {when}"
+
+
+def test_no_table_means_no_title(previews: FakePreviews, profiles: FakeProfiles) -> None:
+    presenter = DataPresenter(previews, profiles)
+    assert (presenter.title_text(), presenter.meta_text()) == ("", "")
+
+
+def test_column_meta_waits_for_a_profile(data: DataPresenter) -> None:
+    assert data.column_meta("Phone") is None
+
+
+def test_column_meta_gives_each_column_its_kind_and_quality(profiled: DataPresenter) -> None:
+    kinds = {c: profiled.column_meta(c).kind for c in profiled.all_columns()}  # type: ignore[union-attr]
+    assert kinds == {
+        "Legacy_Id": ColumnKind.ID,
+        "Name": ColumnKind.TEXT,
+        "Phone": ColumnKind.TEXT,
+        "AnnualRevenue": ColumnKind.MIXED,
+        "Fax": ColumnKind.EMPTY,
+        "Region": ColumnKind.TEXT,
+    }
+    phone = profiled.column_meta("Phone")
+    assert phone is not None
+    # Two of twelve phone numbers are off the main shape: the bar shows them apart.
+    assert phone.filled == pytest.approx(10 / 12)
+    assert phone.flagged == pytest.approx(2 / 12)
+    assert phone.tooltip == (
+        "Phone: Text, 100% filled, 0% missing, 17% off the main format or type"
+    )
+    assert phone.icon == "type"
+    fax = profiled.column_meta("Fax")
+    assert fax is not None
+    assert (fax.filled, fax.flagged, fax.icon) == (0.0, 0.0, "circle-dashed")
+    assert profiled.column_meta("AnnualRevenue").icon == "triangle-alert"  # type: ignore[union-attr]
+    assert profiled.column_meta("Legacy_Id").icon == "key-round"  # type: ignore[union-attr]
+
+
+def test_the_inspector_figures_add_up(profiled: DataPresenter) -> None:
+    profiled.select_column("Phone")
+    assert profiled.kind_text() == "Text · Exact"
+    assert profiled.stat_rows() == [
+        ("Total rows", "12"),
+        ("Filled", "12"),
+        ("Missing", "0"),
+        ("Unique", "7"),
+        ("Duplicates", "5"),
+        ("Length", "12 to 14"),
+        ("Formats", "2"),
+    ]
+    profiled.select_column("Fax")
+    rows = dict(profiled.stat_rows())
+    assert (rows["Filled"], rows["Missing"]) == ("0", "12")
+
+
+def test_format_bars_match_the_format_rows(profiled: DataPresenter) -> None:
+    profiled.select_column("Phone")
+    bars = profiled.format_bars()
+    rows = profiled.formats()
+    assert [b.label for b in bars] == ["(999) 999-9999", "999.999.9999", "Null or blank"]
+    assert [b.percent for b in bars] == ["83%", "17%", "0%"]
+    assert sum(b.share for b in bars) == pytest.approx(1.0)
+    assert [b.drill for b in bars] == [r.drill for r in rows]
+
+
+def test_format_bars_wait_for_a_profile(data: DataPresenter) -> None:
+    data.select_column("Phone")
+    assert data.format_bars() == []
+    assert data.stat_rows() == []
+    assert data.kind_text() == ""
+
+
+def test_column_issues_keep_only_the_selected_column(profiled: DataPresenter) -> None:
+    profiled.select_column("Phone")
+    assert [i.text for i in profiled.column_issues()] == [
+        "⚠ Mixed format Phone, 2 formats, 2 rows off the main one"
+    ]

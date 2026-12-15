@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFrame,
+    QLabel,
     QStyledItemDelegate,
     QTableView,
     QTreeView,
@@ -32,6 +33,10 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.ui import icons
 from dataloaderpp.ui.components import BUTTON_ICON, ICON_PROPERTY, RowDelegate
+from dataloaderpp.ui.grid.bars import BarListDelegate, MetricBar
+from dataloaderpp.ui.grid.colors import GridColors
+from dataloaderpp.ui.grid.delegates import GridDelegate
+from dataloaderpp.ui.grid.header import GridHeader
 from dataloaderpp.ui.skins import Skin, stylesheet
 
 #: The Qt style every widget draws with under the stylesheet.
@@ -39,6 +44,9 @@ STYLE = "Fusion"
 #: The point size headings scale from when the window font gives none (pixel-sized fonts).
 DEFAULT_POINT_SIZE = 10.0
 
+
+#: The page mark's icon size beside a page title (INT-056).
+PAGE_MARK_ICON = 20
 
 #: A property a view sets to keep plain rows (none does today; kept for lists of items).
 NO_BANDING = "noBanding"
@@ -170,33 +178,45 @@ def apply_to(widget: QWidget, skin: Skin) -> None:
     recolor(widget, skin)
 
 
-def recolor(root: QWidget, skin: Skin) -> None:
-    """Redraw the icons under ``root`` and the tables' selected-row bar in the skin's colors."""
+def _recolor_icon(item: QWidget, skin: Skin) -> None:
+    """Redraw one widget's named icon: a button's, a page mark's or a search box's lens."""
     t = skin.tokens
+    name = item.property(ICON_PROPERTY)
+    if isinstance(name, str) and isinstance(item, QAbstractButton):
+        if item.property("rail"):
+            # INT-025: the rail's icons rest in the muted tone, darken on hover and
+            # take the accent when their page is shown, with the lighter line.
+            item.setIcon(
+                icons.icon(
+                    name,
+                    t.muted,
+                    checked=t.accent,
+                    hover=t.text,
+                    disabled=t.disabled,
+                    size=icons.SIZE,
+                    stroke=icons.RAIL_STROKE,
+                )
+            )
+            item.setIconSize(QSize(icons.SIZE, icons.SIZE))
+        else:
+            color = t.accent_text if item.property("primary") else t.text
+            item.setIcon(
+                icons.icon(name, color, checked=t.accent, disabled=t.disabled, size=BUTTON_ICON)
+            )
+            item.setIconSize(QSize(BUTTON_ICON, BUTTON_ICON))
+    elif isinstance(name, str) and isinstance(item, QLabel) and item.property("pageMark"):
+        item.setPixmap(icons.pixmap(name, t.accent, PAGE_MARK_ICON))
+    elif isinstance(name, str) and isinstance(item, QLabel) and item.property("inlineIcon"):
+        item.setPixmap(icons.pixmap(name, t.muted, BUTTON_ICON))
+
+
+def recolor(root: QWidget, skin: Skin) -> None:
+    """Redraw the icons under ``root``, the tables' selected-row bar and the redesigned
+    grid's header, cells and bars in the skin's colors."""
+    t = skin.tokens
+    grid_colors = GridColors.for_skin(skin)
     for item in [root, *root.findChildren(QWidget)]:
-        name = item.property(ICON_PROPERTY)
-        if isinstance(name, str) and isinstance(item, QAbstractButton):
-            if item.property("rail"):
-                # INT-025: the rail's icons rest in the muted tone, darken on hover and
-                # take the accent when their page is shown, with the lighter line.
-                item.setIcon(
-                    icons.icon(
-                        name,
-                        t.muted,
-                        checked=t.accent,
-                        hover=t.text,
-                        disabled=t.disabled,
-                        size=icons.SIZE,
-                        stroke=icons.RAIL_STROKE,
-                    )
-                )
-                item.setIconSize(QSize(icons.SIZE, icons.SIZE))
-            else:
-                color = t.accent_text if item.property("primary") else t.text
-                item.setIcon(
-                    icons.icon(name, color, checked=t.accent, disabled=t.disabled, size=BUTTON_ICON)
-                )
-                item.setIconSize(QSize(BUTTON_ICON, BUTTON_ICON))
+        _recolor_icon(item, skin)
         if isinstance(item, QComboBox):
             polish_combo(item)
         if isinstance(item, QAbstractItemView):
@@ -204,3 +224,8 @@ def recolor(root: QWidget, skin: Skin) -> None:
             delegate = item.itemDelegate()
             if isinstance(delegate, RowDelegate):
                 delegate.set_accent(t.accent)
+            # INT-056: the redesigned grid and the inspector's bars paint in the skin.
+            if isinstance(delegate, (GridDelegate, BarListDelegate)):
+                delegate.set_colors(grid_colors)
+        if isinstance(item, (GridHeader, MetricBar)):
+            item.set_colors(grid_colors)

@@ -38,6 +38,7 @@ from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
+from dataloaderpp.ui.design import typography
 from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
@@ -206,6 +207,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     store = build_cli_services(environ).preferences
     loaded = store.load()
     LAST_NOTICE = loaded.notice
+    # INT-056: load the bundled Inter. Only the Data Explorer uses it until the new look
+    # is accepted; the other screens keep the system font until their own redesign.
+    typography.load_fonts()
     font = app.font()
     if font.pointSizeF() > 0:
         font.setPointSizeF(font.pointSizeF() * loaded.preferences.appearance.font_scale)

@@ -5,6 +5,10 @@ looked at, not compared. Run from the repository root:
 
     QT_QPA_PLATFORM=offscreen uv run python scripts/ui_screenshots.py --out shots
 
+INT-056: ``--explorer`` renders only the redesigned Data Explorer, profiled, with the Phone
+column selected, over 5,000 made-up accounts, at each of ``--sizes`` (1280x800, 1440x900
+and 1920x1080 by default) in each skin, as ``data-<skin>-<width>x<height>.png``.
+
 The data is made up (a Northwind-style accounts table) in a throwaway data folder; nothing
 of the user's is read or written.
 """
@@ -12,11 +16,12 @@ of the user's is read or written.
 from __future__ import annotations
 
 import argparse
+import random
 import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTableView
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -24,6 +29,7 @@ if str(ROOT) not in sys.path:
 
 from dataloaderpp.core.imports import CsvOptions  # noqa: E402
 from dataloaderpp.core.preferences import Theme  # noqa: E402
+from dataloaderpp.ui.data_page import DataPage  # noqa: E402
 from dataloaderpp.ui.data_view import DataPresenter  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
 from dataloaderpp.ui.prepare_view import PreparePresenter  # noqa: E402
@@ -36,6 +42,23 @@ PAGES = ("home", "data", "prepare")
 SKINS = ("standard", "dark", "high_contrast", "glass")
 STATES = ("VA", "va", "Virginia", "MD", "Delware")
 SIZE = (1440, 900)
+#: The sizes the Data Explorer is shown at for acceptance (INT-056).
+EXPLORER_SIZES = ((1280, 800), (1440, 900), (1920, 1080))
+EXPLORER_ROWS = 5_000
+_CITIES = (
+    ("Richmond", "VA"),
+    ("Baltimore", "MD"),
+    ("Wilmington", "DE"),
+    ("Raleigh", "NC"),
+    ("Columbus", "OH"),
+    ("Austin", "TX"),
+    ("Denver", "CO"),
+    ("Portland", "OR"),
+)
+_WORDS = ("Northwind", "Harbor", "Summit", "Bluebird", "Cedar", "Lumen", "Granite", "Maple")
+_KINDS = ("Logistics", "Foods", "Health", "Labs", "Outfitters", "Capital", "Systems")
+_OWNERS = ("avery.lee", "jordan.park", "sam.rivera", "casey.nguyen", "riley.shah")
+_INDUSTRIES = ("Retail", "Healthcare", "Manufacturing", "Finance", "Education", "Energy")
 
 
 def _csv() -> bytes:
@@ -45,6 +68,96 @@ def _csv() -> bytes:
         for i in range(1, 60)
     ]
     return ("Legacy_Id,Name,BillingState,AnnualRevenue,Description\n" + "\n".join(rows)).encode()
+
+
+def accounts_csv(rows: int = EXPLORER_ROWS, seed: int = 56) -> bytes:
+    """Made-up accounts for the Data Explorer pictures: fictional 555-01xx phone numbers,
+    example.com addresses, a few blanks and a few phone numbers in another format, so the
+    profile has something to show. The same seed gives the same file."""
+    pick = random.Random(seed)  # noqa: S311 - made-up data, not security
+    lines = [
+        "Legacy ID,Account Name,Billing City,Billing State,Phone,Website,Industry,"
+        "Annual Revenue,Employees,Customer Since,Active,Owner Email"
+    ]
+    for i in range(1, rows + 1):
+        city, state = _CITIES[i % len(_CITIES)]
+        name = f"{pick.choice(_WORDS)} {pick.choice(_KINDS)} {i}"
+        area = pick.choice((202, 312, 415, 512, 614, 720, 804, 919))
+        line = pick.randrange(100)
+        roll = pick.random()
+        if roll < 0.04:
+            phone = ""
+        elif roll < 0.10:
+            phone = f"{area}.555.01{line:02d}"
+        else:
+            phone = f"({area}) 555-01{line:02d}"
+        slug = name.split()[0].lower()
+        website = "" if pick.random() < 0.12 else f"https://{slug}{i}.example.com"
+        revenue = pick.randrange(50, 50_000) * 1_000
+        employees = pick.randrange(5, 5_000)
+        since = f"20{pick.randrange(10, 26):02d}-{pick.randrange(1, 13):02d}-{pick.randrange(1, 29):02d}"
+        active = "true" if pick.random() < 0.82 else "false"
+        owner = f"{_OWNERS[i % len(_OWNERS)]}@example.com"
+        lines.append(
+            f"ACC-{i:05d},{name},{city},{state},{phone},{website},"
+            f"{pick.choice(_INDUSTRIES)},{revenue},{employees},{since},{active},{owner}"
+        )
+    return ("\n".join(lines) + "\n").encode()
+
+
+def render_explorer(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``data-<skin>-<width>x<height>.png`` for each skin and size (INT-056)."""
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        workspace = services.workspaces.create(client.id, "Q4 migration").workspace
+        source = Path(tmp) / "accounts.csv"
+        source.write_bytes(accounts_csv())
+        services.imports.import_csv(workspace.id, source, CsvOptions(), active_client=client.id)
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            presenter = DataPresenter(services.previews, services.profiles)
+            window = MainWindow(shell, data=presenter)
+            window.show()
+            window.go("data")
+            page = window.findChild(DataPage)
+            assert page is not None  # noqa: S101 - a script, not a check
+            if not presenter.has_profile():
+                presenter.profile_now()
+            page.refresh()
+            grid = page.findChild(QTableView, "dataGrid")
+            assert grid is not None  # noqa: S101
+            phone = presenter.visible_columns().index("Phone")
+            grid.setCurrentIndex(grid.model().index(0, phone))
+            grid.horizontalScrollBar().setValue(0)
+            for width, height in sizes:
+                # Twice: the first pass lets the layout drop the hidden docks' widths.
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"data-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
 
 
 def render(out: Path, skins: tuple[str, ...]) -> list[Path]:
@@ -99,9 +212,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="Folder for the PNG files.")
     parser.add_argument("--skins", default=",".join(SKINS), help="Comma-separated skin names.")
+    parser.add_argument(
+        "--explorer", action="store_true", help="Only the Data Explorer, at each size."
+    )
+    parser.add_argument(
+        "--sizes",
+        default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
+        help="Comma-separated WIDTHxHEIGHT sizes for --explorer.",
+    )
     args = parser.parse_args(argv)
     skins = tuple(name for name in args.skins.split(",") if name)
-    for path in render(args.out, skins):
+    if args.explorer:
+        sizes = tuple(
+            (int(w), int(h)) for w, h in (size.split("x") for size in args.sizes.split(",") if size)
+        )
+        written = render_explorer(args.out, skins, sizes)
+    else:
+        written = render(args.out, skins)
+    for path in written:
         print(path)
     return 0
 

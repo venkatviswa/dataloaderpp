@@ -54,6 +54,17 @@ NAMES: Final[frozenset[str]] = frozenset(
         "wand-sparkles",
         "x",
         "zap",
+        "search",
+        "arrow-up-down",
+        "file-text",
+        "type",
+        "hash",
+        "calendar",
+        "toggle-left",
+        "key-round",
+        "circle-dashed",
+        "triangle-alert",
+        "arrow-right",
     }
 )
 
@@ -114,6 +125,12 @@ def _pixmap(name: str, color: str, size: int, stroke: float | None = None) -> QP
     pixmap = QPixmap.fromImage(image)
     pixmap.setDevicePixelRatio(ratio)
     return pixmap
+
+
+def pixmap(name: str, color: str, size: int = SIZE) -> QPixmap:
+    """One drawing of the icon in ``color``, for widgets that paint it themselves (INT-056:
+    the grid header's type icons)."""
+    return _pixmap(name, color, size)
 
 
 def icon(

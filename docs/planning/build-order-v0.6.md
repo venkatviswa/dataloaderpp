@@ -88,6 +88,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 33 | INT-023 Connect, verify, switch, rebind (+ GUI-04 no retarget) | U | Done Dec 15 on local checks; disconnect revokes browser sign-ins | Mockup 04 |
 | 34 | INT-031 Mapping and Validation screens | U | Done Dec 15 on local checks; cached metadata only, lookups when signed in | Mockups 06, 07 |
 | 34b | INT-055 Row banding, polish pass two and add-client prompt | U | Done Dec 15 on local checks; Environment Manager rework ("+ Add" menu, row "…", one main button) | Mockups 02, 04 |
+| 34c | INT-056 Design system and Data Explorer redesign | U | Done Dec 15 on local checks; first slice of the Dec 15 visual standard; other screens wait for Venkat's acceptance | Concept screens in reviews/2026-12-15-visual-redesign/ |
 
 ### 0.4.0 MVP loader
 

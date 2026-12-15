@@ -8,6 +8,7 @@ from dataclasses import fields
 import pytest
 
 from dataloaderpp.core.preferences import Theme
+from dataloaderpp.ui.design.tokens import SIZE
 from dataloaderpp.ui.skins import (
     GLASS_SOLID,
     PICKER,
@@ -52,9 +53,11 @@ def test_every_token_is_a_lowercase_hex_color(skin: Skin) -> None:
 
 def test_standard_is_blue_on_white() -> None:
     tokens = SKINS[SkinId.STANDARD].tokens
-    assert tokens.accent == "#2457d6"
+    # INT-056: the approved visual standard's light palette (Dec 15, 2026).
+    assert tokens.accent == "#2563eb"
     assert tokens.panel == "#ffffff"
-    assert tokens.text == "#1b1f24"
+    assert tokens.text == "#0f172a"
+    assert tokens.window == "#f8fafc"
 
 
 def test_only_glass_is_translucent() -> None:
@@ -215,7 +218,8 @@ def test_stylesheet_has_hover_pressed_and_pill_buttons(skin: Skin) -> None:
     assert tokens.hover in sheet
     assert tokens.selected in sheet
     assert tokens.accent_hover in sheet
-    assert "border-radius: 16px" in sheet
+    # INT-056: one 8 px corner for buttons, fields and panels (was a 16 px pill).
+    assert f"border-radius: {SIZE.radius}px" in sheet
     assert 'QPushButton[flat="true"]' in sheet
     assert "QTabBar::tab" in sheet
 
@@ -248,7 +252,9 @@ def test_controls_have_a_border_that_shows(skin: Skin) -> None:
 
 def test_standard_and_glass_panels_stand_apart_from_the_window() -> None:
     standard = SKINS[SkinId.STANDARD].tokens
-    assert contrast_ratio(standard.panel, standard.window) >= 1.1
+    # INT-056: flat surfaces (the approved standard) stand apart by their border line.
+    assert contrast_ratio(standard.border, standard.panel) >= 1.2
+    assert standard.panel != standard.window
     glass = SKINS[SkinId.GLASS].tokens
     assert glass.panel_alpha >= 200
     assert (

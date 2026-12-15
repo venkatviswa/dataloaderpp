@@ -807,6 +807,7 @@ class MainWindow(QMainWindow):
     def go(self, key: str) -> None:
         self._pages.setCurrentIndex(self._page_index[key])
         self._current = key
+        self._focus_docks(key in _DATA_KEYS)
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
         if key == "profile" and self._data_page is not None:
@@ -817,6 +818,23 @@ class MainWindow(QMainWindow):
             self._sync_targets()
         if key == "jobs" and self._jobs_page is not None:
             self._jobs_page.refresh()
+
+    def _focus_docks(self, focused: bool) -> None:
+        """INT-056: the Data Explorer gives the grid the window, as the concept shows; the
+        Environment Manager and Context docks it hid come back when another page opens.
+        The rail's Environment button still brings the manager back on the page."""
+        hidden: list[QDockWidget] = getattr(self, "_docks_hidden", [])
+        if focused and not hidden:
+            for name in ("environmentDock", "contextPane"):
+                dock = self.findChild(QDockWidget, name)
+                if dock is not None and dock.isVisible():
+                    dock.hide()
+                    hidden.append(dock)
+            self._docks_hidden = hidden
+        elif not focused and hidden:
+            for dock in hidden:
+                dock.show()
+            self._docks_hidden = []
 
     def refresh(self) -> None:
         """Show what the presenter holds now."""
@@ -1116,6 +1134,8 @@ class MainWindow(QMainWindow):
             self.restoreState(QByteArray(state))
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        # The docks the Data Explorer hid are part of the layout the user chose.
+        self._focus_docks(False)
         self._presenter.save_window(
             bytes(self.saveGeometry().data()), bytes(self.saveState().data())
         )

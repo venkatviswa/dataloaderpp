@@ -218,6 +218,103 @@ This is a **teaching example**, not a complete lifecycle manager. In production,
 - Provide explicit disabled/busy states, keyboard navigation, accessible labels, sensible focus order, appropriate confirmations, and actionable error messages. Avoid blocking modal dialogs for every recoverable validation issue.
 - Manage QWidget/QObject ownership deliberately. Parent widgets, clean up timers and signal connections, and avoid references to deleted C++ Qt objects.
 
+## Visual design system
+
+A desktop app reads as one product when every screen draws from the same small set of values and parts. This section is the standard for how a PySide6 screen looks; the sections above still decide how it behaves.
+
+### Base: Fusion, palette and stylesheet
+
+- **MUST:** Draw every widget with Qt's **Fusion** style, set once on the `QApplication`, so no widget falls back to the platform's own look under a stylesheet.
+- **MUST:** Each skin (theme) sets a `QPalette` and one stylesheet built from tokens. No color, size or font value is typed inside a page or widget module; pages ask the design layer.
+- **MUST:** Keep a High contrast skin and the desktop's own dark and contrast preferences. Text meets WCAG 2.2 contrast: 4.5:1 for body text, 7:1 in High contrast, checked by a test for every skin.
+
+### Design tokens
+
+Tokens are typed, frozen dataclasses (or `Final` constants) in one design package, with no Qt imports, so they can be tested without a display.
+
+**Color roles.** A palette names roles, not hues. This example pair is the DataLoader++ standard:
+
+| Role | Light | Dark | Used for |
+|---|---|---|---|
+| Canvas | `#F8FAFC` | `#101318` | Window background behind surfaces |
+| Surface | `#FFFFFF` | `#181C23` | Panels, the grid, the inspector |
+| Primary | `#2563EB` | `#60A5FA` | The one primary button, links, the selected column |
+| Primary text | `#0F172A` | `#F1F5F9` | Body text and values |
+| Secondary text | `#64748B` | `#94A3B8` | Labels, supporting text, placeholders |
+| Border | `#E2E8F0` | `#303743` | Separators and control edges |
+| Success | `#15803D` | `#4ADE80` | Filled share, passed states |
+| Warning | `#B45309` | `#FBBF24` | Mixed formats, warnings |
+| Danger | `#DC2626` | `#F87171` | Errors, blocked rows, destructive actions |
+
+**Sizes** (logical pixels):
+
+| Token | Value |
+|---|---|
+| Component spacing | 8 |
+| Section spacing | 16 |
+| Page padding | 24 |
+| Corner radius | 8 (6 for small chips) |
+| Button and input height | 36 |
+| Top toolbar | 56 |
+| Navigation rail | 72 to 80 with labels; 56 to 64 icon-only |
+| Inspector | 280 to 320 |
+| Grid row, comfortable | 36 |
+| Grid row, compact | 28 |
+
+### Typography
+
+- Bundle **Inter** (SIL Open Font License 1.1) with the app and register it at start with `QFontDatabase.addApplicationFont`; when it can't load, fall back to the system UI font (Segoe UI, SF Pro, Cantarell or the platform default) without an error. Ship the license text beside the font files and list it with the other third-party notices.
+- One type scale, as sizes relative to body so the user's font scaling still applies:
+
+| Role | Size | Weight |
+|---|---|---|
+| Page title | 24 | Semibold |
+| Section heading | 18 | Semibold |
+| Panel heading | 16 | Semibold |
+| Body | 14 | Regular |
+| Data grid | 13 to 14 | Regular |
+| Supporting text | 12 | Regular |
+| Code and SQL | 14 | Monospace |
+
+- Pages set a label's role (title, heading, supporting) and let the stylesheet size it; they never set a point size by hand.
+
+### Package layout
+
+Grow into this structure step by step; move a module when a screen is redesigned, not all at once.
+
+```text
+ui/
+├── design/       tokens, palette, typography, spacing, icons (no Qt in tokens)
+├── components/   buttons, badges, navigation, inspector, empty state, metric bar
+├── grid/         table view, header view, delegates, selection
+└── pages/        one module per screen, built from the parts above
+```
+
+### Data grids
+
+- **MUST:** Keep the virtualized `QAbstractTableModel` + `QTableView`. Draw cell and header details with `QStyledItemDelegate`, a custom `QHeaderView` and `QPainter`; never put a widget in each cell (`setIndexWidget` on data rows is not allowed).
+- Draw, where the data supports it: a type icon in each column header, a thin quality bar under the header (filled, missing, off-type), a tint on the selected column, null and blank values in the secondary color and italics with a word as well as a color, right-aligned numbers, and inline issue marks.
+- Offer comfortable and compact row heights from the tokens.
+
+### Layout rules
+
+- **One primary action per screen.** Everything else is a default or flat button. Danger style only for destructive acts.
+- **Flat surfaces with separators** instead of bordered cards inside bordered cards. A screen has at most one level of framed panel.
+- **Contextual panels.** Details for the current selection go in an inspector on the right; navigation trees and other context collapse into drawers the user opens when needed, so the main content takes most of the window.
+- **Purposeful empty states:** say what is missing and offer the one action that fills it.
+- Use `QPropertyAnimation` sparingly (a drawer opening, a short highlight) and never for anything the user waits on.
+- Work in logical pixels, test at 100% and 200% scale, and keep layouts usable when the user's font is larger.
+
+### Third-party UI libraries
+
+Check the license of any UI library, icon set or font before adding it, and get the project owner's approval first. The app's license must allow it (for Apache 2.0, OFL fonts and ISC or MIT icons are fine). Do not add a widget kit such as PyQt-Fluent-Widgets (GPL or commercial) without that review.
+
+### Visual acceptance
+
+- **MUST:** A screen redesign brings screenshots of the screen filled with synthetic data at **1280 by 800, 1440 by 900 and 1920 by 1080**, in **every skin**, saved in the intent's evidence and compared by eye with the standard concept. A script makes them, so they can be made again.
+- **MUST:** The first redesigned screen is accepted by the project owner before the look spreads to other screens; each later screen is checked against it.
+- Screenshots are evidence, not a pixel gate: fonts differ between machines.
+
 ## Desktop-specific configuration, persistence, security
 
 - **Pydantic** validates untrusted files, external responses, job requests, and typed application settings. `pydantic-settings` reads environment-controlled configuration once at entry point; inject settings into services.
@@ -353,3 +450,8 @@ A change involving the desktop layer is done only when the normal `AGENTS.md` ga
 - [ ] Qt resources/plugins work in the packaged app if packaging was changed.
 - [ ] Windows (and other supported OS) smoke tests are reported as **passed, failed, or not run**—never assumed.
 - [ ] All installed third-party packages and packaging assets passed the applicable dependency/license review.
+- [ ] Colors, sizes and fonts come from the design tokens; no page sets its own.
+- [ ] Every skin, High contrast included, passes the contrast tests.
+- [ ] Grid cells are drawn by delegates, with no widget per cell, and the model stays virtualized.
+- [ ] The screen has one primary action and no bordered panel inside another.
+- [ ] A redesigned screen has screenshots at 1280 by 800, 1440 by 900 and 1920 by 1080 in every skin, compared with the standard concept; the first one was accepted by the project owner.

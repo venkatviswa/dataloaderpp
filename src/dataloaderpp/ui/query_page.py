@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.ui import components
-from dataloaderpp.ui.data_page import GridTableModel
+from dataloaderpp.ui.grid.model import GridTableModel
 from dataloaderpp.ui.query_view import (
     EXPORT_FORMATS,
     CheckView,

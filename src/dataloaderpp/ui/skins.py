@@ -18,6 +18,7 @@ from enum import StrEnum
 from typing import Final
 
 from dataloaderpp.core.preferences import Theme
+from dataloaderpp.ui.design.tokens import SIZE, TextRole, point_size
 
 
 class SkinId(StrEnum):
@@ -54,6 +55,10 @@ class Tokens:
     band: str
     #: The edge of buttons, fields, drop-downs and check boxes, so they read as controls.
     control_border: str
+    #: Filled shares and passed states (INT-056); checked as text on the panels.
+    success: str
+    #: Errors, blocked rows and destructive actions (INT-056); checked as text on the panels.
+    danger: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,48 +77,52 @@ SKINS: Final[dict[SkinId, Skin]] = {
         SkinId.STANDARD,
         "Standard",
         Tokens(
-            window="#eceef2",
-            window_end="#eceef2",
+            window="#f8fafc",
+            window_end="#f8fafc",
             panel="#ffffff",
             panel_alpha=255,
-            text="#1b1f24",
-            muted="#555d6b",
-            accent="#2457d6",
+            text="#0f172a",
+            muted="#64748b",
+            accent="#2563eb",
             accent_text="#ffffff",
-            border="#d5d8de",
-            focus="#2457d6",
-            warning="#7a4a00",
-            warning_bg="#fff4dc",
-            disabled="#8a919c",
-            hover="#eef2fc",
-            selected="#dde5f9",
-            accent_hover="#1c47b3",
-            band="#f5f7fa",
-            control_border="#9aa2ae",
+            border="#e2e8f0",
+            focus="#2563eb",
+            warning="#b45309",
+            warning_bg="#fff7ed",
+            disabled="#94a3b8",
+            hover="#f1f5f9",
+            selected="#eaf1ff",
+            accent_hover="#1d4ed8",
+            band="#f8fafc",
+            control_border="#94a3b8",
+            success="#15803d",
+            danger="#dc2626",
         ),
     ),
     SkinId.DARK: Skin(
         SkinId.DARK,
         "Dark",
         Tokens(
-            window="#16191e",
-            window_end="#16191e",
-            panel="#1f242b",
+            window="#101318",
+            window_end="#101318",
+            panel="#181c23",
             panel_alpha=255,
-            text="#e6e9ee",
-            muted="#a3acb9",
-            accent="#7aa5ff",
+            text="#f1f5f9",
+            muted="#94a3b8",
+            accent="#60a5fa",
             accent_text="#0b1220",
-            border="#39414c",
-            focus="#9bbcff",
-            warning="#ffd28a",
+            border="#303743",
+            focus="#93c5fd",
+            warning="#fbbf24",
             warning_bg="#3a2c12",
-            disabled="#6c7480",
-            hover="#262e3c",
-            selected="#2d384c",
-            accent_hover="#a3c0ff",
-            band="#252b34",
-            control_border="#5d6775",
+            disabled="#64748b",
+            hover="#232a35",
+            selected="#1e3a5f",
+            accent_hover="#93c5fd",
+            band="#1d222a",
+            control_border="#475569",
+            success="#4ade80",
+            danger="#f87171",
         ),
     ),
     SkinId.HIGH_CONTRAST: Skin(
@@ -138,6 +147,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
             accent_hover="#ffffff",
             band="#1a1a1a",
             control_border="#ffffff",
+            success="#00ff66",
+            danger="#ff8f8f",
         ),
     ),
     SkinId.GLASS: Skin(
@@ -162,6 +173,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
             accent_hover="#143a96",
             band="#eef3fb",
             control_border="#6e84ab",
+            success="#0f6b32",
+            danger="#b42318",
         ),
     ),
 }
@@ -190,8 +203,8 @@ SPACING: Final[dict[str, int]] = {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24}
 #: The type scale, as multiples of the window font (which already carries the font scale).
 TYPE_SCALE: Final[dict[str, float]] = {"small": 0.92, "body": 1.0, "heading": 1.15, "title": 1.4}
 
-#: Buttons are pills: half their height. Cards and fields are rounder than before.
-PILL_RADIUS: Final = 16
+#: Buttons, fields and panels share one corner radius (INT-056; was a 16 px pill).
+PILL_RADIUS: Final = SIZE.radius
 
 
 def font_sizes(base_pt: float) -> dict[str, float]:
@@ -290,6 +303,11 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
     pairs.append(("accent on selected", t.accent, t.selected))
     pairs.append(("text on band", t.text, t.band))
     pairs.append(("muted on band", t.muted, t.band))
+    for background in backgrounds(skin)[len({t.window, t.window_end}) :]:
+        pairs.append(("success", t.success, background))
+        pairs.append(("danger", t.danger, background))
+    pairs.append(("success on band", t.success, t.band))
+    pairs.append(("danger on band", t.danger, t.band))
     return pairs
 
 
@@ -319,11 +337,13 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = N
         else (f"qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t.window}, stop:1 {t.window_end})")
     )
     glass = skin.id is SkinId.GLASS
-    card = "14px" if glass else "12px"
-    field = "10px" if glass else "8px"
+    card = f"{SIZE.radius + 2}px" if glass else f"{SIZE.radius}px"
+    field = card
     pill = f"{PILL_RADIUS}px"
     width = "2px" if skin.id is SkinId.HIGH_CONTRAST else "1px"
     size = font_sizes(base_pt)
+    role = {r: point_size(r, base_pt) for r in TextRole}
+    control_h = SIZE.control - 12  # less the padding and border: 36 px in all
     s = SPACING
     control = f"{width} solid {t.control_border}"
     tick = f" image: url({check_image});" if check_image else ""
@@ -349,13 +369,34 @@ QLabel[role="muted"] {{ color: {t.muted}; }}
 QLabel[role="small"] {{ color: {t.muted}; font-size: {size["small"]}pt; }}
 QLabel[role="heading"] {{ font-weight: 600; font-size: {size["heading"]}pt; }}
 QLabel[role="title"] {{ font-weight: 600; font-size: {size["title"]}pt; }}
+QLabel[role="pageTitle"] {{ font-weight: 600; font-size: {role[TextRole.PAGE_TITLE]}pt; }}
+QLabel[role="section"] {{ font-weight: 600; font-size: {role[TextRole.SECTION]}pt; }}
+QLabel[role="panel"] {{ font-weight: 600; font-size: {role[TextRole.PANEL]}pt; }}
+QLabel[role="supporting"] {{ color: {t.muted}; font-size: {role[TextRole.SUPPORTING]}pt; }}
+QLabel[role="overline"] {{
+    color: {t.muted}; font-size: {role[TextRole.OVERLINE]}pt; font-weight: 600;
+}}
+QLabel[role="value"] {{ font-weight: 500; }}
+QFrame[inspector="true"] {{
+    background: {panel}; border: none; border-left: {width} solid {t.border};
+}}
+QFrame[separator="true"] {{
+    color: {t.border}; background: {t.border}; border: none; max-height: 1px; min-height: 1px;
+}}
+QTableView[flatGrid="true"] {{
+    border: {width} solid {t.border}; border-radius: {card}; background: {panel};
+}}
+QListWidget[bars="true"] {{ border: none; background: transparent; }}
+QListWidget[bars="true"]::item {{ border: none; padding: 0; margin: 0; }}
+QListWidget[bars="true"]::item:selected {{ background: {t.selected}; border: none; }}
 QLabel[role="warning"] {{
     color: {t.warning}; background: {t.warning_bg}; border-radius: 6px;
     padding: 2px {s["s"]}px;
 }}
 QPushButton, QToolButton {{
     color: {t.text}; background: {panel}; border: {control};
-    border-radius: {pill}; padding: 5px {s["m"]}px; min-height: 20px; font-weight: 500;
+    border-radius: {pill}; padding: 5px {s["m"]}px; min-height: {control_h}px;
+    font-weight: 500;
 }}
 QPushButton:hover, QToolButton:hover {{ background: {t.hover}; border-color: {t.accent}; }}
 QPushButton:pressed, QToolButton:pressed {{ background: {t.selected}; }}
@@ -392,10 +433,11 @@ QToolButton[rail="true"]:checked:hover {{ background: {t.selected}; }}
 QFrame#railDivider {{ color: {t.border}; background: {t.border}; max-height: 1px; border: none; }}
 QComboBox {{
     color: {t.text}; background: {panel}; border: {control};
-    border-radius: {field}; padding: 5px {s["m"]}px; min-height: 20px;
+    border-radius: {field}; padding: 5px {s["m"]}px; min-height: {control_h}px;
 }}
 QComboBox:hover {{ border-color: {t.accent}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
+QLabel[pageMark="true"] {{ background: {t.selected}; border-radius: {SIZE.radius}px; }}
 QComboBox[compact="true"] {{ padding: 2px {s["s"]}px; min-height: 16px; }}
 QComboBoxPrivateContainer {{
     background: {solid_panel}; border: {width} solid {t.border}; border-radius: {field};
@@ -414,7 +456,7 @@ QComboBox QAbstractItemView::item:selected {{
 }}
 QLineEdit, QAbstractSpinBox {{
     color: {t.text}; background: {panel}; border: {control};
-    border-radius: {field}; padding: 5px {s["m"]}px;
+    border-radius: {field}; padding: 5px {s["m"]}px; min-height: {control_h}px;
     selection-color: {t.accent_text}; selection-background-color: {t.accent};
 }}
 QLineEdit:hover, QAbstractSpinBox:hover {{ border-color: {t.accent}; }}

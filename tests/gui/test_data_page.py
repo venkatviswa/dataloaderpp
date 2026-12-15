@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -32,7 +33,8 @@ from dataloaderpp.core.preview import (
     GridPage,
 )
 from dataloaderpp.ui.data_page import BLANK_TEXT, NULL_TEXT, DataPage, GridTableModel
-from dataloaderpp.ui.data_view import REIMPORT_REASON, DataPresenter
+from dataloaderpp.ui.data_view import REIMPORT_REASON, ColumnKind, DataPresenter
+from dataloaderpp.ui.grid.model import META_ROLE
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.accessibility import unnamed_widgets, unreachable_by_tab
@@ -147,12 +149,17 @@ def test_filters_come_from_the_filter_button(qtbot: QtBot, page: DataPage) -> No
 
 def test_columns_menu_hides_a_column(page: DataPage) -> None:
     button = find(page, QToolButton, "columnsButton")
-    assert button.text() == "Columns (4 of 4)"
+    # INT-056: the button keeps the short label "Columns"; the count moved to its tooltip
+    # and hidden columns are named next to the row count.
+    assert button.text() == "Columns"
+    assert button.toolTip() == "Columns (4 of 4)"
     menu = button.menu()
     assert menu is not None
     fax = next(a for a in menu.actions() if a.text() == "Fax")
     fax.trigger()
-    assert button.text() == "Columns (3 of 4)"
+    assert button.text() == "Columns"
+    assert button.toolTip() == "Columns (3 of 4)"
+    assert find(page, QLabel, "countLabel").text() == "11 rows, no filter · 1 hidden column"
     assert find(page, QTableView, "dataGrid").model().columnCount() == 3
 
 
@@ -165,7 +172,14 @@ def test_profile_now_fills_the_panel_and_issues_open_rows(qtbot: QtBot, page: Da
     assert "All null Fax, 11 rows" in texts
     assert any(t.startswith("⚠ Mixed format Phone") for t in texts)
     grid = find(page, QTableView, "dataGrid")
-    assert grid.model().headerData(3, Qt.Orientation.Horizontal) == "Fax\nempty"
+    # INT-056: the header shows the column's name; its kind moved from a second line of
+    # text into the painted type icon and the tooltip (the redesigned grid header).
+    assert grid.model().headerData(3, Qt.Orientation.Horizontal) == "Fax"
+    fax = grid.model().headerData(3, Qt.Orientation.Horizontal, META_ROLE)
+    assert fax.kind is ColumnKind.EMPTY
+    assert grid.model().headerData(3, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole) == (
+        "Fax: Empty, 0% filled, 100% missing"
+    )
     issues.setCurrentRow(texts.index("All null Fax, 11 rows"))
     qtbot.mouseClick(find(page, QPushButton, "showRowsButton"), Qt.MouseButton.LeftButton)
     bar = find(page, QFrame, "drillBar")
@@ -179,7 +193,10 @@ def test_selecting_a_cell_shows_its_column_and_formats_drill(qtbot: QtBot, page:
     qtbot.mouseClick(find(page, QPushButton, "profileNowButton"), Qt.MouseButton.LeftButton)
     grid = find(page, QTableView, "dataGrid")
     grid.setCurrentIndex(grid.model().index(0, 2))
-    assert find(page, QLabel, "columnTitle").text() == "Phone inferred: text"
+    # INT-056: the inspector titles the column by name and states its kind on the line
+    # under it, where the first page said "Phone inferred: text" in one line.
+    assert find(page, QLabel, "columnTitle").text() == "Phone"
+    assert find(page, QLabel, "kindLabel").text() == "Text · Exact"
     assert find(page, QLabel, "profile_Length").text() == "12 to 14"
     formats = find(page, QListWidget, "formatsList")
     assert formats.item(0).text() == "(999) 999-9999 · 10 (91%)"
@@ -189,9 +206,12 @@ def test_selecting_a_cell_shows_its_column_and_formats_drill(qtbot: QtBot, page:
 
 
 def test_reimport_is_disabled_with_its_reason(page: DataPage) -> None:
-    button = find(page, QPushButton, "reimportButton")
-    assert button.isEnabled() is False
-    assert button.toolTip() == REIMPORT_REASON
+    # INT-056: Re-import moved from a toolbar button into the More menu, as the concept's
+    # toolbar shows; it stays off with the same reason.
+    action = find(page, QAction, "reimportAction")
+    assert action.isEnabled() is False
+    assert action.toolTip() == REIMPORT_REASON
+    assert action in find(page, QToolButton, "moreButton").menu().actions()
 
 
 def test_prepare_actions_ask_for_the_table_and_column(qtbot: QtBot, page: DataPage) -> None:
