@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 66 of 75
+- **MVP intents done:** 66 of 77
 - **Done on Linux, Windows and macOS run owed:** INT-068, INT-069
 - **Closed on local checks, CI run owed:** INT-068, INT-069
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (16 of 24 done)
+## 0.4.0 MVP loader (16 of 26 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -97,9 +97,11 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 16 | INT-046 MVP acceptance and preview builds | Not started |  |  | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
 | 17 | INT-068 Pin the mapping version through Quick Load and plan create | Done | 2026-12-15 | 31ac0a7 |  |
 | 18 | INT-069 Unknown validation results and the full warning count at approval | Done | 2026-12-15 | 0b1b7ff |  |
-| 19 | INT-070 Final checks just before sending | Dropped |  |  |  |
-| 20 | INT-071 Bulk errors and retry on the Jobs page | Not started |  |  |  |
-| 21 | INT-072 Quick Load follows workspace changes made while it is busy | Not started |  |  |  |
-| 22 | INT-073 Windows layout checks at supported sizes | Not started |  |  |  |
-| 23 | INT-074 Visual refinements before the MVP design freeze | Not started |  |  |  |
-| 24 | INT-075 Grid density preference | Not started |  |  |  |
+| 19 | INT-076 Prepare preview before any step, with removed spaces shown | Not started |  |  |  |
+| 20 | INT-077 Settings page: preferences and install details, laid out across the page | Not started |  |  |  |
+| 21 | INT-070 Final checks just before sending | Dropped |  |  |  |
+| 22 | INT-071 Bulk errors and retry on the Jobs page | Not started |  |  |  |
+| 23 | INT-072 Quick Load follows workspace changes made while it is busy | Not started |  |  |  |
+| 24 | INT-073 Windows layout checks at supported sizes | Not started |  |  |  |
+| 25 | INT-074 Visual refinements before the MVP design freeze | Not started |  |  |  |
+| 26 | INT-075 Grid density preference | Not started |  |  |  |
