@@ -106,12 +106,28 @@ class _State:
     workspace_id: str | None = None
     client_id: str | None = None
     result: QueryResult | None = None
+    scope: QueryScope | None = None
     offset: int = 0
     history: list[str] = field(default_factory=list)
+    #: Field names read for the explorer so far, in reading order (INT-060 completion).
+    fields_read: dict[str, None] = field(default_factory=dict)
 
 
 def _refusal(error: Exception) -> str:
     return f"✗ {error}"
+
+
+def _cell(value: str | None) -> str:
+    return "" if value is None else " ".join(value.replace("\t", " ").splitlines())
+
+
+def copy_text(columns: tuple[str, ...], rows: list[tuple[str | None, ...]]) -> str:
+    """Rows as tab-separated text with a header line, for the clipboard (INT-060). Tabs
+    and line breaks inside a value become spaces so each row stays one line."""
+    if not rows:
+        return ""
+    lines = ["\t".join(columns), *("\t".join(_cell(v) for v in row) for row in rows)]
+    return "\n".join(lines) + "\n"
 
 
 def scope_text(scope: QueryScope) -> str:
@@ -146,6 +162,8 @@ class QueryPresenter:
             return False
         state.environment_id, state.label, state.production = environment_id, label, production
         state.session, state.error, state.result, state.offset = None, None, None, 0
+        state.scope = None
+        state.fields_read.clear()
         state.connecting = environment_id is not None
         return state.connecting
 
@@ -210,6 +228,17 @@ class QueryPresenter:
     def production(self) -> bool:
         return self._state.production and self._state.session is not None
 
+    def environment_label(self) -> str:
+        """The environment the page reads, as its breadcrumb (INT-060 title row)."""
+        return self._state.label if self._state.environment_id is not None else ""
+
+    def safety(self) -> tuple[str, ...]:
+        """The chips beside the title (INT-060): whether this is production, and that the
+        page only reads. Empty until a session is open."""
+        if self._state.session is None:
+            return ()
+        return ("Production" if self._state.production else "Not production", "Read-only")
+
     # -- explorer -----------------------------------------------------------------------
 
     def objects(self) -> tuple[str, ...]:
@@ -234,7 +263,13 @@ class QueryPresenter:
         except DataLoaderError as error:
             return ((f"Couldn't read fields: {error}", ""),)
         ordered = sorted(described.fields, key=lambda f: f.name.casefold())
+        for item in ordered:
+            self._state.fields_read[item.name] = None
         return tuple((f.name, f.type) for f in ordered)
+
+    def known_fields(self) -> tuple[str, ...]:
+        """The field names read so far, which the editor offers to complete (INT-060)."""
+        return tuple(self._state.fields_read)
 
     @staticmethod
     def matches(object_name: str, text: str) -> bool:
@@ -281,6 +316,7 @@ class QueryPresenter:
 
     def finished(self, text: str, outcome: RunOutcome) -> None:
         self._state.result, self._state.offset = outcome.result, 0
+        self._state.scope = outcome.scope
         history = self._state.history
         if text in history:
             history.remove(text)
@@ -313,6 +349,28 @@ class QueryPresenter:
         if result.capped:
             return f"Results: first {rows:,} of {result.total_size:,} rows (row cap) in {seconds}"
         return f"Results: {rows:,} row{'s' if rows != 1 else ''} in {seconds}"
+
+    def copy(self, picked: tuple[int, ...]) -> str:
+        """The picked rows of the page shown (all of them when none are picked), as text
+        for the clipboard (INT-060)."""
+        page = self.grid_page()
+        if page is None:
+            return ""
+        chosen = [page.rows[i] for i in sorted(set(picked)) if 0 <= i < len(page.rows)]
+        return copy_text(page.columns, chosen or list(page.rows))
+
+    def facts(self) -> tuple[tuple[str, str], ...]:
+        """The last run, for the inspector (INT-060): what it read and what it cost."""
+        result, scope = self._state.result, self._state.scope
+        if result is None or scope is None:
+            return ()
+        return (
+            ("Object", scope.object_name),
+            ("Rows read", f"{len(result.rows):,}"),
+            ("Query calls", str(scope.calls)),
+            ("Records", scope.operation_text()),
+            ("Time", f"{result.seconds:.1f} s"),
+        )
 
     def grid_page(self) -> GridPage | None:
         result = self._state.result
@@ -421,5 +479,6 @@ __all__ = [
     "RunOutcome",
     "SchemaPort",
     "WorkbenchPort",
+    "copy_text",
     "scope_text",
 ]

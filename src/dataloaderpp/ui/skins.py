@@ -19,6 +19,7 @@ from typing import Final
 
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui.design.tokens import SIZE, TextRole, point_size
+from dataloaderpp.ui.soql_syntax import TokenKind
 
 
 class SkinId(StrEnum):
@@ -341,6 +342,40 @@ def changed_cell_color(skin: Skin) -> str:
     return _wash(skin, skin.tokens.success)
 
 
+def soql_colors(skin: Skin) -> dict[TokenKind, str]:
+    """The SOQL editor's token colors (INT-060): keywords in the accent, strings in the
+    success green, numbers and dates in the warning amber, each moved toward the text
+    color only as far as it takes to keep the skin's contrast on every panel."""
+    t = skin.tokens
+    editor = panel_backgrounds(skin)
+    need = minimum_ratio(skin)
+    bases = {
+        TokenKind.KEYWORD: t.accent,
+        TokenKind.STRING: t.success,
+        TokenKind.NUMBER: t.warning,
+        TokenKind.DATE: t.warning,
+    }
+    colors: dict[TokenKind, str] = {}
+    for kind, base in bases.items():
+        colors[kind] = t.text.lower()
+        for alpha in range(0, 256, 8):
+            color = blend(t.text, alpha, base)
+            if all(contrast_ratio(color, b) >= need for b in editor):
+                colors[kind] = color.lower()
+                break
+    return colors
+
+
+def panel_backgrounds(skin: Skin) -> tuple[str, ...]:
+    """The panel laid over both ends of the window: where an editor's text sits."""
+    t = skin.tokens
+    return tuple(
+        dict.fromkeys(
+            (blend(t.panel, t.panel_alpha, t.window), blend(t.panel, t.panel_alpha, t.window_end))
+        )
+    )
+
+
 def backgrounds(skin: Skin) -> tuple[str, ...]:
     """Every background text can sit on: both ends of the window, and the panel over each."""
     t = skin.tokens
@@ -380,6 +415,10 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
     for background in backgrounds(skin)[len({t.window, t.window_end}) :]:
         pairs.append(("success", t.success, background))
         pairs.append(("danger", t.danger, background))
+    colors = soql_colors(skin)
+    for background in panel_backgrounds(skin):
+        for kind, color in colors.items():
+            pairs.append((f"SOQL {kind.value}", color, background))
     pairs.append(("success on band", t.success, t.band))
     pairs.append(("danger on band", t.danger, t.band))
     return pairs
@@ -458,7 +497,7 @@ QLabel[role="productMark"] {{
 QFrame#continueCard[panel="true"], QFrame#envNote[panel="true"] {{
     background: {tint}; border-color: {tint};
 }}
-QFrame#groupsPanel[panel="true"] {{
+QFrame#groupsPanel[panel="true"], QFrame#safetyBanner[tone="warning"] {{
     background: {warning_card}; border-color: {warning_card};
 }}
 QFrame[pane="left"] {{

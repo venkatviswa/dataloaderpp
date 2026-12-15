@@ -23,16 +23,20 @@ import argparse
 import random
 import sys
 import tempfile
+import time
 from pathlib import Path
 
+from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import (
     QApplication,
     QLineEdit,
     QListWidget,
+    QPlainTextEdit,
     QPushButton,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
+    QTreeWidget,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,6 +51,8 @@ from dataloaderpp.ui.data_view import DataPresenter  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
 from dataloaderpp.ui.prepare_view import PreparePresenter  # noqa: E402
 from dataloaderpp.ui.presenter import ShellPresenter  # noqa: E402
+from dataloaderpp.ui.query_page import QueryPage  # noqa: E402
+from dataloaderpp.ui.query_view import QueryPresenter  # noqa: E402
 from dataloaderpp.ui.shell import MainWindow  # noqa: E402
 from tests.gui.harness.services import open_fake_services  # noqa: E402
 from tests.gui.harness.transport import FakeTransport  # noqa: E402
@@ -466,6 +472,94 @@ def render_prepare(
     return written
 
 
+_QUERY: str = (
+    "SELECT Id, Name, BillingState\n"
+    "FROM Account\n"
+    "WHERE BillingState IN ('VA', 'MD')\n"
+    "  AND CreatedDate = LAST_N_DAYS:90\n"
+    "ORDER BY Name\n"
+    "LIMIT 250"
+)
+
+
+def _settle(app: QApplication, page: QueryPage) -> None:
+    """Let the page's worker (a connect or a run) finish and its result show."""
+    for _ in range(400):
+        app.processEvents()
+        if page._worker is None:
+            return
+        time.sleep(0.01)
+
+
+def render_query(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``query-<skin>-<width>x<height>.png`` for each skin and size (INT-060): a
+    production environment read through a scripted reader (250 synthetic accounts), the
+    Account object open in the explorer and two rows picked."""
+    from tests.gui.test_query_page import Opened
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        workspace = services.workspaces.create(client.id, "Q4 migration").workspace
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            window = MainWindow(shell, query=QueryPresenter(Opened(services, 250)))
+            window.show()
+            window.go("query")
+            page = window.findChild(QueryPage)
+            assert page is not None  # noqa: S101
+            page.show_workspace(workspace.id, client.id)
+            page.set_environment("env_prod", "Acme Synthetic / Sales / PROD", production=True)
+            _settle(app, page)
+            tree = page.findChild(QTreeWidget, "objectTree")
+            editor = page.findChild(QPlainTextEdit, "soqlEditor")
+            run = page.findChild(QPushButton, "runButton")
+            grid = page.findChild(QTableView, "resultsGrid")
+            assert tree is not None  # noqa: S101
+            assert editor is not None  # noqa: S101
+            assert run is not None  # noqa: S101
+            assert grid is not None  # noqa: S101
+            account = tree.topLevelItem(0)
+            if account is not None:
+                tree.expandItem(account)
+            editor.setPlainText(_QUERY)
+            run.click()
+            _settle(app, page)
+            grid.selectRow(1)
+            grid.selectionModel().select(
+                grid.model().index(2, 0),
+                QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows,
+            )
+            for width, height in sizes:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"query-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            page.shutdown()
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="Folder for the PNG files.")
@@ -481,9 +575,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--prepare", action="store_true", help="Only Prepare, at each size.")
     parser.add_argument(
+        "--query", action="store_true", help="Only the SOQL workbench, at each size."
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
-        help="Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments and --prepare.",
+        help=(
+            "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
+            "--prepare and --query."
+        ),
     )
     args = parser.parse_args(argv)
     skins = tuple(name for name in args.skins.split(",") if name)
@@ -498,6 +598,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_environments(args.out, skins, sizes)
     elif args.prepare:
         written = render_prepare(args.out, skins, sizes)
+    elif args.query:
+        written = render_query(args.out, skins, sizes)
     else:
         written = render(args.out, skins)
     for path in written:

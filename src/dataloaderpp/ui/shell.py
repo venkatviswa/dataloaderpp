@@ -106,6 +106,9 @@ RAIL_BUTTON: Final = 44
 CONTEXT_MIN_WIDTH: Final = 240
 #: Rail keys that show the Data page (INT-014).
 _DATA_KEYS: Final = ("data", "profile")
+#: Pages that give their columns the window: the Context dock steps aside while they show
+#: (INT-056 Data Explorer, INT-058 Environment Manager, INT-060 Query and Prepare).
+_FOCUSED_KEYS: Final = (*_DATA_KEYS, "environments", "query", "prepare")
 _COMING: Final = {
     "query": "0.3.0",
     "prepare": "0.2.0",
@@ -525,6 +528,8 @@ class MainWindow(QMainWindow):
     def _build_query_page(self, presenter: QueryPresenter) -> QWidget:
         page = QueryPage(presenter)
         page.datasetOpened.connect(self._query_dataset_opened)
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
         self._query_page = page
         holder = QWidget()
         column = _page_layout(holder)
@@ -953,7 +958,7 @@ class MainWindow(QMainWindow):
         self._pages.setCurrentIndex(self._page_index[key])
         self._current = key
         self._environment_toggle.setChecked(key == "environments")
-        self._focus_docks(key in _DATA_KEYS or key == "environments")
+        self._focus_docks(key in _FOCUSED_KEYS)
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
         if key == "profile" and self._data_page is not None:
@@ -967,8 +972,9 @@ class MainWindow(QMainWindow):
 
     def _focus_docks(self, focused: bool) -> None:
         """INT-056: the Data Explorer gives the grid the window, as the concept shows, and so
-        does the Environment Manager page (INT-058); the Context dock they hid comes back
-        when another page opens."""
+        do the Environment Manager page (INT-058) and the Query and Prepare pages, which
+        have their own side columns (INT-060); the Context dock they hid comes back when
+        another page opens."""
         hidden: list[QDockWidget] = getattr(self, "_docks_hidden", [])
         if focused and not hidden:
             for name in ("contextPane",):
@@ -1179,6 +1185,8 @@ class MainWindow(QMainWindow):
         self._env_dock.set_icon_color(self.skin.tokens.muted)
         if self._prepare_page is not None:
             self._prepare_page.set_skin(self.skin)
+        if self._query_page is not None:
+            self._query_page.set_skin(self.skin)
         if self._node is not None:
             qt_theme.recolor(self._node_details, self.skin)
 
