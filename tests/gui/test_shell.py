@@ -83,9 +83,9 @@ def find[T](win: MainWindow, kind: type[T], name: str) -> T:
 
 def test_title_and_regions_match_mockup_01(window: MainWindow) -> None:
     assert window.windowTitle() == "DataLoader++"
-    env = find(window, QDockWidget, "environmentDock")
-    assert env.windowTitle() == "Environment Manager"
-    assert window.dockWidgetArea(env) is Qt.DockWidgetArea.LeftDockWidgetArea
+    # INT-058: the Environment Manager is a page the header opens, not a left dock.
+    assert window.findChild(QDockWidget, "environmentDock") is None
+    assert find(window, QLabel, "environmentsTitle").text() == "Environment Manager"
     context = find(window, QDockWidget, "contextPane")
     assert window.dockWidgetArea(context) is Qt.DockWidgetArea.RightDockWidgetArea
     assert find(window, QLabel, "breadcrumb").text() == (

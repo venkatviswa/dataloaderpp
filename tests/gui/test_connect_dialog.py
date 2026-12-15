@@ -349,6 +349,19 @@ def test_cancel_removes_a_sign_in_that_finishes_afterwards(qtbot: QtBot, rig: Ri
 # Test connection, disconnect and the details panel (CON-04, ENV-07, ENV-10)
 
 
+def test_the_header_says_connected_for_a_verified_environment(qtbot: QtBot, rig: Rig) -> None:
+    """INT-058: the concept's header reads "Connected" once the environment is verified."""
+    rig.dock.select(rig.uat.id)
+    rig.dock.nodeSelected.emit(NodeKind.ENVIRONMENT.value, rig.uat.id)
+    crumb = _child(rig.window, QLabel, "breadcrumb")
+    assert crumb.text().endswith("· Not connected")
+    _connect_sf(qtbot, rig, rig.uat)
+    rig.dock.nodeSelected.emit(NodeKind.ENVIRONMENT.value, rig.uat.id)
+    assert crumb.text().endswith("UAT · Connected")
+    rig.dock.nodeSelected.emit(NodeKind.ENVIRONMENT.value, rig.prod.id)
+    assert crumb.text().endswith("· Not connected")
+
+
 def test_test_connection_fills_the_last_verification(qtbot: QtBot, rig: Rig) -> None:
     _connect_sf(qtbot, rig, rig.uat)
     rig.dock.select(rig.uat.id)
@@ -357,6 +370,9 @@ def test_test_connection_fills_the_last_verification(qtbot: QtBot, rig: Rig) -> 
     _wait(qtbot, rig)
     details = rig.window.findChild(EnvironmentDetails)
     assert details is not None
+    # INT-058: the details are on the Environment Manager page, the checks under History.
+    rig.window.go("environments")
+    details.tabs.setCurrentIndex(2)
     assert _child(details, QWidget, "checksList").isVisible()
     assert [_child(details, QLabel, f"check_{r}_name").text() for r in range(4)] == [
         "Org ID",

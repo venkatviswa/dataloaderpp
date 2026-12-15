@@ -1,4 +1,5 @@
-"""The Environment Manager dock (INT-013), laid out as mockup 02 (docs/diagrams/mockups/).
+"""The Environment Manager (INT-013), laid out as mockup 02 (docs/diagrams/mockups/) and,
+since INT-058, as the Dec 15 concept's page (ui/environments_page.py holds the two).
 
 A custom ``QAbstractItemModel`` over the presenter's nodes, a ``QSortFilterProxyModel`` that
 keeps the parents of matches (ENV-03), the toolbar, filter, context menu and footer, the
@@ -27,8 +28,10 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -43,6 +46,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QTabWidget,
     QToolButton,
     QTreeView,
     QVBoxLayout,
@@ -51,13 +55,14 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType, name_key
-from dataloaderpp.ui import components
+from dataloaderpp.ui import components, icons
 from dataloaderpp.ui.connect_dialog import ConnectDialog, ConnectionController
 from dataloaderpp.ui.connect_view import declared_line
 from dataloaderpp.ui.environments import (
     SIGN_IN_LATER,
     TYPE_CHOICES,
     WRITES_CHOICES,
+    ActionState,
     EnvironmentPresenter,
     EnvNode,
     NodeDetails,
@@ -75,6 +80,14 @@ UNASSIGNED_KEY: Final = "unassigned"
 EnvironmentChoice = tuple[str, ExpectedType, AccessPolicy | None]
 _ModelIndex = QModelIndex | QPersistentModelIndex
 _SEPARATE_BEFORE: Final = frozenset({"set_source", "rename"})
+#: Each node kind's icon in the tree (INT-058, as the concept draws them).
+_KIND_ICONS: Final = {
+    NodeKind.CLIENT: "building-2",
+    NodeKind.FAMILY: "users",
+    NodeKind.ENVIRONMENT: "server",
+    NodeKind.UNASSIGNED: "inbox",
+}
+_TREE_ICON: Final = 16
 
 
 def _key(node: EnvNode) -> str:
@@ -97,6 +110,16 @@ class EnvironmentTreeModel(QAbstractItemModel):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._root = _Item(None, None, 0)
+        self._icons: dict[NodeKind, QIcon] = {}
+
+    def set_icon_color(self, color: str) -> None:
+        """Draw each row's kind icon in ``color`` (INT-058: the concept's tree icons)."""
+        self._icons = {
+            kind: icons.icon(name, color, size=_TREE_ICON) for kind, name in _KIND_ICONS.items()
+        }
+        if self._root.children:
+            last = self.index(len(self._root.children) - 1, 0)
+            self.dataChanged.emit(self.index(0, 0), last, [Qt.ItemDataRole.DecorationRole])
 
     def set_nodes(self, nodes: list[EnvNode]) -> None:
         self.beginResetModel()
@@ -146,6 +169,8 @@ class EnvironmentTreeModel(QAbstractItemModel):
             return "   ".join(p for p in (node.label, node.detail, node.marker, node.state) if p)
         if role in (Qt.ItemDataRole.AccessibleTextRole, Qt.ItemDataRole.ToolTipRole):
             return node.text
+        if role == Qt.ItemDataRole.DecorationRole:
+            return self._icons.get(node.kind)
         if role == LABEL_ROLE:
             return node.label
         if role == KIND_ROLE:
@@ -208,7 +233,6 @@ class EnvironmentDock(QWidget):
     nodeSelected = Signal(str, object)
     #: The registry changed through the dock; the shell redraws.
     changed = Signal()
-    hideRequested = Signal()
     #: A short message for the status bar (a refused change, or why an action waits).
     message = Signal(str)
     #: A page to show (Open query editor asks for "query").
@@ -260,15 +284,8 @@ class EnvironmentDock(QWidget):
         self._add_menu.setObjectName("addMenu")
         self._add_menu.aboutToShow.connect(self._fill_add_menu)
         self._add.setMenu(self._add_menu)
-        add = self._add
-        hide = components.icon_button(
-            "panel-left-close", "hideDockButton", "Hide Environment Manager"
-        )
-        hide.setToolTip("Hide the Environment Manager. The header's Environments button shows it.")
-        hide.clicked.connect(self.hideRequested.emit)
-        bar.addWidget(add)
+        bar.addWidget(self._add)
         bar.addStretch(1)
-        bar.addWidget(hide)
         column.addLayout(bar)
         # Expand all and Collapse all read as links on a row of their own above the tree, so
         # the dock fits its 260 px (INT-054).
@@ -507,6 +524,19 @@ class EnvironmentDock(QWidget):
         if not index.isValid():
             return None, None
         return NodeKind(str(index.data(KIND_ROLE))), index.data(ID_ROLE)
+
+    def set_icon_color(self, color: str) -> None:
+        self._model.set_icon_color(color)
+
+    def add_environment_here(self) -> bool:
+        """Add an environment to the selected org family, or to the selected environment's
+        family (INT-058: the page's Add environment). False when the selection has none."""
+        kind, node_id = self._selected()
+        for choice in self._presenter.add_menu(kind or NodeKind.CLIENT, node_id):
+            if choice.key == "add_environment" and choice.parent_id is not None:
+                self._add_environment(NodeKind.FAMILY, choice.parent_id)
+                return True
+        return False
 
     def add_menu(self) -> QMenu:
         """The "+ Add" menu as it reads for the current selection."""
@@ -849,7 +879,7 @@ class EnvironmentDialog(QDialog):
         return self._name.text().strip(), self._chosen_type(), writes
 
 
-def _clear(layout: QVBoxLayout) -> None:
+def _clear(layout: QBoxLayout) -> None:
     while layout.count():
         item = layout.takeAt(0)
         widget = item.widget() if item is not None else None
@@ -886,25 +916,106 @@ def _check_row(index: int, name: str, expected: str, found: str, result: str) ->
     return row
 
 
+#: The icon on the details panel's main button, by action (INT-058).
+_MAIN_ICONS: Final = {"test": "play", "connect": "key-round", "add_family": "plus"}
+#: The details panel's own buttons beside the main one (INT-058).
+_SECONDARY: Final = {
+    "set_source": ("detailSource", "arrow-up"),
+    "set_target": ("detailTarget", "arrow-down"),
+}
+_OVERVIEW, _PROFILES, _HISTORY = 0, 1, 2
+
+
+def _icon_label(icon: str, name: str) -> QLabel:
+    mark = components.label("", name)
+    mark.setProperty("inlineIcon", True)
+    mark.setProperty(components.ICON_PROPERTY, icon)
+    mark.setFixedSize(20, 20)
+    return mark
+
+
 class EnvironmentDetails(QWidget):
-    """The selected node's details, for the context pane (ENV-06, ENV-07)."""
+    """The selected node's details, laid out as the Dec 15 concept (INT-058; ENV-06,
+    ENV-07): the name as a heading, the breadcrumb with its chips, tabs for the overview,
+    the sign-in profiles and the last verification, the main action with its own buttons
+    beside it and the rest under "…", and the note."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("nodeDetails")
         column = QVBoxLayout(self)
-        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        column.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
         column.setSpacing(SPACING["s"])
-        self._title = _label("", "nodeTitle", "heading")
-        self._crumb = _label("", "nodeBreadcrumb", "muted")
+        self._title = _label("", "nodeTitle", "pageTitle")
         column.addWidget(self._title)
-        column.addWidget(self._crumb)
+        crumbs = QHBoxLayout()
+        crumbs.setSpacing(SPACING["s"])
+        self._crumb = _label("", "nodeBreadcrumb", "muted")
+        self._crumb.setWordWrap(False)
+        crumbs.addWidget(self._crumb)
+        self._chips = QHBoxLayout()
+        self._chips.setSpacing(SPACING["xs"])
+        crumbs.addLayout(self._chips)
+        crumbs.addStretch(1)
+        column.addLayout(crumbs)
+        self._message = _label("", "connectionMessage")
+        self._message.setWordWrap(True)
+        self._message.setHidden(True)
+        column.addWidget(self._message)
+        self._tabs = QTabWidget()
+        self._tabs.setObjectName("detailTabs")
+        self._tabs.setDocumentMode(True)
+        self._tabs.tabBar().setProperty("underline", True)
+        self._tabs.addTab(self._build_overview(), "Overview")
+        self._tabs.addTab(self._build_profiles(), "Sign-in profiles")
+        self._tabs.addTab(self._build_history(), "History")
+        column.addWidget(self._tabs)
+        self._run: Callable[[str], None] = lambda _key: None
+        self._buttons = QVBoxLayout()
+        column.addLayout(self._buttons)
+        self._note = components.card("envNote", "Note")
+        note_row = QHBoxLayout(self._note)
+        note_row.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        note_row.setSpacing(SPACING["s"])
+        note_row.addWidget(_icon_label("shield-check", "envNoteIcon"))
+        self._note_text = _label("", "envNoteText")
+        self._note_text.setWordWrap(True)
+        note_row.addWidget(self._note_text, 1)
+        self._note.setHidden(True)
+        column.addWidget(self._note)
+        column.addStretch(1)
+
+    def _build_overview(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("overviewTab")
+        column = QVBoxLayout(page)
+        column.setContentsMargins(0, SPACING["s"], 0, 0)
+        column.setSpacing(SPACING["s"])
         self._form = QFormLayout()
+        self._form.setHorizontalSpacing(SPACING["xl"])
+        self._form.setVerticalSpacing(SPACING["s"])
         column.addLayout(self._form)
+        self._profile_heading = _label("Active sign-in profile", "activeProfileHeading", "section")
+        column.addWidget(self._profile_heading)
+        self._profile_card = components.card("profileCard", "Active sign-in profile")
+        card = QHBoxLayout(self._profile_card)
+        card.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        card.setSpacing(SPACING["m"])
+        card.addWidget(_icon_label("key-round", "profileIcon"))
+        self._profile_name = _label("", "profileName", "value")
+        self._profile_method = _label("", "profileMethod", "muted")
+        self._profile_state = _label("", "profileState")
+        for part in (self._profile_name, self._profile_method, self._profile_state):
+            card.addWidget(part)
+        card.addStretch(1)
+        column.addWidget(self._profile_card)
+        return page
+
+    def _build_profiles(self) -> QWidget:
         self._profiles = QWidget()
         self._profiles.setObjectName("profilesPanel")
         profiles = QVBoxLayout(self._profiles)
-        profiles.setContentsMargins(0, 8, 0, 0)
+        profiles.setContentsMargins(0, SPACING["s"], 0, 0)
         profiles.addWidget(_label("Sign-in profiles", "profilesHeading", "heading"))
         self._profiles_note = _label("", "profilesNote", "muted")
         profiles.addWidget(self._profiles_note)
@@ -914,10 +1025,15 @@ class EnvironmentDetails(QWidget):
         self._add_profile.clicked.connect(lambda: self._run("connect"))
         profiles.addWidget(self._add_profile, 0, Qt.AlignmentFlag.AlignLeft)
         profiles.addWidget(_label("Each operation pins one profile.", "pinNote", "muted"))
-        column.addWidget(self._profiles)
-        self._message = _label("", "connectionMessage")
-        self._message.setHidden(True)
-        column.addWidget(self._message)
+        profiles.addStretch(1)
+        return self._profiles
+
+    def _build_history(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("historyTab")
+        column = QVBoxLayout(page)
+        column.setContentsMargins(0, SPACING["s"], 0, 0)
+        column.setSpacing(SPACING["s"])
         self._checks_heading = _label("Last verification", "checksHeading", "heading")
         self._checks = QWidget()
         self._checks.setObjectName("checksList")
@@ -925,24 +1041,45 @@ class EnvironmentDetails(QWidget):
         self._check_rows = QVBoxLayout(self._checks)
         self._check_rows.setContentsMargins(0, 0, 0, 0)
         self._check_rows.setSpacing(SPACING["s"])
-        for shown in (self._checks_heading, self._checks):
-            shown.setHidden(True)
+        self._history_empty = _label(
+            "No connection test in this session yet. Test connection fills this in.",
+            "historyEmpty",
+            "muted",
+        )
+        self._history_empty.setWordWrap(True)
+        for shown in (self._checks_heading, self._checks, self._history_empty):
             column.addWidget(shown)
-        self._run: Callable[[str], None] = lambda _key: None
-        self._buttons = QVBoxLayout()
-        column.addLayout(self._buttons)
         column.addStretch(1)
+        return page
+
+    @property
+    def tabs(self) -> QTabWidget:
+        return self._tabs
 
     def show_details(self, details: NodeDetails, run: Callable[[str], None]) -> None:
         self._title.setText(details.title)
         self._crumb.setText(details.breadcrumb)
+        _clear(self._chips)
+        for index, chip in enumerate(details.chips):
+            shown = _label(chip.text, f"chip_{index}")
+            shown.setProperty("chip", chip.tone)
+            shown.setAccessibleName(chip.text)
+            self._chips.addWidget(shown)
+            shown.setVisible(True)  # now, not when the layout's queued show runs
         while self._form.rowCount():
             self._form.removeRow(0)
         for label, value in details.rows:
             shown = _label(value, f"row_{label.replace(' ', '_')}")
-            self._form.addRow(label, shown)
+            shown.setWordWrap(True)
+            caption = _label(label, f"rowLabel_{label.replace(' ', '_')}", "muted")
+            self._form.addRow(caption, shown)
         self._run = run
-        self._profiles.setVisible(bool(details.profiles))
+        environment = bool(details.profiles)
+        self._show_profile(details, shown=environment)
+        for tab in (_PROFILES, _HISTORY):
+            self._tabs.setTabVisible(tab, environment)
+        if not environment:
+            self._tabs.setCurrentIndex(_OVERVIEW)
         self._profiles_note.setText(details.profiles)
         self._add_profile.setEnabled(details.can_add_profile)
         self._add_profile.setToolTip("" if details.can_add_profile else SIGN_IN_LATER)
@@ -953,33 +1090,66 @@ class EnvironmentDetails(QWidget):
             self._check_rows.addWidget(_check_row(index, name, expected, found, result))
         for part in (self._checks_heading, self._checks):
             part.setHidden(not details.checks)
+        self._history_empty.setHidden(bool(details.checks))
+        self._note_text.setText(details.note)
+        self._note.setHidden(not details.note)
         _clear(self._buttons)
-        # One main action as a filled button, the rest under More (INT-055), so the pane
-        # reads as "what you do next" rather than a column of equal buttons.
+        actions = self._actions(details, run)
+        self._buttons.addWidget(actions)
+        actions.setVisible(True)
+
+    def _show_profile(self, details: NodeDetails, *, shown: bool) -> None:
+        self._profile_heading.setVisible(shown)
+        self._profile_card.setVisible(shown)
+        card = details.profile
+        if card is None:
+            self._profile_name.setText("No sign-in profile yet")
+            self._profile_method.setText("Connect adds one.")
+            self._profile_method.setHidden(False)
+            self._profile_state.setHidden(True)
+            return
+        self._profile_name.setText(card.name)
+        self._profile_method.setText(card.method)
+        # A profile named after its method would say the same thing twice.
+        self._profile_method.setHidden(card.method == card.name)
+        self._profile_state.setText(card.state)
+        self._profile_state.setProperty("chip", card.tone)
+        self._profile_state.style().unpolish(self._profile_state)
+        self._profile_state.style().polish(self._profile_state)
+        self._profile_state.setHidden(False)
+
+    def _actions(self, details: NodeDetails, run: Callable[[str], None]) -> QWidget:
+        """One main action as a filled button (INT-055), Set as source and Set as target as
+        their own buttons and the rest under "…" (INT-058, as the concept draws them)."""
         row = QHBoxLayout()
         row.setSpacing(SPACING["s"])
         main = next((s for s in details.buttons if s.key == details.main), None)
+        shown = [main] if main is not None else []
         if main is not None:
             button = _button(main.label, "detailMain")
             button.setProperty("primary", True)
-            button.setEnabled(main.enabled)
-            if main.reason:
-                button.setToolTip(main.reason)
-            button.clicked.connect(lambda _checked=False, k=main.key: run(k))
-            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-            button.resize(button.sizeHint())
-            row.addWidget(button)
-        rest = [s for s in details.buttons if s is not main]
+            icon = _MAIN_ICONS.get(main.key)
+            if icon:
+                components.set_icon(button, icon)
+            row.addWidget(self._wire(button, main, run))
+        for key in details.secondary:
+            state = next((s for s in details.buttons if s.key == key), None)
+            if state is None or key not in _SECONDARY:
+                continue
+            name, icon = _SECONDARY[key]
+            button = _button(state.label, name)
+            components.set_icon(button, icon)
+            row.addWidget(self._wire(button, state, run))
+            shown.append(state)
+        rest = [s for s in details.buttons if s not in shown]
         if rest:
             more = QToolButton()
             more.setObjectName("detailMore")
-            more.setText("More")
-            # The chevron sits after the word; Qt's own menu arrow crowded it.
             more.setProperty("arrowInText", True)
-            more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            more.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-            components.set_icon(more, "chevron-down")
+            more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            components.set_icon(more, "ellipsis")
             more.setAccessibleName(f"More actions for {details.title}")
+            more.setToolTip("More actions")
             more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(more)
             menu.setObjectName("detailMoreMenu")
@@ -997,5 +1167,15 @@ class EnvironmentDetails(QWidget):
         holder = QWidget()
         holder.setObjectName("detailActions")
         holder.setLayout(row)
-        row.setContentsMargins(0, 0, 0, 0)
-        self._buttons.addWidget(holder)
+        row.setContentsMargins(0, SPACING["s"], 0, 0)
+        return holder
+
+    @staticmethod
+    def _wire(button: QPushButton, state: ActionState, run: Callable[[str], None]) -> QPushButton:
+        button.setEnabled(state.enabled)
+        if state.reason:
+            button.setToolTip(state.reason)
+        button.clicked.connect(lambda _checked=False, k=state.key: run(k))
+        button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        button.resize(button.sizeHint())
+        return button

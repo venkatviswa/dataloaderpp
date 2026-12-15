@@ -260,7 +260,7 @@ def test_environment_details_say_what_is_not_proven(
     assert rows["Org ID"] == "Not verified"
     assert rows["State"] == "— Not configured"
     assert rows["API version"] == "Set when connected"
-    assert rows["Writes"] == "Read-only (production default)"
+    assert rows["Write access"] == "Read-only (production default)"
     assert rows["Environment ID"] == f"{estate['prod'][:8]}… (stable, renaming is safe)"
     assert details.profiles == "No sign-in profiles yet. Sign-in arrives in 0.3.0."
     assert [b.key for b in details.buttons] == [
@@ -272,7 +272,7 @@ def test_environment_details_say_what_is_not_proven(
         "archive",
     ]
     uat = dict(presenter.details(NodeKind.ENVIRONMENT, estate["uat"]).rows)
-    assert uat["Writes"] == "Allowed"
+    assert uat["Write access"] == "Allowed"
 
 
 def test_client_and_family_details_count_their_children(

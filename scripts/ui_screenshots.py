@@ -229,6 +229,90 @@ def render_home(
     return written
 
 
+def render_environments(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``environments-<skin>-<width>x<height>.png`` for each skin and size (INT-058):
+    the Environment Manager page on a synthetic sandbox signed in through the fake sf CLI."""
+    from dataloaderpp.core.registry import ExpectedType
+    from dataloaderpp.infrastructure.registry.store import REGISTRY_FILE
+    from dataloaderpp.ui.connect_dialog import ConnectionController
+    from dataloaderpp.ui.connect_view import (
+        ConnectionBook,
+        ConnectPresenter,
+        Method,
+    )
+    from dataloaderpp.ui.environment_dock import EnvironmentDock
+    from dataloaderpp.ui.environments import EnvironmentPresenter, NodeKind
+    from tests.unit._connect_estate import FilePort
+    from tests.unit._pkce_fakes import FakePrompt
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        port = FilePort(services.data_dir / REGISTRY_FILE)
+        port.leaf("PROD", ExpectedType.PRODUCTION)
+        for alias in ("DEV", "QA"):
+            port.leaf(alias)
+        uat = port.leaf()
+        port.leaf("Full Copy")
+        registry = services.registry
+        service = registry.create_family(port.client.id, "Service")
+        registry.create_environment(service.id, "Agents", ExpectedType.SANDBOX)
+        northwind = registry.create_client("Northwind")
+        sales = registry.create_family(northwind.id, "Sales")
+        registry.create_environment(sales.id, "PROD", ExpectedType.PRODUCTION)
+        connect = ConnectPresenter(ConnectionBook(port), port.client_of)
+        outcome = connect.connect(
+            uat.id,
+            Method.SF_CLI,
+            alias="synthetic-uat",
+            prompt=FakePrompt(),
+            confirm=lambda _found: True,
+        )
+        connect.book.connected(outcome)
+        connect.book.tested(connect.test(uat.id))
+        controller = ConnectionController(connect)
+        for skin in skins:
+            shell = ShellPresenter(
+                registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(port.client.id)
+            shell.set_theme(Theme(skin))
+            window = MainWindow(
+                shell, EnvironmentPresenter(registry, connect.book), connections=controller
+            )
+            window.show()
+            window.go("environments")
+            dock = window.findChild(EnvironmentDock)
+            if dock is not None:
+                dock.collapse_all()
+                dock.tree.expand(dock.index_for(port.client.id))
+                dock.tree.expand(dock.index_for(port.family.id))
+                dock.select(uat.id)
+                dock.nodeSelected.emit(NodeKind.ENVIRONMENT.value, uat.id)
+            for width, height in sizes:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"environments-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+        controller.shutdown()
+    return written
+
+
 def render(out: Path, skins: tuple[str, ...]) -> list[Path]:
     """Write ``<page>-<skin>.png`` for each page and skin; returns the files written."""
     app = QApplication.instance() or QApplication(["ui-screenshots"])
@@ -286,9 +370,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--home", action="store_true", help="Only Home, at each size.")
     parser.add_argument(
+        "--environments",
+        action="store_true",
+        help="Only the Environment Manager page, at each size.",
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
-        help="Comma-separated WIDTHxHEIGHT sizes for --explorer and --home.",
+        help="Comma-separated WIDTHxHEIGHT sizes for --explorer, --home and --environments.",
     )
     args = parser.parse_args(argv)
     skins = tuple(name for name in args.skins.split(",") if name)
@@ -299,6 +388,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_explorer(args.out, skins, sizes)
     elif args.home:
         written = render_home(args.out, skins, sizes)
+    elif args.environments:
+        written = render_environments(args.out, skins, sizes)
     else:
         written = render(args.out, skins)
     for path in written:

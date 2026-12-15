@@ -126,6 +126,7 @@ def test_check_boxes_get_a_tick_in_every_skin(full: MainWindow, theme: Theme) ->
     path = sheet.split("QCheckBox::indicator:checked")[1].split("url(")[1].split(")")[0]
     assert Path(path).is_file()
     assert "<path" in Path(path).read_text(encoding="utf-8")
+    full.go("environments")  # INT-058: the tree is on the Environment Manager page
     assert find(full, QCheckBox, "showArchived").isVisible()
 
 
@@ -244,6 +245,7 @@ def test_adding_an_environment_from_the_add_menu(
 def test_a_row_menu_button_shows_on_hover(
     qtbot: QtBot, full: MainWindow, estate: dict[str, str]
 ) -> None:
+    full.go("environments")  # INT-058: the tree is on the Environment Manager page
     dock = dock_of(full)
     tree = dock.tree
     more = find(full, QToolButton, "rowMenuButton")
@@ -265,11 +267,13 @@ def test_details_show_one_main_button_and_more(full: MainWindow, estate: dict[st
     main = find(full, QPushButton, "detailMain")
     assert main.text() == "Connect…"
     assert main.property("primary") is True
+    # INT-058: More is a "…" button, with Set as source and Set as target beside the main one.
     more = find(full, QToolButton, "detailMore")
-    assert more.text() == "More"
+    assert more.accessibleName() == "More actions for UAT"
     texts = _menu_texts(more.menu())
     assert "Connect…" not in texts
-    assert "Set as source" in texts
+    assert "Set as source" not in texts
+    assert find(full, QPushButton, "detailSource").text() == "Set as source"
     assert "Archive…" in texts
     assert main.width() <= main.sizeHint().width() + 2
 
@@ -277,6 +281,7 @@ def test_details_show_one_main_button_and_more(full: MainWindow, estate: dict[st
 def test_an_empty_tree_offers_the_first_client(
     empty: MainWindow, fake_services: FakeServices
 ) -> None:
+    empty.go("environments")  # INT-058: the tree is on the Environment Manager page
     first = find(empty, QPushButton, "addFirstClient")
     assert first.isVisible()
     assert first.text() == "Add your first client"

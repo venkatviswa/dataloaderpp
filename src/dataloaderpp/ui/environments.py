@@ -20,6 +20,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Protocol
 
 from dataloaderpp.core.bindings import CheckResult, VerificationCheck
+from dataloaderpp.core.connections import SignInMethod
 from dataloaderpp.core.registry import (
     AccessPolicy,
     Client,
@@ -169,6 +170,27 @@ class ActionState:
 
 
 @dataclass(frozen=True, slots=True)
+class Chip:
+    """A small colored label beside the breadcrumb (INT-058): its words and its tone,
+    ``info``, ``success``, ``danger`` or ``neutral``. The words carry the meaning; the tone
+    only repeats it (GUI-05)."""
+
+    text: str
+    tone: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileCard:
+    """The concept's Active sign-in profile card (INT-058): the profile's name, how it signs
+    in, and the leaf's state in words with its tone."""
+
+    name: str
+    method: str
+    state: str
+    tone: str
+
+
+@dataclass(frozen=True, slots=True)
 class NodeDetails:
     title: str
     breadcrumb: str
@@ -183,6 +205,12 @@ class NodeDetails:
     can_add_profile: bool = False
     #: The key of the one main button among ``buttons`` (INT-055); the rest go under More.
     main: str | None = None
+    #: INT-058: chips beside the breadcrumb, the keys shown as their own buttons beside the
+    #: main one, the active sign-in profile and the note under the actions.
+    chips: tuple[Chip, ...] = ()
+    secondary: tuple[str, ...] = ()
+    profile: ProfileCard | None = None
+    note: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +278,15 @@ _ENVIRONMENT_ACTIONS: Final[tuple[tuple[str, str, bool], ...]] = (
     ("edit", "Edit…", True),
     ("archive", "Archive…", True),
 )
+#: The actions the details panel shows as their own buttons beside the main one (INT-058).
+_SECONDARY_BUTTONS: Final = ("set_source", "set_target")
+#: The tone of a leaf's state on the profile card (INT-058).
+_STATE_TONES: Final = {
+    ConnectionState.VERIFIED: "success",
+    ConnectionState.EXPIRED: "danger",
+    ConnectionState.IDENTITY_MISMATCH: "danger",
+    ConnectionState.UNAVAILABLE: "danger",
+}
 _DETAIL_BUTTONS: Final = (
     "connect",
     "test",
@@ -544,12 +581,12 @@ class EnvironmentPresenter:
             checks = check_rows(leaf.checks)
             message = leaf.message
         rows = (
-            ("Declared type", f"{type_text(env.expected_type)} (your label, not proof)"),
             ("Verified type", verified),
+            ("Declared type", f"{type_text(env.expected_type)} (your label, not proof)"),
             ("Org ID", org),
             ("State", state),
             ("API version", api),
-            ("Writes", _writes_text(env)),
+            ("Write access", _writes_text(env)),
             ("Environment ID", f"{env.id[:8]}… (stable, renaming is safe)"),
         )
         by_key = {a.key: a for a in actions}
@@ -568,7 +605,37 @@ class EnvironmentPresenter:
             message=message,
             can_add_profile=self._book is not None and not archived,
             main=None if archived else self._main_for(env.id),
+            chips=self._chips(env, archived=archived),
+            secondary=() if archived else _SECONDARY_BUTTONS,
+            profile=self._profile_card(env.id),
+            note=_note(env),
         )
+
+    def _chips(self, env: Environment, *, archived: bool) -> tuple[Chip, ...]:
+        """The declared type, Read-only on a read-only production, whether this session
+        verified the org, and Archived (INT-058)."""
+        chips = [Chip(type_text(env.expected_type), "info")]
+        production = env.expected_type is ExpectedType.PRODUCTION
+        if production and env.access_policy is not AccessPolicy.READ_WRITE:
+            chips.append(Chip("Read-only", "danger"))
+        verified = self._book is not None and (self._book.state(env.id) is ConnectionState.VERIFIED)
+        chips.append(Chip("Verified", "success") if verified else Chip("Not verified", "neutral"))
+        if archived:
+            chips.append(Chip("Archived", "neutral"))
+        return tuple(chips)
+
+    def _profile_card(self, environment_id: str) -> ProfileCard | None:
+        """The first sign-in profile and the leaf's state, or None before any sign-in."""
+        if self._book is None:
+            return None
+        profiles = self._book.profiles(environment_id)
+        if not profiles:
+            return None
+        profile = profiles[0]
+        method = "Browser sign-in" if profile.method is SignInMethod.PKCE else "Salesforce CLI"
+        state = self._book.state(environment_id)
+        _symbol, words = _STATE_TEXT[state]
+        return ProfileCard(profile.display_name, method, words, _STATE_TONES.get(state, "neutral"))
 
     def _main_for(self, environment_id: str) -> str:
         """Connect until the environment has a sign-in profile, then Test connection."""
@@ -736,6 +803,16 @@ def _production_marker(env: Environment) -> str:
     if env.access_policy is AccessPolicy.READ_ONLY:
         return "■ Production · read-only"
     return "■ Production · writes allowed"
+
+
+def _note(env: Environment) -> str:
+    """The line under an environment's actions (INT-058, the concept's note)."""
+    if (
+        env.expected_type is ExpectedType.PRODUCTION
+        and env.access_policy is AccessPolicy.READ_WRITE
+    ):
+        return "Writes are allowed on this production environment."
+    return "Production is read-only by default."
 
 
 def _writes_text(env: Environment) -> str:

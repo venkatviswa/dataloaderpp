@@ -41,7 +41,13 @@ from dataloaderpp.ui.connect_view import (
     rebind_text,
     same_org,
 )
-from dataloaderpp.ui.environments import ConnectionState, EnvironmentPresenter, NodeKind
+from dataloaderpp.ui.environments import (
+    Chip,
+    ConnectionState,
+    EnvironmentPresenter,
+    NodeKind,
+    ProfileCard,
+)
 from tests.unit._connect_estate import FilePort
 from tests.unit._pkce_fakes import CONSUMER_KEY, REFRESH_TOKEN, FakePrompt
 from tests.unit._signin_fakes import ORG_15, ORG_ID, OTHER_ORG_ID, USERNAME, identity
@@ -393,6 +399,26 @@ def test_details_show_the_verified_org_and_last_checks(
     assert details.checks[0][3] == "✓ Match"
     assert details.can_add_profile is True
     assert details.message == "Test passed: every check matches."
+
+
+def test_details_show_the_active_profile_and_a_verified_chip(
+    port: FilePort, presenter: ConnectPresenter, environments: EnvironmentPresenter
+) -> None:
+    """INT-058: the concept's Active sign-in profile card and Verified chip."""
+    leaf = port.leaf()
+    assert environments.details(NodeKind.ENVIRONMENT, leaf.id).profile is None
+    _connect_sf(presenter, leaf.id)
+    details = environments.details(NodeKind.ENVIRONMENT, leaf.id)
+    assert Chip("Verified", "success") in details.chips
+    assert Chip("Not verified", "neutral") not in details.chips
+    profile = port.profiles(leaf.id)[0]
+    assert details.profile == ProfileCard(
+        profile.display_name, "Salesforce CLI", "Verified", "success"
+    )
+    presenter.book.disconnected(leaf.id)
+    card = environments.details(NodeKind.ENVIRONMENT, leaf.id).profile
+    assert card is not None
+    assert (card.state, card.tone) == ("Disconnected", "neutral")
 
 
 def test_choosing_a_node_never_changes_source_or_target(

@@ -239,7 +239,8 @@ def test_the_data_explorer_gives_the_grid_the_window(
         window.resize(1280, 800)
         window.show()
         qtbot.waitExposed(window)
-        env = find(window, QDockWidget, "environmentDock")
+        # INT-058: the Environment Manager is a page; the Context dock steps aside.
+        env = find(window, QDockWidget, "contextPane")
         assert env.isVisible()
         window.go("data")
         qtbot.waitUntil(lambda: not env.isVisible())

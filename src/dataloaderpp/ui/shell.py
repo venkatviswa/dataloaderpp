@@ -57,7 +57,13 @@ from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.design import typography
 from dataloaderpp.ui.design.tokens import SPACE
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
-from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
+from dataloaderpp.ui.environments import (
+    ConnectionState,
+    EnvironmentPresenter,
+    EnvironmentRegistryPort,
+    NodeKind,
+)
+from dataloaderpp.ui.environments_page import EnvironmentsPage
 from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES
 from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
@@ -96,8 +102,7 @@ RAIL_WIDTH: Final = 64
 #: inside a 2 px border).
 RAIL_ICON_SIZE: Final = icons.SIZE
 RAIL_BUTTON: Final = 44
-#: The docks' narrowest widths, so Home, Data and Prepare fit 1,440 px with both open.
-DOCK_MIN_WIDTH: Final = 260
+#: The Context dock's narrowest width (the Environment Manager is a page since INT-058).
 CONTEXT_MIN_WIDTH: Final = 240
 #: Rail keys that show the Data page (INT-014).
 _DATA_KEYS: Final = ("data", "profile")
@@ -216,13 +221,14 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("DataLoader++")
         self.setObjectName("mainWindow")
         self._build_header()
-        self._build_environment_dock()
+        self._build_environments()
         self._build_center()
         self._build_context_pane()
         self._build_status_bar()
         self._env_dock.select(self._presenter.active_client or UNASSIGNED_KEY, quiet=True)
         if connections is not None:
             connections.changed.connect(self._connection_changed)
+            self._show_connection_status()
         self.apply_skin()
         self._restore_window()
         self.refresh()
@@ -259,7 +265,7 @@ class MainWindow(QMainWindow):
         help_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         help_button.clicked.connect(self.show_help)
         self._environment_toggle = _named(QToolButton(), "environmentToggle")
-        components.set_icon(self._environment_toggle, "panel-left")
+        components.set_icon(self._environment_toggle, "layers")
         self._environment_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._environment_toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         # The header's buttons are quiet, as the concept draws them; focus still shows.
@@ -287,30 +293,28 @@ class MainWindow(QMainWindow):
         self.addDockWidget(area, dock)
         return dock
 
-    def _build_environment_dock(self) -> None:
+    def _build_environments(self) -> None:
+        """INT-058: the Environment Manager is a page of its own, as the Dec 15 concept
+        draws it; the header's Environments button opens it and, pressed again, goes back."""
         self._env_dock = EnvironmentDock(self._environments, controller=self._connections)
         self._env_dock.nodeSelected.connect(self._node_selected)
         self._env_dock.pageRequested.connect(self.go)
         self._env_dock.detailsRequested.connect(lambda _env: self._show_context())
         self._env_dock.changed.connect(self._registry_changed)
         self._env_dock.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
-        dock = self._dock(
-            "Environment Manager",
-            "environmentDock",
-            Qt.DockWidgetArea.LeftDockWidgetArea,
-            self._env_dock,
-        )
-        dock.setMinimumWidth(DOCK_MIN_WIDTH)
-        self._env_dock.hideRequested.connect(dock.hide)
-        # The dock's own toggle action stays disabled while the dock is not closable, so the
-        # header has its own checkable button that follows the dock (mockup 02).
+        self._node_details = EnvironmentDetails()
+        self._before_environments = "home"
         toggle = self._environment_toggle
         toggle.setText("Environments")
-        toggle.setToolTip("Show or hide the Environment Manager")
+        toggle.setToolTip("Open the Environment Manager; press again to go back")
         toggle.setCheckable(True)
-        toggle.setChecked(True)
-        toggle.toggled.connect(lambda shown: dock.setVisible(shown))
-        dock.visibilityChanged.connect(lambda _shown: toggle.setChecked(not dock.isHidden()))
+        toggle.clicked.connect(self._toggle_environments)
+
+    def _toggle_environments(self) -> None:
+        if self._current == "environments":
+            self.go(self._before_environments)
+        else:
+            self.go("environments")
 
     def _build_rail(self) -> QWidget:
         rail = _named(QWidget(), "rail")
@@ -421,6 +425,19 @@ class MainWindow(QMainWindow):
     def _connection_changed(self, _environment_id: str) -> None:
         self._show_rebind_banner()
         self._show_connection_status()
+        self._show_breadcrumb()
+
+    def _show_breadcrumb(self) -> None:
+        """The header's place and whether its environment is signed in (INT-058: the
+        concept's "Connected"); only an environment verified this session counts."""
+        connected = False
+        if self._connections is not None and self._node is not None:
+            kind, node_id = self._node
+            if kind is NodeKind.ENVIRONMENT and node_id is not None:
+                book = self._connections.presenter.book
+                connected = book.state(node_id) is ConnectionState.VERIFIED
+        word = "Connected" if connected else "Not connected"
+        self._breadcrumb.setText(f"{self._presenter.breadcrumb()} · {word}")
 
     def _show_connection_status(self) -> None:
         controller = self._connections
@@ -437,9 +454,8 @@ class MainWindow(QMainWindow):
         )
 
     def _show_context(self) -> None:
-        dock = self.findChild(QDockWidget, "contextPane")
-        if dock is not None:
-            dock.show()
+        """View org details opens the Environment Manager page on the node (INT-058)."""
+        self.go("environments")
         self._show_node()
 
     def _build_center(self) -> None:
@@ -473,6 +489,8 @@ class MainWindow(QMainWindow):
                 page = self._release_page(key) or self._placeholder(key, text)
             page.setObjectName(f"page_{key}")
             self._page_index[key] = self._pages.addWidget(page)
+        self._environments_page = EnvironmentsPage(self._env_dock, self._node_details)
+        self._page_index["environments"] = self._pages.addWidget(self._environments_page)
         row.addWidget(self._pages, 1)
         self.setCentralWidget(center)
         self.go("home")
@@ -896,14 +914,7 @@ class MainWindow(QMainWindow):
         self._details_open.clicked.connect(self._open_selected)
         column.addWidget(self._details_open, 0, Qt.AlignmentFlag.AlignLeft)
         column.addStretch(1)
-        self._node_details = EnvironmentDetails()
         self._context.addWidget(body)
-        self._node_scroll = _named(QScrollArea(), "nodeDetailsScroll")
-        self._node_scroll.setWidget(self._node_details)
-        self._node_scroll.setWidgetResizable(True)
-        self._node_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._node_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._context.addWidget(self._node_scroll)
         dock = self._dock(
             "Context", "contextPane", Qt.DockWidgetArea.RightDockWidgetArea, self._context
         )
@@ -935,9 +946,12 @@ class MainWindow(QMainWindow):
         return self._current
 
     def go(self, key: str) -> None:
+        if key == "environments" and self._current != "environments":
+            self._before_environments = self._current
         self._pages.setCurrentIndex(self._page_index[key])
         self._current = key
-        self._focus_docks(key in _DATA_KEYS)
+        self._environment_toggle.setChecked(key == "environments")
+        self._focus_docks(key in _DATA_KEYS or key == "environments")
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
         if key == "profile" and self._data_page is not None:
@@ -950,12 +964,12 @@ class MainWindow(QMainWindow):
             self._jobs_page.refresh()
 
     def _focus_docks(self, focused: bool) -> None:
-        """INT-056: the Data Explorer gives the grid the window, as the concept shows; the
-        Environment Manager and Context docks it hid come back when another page opens.
-        The rail's Environment button still brings the manager back on the page."""
+        """INT-056: the Data Explorer gives the grid the window, as the concept shows, and so
+        does the Environment Manager page (INT-058); the Context dock they hid comes back
+        when another page opens."""
         hidden: list[QDockWidget] = getattr(self, "_docks_hidden", [])
         if focused and not hidden:
-            for name in ("environmentDock", "contextPane"):
+            for name in ("contextPane",):
                 dock = self.findChild(QDockWidget, name)
                 if dock is not None and dock.isVisible():
                     dock.hide()
@@ -969,7 +983,7 @@ class MainWindow(QMainWindow):
     def refresh(self) -> None:
         """Show what the presenter holds now."""
         p = self._presenter
-        self._breadcrumb.setText(f"{p.breadcrumb()} · Not connected")
+        self._show_breadcrumb()
         self._recent_title.setText(f"Recent in {p.active_label()}")
         self._home_subtitle.setText(p.active_label())
         self._disk.setText(disk_text(p.disk_state))
@@ -1160,6 +1174,9 @@ class MainWindow(QMainWindow):
         self._skin_note.setVisible(bool(note))
         if hasattr(self, "_recent"):
             self._paint_states()
+        self._env_dock.set_icon_color(self.skin.tokens.muted)
+        if self._node is not None:
+            qt_theme.recolor(self._node_details, self.skin)
 
     def _skin_picked(self, combo: QComboBox, index: int) -> None:
         if self._syncing or index < 0:
@@ -1212,13 +1229,11 @@ class MainWindow(QMainWindow):
             details = self._environments.details(kind, node_id)
         except DataLoaderError:
             self._node = None
-            self._context.setCurrentIndex(0)
             return
         self._node_details.show_details(
             details, lambda key: self._env_dock.run_action(key, kind, node_id)
         )
         qt_theme.recolor(self._node_details, self.skin)
-        self._context.setCurrentWidget(self._node_scroll)
 
     def _registry_changed(self) -> None:
         self._show_node()
@@ -1358,8 +1373,9 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self,
             "DataLoader++ help",
-            "Pick a client, org family or environment on the left, then open or create a "
-            "workspace. Right-click a node in the tree for what you can do with it. "
+            "Environments in the header opens the Environment Manager: pick a client, org "
+            "family or environment there, then open or create a workspace. Right-click a "
+            "node in the tree for what you can do with it. "
             "Settings holds the skin, recents and Reset preferences.",
         )
 
@@ -1367,8 +1383,9 @@ class MainWindow(QMainWindow):
 
     def _restore_window(self) -> None:
         geometry, state = self._presenter.window_state()
-        docks = [self.findChild(QDockWidget, n) for n in ("environmentDock", "contextPane")]
-        self.resizeDocks([d for d in docks if d is not None], [240, 260], Qt.Orientation.Horizontal)
+        context = self.findChild(QDockWidget, "contextPane")
+        if context is not None:
+            self.resizeDocks([context], [260], Qt.Orientation.Horizontal)
         if geometry:
             self.restoreGeometry(QByteArray(geometry))
         if state:

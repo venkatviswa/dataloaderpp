@@ -90,6 +90,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 34b | INT-055 Row banding, polish pass two and add-client prompt | U | Done Dec 15 on local checks; Environment Manager rework ("+ Add" menu, row "…", one main button) | Mockups 02, 04 |
 | 34c | INT-056 Design system and Data Explorer redesign | U | Done Dec 15 on local checks; first slice of the Dec 15 visual standard; other screens wait for Venkat's acceptance | Concept screens in reviews/2026-12-15-visual-redesign/ |
 | 34d | INT-057 Home, header and status bar redesign | U | Done Dec 15 on local checks; second screen in the Dec 15 visual standard, after Venkat accepted the Data Explorer | Concept screen 01-Home in reviews/2026-12-15-visual-redesign/ |
+| 34e | INT-058 Environment Manager redesign | U | Done Dec 15 on local checks; third screen in the Dec 15 visual standard, a page rather than a drawer as the concept draws it | Concept screen 02-Environment-Manager in reviews/2026-12-15-visual-redesign/ |
 
 ### 0.4.0 MVP loader
 

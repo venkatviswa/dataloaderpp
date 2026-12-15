@@ -297,6 +297,24 @@ def card_muted(skin: Skin) -> str:
     return t.text
 
 
+#: The tones a chip can take (INT-058) and how strongly each tints its chip.
+CHIP_TONES: Final = ("info", "success", "danger", "neutral")
+CHIP_TINT_ALPHA: Final = 30
+
+
+def chip_colors(skin: Skin, tone: str) -> tuple[str, str]:
+    """A chip's text and background: a wash of the tone's color over the panel, and the
+    tone's color moved toward the text color only as far as it takes to keep 4.5:1."""
+    t = skin.tokens
+    base = {"info": t.accent, "success": t.success, "danger": t.danger}.get(tone, t.muted)
+    background = blend(base, CHIP_TINT_ALPHA, blend(t.panel, t.panel_alpha, t.window))
+    for alpha in range(0, 256, 8):
+        color = blend(t.text, alpha, base)
+        if contrast_ratio(color, background) >= 4.5:
+            return color, background
+    return t.text, background
+
+
 def backgrounds(skin: Skin) -> tuple[str, ...]:
     """Every background text can sit on: both ends of the window, and the panel over each."""
     t = skin.tokens
@@ -321,6 +339,8 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
     pairs.append(("text on a highlighted card", t.text, tint))
     pairs.append(("muted on a highlighted card", card_muted(skin), tint))
     pairs.append(("link on a highlighted card", t.accent, tint))
+    for tone in CHIP_TONES:
+        pairs.append((f"{tone} chip", *chip_colors(skin, tone)))
     pairs.append(("accent text on accent", t.accent_text, t.accent))
     pairs.append(("accent text on accent hover", t.accent_text, t.accent_hover))
     pairs.append(("warning", t.warning, t.warning_bg))
@@ -374,6 +394,12 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = N
     control = f"{width} solid {t.control_border}"
     tick = f" image: url({check_image});" if check_image else ""
     tint, tint_muted = card_tint(skin), card_muted(skin)
+    chips = "".join(
+        f'QLabel[chip="{tone}"] {{ color: {fg}; background: {bg}; border-radius: 6px; '
+        f"padding: 2px {s['s']}px; font-weight: 600; }}\n"
+        for tone in CHIP_TONES
+        for fg, bg in (chip_colors(skin, tone),)
+    )
     return f"""
 QMainWindow, QDialog {{ background: {window}; }}
 QWidget {{ color: {t.text}; }}
@@ -400,10 +426,13 @@ QLabel[role="pageTitle"] {{ font-weight: 600; font-size: {role[TextRole.PAGE_TIT
 QLabel[role="productMark"] {{
     font-weight: 700; font-size: {role[TextRole.PANEL]}pt; padding: 0 {s["xs"]}px;
 }}
-QFrame#continueCard[panel="true"] {{ background: {tint}; border-color: {tint}; }}
+QFrame#continueCard[panel="true"], QFrame#envNote[panel="true"] {{
+    background: {tint}; border-color: {tint};
+}}
 QFrame#continueCard QLabel[role="supporting"], QFrame#continueCard QLabel[role="overline"] {{
     color: {tint_muted};
 }}
+{chips}
 QLabel[role="section"] {{ font-weight: 600; font-size: {role[TextRole.SECTION]}pt; }}
 QLabel[role="panel"] {{ font-weight: 600; font-size: {role[TextRole.PANEL]}pt; }}
 QLabel[role="supporting"] {{ color: {t.muted}; font-size: {role[TextRole.SUPPORTING]}pt; }}
@@ -550,6 +579,15 @@ QTabBar::tab {{
 }}
 QTabBar::tab:hover {{ background: {t.hover}; }}
 QTabBar::tab:selected {{ color: {t.accent}; background: {t.selected}; border-color: {t.accent}; }}
+QTabBar[underline="true"] {{ border-bottom: {width} solid {t.border}; }}
+QTabBar[underline="true"]::tab {{
+    border: none; border-bottom: 2px solid transparent; border-radius: 0;
+    padding: {s["s"]}px {s["m"]}px; margin: 0 {s["s"]}px 0 0; font-weight: 600;
+}}
+QTabBar[underline="true"]::tab:hover {{ background: transparent; color: {t.text}; }}
+QTabBar[underline="true"]::tab:selected {{
+    color: {t.accent}; background: transparent; border-bottom: 2px solid {t.accent};
+}}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 QSplitter::handle {{ background: transparent; }}
 QSplitter::handle:horizontal {{ width: {s["s"]}px; }}

@@ -9,3 +9,7 @@ on Dec 14, 2026 (INT-054). `dataloaderpp.ui.icons` loads and recolors them.
 INT-056 (Dec 15, 2026) copies eleven more from the same tarball, its sha512 checked
 again: `search`, `arrow-up-down`, `file-text`, `type`, `hash`, `calendar`, `toggle-left`,
 `key-round`, `circle-dashed`, `triangle-alert` and `arrow-right`.
+
+INT-058 (Dec 15, 2026) copies seven more from the same tarball, its sha512 checked again:
+`layers`, `building-2`, `users`, `server`, `shield-check`, `arrow-up` and
+`arrow-down`.

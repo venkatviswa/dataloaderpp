@@ -123,7 +123,9 @@ def index_of(tree: QTreeView, label: str, parent: QModelIndex | None = None) -> 
 
 
 def test_dock_parts_match_mockup_02(window: MainWindow) -> None:
-    assert find(window, QDockWidget, "environmentDock").windowTitle() == "Environment Manager"
+    # INT-058: the manager is a page with its own title, not a dock.
+    assert window.findChild(QDockWidget, "environmentDock") is None
+    assert find(window, QLabel, "environmentsTitle").text() == "Environment Manager"
     # INT-055 replaced "+ Client" with one "+ Add" menu that follows the selection.
     assert find(window, QToolButton, "addButton").text() == "+ Add"
     for name, text in (
@@ -131,9 +133,7 @@ def test_dock_parts_match_mockup_02(window: MainWindow) -> None:
         ("collapseAllButton", "Collapse all"),
     ):
         assert find(window, QPushButton, name).text() == text
-    assert find(window, QPushButton, "hideDockButton").accessibleName() == (
-        "Hide Environment Manager"
-    )
+    assert window.findChild(QPushButton, "hideDockButton") is None  # INT-058: a page now
     assert find(window, QLabel, "filterNote").text() == "Filter keeps parents of matches visible"
     assert find(window, QCheckBox, "showArchived").text() == "Show archived"
     tree = find(window, QTreeView, "envTree")
@@ -188,14 +188,17 @@ def test_expand_and_collapse_all_and_the_state_is_restored(
 
 
 def test_dock_hides_and_the_header_button_brings_it_back(qtbot: QtBot, window: MainWindow) -> None:
-    dock = find(window, QDockWidget, "environmentDock")
-    find(window, QPushButton, "hideDockButton").click()
-    qtbot.waitUntil(lambda: not dock.isVisible())
+    # INT-058: the header button opens the Environment Manager page and goes back.
+    dock = dock_of(window)
     toggle = find(window, QToolButton, "environmentToggle")
+    assert not dock.isVisible()
     assert not toggle.isChecked()
     toggle.click()
     qtbot.waitUntil(dock.isVisible)
     assert toggle.isChecked()
+    toggle.click()
+    qtbot.waitUntil(lambda: not dock.isVisible())
+    assert not toggle.isChecked()
 
 
 def test_menu_shows_leaf_actions_only_on_environments(window: MainWindow) -> None:
@@ -297,7 +300,7 @@ def test_selecting_an_environment_shows_details_and_sets_the_breadcrumb(
     tree.setCurrentIndex(index_of(tree, "PROD"))
     assert find(window, QLabel, "nodeTitle").text() == "PROD"
     assert find(window, QLabel, "nodeBreadcrumb").text() == "Northwind / Sales / PROD"
-    assert find(window, QLabel, "row_Writes").text() == "Read-only (production default)"
+    assert find(window, QLabel, "row_Write_access").text() == "Read-only (production default)"
     assert find(window, QPushButton, "addProfileButton").isEnabled() is False
     assert find(window, QLabel, "breadcrumb").text().startswith("Northwind / Sales / PROD")
     assert find(window, QLabel, "envActive").text() == "Active: Northwind / Sales / PROD"

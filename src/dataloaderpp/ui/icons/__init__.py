@@ -65,6 +65,13 @@ NAMES: Final[frozenset[str]] = frozenset(
         "circle-dashed",
         "triangle-alert",
         "arrow-right",
+        "layers",
+        "building-2",
+        "users",
+        "server",
+        "shield-check",
+        "arrow-up",
+        "arrow-down",
     }
 )
 
