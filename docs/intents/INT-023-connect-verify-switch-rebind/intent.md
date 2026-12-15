@@ -52,7 +52,7 @@ The services can sign in, verify and bind (INT-020 to INT-022), but only from th
 ## Open questions
 
 - [x] Order of sign-in methods and the rebind screen: answered by the approval of mockup 04.
-- [ ] Disconnect versus delete stored sign-in (open note on mockup 04): built as one action for now.
+- [x] Disconnect versus delete stored sign-in (open note on mockup 04): deferred. Built as one action (Disconnect revokes and removes the saved sign-in, and keeps the profile); a separate Delete is in BACKLOG for Venkat to decide.
 
 ## Files that change
 

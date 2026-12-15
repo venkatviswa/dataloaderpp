@@ -85,7 +85,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 30 | INT-029 `.sdl` and Excel mapping import | C | | — |
 | 31 | INT-022 ECA PKCE sign-in (+ `dlpp login --method pkce`) | S | Second method, off the critical path; done Dec 15 on local checks | One live run by Venkat; DEC-05 decided Dec 14 (ECA PKCE main, `sf` fallback) |
 | 32 | INT-025 SOQL workbench | U | Done Dec 15 on local checks, with the icon-only rail | Mockup 05 |
-| 33 | INT-023 Connect, verify, switch, rebind (+ GUI-04 no retarget) | U | | Mockup 04 |
+| 33 | INT-023 Connect, verify, switch, rebind (+ GUI-04 no retarget) | U | Done Dec 15 on local checks; disconnect revokes browser sign-ins | Mockup 04 |
 | 34 | INT-031 Mapping and Validation screens | U | | Mockups 06, 07 |
 
 ### 0.4.0 MVP loader

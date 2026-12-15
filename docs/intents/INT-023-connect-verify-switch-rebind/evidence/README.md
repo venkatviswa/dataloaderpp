@@ -1,6 +1,6 @@
 # INT-023 evidence
 
-Pinned to the feat commit named in `gates.md`. Synthetic data only (fake sign-in openers, made-up org and user IDs, a made-up client); no real org, token or client detail. No live Salesforce call.
+Pinned to commit `6b3897a`. Synthetic data only (fake sign-in openers, made-up org and user IDs, a made-up client); no real org, token or client detail. No live Salesforce call.
 
 | File | What it shows |
 |---|---|
