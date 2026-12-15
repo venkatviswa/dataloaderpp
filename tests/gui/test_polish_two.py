@@ -3,6 +3,7 @@ Environment Manager rework (Venkat's hand look, Dec 15). Synthetic names only.""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -112,7 +113,10 @@ def test_drop_down_lists_are_frameless_with_stylesheet_rows(full: MainWindow) ->
     assert isinstance(combo.itemDelegate(), QStyledItemDelegate)
     popup = combo.view().window()
     assert popup.windowFlags() & Qt.WindowType.FramelessWindowHint
-    assert popup.windowFlags() & Qt.WindowType.NoDropShadowWindowHint
+    # On Windows, PySide6 reads the flags back without their two highest bits: the read
+    # lacks the full-screen button hint too, which Qt adds to every popup (INT-067).
+    if sys.platform != "win32":
+        assert popup.windowFlags() & Qt.WindowType.NoDropShadowWindowHint
     assert popup.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     assert combo.view().frameShape() == QFrame.Shape.NoFrame
 

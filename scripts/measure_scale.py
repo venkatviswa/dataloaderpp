@@ -11,8 +11,9 @@ Local measurement, not a CI gate:
 
     uv run python scripts/measure_scale.py --rows 1000000 --columns 30 --out report.json
 
-Peak memory is read from the finished child with ``os.wait4`` on Linux and macOS. A child
-starts with its parent's peak, so the CSV is built in a process of its own and this
+Peak memory is read from the finished child with ``os.wait4`` on Linux and macOS; Windows
+has no ``wait4``, so there the report gives seconds and leaves peak memory empty (INT-067).
+A child starts with its parent's peak, so the CSV is built in a process of its own and this
 script stays small (INT-053).
 """
 
@@ -88,7 +89,9 @@ def _build_apart(path: Path, *, rows: int, columns: int) -> None:
     subprocess.run([*command, "--columns", str(columns)], check=True)  # noqa: S603 - fixed argument list
 
 
-def _megabytes(maxrss: int) -> float:
+def _megabytes(maxrss: int | None) -> float | None:
+    if maxrss is None:
+        return None
     divisor = 1_048_576 if sys.platform == "darwin" else 1024  # bytes on macOS, KB on Linux
     return round(maxrss / divisor, 1)
 
@@ -97,24 +100,30 @@ class StageFailedError(Exception):
     """A command ended with an error; ``code`` is its exit code (-9: killed, usually out of
     memory). The report keeps the stages before it and marks this one failed."""
 
-    def __init__(self, code: int, seconds: float, peak: float) -> None:
+    def __init__(self, code: int, seconds: float, peak: float | None) -> None:
         super().__init__(f"exit {code}")
         self.code, self.seconds, self.peak = code, seconds, peak
 
 
-def _run(command: list[str], env: dict[str, str]) -> tuple[dict[str, Any], float, float]:
-    """Run one command; return its JSON result, seconds and peak memory in MB."""
+def _run(command: list[str], env: dict[str, str]) -> tuple[dict[str, Any], float, float | None]:
+    """Run one command; return its JSON result, seconds and peak memory in MB (None on
+    Windows, which has no ``os.wait4``)."""
     started = time.perf_counter()
     with subprocess.Popen(  # noqa: S603 - fixed argument list
         command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
     ) as child:
         out = child.stdout.read() if child.stdout else b""
-        _, status, usage = os.wait4(child.pid, 0)
-        child.returncode = os.waitstatus_to_exitcode(status)
+        maxrss: int | None = None
+        if hasattr(os, "wait4"):
+            _, status, usage = os.wait4(child.pid, 0)
+            child.returncode = os.waitstatus_to_exitcode(status)
+            maxrss = usage.ru_maxrss
+        else:
+            child.wait()
     seconds = time.perf_counter() - started
     if child.returncode != 0:
-        raise StageFailedError(child.returncode, round(seconds, 2), _megabytes(usage.ru_maxrss))
-    return json.loads(out)["result"], round(seconds, 2), _megabytes(usage.ru_maxrss)
+        raise StageFailedError(child.returncode, round(seconds, 2), _megabytes(maxrss))
+    return json.loads(out)["result"], round(seconds, 2), _megabytes(maxrss)
 
 
 def run(rows: int, columns: int, keep: Path | None) -> dict[str, Any]:
@@ -134,7 +143,7 @@ def run(rows: int, columns: int, keep: Path | None) -> dict[str, Any]:
         _run([*base, "client", "create", "Scale"], env)
         _run([*base, "workspace", "create", "Scale", "--client", "Scale"], env)
         scope = ["--workspace", "Scale", "--client", "Scale"]
-        stages: dict[str, dict[str, float]] = {}
+        stages: dict[str, dict[str, float | None]] = {}
         imported: dict[str, Any] = {}
         output = folder / "out.csv"
         steps: list[tuple[str, Any]] = [

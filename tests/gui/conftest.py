@@ -20,10 +20,13 @@ E2E_ROOT = GUI_ROOT.parent / "e2e"
 
 # The offscreen platform plugin prints these for every top-level window, and the last two
 # for a popup such as the SOQL editor's completion list (INT-060); they are not defects.
+# The last one is Windows: its CI screen is 1024 pixels wide, so a window asked for wider,
+# or a dialog shorter than its contents, is fitted by Windows and Qt says so (INT-067).
 OFFSCREEN_NOTICES = (
     r"This plugin does not support propagateSizeHints\(\)",
     r"This plugin does not support raise\(\)",
     r"This plugin does not support grabbing the keyboard",
+    r"QWindowsWindow::setGeometry: Unable to set geometry",
 )
 
 

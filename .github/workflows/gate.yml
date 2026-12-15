@@ -100,4 +100,4 @@ jobs:
       - name: CLI suite
         env:
           DLPP_HEADLESS: "1"
-        run: uv run --frozen --no-sync pytest -m "not live" -q --tb=short tests/unit tests/security
+        run: uv run --frozen --no-sync pytest -m "not live and not benchmark" -q --tb=short tests/unit tests/security

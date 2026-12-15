@@ -40,7 +40,10 @@ def _check(report: dict[str, object], rows: int, columns: int) -> None:
     assert tuple(stages) == STAGES
     for stage in stages.values():
         assert stage["seconds"] >= 0
-        assert stage["peak_memory_mb"] > 0
+        if sys.platform == "win32":  # no os.wait4 on Windows (INT-067)
+            assert stage["peak_memory_mb"] is None
+        else:
+            assert stage["peak_memory_mb"] > 0
 
 
 @pytest.mark.slow

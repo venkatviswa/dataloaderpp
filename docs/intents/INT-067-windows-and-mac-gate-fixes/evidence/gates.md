@@ -17,3 +17,13 @@ No new library. No Salesforce call.
 - The 1,440 fit check runs only where the screen holds 1,440 pixels: `tests/gui/test_ui_polish.py`.
 - Still open: the Gate green on Windows x64 and macOS arm64 in CI.
 - Red run: `red-run.md`.
+
+## First CI run (Gate run 49622937534 on eadb0f1, Dec 15)
+
+- Linux full gate, Linux headless and macOS full gate: green. The macOS fixes held.
+- Windows headless: 6 failed, 4,772 passed. All six were `scripts/measure_scale.py` calling `os.wait4`, which Windows lacks; four of them were the benchmark sizes, which the headless job should not run.
+- Windows full gate: 18 failed, 5,143 passed. Two were `os.wait4`; 15 were GUI tests failed by Qt's notice that Windows fitted a window to the runner's 1,024-pixel screen; one was the drop-down no-shadow flag, which PySide6 on Windows reads back without its highest bits. The wide-Parquet crash and the mypy error are gone, and the dependency audit passed.
+
+Fixed in the second commit for this intent; local gate run again after it (see below).
+
+Local gate after these fixes (Linux, Dec 15): 10 of 11 green, 5,177 passed, 2 skipped, 5 deselected; the dependency audit is blocked here and passed on Windows in CI.

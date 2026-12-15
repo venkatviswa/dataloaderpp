@@ -25,10 +25,14 @@ The repository went public on Dec 15, so GitHub Actions runs again. The Gate run
 - `infrastructure/system_memory.py`: the ignore names `unused-ignore` too, so mypy is clean on Linux, Windows and macOS.
 - `ui/theme.py`: `use_fusion` sets Tab to reach every control on every platform, and a polished drop-down gets strong focus if the platform gave it Tab focus alone.
 - Tests: the Connect view's drag helper scrolls the row into view first, as a person would; the 1,440 fit test checks the window's width only when its screen can hold 1,440 (the minimum size is checked everywhere).
+- Added after the first CI run (Gate run 49622937534 on eadb0f1, Dec 15): macOS and Linux were green; Windows showed what the crash had hidden.
+  - `scripts/measure_scale.py`: Windows has no `os.wait4`, so there the report gives seconds and leaves peak memory empty instead of failing.
+  - `.github/workflows/gate.yml`: the headless job leaves out the `benchmark` tests, as `scripts/check.sh` and the marker's own description already do; it was running the 5M-row measurements in CI.
+  - `tests/gui/conftest.py`: Qt's notice that Windows fitted a window to the CI runner's 1,024-pixel screen is not a defect, so it no longer fails a GUI test (15 tests).
+  - `tests/gui/test_polish_two.py`: on Windows PySide6 reads a popup's flags back without the two highest bits (the full-screen button hint Qt always adds is missing from the read too), so the no-shadow flag is checked off Windows only.
 
 ## Out of scope
 
-- Failures a Windows run shows once the crash no longer stops it: a later intent, or this one reopened, after the CI run.
 - Packaged smoke tests on Windows and macOS (INT-049).
 
 ## Constraints
@@ -53,6 +57,11 @@ The repository went public on Dec 15, so GitHub Actions runs again. The Gate run
 - tests/gui/test_platform_focus.py
 - tests/gui/test_mapping_connect.py
 - tests/gui/test_ui_polish.py
+- tests/gui/conftest.py
+- tests/gui/test_polish_two.py
+- scripts/measure_scale.py
+- tests/unit/test_measure_scale.py
+- .github/workflows/gate.yml
 - docs/intents/INT-067-windows-and-mac-gate-fixes/**
 - docs/intents/BACKLOG.md
 - docs/delivery/*
@@ -65,7 +74,7 @@ The repository went public on Dec 15, so GitHub Actions runs again. The Gate run
 
 ## Departures
 
-- None.
+- Four more fixes after the first CI run, in this intent rather than a new one, as planned ("any further failure it shows is fixed under this intent").
 
 ## Tests first
 
@@ -82,5 +91,5 @@ The repository went public on Dec 15, so GitHub Actions runs again. The Gate run
 - [x] With macOS's tabbing defaults, Tab reaches every drop-down
 - [x] The Connect view's drag test and the 1,440 fit test hold on a smaller screen
 - [x] Full gate green apart from the offline dependency audit (`bash scripts/check.sh`)
-- [x] Red run saved in `evidence/`
+- [x] Red run saved in `evidence/`; the first CI run's Windows failures are listed in `evidence/gates.md`
 - [ ] Gate green on Windows x64 and macOS arm64 in CI (needs a push, then a dispatched run)
