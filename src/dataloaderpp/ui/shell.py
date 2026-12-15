@@ -108,8 +108,8 @@ CONTEXT_MIN_WIDTH: Final = 240
 _DATA_KEYS: Final = ("data", "profile")
 #: Pages that give their columns the window: the Context dock steps aside while they show
 #: (INT-056 Data Explorer, INT-058 Environment Manager, INT-060 Query and Prepare, INT-062
-#: Map).
-_FOCUSED_KEYS: Final = (*_DATA_KEYS, "environments", "query", "prepare", "map")
+#: Map, INT-063 Validate).
+_FOCUSED_KEYS: Final = (*_DATA_KEYS, "environments", "query", "prepare", "map", "validate")
 _COMING: Final = {
     "query": "0.3.0",
     "prepare": "0.2.0",
@@ -614,6 +614,8 @@ class MainWindow(QMainWindow):
             lambda table, column: self._prepare_requested("fix", table, column)
         )
         page.tableKept.connect(self._validation_table_kept)
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
         self._validation_page = page
         holder = QWidget()
         column = _page_layout(holder)
@@ -1192,6 +1194,8 @@ class MainWindow(QMainWindow):
             self._query_page.set_skin(self.skin)
         if self._mapping_page is not None:
             self._mapping_page.set_skin(self.skin)
+        if self._validation_page is not None:
+            self._validation_page.set_skin(self.skin)
         if self._node is not None:
             qt_theme.recolor(self._node_details, self.skin)
 

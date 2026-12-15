@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.ui import icons
 from dataloaderpp.ui.components import BUTTON_ICON, ICON_PROPERTY, RowDelegate
-from dataloaderpp.ui.grid.bars import BarListDelegate, MetricBar
+from dataloaderpp.ui.grid.bars import BarListDelegate, DistributionBar, MetricBar
 from dataloaderpp.ui.grid.colors import GridColors
 from dataloaderpp.ui.grid.delegates import GridDelegate
 from dataloaderpp.ui.grid.header import GridHeader
@@ -229,7 +229,7 @@ def recolor(root: QWidget, skin: Skin) -> None:
             # INT-056: the redesigned grid and the inspector's bars paint in the skin.
             if isinstance(delegate, (GridDelegate, BarListDelegate)):
                 delegate.set_colors(grid_colors)
-        if isinstance(item, (GridHeader, MetricBar)):
+        if isinstance(item, (GridHeader, MetricBar, DistributionBar)):
             item.set_colors(grid_colors)
         # INT-057: Home's step tracker.
         if isinstance(item, StepTracker):

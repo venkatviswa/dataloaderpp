@@ -481,6 +481,8 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = N
     chips = "".join(
         f'QLabel[chip="{tone}"] {{ color: {fg}; background: {bg}; border-radius: 6px; '
         f"padding: 2px {s['s']}px; font-weight: 600; }}\n"
+        # INT-063: a count in its tone's color, as on the Validate page's tiles.
+        f'QLabel[tileTone="{tone}"] {{ color: {fg}; }}\n'
         for tone in CHIP_TONES
         for fg, bg in (chip_colors(skin, tone),)
     )

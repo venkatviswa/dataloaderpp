@@ -5,6 +5,10 @@ one table against a saved mapping version on this computer: offline (from the ca
 metadata, lookups left unknown) or signed in (parent keys looked up in the org, read only).
 Neither is a Salesforce dry run, and the page says so. Rows can be set aside, and the clean
 rows or the issue rows kept as a new table and exported; loading arrives in 0.4.0.
+
+INT-063 adds what the redesigned page draws: each tile's share of the rows, the quality
+bar's segments, an issue's state and chip tone, the column holding the offending values and
+a one-line verdict.
 """
 
 from __future__ import annotations
@@ -123,6 +127,52 @@ _STATE_WORDS: Final = {
     Readiness.PASS_LOCAL: "ready",
 }
 _ORDER: Final = {Readiness.BLOCKED: 0, Readiness.WARNING: 1, Readiness.UNKNOWN: 2}
+#: The presenter's tones as the skin's chip tones (INT-063).
+TONE_CHIPS: Final = {
+    "positive": "success",
+    "attention": "warning",
+    "negative": "danger",
+    "neutral": "neutral",
+}
+#: An issue's state in a word, for the navigator (INT-063).
+_STATE_TITLES: Final = {
+    Readiness.BLOCKED: "Blocked",
+    Readiness.WARNING: "Warning",
+    Readiness.UNKNOWN: "Not checked",
+    Readiness.PASS_LOCAL: "Ready",
+}
+
+
+def share_words(count: int, total: int) -> str:
+    """``count`` as a share of ``total`` rows in words (INT-063). Never says 0% or 100%
+    unless it is exactly so: a single blocked row in 5,000 reads "<0.1%"."""
+    if total <= 0:
+        return ""
+    if count <= 0:
+        return "0% of rows"
+    if count >= total:
+        return "100% of rows"
+    share = count * 100 / total
+    if share < 0.1:
+        return "<0.1% of rows"
+    if share > 99.9:
+        return ">99.9% of rows"
+    return f"{share:.1f}% of rows"
+
+
+def verdict(rows: int, ready: int, warning: int, blocked: int, unknown: int) -> tuple[str, str]:
+    """The run in one line and its chip tone, by the worst state any row has (INT-063)."""
+    if rows <= 0:
+        return "No rows to check", "neutral"
+    if blocked:
+        return f"{blocked:,} of {rows:,} rows blocked", "danger"
+    if warning:
+        return f"{warning:,} of {rows:,} rows with a warning", "warning"
+    if unknown:
+        return f"{unknown:,} of {rows:,} rows not checked", "neutral"
+    if ready >= rows:
+        return f"All {rows:,} rows ready locally", "success"
+    return f"{ready:,} of {rows:,} rows ready locally", "success"
 
 
 class ValidationPort(Protocol):
@@ -183,6 +233,13 @@ class Tile:
     label: str
     count: int
     tone: str
+    #: The share of the checked rows in words (INT-063).
+    share: str = ""
+
+    @property
+    def chip(self) -> str:
+        """The skin's chip tone for this tile."""
+        return TONE_CHIPS.get(self.tone, "neutral")
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +259,20 @@ class IssueLine:
     def label(self) -> str:
         return f"{self.title} · {self.field}"
 
+    @property
+    def state(self) -> str:
+        """Blocked, Warning or Not checked (INT-063)."""
+        return _STATE_TITLES[self.readiness]
+
+    @property
+    def tone(self) -> str:
+        """The skin's chip tone for the issue's state (INT-063)."""
+        return TONE_CHIPS[_TONES[self.readiness]]
+
+    @property
+    def count(self) -> str:
+        return f"{self.rows:,} row{'s' if self.rows != 1 else ''}"
+
 
 @dataclass(frozen=True, slots=True)
 class IssueDetail:
@@ -210,6 +281,10 @@ class IssueDetail:
     headers: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
     shown: str
+    #: The columns (by index in ``headers``) holding the offending values (INT-063).
+    flagged: tuple[int, ...] = ()
+    #: The chip tone the offending cells are washed in.
+    tone: str = "danger"
 
 
 @dataclass(slots=True)
@@ -383,12 +458,32 @@ class ValidationPresenter:
         if run is None:
             return ()
         s = run.summary
-        return (
-            Tile("Ready locally", s.rows_ready, _TONES[Readiness.PASS_LOCAL]),
-            Tile("Warning", s.rows_warning, _TONES[Readiness.WARNING]),
-            Tile("Blocked", s.rows_blocked, _TONES[Readiness.BLOCKED]),
-            Tile("Unknown", s.rows_unknown, _TONES[Readiness.UNKNOWN]),
+        return tuple(
+            Tile(label, count, _TONES[readiness], share_words(count, s.rows))
+            for label, count, readiness in (
+                ("Ready locally", s.rows_ready, Readiness.PASS_LOCAL),
+                ("Warning", s.rows_warning, Readiness.WARNING),
+                ("Blocked", s.rows_blocked, Readiness.BLOCKED),
+                ("Unknown", s.rows_unknown, Readiness.UNKNOWN),
+            )
         )
+
+    def distribution(self) -> tuple[tuple[str, float], ...]:
+        """The quality bar (INT-063): each state's chip tone and its share of the rows, in
+        the order ready, warning, blocked, unknown; empty before a run."""
+        run = self._state.run
+        if run is None or run.summary.rows <= 0:
+            return ()
+        rows = run.summary.rows
+        return tuple((tile.chip, tile.count / rows) for tile in self.tiles())
+
+    def verdict(self) -> tuple[str, str]:
+        """The run in one line and its chip tone; empty before a run (INT-063)."""
+        run = self._state.run
+        if run is None:
+            return "", "neutral"
+        s = run.summary
+        return verdict(s.rows, s.rows_ready, s.rows_warning, s.rows_blocked, s.rows_unknown)
 
     def excluded_note(self) -> str:
         run = self._state.run
@@ -449,8 +544,16 @@ class ValidationPresenter:
         heading = f"{issue.title} · {issue.rows:,} rows {_STATE_WORDS[issue.readiness]}"
         explanation = CHECK_WORDS.get(issue.code, ("", ""))[1]
         shown = f"Showing {len(rows):,} of {issue.rows:,}"
+        found = self.issue_source()
+        flagged = (headers.index(found[1]),) if found is not None and found[1] in columns else ()
         return IssueDetail(
-            heading, f"{issue.field}: {explanation}", tuple(headers), tuple(rows), shown
+            heading,
+            f"{issue.field}: {explanation}",
+            tuple(headers),
+            tuple(rows),
+            shown,
+            flagged,
+            issue.tone,
         )
 
     def issue_source(self) -> tuple[str, str] | None:
@@ -554,6 +657,7 @@ __all__ = [
     "CHECK_WORDS",
     "FOOTER",
     "LOAD_LATER",
+    "TONE_CHIPS",
     "ExportPort",
     "IssueDetail",
     "IssueLine",
@@ -561,4 +665,6 @@ __all__ = [
     "Tile",
     "ValidationPort",
     "ValidationPresenter",
+    "share_words",
+    "verdict",
 ]

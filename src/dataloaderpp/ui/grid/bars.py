@@ -1,13 +1,16 @@
 """Small painted bars for the column inspector (INT-056): a column's quality bar and the
 format list's rows (shape, share bar and percent). Painted, so they follow the skin and
-stay cheap; the numbers are also in words for screen readers."""
+stay cheap; the numbers are also in words for screen readers.
+
+INT-063 adds the ``DistributionBar``: one rounded bar split into tone segments, for the
+Validate page's rows by state."""
 
 from __future__ import annotations
 
 from typing import Final, override
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPaintEvent
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QWidget
 
 from dataloaderpp.ui.design.tokens import SIZE, SPACE
@@ -73,6 +76,71 @@ class MetricBar(QWidget):
                 painter.setClipRect(QRectF(0, y, filled, height))
                 painter.setBrush(QColor(self._colors.success))
                 painter.drawRoundedRect(QRectF(0, y, width, height), radius, radius)
+        finally:
+            painter.end()
+
+
+#: The distribution bar's height and the gap between its segments.
+_DISTRIBUTION_HEIGHT: Final = 10
+_SEGMENT_GAP: Final = 2.0
+
+
+class DistributionBar(QWidget):
+    """A rounded bar split into segments, each a share (0 to 1) in a chip tone (success,
+    warning, danger, neutral), left to right; the rest is the track. A segment too small to
+    see is drawn a few pixels wide, so a single blocked row still shows."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._colors = DEFAULT_COLORS
+        self._segments: tuple[tuple[str, float], ...] = ()
+        self.setFixedHeight(_DISTRIBUTION_HEIGHT + 4)
+
+    def set_colors(self, colors: GridColors) -> None:
+        self._colors = colors
+        self.update()
+
+    def colors(self) -> GridColors:
+        return self._colors
+
+    def set_segments(self, segments: tuple[tuple[str, float], ...]) -> None:
+        self._segments = tuple((tone, max(0.0, min(1.0, share))) for tone, share in segments)
+        self.update()
+
+    def segments(self) -> tuple[tuple[str, float], ...]:
+        return self._segments
+
+    def color(self, tone: str) -> str:
+        """A segment's color in the skin; neutral reads as muted, apart from the track."""
+        c = self._colors
+        return {"success": c.success, "warning": c.warning, "danger": c.danger}.get(tone, c.muted)
+
+    @override
+    def sizeHint(self) -> QSize:
+        return QSize(400, _DISTRIBUTION_HEIGHT + 4)
+
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            height = _DISTRIBUTION_HEIGHT
+            width = float(self.width())
+            y = (self.height() - height) / 2
+            radius = height / 2
+            outline = QPainterPath()
+            outline.addRoundedRect(QRectF(0, y, width, height), radius, radius)
+            painter.setClipPath(outline)
+            painter.fillRect(QRectF(0, y, width, height), QColor(self._colors.track))
+            shown = [(tone, share) for tone, share in self._segments if share > 0]
+            gaps = _SEGMENT_GAP * max(0, len(shown) - 1)
+            room = max(0.0, width - gaps)
+            x = 0.0
+            for tone, share in shown:
+                span = max(room * share, 3.0)
+                painter.fillRect(QRectF(x, y, span, height), QColor(self.color(tone)))
+                x += span + _SEGMENT_GAP
         finally:
             painter.end()
 

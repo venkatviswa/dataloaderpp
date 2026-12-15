@@ -687,6 +687,118 @@ def render_map(
     return written
 
 
+_VALIDATE_COLUMNS = ("Legacy Key", "Company", "Score", "Tier", "Parent Key")
+
+
+def _validate_csv(rows: int = 240) -> bytes:
+    """Synthetic accounts with a few of each finding: two rows share a key, three leave the
+    name blank, two scores aren't numbers, eighteen have too many decimals, nine use a type
+    the org doesn't have, and twelve name a parent key that offline checks can't look up."""
+    lines = []
+    for i in range(1, rows + 1):
+        key = "NW-0037" if i == 38 else f"NW-{i:04d}"
+        company = "" if i in (51, 120, 199) else f"Account {i}"
+        score = "n/a" if i in (77, 160) else ("12.345" if i % 13 == 0 else f"{i % 90}.5")
+        tier = "Reseller" if i % 26 == 5 else ("Partner" if i % 3 == 0 else "Customer")
+        parent = f"NW-{i // 20:04d}" if i % 20 == 7 else ""
+        lines.append(f"{key},{company},{score},{tier},{parent}")
+    return (",".join(_VALIDATE_COLUMNS) + "\n" + "\n".join(lines) + "\n").encode()
+
+
+def render_validate(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``validate-<skin>-<width>x<height>.png`` for each skin and size (INT-063): a
+    synthetic 240-row accounts table checked offline against a saved upsert mapping, with
+    the scores that aren't numbers picked, so their cells show washed."""
+    from dataloaderpp.core.mapping import Mapping
+    from dataloaderpp.ui.validation_page import ValidationPage
+    from dataloaderpp.ui.validation_view import ValidationPresenter
+    from tests.unit.test_mapping_view import Schema
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        workspace = services.workspaces.create(client.id, "Q4 migration").workspace
+        source = Path(tmp) / "accounts.csv"
+        source.write_bytes(_validate_csv())
+        services.imports.import_csv(workspace.id, source, CsvOptions(), active_client=client.id)
+        mapping = Mapping.model_validate(
+            {
+                "mapping_id": "account-upsert",
+                "object": "Account",
+                "operation": "upsert",
+                "external_id_field": "Legacy_Key__c",
+                "fields": [
+                    {"target": "Legacy_Key__c", "source": "Legacy Key"},
+                    {"target": "Name", "source": "Company"},
+                    {"target": "Rating_Score__c", "source": "Score"},
+                    {"target": "Type", "source": "Tier"},
+                    {
+                        "target": "ParentId",
+                        "source": "Parent Key",
+                        "lookup": {"object": "Account", "field": "Legacy_Key__c"},
+                    },
+                ],
+            }
+        )
+        services.mappings.save(workspace.id, mapping, active_client=client.id)
+        session = TargetSession(schema=Schema())
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            presenter = ValidationPresenter(
+                services.validation,
+                services.mappings,
+                services.previews,
+                lambda _env, _sign_in: session,
+                services.exports,
+            )
+            window = MainWindow(shell, validation=presenter)
+            window.show()
+            window.go("validate")
+            page = window.findChild(ValidationPage)
+            assert page is not None  # noqa: S101
+            page.show_workspace(workspace.id, client.id)
+            page.set_environment("env_uat", "Acme Synthetic / Sales / UAT")
+            said: list[str] = []
+            page.message.connect(said.append)
+            page.run_checks()
+            _until(app, lambda said=said: any(w.startswith("Checked ") for w in said))
+            codes = [line.code for line in presenter.issues()]
+            issues = page.findChild(QListWidget, "valIssues")
+            assert issues is not None  # noqa: S101
+            issues.setCurrentRow(codes.index("not_a_number"))
+
+            def settle(width: int, height: int, window: MainWindow = window) -> None:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+
+            for width, height in sizes:
+                settle(width, height)
+                target = out / f"validate-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
     stop = time.monotonic() + seconds
     while not done() and time.monotonic() < stop:
@@ -831,11 +943,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--map", action="store_true", help="Only the Map page, at each size.")
     parser.add_argument(
+        "--validate", action="store_true", help="Only the Validate page, at each size."
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query and --map."
+            "--prepare, --query, --map and --validate."
         ),
     )
     args = parser.parse_args(argv)
@@ -855,6 +970,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_query(args.out, skins, sizes)
     elif args.map:
         written = render_map(args.out, skins, sizes)
+    elif args.validate:
+        written = render_validate(args.out, skins, sizes)
     elif args.connect:
         written = render_connect(args.out, skins)
     else:

@@ -95,6 +95,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 34g | INT-060 SOQL workbench redesign | U | Done Dec 15 on local checks; fifth screen in the Dec 15 visual standard; query tabs, saved queries and field metadata left for later | Mockup 05 and the second outside review's SOQL notes |
 | 34h | INT-061 Connections redesign | U | Done Dec 15 on local checks; sixth screen in the Dec 15 visual standard; the Environment Manager's connected state and banner stay as INT-058 drew them | Mockup 04 and the second outside review's Connections notes |
 | 34i | INT-062 Mapping redesign | U | Done Dec 15 on local checks; seventh screen in the Dec 15 visual standard, with the Connect view (drag a column onto a field, arrows, search, one column to several fields) Venkat asked for the same day; the mapping engine, its file format and its tests stay | Mockup 06 and the second outside review's Mapping notes |
+| 34j | INT-063 Validation redesign | U | Done Dec 15 on local checks; eighth screen in the Dec 15 visual standard: tiles with shares, a quality bar, an issue navigator and the offending cells washed; the checks, the service and their tests stay | Mockup 07 and the outside review's Validation notes |
 
 ### 0.4.0 MVP loader
 
