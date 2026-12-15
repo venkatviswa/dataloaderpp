@@ -45,6 +45,8 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.advisor_page import AdvisorPage
+from dataloaderpp.ui.advisor_view import AdvisorPresenter
 from dataloaderpp.ui.connect_dialog import ConnectionController, RebindDialog
 from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
@@ -165,6 +167,7 @@ class MainWindow(QMainWindow):
         mapping: MappingPresenter | None = None,
         validation: ValidationPresenter | None = None,
         jobs: JobsPresenter | None = None,
+        advisor: AdvisorPresenter | None = None,
         connections: ConnectionController | None = None,
     ) -> None:
         super().__init__()
@@ -183,6 +186,8 @@ class MainWindow(QMainWindow):
         self._validation_page: ValidationPage | None = None
         self._jobs = jobs
         self._jobs_page: JobsPage | None = None
+        self._advisor = advisor
+        self._advisor_page: AdvisorPage | None = None
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
@@ -486,6 +491,7 @@ class MainWindow(QMainWindow):
             "map": self._mapping,
             "validate": self._validation,
             "jobs": self._jobs,
+            "advisor": self._advisor,
         }
         return built.get(key) is not None
 
@@ -499,7 +505,22 @@ class MainWindow(QMainWindow):
             return self._build_validation_page(self._validation)
         if key == "jobs" and self._jobs is not None:
             return self._build_jobs_page(self._jobs)
+        if key == "advisor" and self._advisor is not None:
+            return self._build_advisor_page(self._advisor)
         return None
+
+    def _build_advisor_page(self, presenter: AdvisorPresenter) -> QWidget:
+        page = AdvisorPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self._advisor_page = page
+        p = self._presenter
+        page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        environment_id, label, _production = self._query_target
+        page.set_environment(environment_id, label)
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
 
     def _build_jobs_page(self, presenter: JobsPresenter) -> QWidget:
         page = JobsPage(presenter)
@@ -561,6 +582,8 @@ class MainWindow(QMainWindow):
             self._mapping_page.set_environment(environment_id, label)
         if self._validation_page is not None:
             self._validation_page.set_environment(environment_id, label)
+        if self._advisor_page is not None:
+            self._advisor_page.set_environment(environment_id, label)
 
     def _query_dataset_opened(self, _artifact_id: str) -> None:
         p = self._presenter
@@ -820,6 +843,8 @@ class MainWindow(QMainWindow):
             self._validation_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._jobs_page is not None:
             self._jobs_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._advisor_page is not None:
+            self._advisor_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -1100,6 +1125,8 @@ class MainWindow(QMainWindow):
             self._validation_page.shutdown()
         if self._jobs_page is not None:
             self._jobs_page.shutdown()
+        if self._advisor_page is not None:
+            self._advisor_page.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
         self._presenter.shutdown()

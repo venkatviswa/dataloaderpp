@@ -14,7 +14,12 @@ from dataloaderpp.core.mapping import MappingFinding, MappingReport, Readiness
 from dataloaderpp.core.preflight import CheckCount, PreflightReport
 from dataloaderpp.core.redaction import Redactor, configure_logging
 from dataloaderpp.core.routing import Allocation, LimitValue, OrgLimits
-from dataloaderpp.core.schema import FieldInfo, ObjectDescribe, SchemaFetchError
+from dataloaderpp.core.schema import (
+    FieldInfo,
+    ObjectDescribe,
+    SchemaFetchError,
+    SchemaNotCachedError,
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "advisor"
 NOW = dt.datetime(2026, 12, 13, 12, 0, tzinfo=dt.UTC)
@@ -173,3 +178,48 @@ def test_log_carries_counts_only() -> None:
     assert fields["mode"] == "offline"
     assert fields["objects"] == 2
     assert fields["blocked"] >= 1
+
+
+def test_snapshot_advice_reads_cached_describes_and_no_limits() -> None:
+    """INT-043: advice from the cached schema is labelled Schema snapshot, not Connected,
+    and the org's allocation is listed as not checked."""
+    describes = FakeDescribes()
+    service = AdvisorService(describes=describes, snapshot=True)
+    scenario = _scenario().model_copy(update={"relationships": (), "external_ids": ()})
+    advice = service.advise(scenario)
+    assert advice.mode is Mode.SNAPSHOT
+    assert sorted(describes.asked) == ["Account", "Contact"]
+    assert _texts(advice, Section.ORDER)[0].startswith("Load Account first, then Contact")
+    assert any("not checked" in t for t in _texts(advice, Section.NOT_CHECKED))
+    assert all(
+        line.state is not LineState.INFO
+        for line in advice.lines
+        if line.section is Section.NOT_CHECKED
+    )
+
+
+def test_snapshot_without_describes_is_offline() -> None:
+    advice = AdvisorService(snapshot=True).advise(_scenario())
+    assert advice.mode is Mode.OFFLINE
+
+
+class HalfCached(FakeDescribes):
+    def describe(self, object_name: str) -> ObjectDescribe:
+        if object_name == "Contact":
+            self.asked.append(object_name)
+            raise SchemaNotCachedError
+        return super().describe(object_name)
+
+
+def test_snapshot_names_objects_missing_from_the_cache() -> None:
+    scenario = _scenario("accounts-contacts.json")
+    advice = AdvisorService(describes=HalfCached(), snapshot=True).advise(scenario)
+    assert advice.mode is Mode.SNAPSHOT
+    missing = [line.text for line in advice.lines if "schema snapshot" in line.text]
+    assert missing == ["Contact: not in the schema snapshot; connect to describe it."]
+
+
+def test_connected_still_fails_on_a_missing_describe() -> None:
+    scenario = _scenario("accounts-contacts.json")
+    with pytest.raises(SchemaNotCachedError):
+        AdvisorService(describes=HalfCached()).advise(scenario)

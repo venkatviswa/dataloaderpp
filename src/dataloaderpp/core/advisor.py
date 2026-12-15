@@ -63,6 +63,8 @@ class RelationshipSource(StrEnum):
 
 class Mode(StrEnum):
     OFFLINE = "offline"
+    #: Cached describes only: no request was made and ``/limits`` was not read (INT-043).
+    SNAPSHOT = "snapshot"
     CONNECTED = "connected"
 
 
@@ -731,6 +733,12 @@ def _input_for(rel: Relationship) -> str:
     return f"describe {rel.child}" if rel.source is RelationshipSource.DESCRIBE else "declared"
 
 
+def _mode(*, offline: bool, snapshot: bool) -> Mode:
+    if offline:
+        return Mode.OFFLINE
+    return Mode.SNAPSHOT if snapshot else Mode.CONNECTED
+
+
 def advise(
     scenario: Scenario,
     *,
@@ -739,8 +747,14 @@ def advise(
     preflight: Mapping[str, PreflightReport] | None = None,
     lookups: Mapping[str, LookupReport] | None = None,
     policy: BudgetPolicy | None = None,
+    snapshot: bool = False,
 ) -> Advice:
-    """The advice for ``scenario``. With no describes it is offline (ADV-08)."""
+    """The advice for ``scenario``. With no describes it is offline (ADV-08). With
+    ``snapshot`` the describes came from the schema cache and no request was made, so
+    the advice says Schema snapshot and ``/limits`` stays not checked (INT-043)."""
+    if snapshot and limits is not None:
+        msg = "snapshot advice reads no /limits; pass one or the other"
+        raise ValueError(msg)
     builder = _Builder(
         scenario=scenario,
         describes=_lower_keys(describes) if describes is not None else None,
@@ -759,6 +773,14 @@ def advise(
         builder.checks(name)
         builder.parent_keys(name, children)
     builder.cost(estimates)
+    if snapshot and describes is not None:
+        cached = {name.lower() for name in describes}
+        for item in scenario.objects:
+            if item.name.lower() not in cached:
+                builder.not_checked(
+                    f"{item.name}: not in the schema snapshot; connect to describe it.",
+                    _src("ADV-08", "schema snapshot"),
+                )
     builder.not_checked(
         "Translations (owners, queues, record types): not checked (no translation table).",
         _src("ADV-05", "scenario"),
@@ -766,7 +788,7 @@ def advise(
     lines = tuple(line for section in Section for line in builder.lines.get(section, []))
     return Advice(
         scenario_sha256=scenario_sha256(scenario),
-        mode=Mode.OFFLINE if builder.offline else Mode.CONNECTED,
+        mode=_mode(offline=builder.offline, snapshot=snapshot),
         lines=lines,
     )
 

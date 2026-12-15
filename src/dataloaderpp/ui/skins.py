@@ -412,11 +412,12 @@ QComboBox QAbstractItemView::item:hover {{ background: {t.hover}; }}
 QComboBox QAbstractItemView::item:selected {{
     color: {t.text}; background: {t.selected}; border: none;
 }}
-QLineEdit {{
+QLineEdit, QAbstractSpinBox {{
     color: {t.text}; background: {panel}; border: {control};
     border-radius: {field}; padding: 5px {s["m"]}px;
+    selection-color: {t.accent_text}; selection-background-color: {t.accent};
 }}
-QLineEdit:hover {{ border-color: {t.accent}; }}
+QLineEdit:hover, QAbstractSpinBox:hover {{ border-color: {t.accent}; }}
 QRadioButton::indicator {{
     width: 12px; height: 12px; border-radius: 8px;
     background: {panel}; border: 2px solid {t.border};
@@ -489,7 +490,7 @@ QScrollBar::handle:hover {{ background: {t.muted}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QPushButton:focus, QToolButton:focus, QComboBox:focus, QAbstractItemView:focus,
-QLineEdit:focus {{
+QLineEdit:focus, QAbstractSpinBox:focus {{
     border: 2px solid {t.focus};
 }}
 QToolButton[rail="true"]:focus {{ border: 2px solid {t.focus}; }}
@@ -497,7 +498,7 @@ QPushButton[primary="true"]:disabled {{
     color: {t.disabled}; background: {panel}; border-color: {t.border}; font-weight: 400;
 }}
 QPushButton:disabled, QToolButton:disabled, QComboBox:disabled,
-QLabel:disabled, QLineEdit:disabled {{
+QLabel:disabled, QLineEdit:disabled, QAbstractSpinBox:disabled {{
     color: {t.disabled};
 }}
 QWidget[emptyState="true"] {{ background: transparent; }}

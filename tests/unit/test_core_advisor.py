@@ -401,3 +401,25 @@ def test_advice_is_deterministic_and_renders() -> None:
     assert data["scenario_sha256"] == scenario_sha256(_scenario())
     assert all(line["sources"] for line in data["lines"])
     assert "planning aid" in text
+
+
+def test_snapshot_advice_uses_describes_and_says_limits_were_not_read() -> None:
+    """INT-043: cached describes give the order and links; nothing was read from the org,
+    so the advice is a Schema snapshot and the allocation is not checked."""
+    scenario = _scenario().model_copy(update={"relationships": (), "external_ids": ()})
+    advice = advise(scenario, describes=_describes(), snapshot=True)
+    assert advice.mode is Mode.SNAPSHOT
+    order = [line for line in advice.lines if line.section is Section.ORDER]
+    assert order[0].text.startswith("Load Account first, then Contact")
+    assert any("not checked (offline)" in text for text in _texts(advice, Section.NOT_CHECKED))
+    assert "Mode: snapshot" in render_text(advice)
+
+
+def test_snapshot_needs_describes_to_mean_anything() -> None:
+    advice = advise(_scenario(), snapshot=True)
+    assert advice.mode is Mode.OFFLINE
+
+
+def test_snapshot_and_limits_together_are_refused() -> None:
+    with pytest.raises(ValueError, match="snapshot"):
+        advise(_scenario(), describes=_describes(), limits=_limits(), snapshot=True)

@@ -7,6 +7,7 @@ lets it draw and closes it, for the packaged smoke test (GUI-07).
 ``SavedConnections`` is the window's connections port (INT-023): each call opens the
 registry for that call only, so a sign-in on the worker thread uses its own connection.
 The Jobs page (INT-042) reads the loader's offline services over their own connection.
+The Load Advisor page (INT-043) reads cached describes, or signs in only when asked.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from dataloaderpp.bootstrap import (
 )
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
 from dataloaderpp.core.connections import ConnectionProfile
+from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
@@ -94,6 +96,29 @@ def target_connector(environ: Mapping[str, str]) -> Callable[[str, bool], Target
         return None if schema is None else TargetSession(schema=schema)
 
     return target
+
+
+def advisor_connector(environ: Mapping[str, str]) -> Callable[[str, bool], AdvisorSources | None]:
+    """The Load Advisor page's port (INT-043). As a schema snapshot it reads the
+    environment's cached describes with no request and no ``/limits``; connected it opens
+    the saved sign-in (checked against its binding) and reads describes and ``/limits``,
+    read-only. None when the environment was never bound."""
+
+    def sources(environment_id: str, connected: bool) -> AdvisorSources | None:
+        if connected:
+            reads = open_connected_reads(environ, environment_id)
+            return AdvisorSources(
+                describes=reads.schema,
+                limits=reads.limits,
+                snapshot=False,
+                org_id=reads.identity.org_id,
+            )
+        schema = cached_schema(environ, environment_id)
+        if schema is None:
+            return None
+        return AdvisorSources(describes=schema, limits=None, snapshot=True)
+
+    return sources
 
 
 class SavedConnections:
@@ -206,6 +231,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 services.validation, services.mappings, services.previews, target, services.exports
             ),
             jobs=JobsPresenter(loads.jobs, loads.plans, loads.reconciler, loads.registry),
+            advisor=AdvisorPresenter(
+                services.previews, services.mappings, advisor_connector(environ)
+            ),
             connections=connections,
         )
         window.refresh()

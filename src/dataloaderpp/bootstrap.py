@@ -46,6 +46,7 @@ from dataloaderpp.core.bindings import (
 )
 from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.redaction import Redactor
+from dataloaderpp.core.routing import LimitsSource
 from dataloaderpp.core.schema import SchemaKey
 from dataloaderpp.core.soql import SoqlReader
 from dataloaderpp.core.xref import ReferenceReader
@@ -316,6 +317,8 @@ class ConnectedReads:
     soql: SoqlReader
     #: Finds target records by ID or key for the lookup checks (INT-031).
     records: RecordFinder
+    #: Reads ``/limits`` for connected load advice (INT-043).
+    limits: LimitsSource
 
 
 def open_connected_reads(
@@ -344,16 +347,18 @@ def open_connected_reads(
         api_version=version,
         user_id=identity.user_id,
     )
+    limits = LimitsClient(http, version)
     return ConnectedReads(
         schema=SchemaService(
             DescribeClient(http, version), FileSchemaCache(schema_cache_dir(env)), key
         ),
-        routing=RoutingService(LimitsClient(http, version)),
+        routing=RoutingService(limits),
         references=reference_reader(http, version),
         identity=identity,
         binding=binding,
         soql=RestSoqlReader(http, version),
         records=SoqlRecordFinder(http, version),
+        limits=limits,
     )
 
 

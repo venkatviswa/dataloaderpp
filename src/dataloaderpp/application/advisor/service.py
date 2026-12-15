@@ -2,7 +2,8 @@
 
 Offline, the advisor reads nothing and says what it could not check. Connected, it
 describes each scenario object (and each declared parent) once and reads ``/limits``
-once, through read-only sources: it holds no writer, builds no plan and approves
+once, through read-only sources (INT-043: or, as a schema snapshot, reads cached
+describes and no ``/limits``): it holds no writer, builds no plan and approves
 nothing. A describe or limits failure propagates, so a missing answer is never taken as
 a pass. Log lines carry the mode and counts only; object and field names can name a
 client.
@@ -19,7 +20,7 @@ from dataloaderpp.core.lookups import LookupReport
 from dataloaderpp.core.preflight import PreflightReport
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.routing import BudgetPolicy, LimitsSource
-from dataloaderpp.core.schema import ObjectDescribe
+from dataloaderpp.core.schema import ObjectDescribe, SchemaNotCachedError
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.advisor")
 
@@ -38,9 +39,14 @@ class AdvisorService:
         *,
         policy: BudgetPolicy | None = None,
         logger: logging.Logger | None = None,
+        snapshot: bool = False,
     ) -> None:
+        if snapshot and limits is not None:
+            msg = "snapshot advice reads no /limits; pass one or the other"
+            raise ValueError(msg)
         self._describes = describes
         self._limits = limits
+        self._snapshot = snapshot
         self._policy = policy
         self._logger = logger if logger is not None else _LOGGER
 
@@ -50,7 +56,16 @@ class AdvisorService:
         wanted: dict[str, str] = {item.name.lower(): item.name for item in scenario.objects}
         for rel in scenario.relationships:
             wanted.setdefault(rel.parent.lower(), rel.parent)
-        return {lower: self._describes.describe(wanted[lower]) for lower in sorted(wanted)}
+        found: dict[str, ObjectDescribe] = {}
+        for lower in sorted(wanted):
+            try:
+                found[lower] = self._describes.describe(wanted[lower])
+            except SchemaNotCachedError:
+                # A snapshot reads only what is cached; the advice names what was missing.
+                # Connected, a missing describe still fails the advice (never a pass).
+                if not self._snapshot:
+                    raise
+        return found
 
     def advise(
         self,
@@ -68,6 +83,7 @@ class AdvisorService:
             preflight=preflight,
             lookups=lookups,
             policy=self._policy,
+            snapshot=self._snapshot,
         )
         states = [line.state for line in advice.lines]
         log_event(
@@ -80,5 +96,6 @@ class AdvisorService:
             blocked=states.count(LineState.BLOCKED),
             warnings=states.count(LineState.WARNING),
             connected=advice.mode is Mode.CONNECTED,
+            snapshot=advice.mode is Mode.SNAPSHOT,
         )
         return advice
