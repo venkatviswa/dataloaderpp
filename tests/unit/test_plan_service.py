@@ -201,3 +201,18 @@ def test_logs_ids_and_hash_only(tmp_path: Path) -> None:
     assert "Pacific/Auckland" not in text
     assert "venkat" not in text
     assert "time_zone" not in text
+
+
+def test_plans_for_target_lists_every_plan_that_writes_to_it(setup: PlanSetup) -> None:
+    """INT-023 (ENV-12): a rebind lists the plans its old binding leaves blocked."""
+    first = setup.create()
+    setup.approve(first)
+    second = setup.create(setup.request(operation=Operation.UPDATE))
+    other = setup.environment(ExpectedType.SANDBOX, "Acme QA")
+    setup.create(setup.request(other))
+    found = setup.plans.plans_for_target(setup.client.id, setup.sandbox.id)
+    assert [f.plan.id for f in found] == [first.id, second.id]
+    assert [f.approved for f in found] == [True, False]
+    assert {f.workspace_name for f in found} == {"Q4"}
+    assert {f.workspace_id for f in found} == {setup.workspace.id}
+    assert setup.plans.plans_for_target(setup.client.id, new_id("env")) == []

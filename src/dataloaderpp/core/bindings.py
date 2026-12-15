@@ -225,6 +225,18 @@ class SignInMethodNotBuiltError(DataLoaderError):
     code: ClassVar[str] = "sign_in_method_not_built"
 
 
+class RebindNotNeededError(DataLoaderError):
+    """A rebind found the org the environment is already bound to (ENV-12)."""
+
+    code: ClassVar[str] = "rebind_not_needed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The sign-in reached the org this environment is already bound to, so there is "
+            "nothing to rebind and nothing was changed."
+        )
+
+
 class EnvironmentNotBoundError(DataLoaderError):
     """A read needs an environment that has been bound to its org by a confirmed sign-in."""
 
@@ -248,6 +260,72 @@ def check_identity(
         raise ProfileUserMismatchError
     if binding is None and other_leaves:
         raise DuplicateOrgBindingError(other_leaves)
+
+
+class CheckResult(StrEnum):
+    """How one verification check came out (CON-04, mockup 04)."""
+
+    MATCH = "match"
+    MISMATCH = "mismatch"
+    INFO = "info"
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationCheck:
+    """One row of a verification: what the leaf expects, what the session found."""
+
+    name: str
+    expected: str
+    found: str
+    result: CheckResult
+
+
+def verification_checks(
+    leaf: Environment,
+    identity: OrgIdentity,
+    *,
+    binding: EnvironmentBinding | None,
+    profile_user_id: str | None,
+) -> tuple[VerificationCheck, ...]:
+    """The org ID, org type, user and API version checks for one session, without raising
+    (Test connection, CON-04). IDs and types only; never a username or host."""
+    if binding is None:
+        org = VerificationCheck(
+            "Org ID", "None yet (first sign-in)", identity.org_id, CheckResult.INFO
+        )
+    else:
+        same = binding.org_id == identity.org_id
+        org = VerificationCheck(
+            "Org ID",
+            f"{binding.org_id} (bound)",
+            identity.org_id,
+            CheckResult.MATCH if same else CheckResult.MISMATCH,
+        )
+    kind = identity.verified_type.value
+    org_type = VerificationCheck(
+        "Org type",
+        f"{leaf.expected_type.value} (declared)",
+        kind,
+        CheckResult.MATCH if kind == leaf.expected_type.value else CheckResult.MISMATCH,
+    )
+    if profile_user_id is None:
+        user = VerificationCheck("User", "any", identity.user_id, CheckResult.INFO)
+    else:
+        expected_user = canonical_user_id(profile_user_id)
+        user = VerificationCheck(
+            "User",
+            f"{expected_user} (verified)",
+            identity.user_id,
+            CheckResult.MATCH if expected_user == identity.user_id else CheckResult.MISMATCH,
+        )
+    pinned = identity.api_version if binding is None else binding.api_version
+    api = VerificationCheck(
+        "API version",
+        f"{pinned} (pinned)",
+        f"{identity.api_version} available",
+        CheckResult.MATCH if float(identity.api_version) >= float(pinned) else CheckResult.MISMATCH,
+    )
+    return (org, org_type, user, api)
 
 
 #: Asked before a first binding is written; True means the user confirmed the org shown.

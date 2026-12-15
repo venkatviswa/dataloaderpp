@@ -1,0 +1,571 @@
+"""The Connect and Rebind dialogs and the controller that runs their sign-ins (INT-023).
+
+Laid out as mockup 04 (docs/diagrams/mockups/04-connect-verify.md). Every sign-in, test,
+rebind and disconnect runs on ``ConnectionController``'s worker, never on the window's
+thread (GUI-04). The controller outlives the dialogs: closing a dialog while a browser
+sign-in waits answers its questions with a no, and a sign-in that still finishes after
+Cancel is removed and its token revoked. There is no password or token field (CON-13); the
+consumer key is the External Client App's public client ID and is never kept.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from typing import Final
+
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QRadioButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dataloaderpp.application.environments import SignInOutcome
+from dataloaderpp.core.bindings import OrgIdentity
+from dataloaderpp.ui import components
+from dataloaderpp.ui.connect_view import (
+    ADMIN_NOTE,
+    CANCELLED,
+    METHODS,
+    ConnectPresenter,
+    Method,
+    confirm_text,
+    rebind_text,
+    same_org,
+)
+from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.workers import Worker
+
+WAITING: Final = "↻ Connecting… waiting for your browser"
+WORKING: Final = "↻ Connecting…"
+CANCELLING: Final = (
+    "Cancelling. If your browser is still on the sign-in page, close that tab; nothing is kept."
+)
+BUSY: Final = "Another sign-in or test is still running. Try again when it finishes."
+
+
+def _label(text: str, name: str, role: str | None = None) -> QLabel:
+    made = components.label(text, name, role)
+    made.setWordWrap(True)
+    made.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return made
+
+
+class ConnectionController(QObject):
+    """Runs one connect, test, rebind or disconnect at a time on a worker thread."""
+
+    #: A leaf's connection state changed; its environment ID.
+    changed = Signal(str)
+    #: A short message for the status bar.
+    message = Signal(str)
+    #: A job ended: its environment ID and whether it succeeded.
+    finished = Signal(str, bool)
+
+    def __init__(self, presenter: ConnectPresenter, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._presenter = presenter
+        self._worker = Worker("connections", self)
+        self._worker.done.connect(self._done)
+        self._worker.failed.connect(self._failed)
+        self._cancel = threading.Event()
+        self._job: tuple[str, Callable[[object], str], str] | None = None
+
+    @property
+    def presenter(self) -> ConnectPresenter:
+        return self._presenter
+
+    @property
+    def busy(self) -> bool:
+        """True from the start of a job until its result is shown in the window."""
+        return self._worker.busy or self._job is not None
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
+
+    def ask[T](self, question: Callable[[], T], default: T) -> T:
+        """A question from the running job to the person, unless they cancelled."""
+        if self._cancel.is_set():
+            return default
+        return self._worker.ask(question, default)
+
+    def _start(
+        self,
+        environment_id: str,
+        job: Callable[[], object],
+        finish: Callable[[object], str],
+        verb: str,
+    ) -> bool:
+        if self.busy:
+            self.message.emit(BUSY)
+            return False
+        self._cancel.clear()
+        self._job = (environment_id, finish, verb)
+        if not self._worker.start(job):
+            self._job = None  # the window is closing
+            return False
+        return True
+
+    def connect_leaf(
+        self,
+        environment_id: str,
+        method: Method,
+        *,
+        alias: str = "",
+        consumer_key: str = "",
+        my_domain: str = "",
+        prompt: object,
+        confirm: Callable[[OrgIdentity], bool],
+    ) -> bool:
+        """Sign in to a leaf; ``confirm`` runs on the window's thread for a first binding."""
+        presenter = self._presenter
+
+        def confirm_here(identity: OrgIdentity) -> bool:
+            return self.ask(lambda: confirm(identity), default=False)
+
+        def job() -> object:
+            return presenter.connect(
+                environment_id,
+                method,
+                alias=alias,
+                consumer_key=consumer_key,
+                my_domain=my_domain,
+                prompt=prompt,  # type: ignore[arg-type]
+                confirm=confirm_here,
+            )
+
+        def finish(outcome: object) -> str:
+            assert isinstance(outcome, SignInOutcome)  # noqa: S101 - the job's own result
+            if self._cancel.is_set():
+                presenter.discard(outcome.profile_id)
+                presenter.book.cancelled(environment_id)
+                return CANCELLED
+            presenter.book.connected(outcome)
+            return presenter.book.leaf(environment_id).message
+
+        if not self._start(environment_id, job, finish, "connect"):
+            return False
+        presenter.book.connecting(environment_id)
+        self.changed.emit(environment_id)
+        return True
+
+    def test(self, environment_id: str, profile_id: str | None = None) -> bool:
+        presenter = self._presenter
+
+        def finish(test: object) -> str:
+            presenter.book.tested(test)  # type: ignore[arg-type]
+            return presenter.book.leaf(environment_id).message
+
+        return self._start(
+            environment_id, lambda: presenter.test(environment_id, profile_id), finish, "test"
+        )
+
+    def disconnect_leaf(self, environment_id: str) -> bool:
+        presenter = self._presenter
+
+        def finish(_count: object) -> str:
+            presenter.book.disconnected(environment_id)
+            return presenter.book.leaf(environment_id).message
+
+        return self._start(
+            environment_id, lambda: presenter.disconnect(environment_id), finish, "disconnect"
+        )
+
+    def rebind(
+        self, environment_id: str, profile_id: str, confirm: Callable[[OrgIdentity], bool]
+    ) -> bool:
+        presenter = self._presenter
+
+        def job() -> object:
+            return presenter.rebind(
+                profile_id, lambda identity: self.ask(lambda: confirm(identity), default=False)
+            )
+
+        def finish(outcome: object) -> str:
+            presenter.book.rebound(outcome)  # type: ignore[arg-type]
+            return presenter.book.leaf(environment_id).message
+
+        return self._start(environment_id, job, finish, "rebind")
+
+    def cancel(self) -> None:
+        """Stop asking the person anything; a sign-in that still finishes is removed."""
+        self._cancel.set()
+
+    def _done(self, outcome: object) -> None:
+        self._worker.finish()
+        job, self._job = self._job, None
+        if job is None:
+            return
+        environment_id, finish, _verb = job
+        try:
+            words = finish(outcome)
+        except Exception as error:  # noqa: BLE001 - a failed clean-up is worded like any failure
+            self._failed_for(environment_id, error)
+            return
+        self.changed.emit(environment_id)
+        self.message.emit(words)
+        self.finished.emit(environment_id, not self._cancel.is_set())
+
+    def _failed(self, error: object) -> None:
+        self._worker.finish()
+        job, self._job = self._job, None
+        if job is None:
+            return
+        self._failed_for(job[0], error if isinstance(error, BaseException) else RuntimeError())
+
+    def _failed_for(self, environment_id: str, error: BaseException) -> None:
+        book = self._presenter.book
+        if self._cancel.is_set():
+            book.cancelled(environment_id)
+        else:
+            book.failed(environment_id, error)
+        self.changed.emit(environment_id)
+        self.message.emit(book.leaf(environment_id).message)
+        self.finished.emit(environment_id, False)
+
+    def shutdown(self) -> None:
+        self._cancel.set()
+        self._worker.shutdown()
+
+
+class _Prompt:
+    """The browser sign-in's prompt, answered by the Connect dialog while it is open."""
+
+    def __init__(self, dialog: ConnectDialog) -> None:
+        self._dialog: ConnectDialog | None = dialog
+
+    def drop(self) -> None:
+        self._dialog = None
+
+    def show(self, url: str, *, opened: bool) -> None:
+        dialog = self._dialog
+        if dialog is not None:
+            dialog.controller.ask(lambda: dialog.show_address(url, opened=opened), None)
+
+    def ask_redirect(self) -> str | None:
+        dialog = self._dialog
+        if dialog is None:
+            return None
+        return dialog.controller.ask(dialog.ask_redirect, None)
+
+
+class ConnectDialog(QDialog):
+    """Connect one environment leaf: pick how to sign in, then connect and verify."""
+
+    def __init__(
+        self,
+        controller: ConnectionController,
+        environment_id: str,
+        crumb: str,
+        declared: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("connectDialog")
+        self.setWindowTitle(f"Connect {crumb}")
+        self.setMinimumWidth(520)
+        self._controller = controller
+        self._environment_id = environment_id
+        self._crumb = crumb
+        self._prompt = _Prompt(self)
+        self._running = False
+        controller.finished.connect(self._finished)
+        column = QVBoxLayout(self)
+        column.setSpacing(SPACING["s"])
+        column.addWidget(_label(f"Connect {crumb}", "connectTitle", "title"))
+        column.addWidget(_label(declared, "connectDeclared", "muted"))
+        column.addWidget(_label("How do you want to sign in?", "connectQuestion", "heading"))
+        self._methods = QButtonGroup(self)
+        self._fields: dict[Method, QWidget] = {}
+        for index, choice in enumerate(METHODS):
+            radio = components.named(QRadioButton(choice.title), f"method_{choice.method.value}")
+            radio.setEnabled(choice.enabled)
+            self._methods.addButton(radio, index)
+            column.addWidget(radio)
+            column.addWidget(_label(choice.hint, f"hint_{choice.method.value}", "muted"))
+            fields = self._method_fields(choice.method)
+            if fields is not None:
+                self._fields[choice.method] = fields
+                column.addWidget(fields)
+        self._methods.button(0).setChecked(True)
+        self._methods.idToggled.connect(lambda _id, _on: self._update())
+        self._problem = _label("", "connectProblem", "warning")
+        self._address = _label("", "connectAddress", "muted")
+        self._progress = _label("", "connectProgress", "muted")
+        self._result = _label("", "connectResult")
+        for shown in (self._problem, self._address, self._progress, self._result):
+            shown.setHidden(True)
+            column.addWidget(shown)
+        self._admin = components.button("What to send your admin", "adminNoteButton", flat=True)
+        self._admin.setHidden(True)
+        self._admin.clicked.connect(self._copy_admin_note)
+        column.addWidget(self._admin, 0, Qt.AlignmentFlag.AlignLeft)
+        bar = QHBoxLayout()
+        bar.addStretch(1)
+        self._cancel = components.button("Cancel", "connectCancel")
+        self._cancel.clicked.connect(self._cancel_clicked)
+        self._go = components.button("Connect and verify", "connectGo", primary=True)
+        self._go.setDefault(True)
+        self._go.clicked.connect(self.start)
+        bar.addWidget(self._cancel)
+        bar.addWidget(self._go)
+        column.addLayout(bar)
+        for field in (self._key, self._domain, self._alias):
+            field.textChanged.connect(lambda _text: self._update())
+        self._update()
+
+    @property
+    def controller(self) -> ConnectionController:
+        return self._controller
+
+    def _method_fields(self, method: Method) -> QWidget | None:
+        if method is Method.BROWSER:
+            box = components.named(QWidget(), "browserFields")
+            form = QFormLayout(box)
+            form.setContentsMargins(24, 0, 0, 0)
+            self._key = components.named(QLineEdit(), "consumerKey", "Consumer key")
+            self._key.setPlaceholderText("From the client's External Client App")
+            self._domain = components.named(QLineEdit(), "myDomain", "My Domain (optional)")
+            self._domain.setPlaceholderText("Optional, for example acme.my.salesforce.com")
+            form.addRow("Consumer key", self._key)
+            form.addRow("My Domain", self._domain)
+            return box
+        if method is Method.SF_CLI:
+            box = components.named(QWidget(), "sfCliFields")
+            form = QFormLayout(box)
+            form.setContentsMargins(24, 0, 0, 0)
+            self._alias = components.named(QLineEdit(), "sfAlias", "Alias")
+            self._alias.setPlaceholderText("The sf alias or username")
+            form.addRow("Alias", self._alias)
+            return box
+        return None
+
+    def method(self) -> Method:
+        return METHODS[self._methods.checkedId()].method
+
+    def set_method(self, method: Method) -> None:
+        index = next(i for i, choice in enumerate(METHODS) if choice.method is method)
+        self._methods.button(index).setChecked(True)
+
+    def _update(self) -> None:
+        chosen = self.method()
+        for method, fields in self._fields.items():
+            fields.setEnabled(method is chosen and not self._running)
+        problem = self._controller.presenter.problem(
+            chosen, alias=self._alias.text(), consumer_key=self._key.text()
+        )
+        self._go.setEnabled(problem is None and not self._running)
+        self._go.setToolTip(problem or "")
+
+    def start(self) -> None:
+        """Connect and verify, on the controller's worker."""
+        chosen = self.method()
+        problem = self._controller.presenter.problem(
+            chosen, alias=self._alias.text(), consumer_key=self._key.text()
+        )
+        if problem is not None:
+            self._show(self._problem, problem)
+            return
+        started = self._controller.connect_leaf(
+            self._environment_id,
+            chosen,
+            alias=self._alias.text(),
+            consumer_key=self._key.text(),
+            my_domain=self._domain.text(),
+            prompt=self._prompt,
+            confirm=self.ask_confirm,
+        )
+        if not started:
+            self._show(self._problem, BUSY)
+            return
+        self._running = True
+        for shown in (self._problem, self._result, self._address):
+            shown.setHidden(True)
+        self._admin.setHidden(True)
+        self._show(self._progress, WAITING if chosen is Method.BROWSER else WORKING)
+        self._update()
+
+    def _show(self, label: QLabel, text: str) -> None:
+        label.setText(text)
+        label.setHidden(not text)
+
+    def show_address(self, url: str, *, opened: bool) -> None:
+        """The sign-in address: only shown when no browser opened at it."""
+        if not opened:
+            self._show(
+                self._address,
+                f"No browser opened. Open this address to sign in:\n{url}",
+            )
+
+    def _finished(self, environment_id: str, ok: bool) -> None:
+        if environment_id != self._environment_id or not self._running:
+            return
+        self._running = False
+        self._progress.setHidden(True)
+        self._address.setHidden(True)
+        leaf = self._controller.presenter.book.leaf(environment_id)
+        if ok:
+            self._prompt.drop()
+            self.accept()
+            return
+        self._show(self._result, leaf.message)
+        self._admin.setHidden(not leaf.blocked_app)
+        self._update()
+
+    def _cancel_clicked(self) -> None:
+        if self._running:
+            self._controller.cancel()
+            self._show(self._progress, CANCELLING)
+        self._prompt.drop()
+        self.reject()
+
+    def reject(self) -> None:
+        if self._running:
+            self._controller.cancel()
+        self._prompt.drop()
+        super().reject()
+
+    def _copy_admin_note(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(ADMIN_NOTE)
+        self._show(self._result, f"Copied for your admin: {ADMIN_NOTE}")
+
+    # Questions to the person; tests replace these.
+
+    def ask_confirm(self, identity: OrgIdentity) -> bool:
+        """Type the org ID back before a first binding."""
+        typed, ok = QInputDialog.getText(
+            self, "Confirm the org", confirm_text(identity, self._crumb)
+        )
+        return ok and same_org(typed, identity.org_id)
+
+    def ask_redirect(self) -> str | None:
+        """No redirect arrived: the address the browser ended on, or None to give up."""
+        text, ok = QInputDialog.getText(
+            self,
+            "Paste the browser address",
+            "The browser didn't come back. Paste the address it ended on, or leave this "
+            "empty if you fixed it in the browser.",
+        )
+        return text if ok else None
+
+
+class RebindDialog(QDialog):
+    """Review and rebind one leaf whose org changed (ENV-12, mockup 04's banner)."""
+
+    def __init__(
+        self,
+        controller: ConnectionController,
+        environment_id: str,
+        crumb: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("rebindDialog")
+        self.setWindowTitle(f"Rebind {crumb}")
+        self.setMinimumWidth(520)
+        self._controller = controller
+        self._environment_id = environment_id
+        self._crumb = crumb
+        self._running = False
+        presenter = controller.presenter
+        leaf = presenter.book.leaf(environment_id)
+        self._new_org = leaf.org_id
+        controller.finished.connect(self._finished)
+        column = QVBoxLayout(self)
+        column.setSpacing(SPACING["s"])
+        column.addWidget(_label(f"Rebind {crumb}", "rebindTitle", "title"))
+        column.addWidget(_label(rebind_text(crumb, leaf.org_id), "rebindText"))
+        blocked = presenter.blocked_plans(environment_id)
+        heading = (
+            f"{len(blocked)} saved plan(s) that target it stay blocked:"
+            if blocked
+            else "No saved plans target it."
+        )
+        column.addWidget(_label(heading, "blockedHeading", "heading"))
+        self._plans = components.named(QListWidget(), "blockedPlans", "Blocked plans")
+        for row in blocked:
+            self._plans.addItem(row.text)
+        self._plans.setHidden(not blocked)
+        self._plans.setMaximumHeight(120)
+        column.addWidget(self._plans)
+        form = QFormLayout()
+        self._profile = components.named(QComboBox(), "rebindProfile", "Sign-in profile")
+        for profile_id, name in presenter.profile_choices(environment_id):
+            self._profile.addItem(name, profile_id)
+        form.addRow("Sign in with", self._profile)
+        self._typed = components.named(QLineEdit(), "rebindOrg", "New org ID")
+        self._typed.setPlaceholderText("Type the new org ID to confirm")
+        form.addRow("New org ID", self._typed)
+        column.addLayout(form)
+        self._result = _label("", "rebindResult")
+        self._result.setHidden(True)
+        column.addWidget(self._result)
+        bar = QHBoxLayout()
+        bar.addStretch(1)
+        cancel = components.button("Cancel", "rebindCancel")
+        cancel.clicked.connect(self.reject)
+        self._go = components.button("Rebind", "rebindGo", primary=True)
+        self._go.clicked.connect(self.start)
+        bar.addWidget(cancel)
+        bar.addWidget(self._go)
+        column.addLayout(bar)
+        self._typed.textChanged.connect(lambda _t: self._update())
+        self._update()
+
+    def _update(self) -> None:
+        typed = self._typed.text()
+        ready = self._profile.count() > 0 and (
+            same_org(typed, self._new_org) if self._new_org else bool(typed.strip())
+        )
+        self._go.setEnabled(ready and not self._running)
+
+    def start(self) -> None:
+        profile_id = self._profile.currentData()
+        if not isinstance(profile_id, str):
+            return
+        typed = self._typed.text()
+
+        def confirm(identity: OrgIdentity) -> bool:
+            return same_org(typed, identity.org_id)
+
+        if not self._controller.rebind(self._environment_id, profile_id, confirm):
+            self._result.setText(BUSY)
+            self._result.setHidden(False)
+            return
+        self._running = True
+        self._result.setText(WORKING)
+        self._result.setHidden(False)
+        self._update()
+
+    def _finished(self, environment_id: str, ok: bool) -> None:
+        if environment_id != self._environment_id or not self._running:
+            return
+        self._running = False
+        if ok:
+            self.accept()
+            return
+        self._result.setText(self._controller.presenter.book.leaf(environment_id).message)
+        self._update()
+
+
+__all__ = [
+    "BUSY",
+    "CANCELLING",
+    "WAITING",
+    "ConnectDialog",
+    "ConnectionController",
+    "RebindDialog",
+]

@@ -1,4 +1,4 @@
-"""Clients, org families, environments, recents and connection profiles and sign-in (INT-006, INT-020, INT-021, INT-022, INT-032,
+"""Clients, org families, environments, recents and connection profiles and sign-in (INT-006, INT-020, INT-021, INT-022, INT-023, INT-032,
 ENV-01, ENV-02, ENV-07, ENV-10, STO-08)."""
 
 from dataloaderpp.application.environments.connections import (
@@ -10,6 +10,7 @@ from dataloaderpp.application.environments.signin import (
     DEFAULT_PKCE_NAME,
     DEFAULT_SF_CLI_NAME,
     ConnectedSession,
+    ConnectionTest,
     EnvironmentNotBoundError,
     NoConnectionProfileError,
     SignInOutcome,
@@ -23,6 +24,7 @@ __all__ = [
     "RECENTS_KEEP",
     "ConnectedSession",
     "ConnectionProfileService",
+    "ConnectionTest",
     "EnvironmentNotBoundError",
     "NoConnectionProfileError",
     "RegistryService",

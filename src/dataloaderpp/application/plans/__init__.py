@@ -1,5 +1,5 @@
 """Frozen, hashed execution plans and approval records (INT-033, CLI-05)."""
 
-from dataloaderpp.application.plans.service import PlanService, PlanView
+from dataloaderpp.application.plans.service import PlanService, PlanView, TargetPlan
 
-__all__ = ["PlanService", "PlanView"]
+__all__ = ["PlanService", "PlanView", "TargetPlan"]

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
     QDockWidget,
     QFormLayout,
     QFrame,
@@ -44,6 +45,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.connect_dialog import ConnectionController, RebindDialog
 from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
@@ -154,9 +156,12 @@ class MainWindow(QMainWindow):
         data: DataPresenter | None = None,
         prepare: PreparePresenter | None = None,
         query: QueryPresenter | None = None,
+        connections: ConnectionController | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
+        self._connections = connections
+        self.last_dialog: QDialog | None = None
         self._data = data
         self._data_page: DataPage | None = None
         self._prepare = prepare
@@ -182,6 +187,8 @@ class MainWindow(QMainWindow):
         self._build_context_pane()
         self._build_status_bar()
         self._env_dock.select(self._presenter.active_client or UNASSIGNED_KEY, quiet=True)
+        if connections is not None:
+            connections.changed.connect(self._connection_changed)
         self.apply_skin()
         self._restore_window()
         self.refresh()
@@ -233,8 +240,10 @@ class MainWindow(QMainWindow):
         return dock
 
     def _build_environment_dock(self) -> None:
-        self._env_dock = EnvironmentDock(self._environments)
+        self._env_dock = EnvironmentDock(self._environments, controller=self._connections)
         self._env_dock.nodeSelected.connect(self._node_selected)
+        self._env_dock.pageRequested.connect(self.go)
+        self._env_dock.detailsRequested.connect(lambda _env: self._show_context())
         self._env_dock.changed.connect(self._registry_changed)
         self._env_dock.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         dock = self._dock(
@@ -309,10 +318,92 @@ class MainWindow(QMainWindow):
         self._nav.addButton(button)
         return button
 
+    def _build_rebind_banner(self) -> QFrame:
+        """ENV-12: a leaf whose org changed this session (mockup 04's banner)."""
+        banner = _named(QFrame(), "rebindBanner")
+        banner.setProperty("banner", "warning")
+        row = QHBoxLayout(banner)
+        row.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        self._rebind_text = _label("", "rebindBannerText", "warning")
+        self._rebind_text.setWordWrap(True)
+        review = _button("Review and rebind", "rebindReviewButton", primary=True)
+        review.clicked.connect(self.review_rebind)
+        row.addWidget(self._rebind_text, 1)
+        row.addWidget(review)
+        banner.setHidden(True)
+        return banner
+
+    def _show_rebind_banner(self) -> None:
+        controller = self._connections
+        waiting = controller.presenter.book.needs_rebind() if controller is not None else []
+        self._rebind_banner.setHidden(not waiting)
+        if not waiting or controller is None:
+            return
+        environment_id = waiting[0]
+        crumb = self._environments.breadcrumb(NodeKind.ENVIRONMENT, environment_id)
+        try:
+            blocked = len(controller.presenter.blocked_plans(environment_id))
+        except DataLoaderError, OSError:
+            blocked = 0
+        plans = (
+            f" {blocked} saved plan(s) that target it are blocked until you rebind."
+            if blocked
+            else ""
+        )
+        more = f" ({len(waiting) - 1} more after it.)" if len(waiting) > 1 else ""
+        self._rebind_text.setText(
+            f"⚠ Rebind needed: {crumb} now reports a different org ID (a sandbox refresh "
+            f"does this).{plans}{more}"
+        )
+
+    def review_rebind(self) -> None:
+        """Open the Rebind dialog for the first leaf that needs it."""
+        controller = self._connections
+        if controller is None:
+            return
+        waiting = controller.presenter.book.needs_rebind()
+        if not waiting:
+            return
+        environment_id = waiting[0]
+        crumb = self._environments.breadcrumb(NodeKind.ENVIRONMENT, environment_id)
+        dialog = RebindDialog(controller, environment_id, crumb, self)
+        self.last_dialog = dialog
+        dialog.open()
+
+    def _connection_changed(self, _environment_id: str) -> None:
+        self._show_rebind_banner()
+        self._show_connection_status()
+
+    def _show_connection_status(self) -> None:
+        controller = self._connections
+        if controller is None:
+            return
+        book = controller.presenter.book
+        verified = [
+            self._environments.breadcrumb(NodeKind.ENVIRONMENT, env) for env in book.verified()
+        ]
+        self._salesforce_status.setText(
+            "Salesforce: " + ", ".join(verified) + " verified"
+            if verified
+            else "Salesforce not connected"
+        )
+
+    def _show_context(self) -> None:
+        dock = self.findChild(QDockWidget, "contextPane")
+        if dock is not None:
+            dock.show()
+        self._show_node()
+
     def _build_center(self) -> None:
         center = _named(QWidget(), "center")
-        row = QHBoxLayout(center)
+        outer = QVBoxLayout(center)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self._rebind_banner = self._build_rebind_banner()
+        outer.addWidget(self._rebind_banner)
+        row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
+        outer.addLayout(row, 1)
         row.addWidget(self._rail_scroll(self._build_rail()))
         self._pages = _named(QStackedWidget(), "pages")
         self._page_index: dict[str, int] = {}
@@ -545,7 +636,12 @@ class MainWindow(QMainWindow):
         column.addStretch(1)
         self._node_details = EnvironmentDetails()
         self._context.addWidget(body)
-        self._context.addWidget(self._node_details)
+        self._node_scroll = _named(QScrollArea(), "nodeDetailsScroll")
+        self._node_scroll.setWidget(self._node_details)
+        self._node_scroll.setWidgetResizable(True)
+        self._node_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._node_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._context.addWidget(self._node_scroll)
         dock = self._dock(
             "Context", "contextPane", Qt.DockWidgetArea.RightDockWidgetArea, self._context
         )
@@ -557,9 +653,10 @@ class MainWindow(QMainWindow):
         bar.setSizeGripEnabled(False)
         bar.setContentsMargins(SPACING["s"], 0, SPACING["s"], 0)
         self._disk = _label("", "statusDisk")
+        self._salesforce_status = _label("Salesforce not connected", "statusSalesforce")
         for widget in (
             _label("Workers idle", "statusWorkers"),
-            _label("Salesforce not connected", "statusSalesforce"),
+            self._salesforce_status,
             self._disk,
         ):
             bar.addPermanentWidget(widget)
@@ -729,7 +826,7 @@ class MainWindow(QMainWindow):
         self._node_details.show_details(
             details, lambda key: self._env_dock.run_action(key, kind, node_id)
         )
-        self._context.setCurrentWidget(self._node_details)
+        self._context.setCurrentWidget(self._node_scroll)
 
     def _registry_changed(self) -> None:
         self._show_node()
@@ -852,5 +949,7 @@ class MainWindow(QMainWindow):
         )
         if self._query_page is not None:
             self._query_page.shutdown()
+        if self._connections is not None:
+            self._connections.shutdown()
         self._presenter.shutdown()
         super().closeEvent(event)

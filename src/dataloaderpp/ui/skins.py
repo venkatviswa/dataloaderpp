@@ -383,6 +383,13 @@ QLineEdit {{
     border-radius: {field}; padding: 5px {s["m"]}px;
 }}
 QLineEdit:hover {{ border-color: {t.accent}; }}
+QRadioButton::indicator {{
+    width: 12px; height: 12px; border-radius: 8px;
+    background: {panel}; border: 2px solid {t.border};
+}}
+QRadioButton::indicator:hover {{ border-color: {t.accent}; }}
+QRadioButton::indicator:checked {{ background: {t.accent}; border: 2px solid {t.accent}; }}
+QRadioButton::indicator:disabled {{ border-color: {t.disabled}; }}
 QPlainTextEdit {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
     border-radius: {field}; padding: {s["xs"]}px;

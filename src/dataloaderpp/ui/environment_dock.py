@@ -4,6 +4,11 @@ A custom ``QAbstractItemModel`` over the presenter's nodes, a ``QSortFilterProxy
 keeps the parents of matches (ENV-03), the toolbar, filter, context menu and footer, the
 details panel for the context pane, and the add and edit dialog. Widgets show what the
 `EnvironmentPresenter` returns and pass clicks to it; no rule lives here (GUI-01).
+
+With a ``ConnectionController`` (INT-023) Connect, Disconnect, Test connection, View org
+details and Open query editor work; each sign-in runs on the controller's worker and the
+tree redraws when a leaf's state changes. Selecting a node never changes the source or the
+target (GUI-04).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -43,6 +49,8 @@ from PySide6.QtWidgets import (
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType, name_key
 from dataloaderpp.ui import components
+from dataloaderpp.ui.connect_dialog import ConnectDialog, ConnectionController
+from dataloaderpp.ui.connect_view import declared_line
 from dataloaderpp.ui.environments import (
     SIGN_IN_LATER,
     TYPE_CHOICES,
@@ -200,11 +208,26 @@ class EnvironmentDock(QWidget):
     hideRequested = Signal()
     #: A short message for the status bar (a refused change, or why an action waits).
     message = Signal(str)
+    #: A page to show (Open query editor asks for "query").
+    pageRequested = Signal(str)
+    #: Show the details panel for an environment (View org details).
+    detailsRequested = Signal(str)
 
-    def __init__(self, presenter: EnvironmentPresenter, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        presenter: EnvironmentPresenter,
+        parent: QWidget | None = None,
+        *,
+        controller: ConnectionController | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("environmentManager")
         self._presenter = presenter
+        self._controller = controller
+        self.last_dialog: QDialog | None = None
+        if controller is not None:
+            controller.changed.connect(self._connection_changed)
+            controller.message.connect(self._say)
         self._restoring = False
         self._expanded: set[str] = set(presenter.expanded())
         self.last_message = ""
@@ -499,6 +522,14 @@ class EnvironmentDock(QWidget):
             "set_source": self._set_source,
             "set_target": self._set_target,
         }
+        if self._controller is not None:
+            handlers |= {
+                "connect": self._connect,
+                "disconnect": self._disconnect,
+                "test": self._test,
+                "view_org": self._view_org,
+                "query_editor": self._query_editor,
+            }
         handler = handlers.get(key)
         if handler is None:
             self._say(SIGN_IN_LATER)
@@ -558,7 +589,66 @@ class EnvironmentDock(QWidget):
         if self._guard(lambda: self._presenter.set_target(environment_id)):
             self._show_picks()
 
+    # Connections (INT-023)
+
+    @property
+    def controller(self) -> ConnectionController | None:
+        return self._controller
+
+    def _connection_changed(self, _environment_id: str) -> None:
+        self.reload()
+        self.changed.emit()
+
+    def _connect(self, _kind: NodeKind, environment_id: str) -> None:
+        controller = self._controller
+        if controller is None:
+            return
+        if controller.busy:
+            self._say("Another sign-in or test is still running. Try again when it finishes.")
+            return
+        environment = self._presenter.environment(environment_id)
+        dialog = ConnectDialog(
+            controller,
+            environment_id,
+            self._presenter.breadcrumb(NodeKind.ENVIRONMENT, environment_id),
+            declared_line(environment),
+            self,
+        )
+        self.last_dialog = dialog
+        self.show_dialog(dialog)
+
+    def _disconnect(self, _kind: NodeKind, environment_id: str) -> None:
+        controller = self._controller
+        if controller is None:
+            return
+        crumb = self._presenter.breadcrumb(NodeKind.ENVIRONMENT, environment_id)
+        text = (
+            f"Disconnect {crumb}? Its saved sign-ins are removed from the keychain and revoked "
+            "at Salesforce where they can be. The environment and its binding stay; connect "
+            "again to use it."
+        )
+        if self.confirm(text, title="Disconnect"):
+            controller.disconnect_leaf(environment_id)
+
+    def _test(self, _kind: NodeKind, environment_id: str) -> None:
+        if self._controller is not None and self._controller.test(environment_id):
+            self._say("Testing the connection…")
+
+    def _view_org(self, _kind: NodeKind, environment_id: str) -> None:
+        self.select(environment_id)
+        self.nodeSelected.emit(NodeKind.ENVIRONMENT.value, environment_id)
+        self.detailsRequested.emit(environment_id)
+
+    def _query_editor(self, _kind: NodeKind, environment_id: str) -> None:
+        self.select(environment_id)
+        self.nodeSelected.emit(NodeKind.ENVIRONMENT.value, environment_id)
+        self.pageRequested.emit("query")
+
     # Questions to the user; tests replace these.
+
+    def show_dialog(self, dialog: QDialog) -> None:
+        """Show a Connect dialog without blocking the window."""
+        dialog.open()
 
     def ask_name(self, title: str, label: str, current: str = "") -> str | None:
         text, ok = QInputDialog.getText(self, title, label, text=current)
@@ -572,8 +662,8 @@ class EnvironmentDock(QWidget):
             return None
         return dialog.choice()
 
-    def confirm(self, text: str) -> bool:
-        answer = QMessageBox.question(self, "Archive", text)
+    def confirm(self, text: str, title: str = "Archive") -> bool:
+        answer = QMessageBox.question(self, title, text)
         return answer == QMessageBox.StandardButton.Yes
 
 
@@ -654,6 +744,41 @@ class EnvironmentDialog(QDialog):
         return self._name.text().strip(), self._chosen_type(), writes
 
 
+def _clear(layout: QVBoxLayout) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget() if item is not None else None
+        if widget is not None:
+            widget.deleteLater()
+
+
+def _check_row(index: int, name: str, expected: str, found: str, result: str) -> QWidget:
+    """One check of the last verification: its name and result on one line, what was
+    expected and found under it, so it fits the narrow context pane (mockup 04)."""
+    row = QWidget()
+    row.setObjectName(f"check_{index}")
+    grid = QGridLayout(row)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(SPACING["s"])
+    grid.setVerticalSpacing(2)
+    title = _label(name, f"check_{index}_name")
+    font = title.font()
+    font.setBold(True)
+    title.setFont(font)
+    outcome = _label(result, f"check_{index}_result")
+    outcome.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    detail = _label(f"Expected {expected}\nFound {found}", f"check_{index}_detail", "small")
+    for part in (title, outcome, detail):
+        part.setTextFormat(Qt.TextFormat.PlainText)
+        part.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    grid.addWidget(title, 0, 0)
+    grid.addWidget(outcome, 0, 1)
+    grid.addWidget(detail, 1, 0, 1, 2)
+    grid.setColumnStretch(0, 1)
+    row.setAccessibleName(f"{name}: {result}. Expected {expected}. Found {found}.")
+    return row
+
+
 class EnvironmentDetails(QWidget):
     """The selected node's details, for the context pane (ENV-06, ENV-07)."""
 
@@ -676,12 +801,27 @@ class EnvironmentDetails(QWidget):
         profiles.addWidget(_label("Sign-in profiles", "profilesHeading", "heading"))
         self._profiles_note = _label("", "profilesNote", "muted")
         profiles.addWidget(self._profiles_note)
-        add = _button("+ Add profile", "addProfileButton")
-        add.setEnabled(False)
-        add.setToolTip(SIGN_IN_LATER)
-        profiles.addWidget(add, 0, Qt.AlignmentFlag.AlignLeft)
+        self._add_profile = _button("+ Add profile", "addProfileButton")
+        self._add_profile.setEnabled(False)
+        self._add_profile.setToolTip(SIGN_IN_LATER)
+        self._add_profile.clicked.connect(lambda: self._run("connect"))
+        profiles.addWidget(self._add_profile, 0, Qt.AlignmentFlag.AlignLeft)
         profiles.addWidget(_label("Each operation pins one profile.", "pinNote", "muted"))
         column.addWidget(self._profiles)
+        self._message = _label("", "connectionMessage")
+        self._message.setHidden(True)
+        column.addWidget(self._message)
+        self._checks_heading = _label("Last verification", "checksHeading", "heading")
+        self._checks = QWidget()
+        self._checks.setObjectName("checksList")
+        self._checks.setAccessibleName("Last verification")
+        self._check_rows = QVBoxLayout(self._checks)
+        self._check_rows.setContentsMargins(0, 0, 0, 0)
+        self._check_rows.setSpacing(SPACING["s"])
+        for shown in (self._checks_heading, self._checks):
+            shown.setHidden(True)
+            column.addWidget(shown)
+        self._run: Callable[[str], None] = lambda _key: None
         self._buttons = QVBoxLayout()
         column.addLayout(self._buttons)
         column.addStretch(1)
@@ -694,13 +834,19 @@ class EnvironmentDetails(QWidget):
         for label, value in details.rows:
             shown = _label(value, f"row_{label.replace(' ', '_')}")
             self._form.addRow(label, shown)
+        self._run = run
         self._profiles.setVisible(bool(details.profiles))
         self._profiles_note.setText(details.profiles)
-        while self._buttons.count():
-            item = self._buttons.takeAt(0)
-            widget = item.widget() if item is not None else None
-            if widget is not None:
-                widget.deleteLater()
+        self._add_profile.setEnabled(details.can_add_profile)
+        self._add_profile.setToolTip("" if details.can_add_profile else SIGN_IN_LATER)
+        self._message.setText(details.message)
+        self._message.setHidden(not details.message)
+        _clear(self._check_rows)
+        for index, (name, expected, found, result) in enumerate(details.checks):
+            self._check_rows.addWidget(_check_row(index, name, expected, found, result))
+        for part in (self._checks_heading, self._checks):
+            part.setHidden(not details.checks)
+        _clear(self._buttons)
         for state in details.buttons:
             button = _button(state.label, f"detail_{state.key}")
             button.setEnabled(state.enabled)

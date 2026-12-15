@@ -101,8 +101,14 @@ def page(qtbot: QtBot, opened: Opened, workspace: tuple[str, str]) -> Iterator[Q
     qtbot.waitExposed(made)
     made.show_workspace(*workspace)
     made.set_environment("env_prod", "Northwind / Sales / PROD", production=True)
+    _settle(qtbot, made)
     yield made
     made.shutdown()
+
+
+def _settle(qtbot: QtBot, page: QueryPage) -> None:
+    """Wait for the page's worker (a first connect or a scope check) to finish."""
+    qtbot.waitUntil(lambda: page._worker is None, timeout=10000)
 
 
 def find[T](widget: QueryPage, kind: type[T], name: str) -> T:
@@ -171,15 +177,17 @@ def test_the_explorer_lists_objects_and_opens_fields(qtbot: QtBot, page: QueryPa
 def test_check_shows_the_scope_and_validity(qtbot: QtBot, page: QueryPage) -> None:
     find(page, QPlainTextEdit, "soqlEditor").setPlainText(SOQL)
     page.check_now()
+    _settle(qtbot, page)
     assert find(page, QLabel, "validLine").text() == "✓ Valid SELECT"
     assert find(page, QLabel, "scopeLine").text() == (
         "Scope check: about 250 rows, 2 query calls, live records only"
     )
 
 
-def test_a_non_query_is_refused_in_words(page: QueryPage, opened: Opened) -> None:
+def test_a_non_query_is_refused_in_words(qtbot: QtBot, page: QueryPage, opened: Opened) -> None:
     find(page, QPlainTextEdit, "soqlEditor").setPlainText("DELETE FROM Account")
     page.check_now()
+    _settle(qtbot, page)
     valid = find(page, QLabel, "validLine").text()
     assert valid.startswith("✗ ")
     assert "Only SELECT queries run here" in valid
@@ -244,6 +252,7 @@ def test_without_a_sign_in_the_page_says_how_to_get_one(
     qtbot.addWidget(made)
     made.show_workspace(*workspace)
     made.set_environment("env_dev", "Northwind / Sales / DEV", production=False)
+    _settle(qtbot, made)
     banner = find(made, QLabel, "queryBanner").text()
     assert "No saved sign-in for this environment." in banner
     assert "dlpp login" in banner
@@ -287,6 +296,8 @@ def test_the_window_shows_the_query_page_for_the_selected_environment(
     page = window.findChild(QueryPage)
     assert page is not None
     assert page.isVisible()
+    assert find(page, QLabel, "queryBanner").text() == "Connecting to Northwind / Sales / PROD…"
+    _settle(qtbot, page)
     banner = find(page, QLabel, "queryBanner").text()
     assert banner.startswith("Production · read-only · Northwind / Sales / PROD")
     assert opened.asked == [prod.id]

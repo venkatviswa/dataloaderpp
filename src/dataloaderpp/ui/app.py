@@ -3,6 +3,9 @@
 Builds the services through the composition root, loads `preferences.toml` (saying so if
 the file was set aside), applies the skin and opens the shell. `--smoke` opens the window,
 lets it draw and closes it, for the packaged smoke test (GUI-07).
+
+``SavedConnections`` is the window's connections port (INT-023): each call opens the
+registry for that call only, so a sign-in on the worker thread uses its own connection.
 """
 
 from __future__ import annotations
@@ -15,13 +18,21 @@ from importlib.metadata import PackageNotFoundError, version
 
 from PySide6.QtWidgets import QApplication
 
+from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
+from dataloaderpp.application.plans import TargetPlan
 from dataloaderpp.application.soql import SoqlWorkbench
 from dataloaderpp.bootstrap import (
     OfflineServices,
     build_cli_services,
+    load_services,
     offline_services,
     open_connected_reads,
+    signin_service,
 )
+from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
+from dataloaderpp.core.connections import ConnectionProfile
+from dataloaderpp.ui.connect_dialog import ConnectionController
+from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.prepare_view import PreparePresenter
@@ -62,6 +73,72 @@ def query_connector(
     return connect
 
 
+class SavedConnections:
+    """The connections port over the composition root (INT-023)."""
+
+    def __init__(self, environ: Mapping[str, str]) -> None:
+        self._environ = environ
+
+    def profiles(self, environment_id: str) -> list[ConnectionProfile]:
+        with signin_service(self._environ) as signin:
+            return signin.profiles(environment_id)
+
+    def binding(self, environment_id: str) -> EnvironmentBinding | None:
+        with signin_service(self._environ) as signin:
+            return signin.binding(environment_id)
+
+    def login_browser(
+        self,
+        environment_id: str,
+        consumer_key: str,
+        my_domain: str | None,
+        prompt: BrowserPrompt,
+        confirm: Confirm,
+    ) -> SignInOutcome:
+        with signin_service(self._environ) as signin:
+            return signin.login_pkce(
+                environment_id, consumer_key, prompt, confirm=confirm, my_domain=my_domain
+            )
+
+    def login_sf_cli(self, environment_id: str, alias: str, confirm: Confirm) -> SignInOutcome:
+        with signin_service(self._environ) as signin:
+            return signin.login_sf_cli(environment_id, alias, confirm=confirm)
+
+    def test(self, profile_id: str) -> ConnectionTest:
+        with signin_service(self._environ) as signin:
+            return signin.inspect(profile_id)
+
+    def rebind(self, profile_id: str, confirm: Confirm) -> SignInOutcome:
+        with signin_service(self._environ) as signin:
+            return signin.rebind(profile_id, confirm=confirm)
+
+    def disconnect(self, profile_id: str) -> None:
+        with signin_service(self._environ) as signin:
+            signin.disconnect(profile_id)
+
+    def archive_profile(self, profile_id: str) -> None:
+        with signin_service(self._environ) as signin:
+            signin.archive_profile(profile_id)
+
+    def plans_for_target(self, client_id: str, environment_id: str) -> list[TargetPlan]:
+        with load_services(self._environ) as loads:
+            return loads.plans.plans_for_target(client_id, environment_id)
+
+
+def connection_controller(
+    environ: Mapping[str, str], services: OfflineServices
+) -> ConnectionController:
+    """The book, the Connect presenter and their controller over saved connections."""
+    registry = services.registry
+
+    def client_of(environment_id: str) -> str | None:
+        family = registry.get_environment(environment_id).org_family_id
+        return registry.get_family(family).client_id
+
+    book = ConnectionBook(SavedConnections(environ))
+    return ConnectionController(ConnectPresenter(book, client_of))
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dataloaderpp-gui", add_help=True)
     parser.add_argument("--smoke", action="store_true", help="Open, draw and close.")
@@ -93,12 +170,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         clients = presenter.clients()
         presenter.select_client(clients[0].client_id)
+        connections = connection_controller(environ, services)
         window = MainWindow(
             presenter,
-            EnvironmentPresenter(registry),
+            EnvironmentPresenter(registry, connections.presenter.book),
             data=DataPresenter(services.previews, services.profiles),
             prepare=PreparePresenter(services.previews, services.recipes),
             query=QueryPresenter(query_connector(environ, services)),
+            connections=connections,
         )
         window.refresh()
         if loaded.notice:

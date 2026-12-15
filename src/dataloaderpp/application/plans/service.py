@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
-from dataloaderpp.core.errors import ApprovalMismatchError, parse_contract
+from dataloaderpp.core.errors import ApprovalMismatchError, DataLoaderError, parse_contract
 from dataloaderpp.core.models import (
     Approval,
     ApprovalMethod,
@@ -66,6 +66,16 @@ class PlanView:
     @property
     def approved(self) -> bool:
         return any(approval.covers(self.plan) for approval in self.approvals)
+
+
+@dataclass(frozen=True, slots=True)
+class TargetPlan:
+    """A saved plan that writes to one environment, and where it lives (ENV-12)."""
+
+    plan: ExecutionPlan
+    workspace_id: str
+    workspace_name: str
+    approved: bool
 
 
 class PlanService:
@@ -162,6 +172,33 @@ class PlanService:
             setting_count=len(plan.settings),
         )
         return plan
+
+    def plans_for_target(self, client_id: str, environment_id: str) -> builtins.list[TargetPlan]:
+        """Every saved plan in the client's active workspaces that targets the environment,
+        oldest first, so a rebind can list the plans a changed org leaves blocked (ENV-12).
+        A workspace whose state can't be read is skipped."""
+        found: builtins.list[TargetPlan] = []
+        for workspace in self._workspaces.list(client_id):
+            try:
+                plans = self._store.list_plans(workspace.folder)
+            except DataLoaderError, OSError:
+                continue
+            for plan in plans:
+                if plan.target_environment_id != environment_id:
+                    continue
+                try:
+                    approvals = self._store.list_approvals(workspace.folder, plan.id)
+                except DataLoaderError, OSError:
+                    approvals = []
+                found.append(
+                    TargetPlan(
+                        plan=plan,
+                        workspace_id=workspace.id,
+                        workspace_name=workspace.display_name,
+                        approved=any(a.covers(plan) for a in approvals),
+                    )
+                )
+        return found
 
     def list(self, workspace_id: str, *, active_client: str | None) -> builtins.list[ExecutionPlan]:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)

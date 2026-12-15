@@ -5,8 +5,10 @@ family and environment tree, the ancestor-aware filter (ENV-03), which context a
 node offers (ENV-04), the details panel (ENV-06, ENV-07), the one-production rule before a
 save (ENV-02), archive (ENV-10) and the source and target breadcrumbs (ENV-08).
 
-In 0.2.0 nothing signs in, so every environment is Not configured and the sign-in actions
-are disabled with a reason. State, production and archive are always words with a symbol,
+Without a connection book (0.2.0, and the tests that build the dock alone) every environment
+is Not configured and the sign-in actions are disabled with a reason. With one (INT-023) the
+states, profiles and last checks come from the book, and Connect, Disconnect, Test
+connection, View org details and Open query editor work. Selecting a node never signs in. State, production and archive are always words with a symbol,
 never color alone (GUI-05). Names are shown, never logged.
 """
 
@@ -15,8 +17,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
+from dataloaderpp.core.bindings import CheckResult, VerificationCheck
 from dataloaderpp.core.registry import (
     AccessPolicy,
     Client,
@@ -27,10 +30,20 @@ from dataloaderpp.core.registry import (
     name_key,
 )
 
+if TYPE_CHECKING:
+    from dataloaderpp.ui.connect_view import ConnectionBook
+
 UNASSIGNED: Final = "Unassigned"
 SIGN_IN_LATER: Final = "Arrives with sign-in in 0.3.0."
 ARCHIVED_REASON: Final = "Archived: kept for history, nothing new can start."
 NOT_SET: Final = "Not set"
+NO_SIGN_IN: Final = "Connect this environment first."
+METADATA_LATER: Final = "Arrives with the Mapping screen (INT-031); dlpp schema pull works now."
+WORKSPACE_LATER: Final = "Arrives in a later version."
+#: Actions that work once the window has a connection book (INT-023).
+_ONLINE_ACTIONS: Final = frozenset({"connect", "disconnect", "test", "view_org", "query_editor"})
+_NEEDS_PROFILE: Final = frozenset({"disconnect", "test", "view_org", "query_editor"})
+_LATER_REASON: Final = {"refresh": METADATA_LATER, "scoped_workspace": WORKSPACE_LATER}
 
 
 class NodeKind(StrEnum):
@@ -75,6 +88,19 @@ WRITES_CHOICES: Final[tuple[tuple[AccessPolicy, str], ...]] = (
     (AccessPolicy.READ_WRITE, "Allowed"),
     (AccessPolicy.READ_ONLY, "Read-only"),
 )
+
+
+_RESULT_TEXT: Final = {
+    CheckResult.MATCH: "✓ Match",
+    CheckResult.MISMATCH: "✗ Mismatch",
+    CheckResult.INFO: "Info",
+}
+
+
+def check_rows(checks: tuple[VerificationCheck, ...]) -> tuple[tuple[str, str, str, str], ...]:
+    """The last verification as table rows: check, expected, found, result (mockup 04);
+    the result is words and a symbol, not color (GUI-05)."""
+    return tuple((c.name, c.expected, c.found, _RESULT_TEXT[c.result]) for c in checks)
 
 
 def state_text(state: ConnectionState) -> str:
@@ -149,6 +175,12 @@ class NodeDetails:
     rows: tuple[tuple[str, str], ...]
     profiles: str
     buttons: tuple[ActionState, ...]
+    #: The last verification: check, expected, found, result (CON-04, mockup 04).
+    checks: tuple[tuple[str, str, str, str], ...] = ()
+    #: What the last connect, test or rebind said.
+    message: str = ""
+    #: Whether "+ Add profile" works (it opens Connect).
+    can_add_profile: bool = False
 
 
 class EnvironmentRegistryPort(Protocol):
@@ -210,6 +242,7 @@ _ENVIRONMENT_ACTIONS: Final[tuple[tuple[str, str, bool], ...]] = (
 _DETAIL_BUTTONS: Final = (
     "connect",
     "test",
+    "disconnect",
     "set_source",
     "set_target",
     "scoped_workspace",
@@ -228,8 +261,11 @@ def _count(n: int, word: str, plural: str | None = None) -> str:
 class EnvironmentPresenter:
     """What the Environment Manager shows and does, over the registry service."""
 
-    def __init__(self, registry: EnvironmentRegistryPort) -> None:
+    def __init__(
+        self, registry: EnvironmentRegistryPort, book: ConnectionBook | None = None
+    ) -> None:
         self._registry = registry
+        self._book = book
         self._show_archived = False
         self._source: str | None = None
         self._target: str | None = None
@@ -237,6 +273,16 @@ class EnvironmentPresenter:
     @property
     def registry(self) -> EnvironmentRegistryPort:
         return self._registry
+
+    @property
+    def book(self) -> ConnectionBook | None:
+        """The window's connection book, or None when nothing can sign in."""
+        return self._book
+
+    def _state_text(self, environment_id: str) -> str:
+        if self._book is None:
+            return state_text(ConnectionState.NOT_CONFIGURED)
+        return state_text(self._book.state(environment_id))
 
     @property
     def show_archived(self) -> bool:
@@ -299,7 +345,7 @@ class EnvironmentPresenter:
             env.id,
             env.alias,
             type_text(env.expected_type),
-            state="Archived" if archived else state_text(ConnectionState.NOT_CONFIGURED),
+            state="Archived" if archived else self._state_text(env.id),
             marker=_production_marker(env),
             archived=archived,
         )
@@ -371,14 +417,26 @@ class EnvironmentPresenter:
             child_key, child_label = _CHILD_ACTION[kind]
             specs = [(child_key, child_label, True), ("rename", "Rename…", True)]
             specs.append(("archive", "Archive…", True))
+        has_profile = (
+            self._book is not None
+            and kind is NodeKind.ENVIRONMENT
+            and not archived
+            and bool(self._book.profiles(node_id))
+        )
         result: list[ActionState] = []
         for key, label, works_offline in specs:
             if archived:
                 result.append(ActionState(key, label, enabled=False, reason=ARCHIVED_REASON))
             elif works_offline:
                 result.append(ActionState(key, label, enabled=True))
-            else:
+            elif self._book is None:
                 result.append(ActionState(key, label, enabled=False, reason=SIGN_IN_LATER))
+            elif key in _LATER_REASON:
+                result.append(ActionState(key, label, enabled=False, reason=_LATER_REASON[key]))
+            elif key in _NEEDS_PROFILE and not has_profile:
+                result.append(ActionState(key, label, enabled=False, reason=NO_SIGN_IN))
+            else:
+                result.append(ActionState(key, label, enabled=key in _ONLINE_ACTIONS))
         return result
 
     # Details panel (ENV-06, ENV-07)
@@ -420,23 +478,48 @@ class EnvironmentPresenter:
                 tuple(actions),
             )
         client, family, env = self._environment_chain(node_id)
-        state = "Archived" if status == "Archived" else state_text(ConnectionState.NOT_CONFIGURED)
+        archived = status == "Archived"
+        state = "Archived" if archived else self._state_text(env.id)
+        verified, org, api = "Not verified", "Not verified", "Set when connected"
+        profiles = "No sign-in profiles yet. Sign-in arrives in 0.3.0."
+        checks: tuple[tuple[str, str, str, str], ...] = ()
+        message = ""
+        if self._book is not None:
+            leaf = self._book.leaf(env.id)
+            if leaf.org_id is not None:
+                shown = leaf.state is ConnectionState.VERIFIED
+                org = leaf.org_id if shown else f"{leaf.org_id} (bound, not verified this session)"
+            if leaf.verified_type is not None:
+                verified = leaf.verified_type.capitalize()
+            if leaf.api_version is not None:
+                api = f"{leaf.api_version} (pinned)"
+            profiles = self._book.profile_text(env.id)
+            checks = check_rows(leaf.checks)
+            message = leaf.message
         rows = (
             ("Declared type", f"{type_text(env.expected_type)} (your label, not proof)"),
-            ("Verified type", "Not verified"),
-            ("Org ID", "Not verified"),
+            ("Verified type", verified),
+            ("Org ID", org),
             ("State", state),
-            ("API version", "Set when connected"),
+            ("API version", api),
             ("Writes", _writes_text(env)),
             ("Environment ID", f"{env.id[:8]}… (stable, renaming is safe)"),
         )
         by_key = {a.key: a for a in actions}
+        keys = (
+            _DETAIL_BUTTONS
+            if self._book is not None
+            else tuple(k for k in _DETAIL_BUTTONS if k != "disconnect")
+        )
         return NodeDetails(
             env.alias,
             f"{client.display_name} / {family.display_name} / {env.alias}",
             rows,
-            "No sign-in profiles yet. Sign-in arrives in 0.3.0.",
-            tuple(by_key[key] for key in _DETAIL_BUTTONS),
+            profiles,
+            tuple(by_key[key] for key in keys),
+            checks=checks,
+            message=message,
+            can_add_profile=self._book is not None and not archived,
         )
 
     # Adding, editing and archiving (ENV-01, ENV-02, ENV-10)
@@ -550,10 +633,33 @@ class EnvironmentPresenter:
             self._target = None
 
     def _pick_text(self, environment_id: str | None) -> str:
+        """A source or target with its breadcrumb and verified org ID (ENV-08)."""
         if environment_id is None:
             return NOT_SET
         crumb = self.breadcrumb(NodeKind.ENVIRONMENT, environment_id)
-        return f"{crumb} · org ID not verified"
+        if self._book is None:
+            return f"{crumb} · org ID not verified"
+        env = self._registry.get_environment(environment_id)
+        kind = type_text(env.expected_type)
+        if (
+            env.expected_type is ExpectedType.PRODUCTION
+            and env.access_policy is AccessPolicy.READ_ONLY
+        ):
+            kind = "Production · read-only"
+        leaf = self._book.leaf(environment_id)
+        if leaf.org_id is None:
+            return f"{kind} · {crumb} · org ID not verified"
+        if leaf.state is ConnectionState.VERIFIED:
+            return f"{kind} · {crumb} · org {leaf.org_id} ✓ Verified"
+        return f"{kind} · {crumb} · org {leaf.org_id} (not verified this session)"
+
+    @property
+    def source(self) -> str | None:
+        return self._source
+
+    @property
+    def target(self) -> str | None:
+        return self._target
 
     def source_text(self) -> str:
         return self._pick_text(self._source)

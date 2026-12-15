@@ -35,7 +35,14 @@ from PySide6.QtWidgets import (
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.ui import components
 from dataloaderpp.ui.data_page import GridTableModel
-from dataloaderpp.ui.query_view import EXPORT_FORMATS, QueryPresenter, RunOutcome, scope_text
+from dataloaderpp.ui.query_view import (
+    EXPORT_FORMATS,
+    CheckView,
+    QueryPresenter,
+    QuerySession,
+    RunOutcome,
+    scope_text,
+)
 from dataloaderpp.ui.skins import SPACING
 
 #: How long ``shutdown`` waits for a cancelled run to stop between pages.
@@ -49,6 +56,10 @@ class _Bridge(QObject):
 
     done = Signal(object, object)
     failed = Signal(object)
+    #: A first connect ended: environment ID, session or None, error or None (INT-023).
+    opened = Signal(object, object, object)
+    #: A scope check ended: the query text and its ``CheckView`` (INT-023).
+    checked = Signal(object, object)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -73,6 +84,8 @@ class QueryPage(QWidget):
         self._bridge = _Bridge(self)
         self._bridge.done.connect(self._run_done)
         self._bridge.failed.connect(self._run_failed)
+        self._bridge.opened.connect(self._opened)
+        self._bridge.checked.connect(self._checked)
         self._model = GridTableModel()
         self._build()
         self._refresh_all()
@@ -238,21 +251,76 @@ class QueryPage(QWidget):
         self._refresh_results()
 
     def set_environment(self, environment_id: str | None, label: str, *, production: bool) -> None:
-        """Show ``environment_id``; the presenter connects once per environment."""
+        """Show ``environment_id``; its first connect runs on the worker thread (INT-023)."""
         if self._busy():
             return
-        before = self._presenter.session
-        self._presenter.set_environment(environment_id, label, production=production)
-        if self._presenter.session is not before or self._tree.topLevelItemCount() == 0:
-            self._fill_objects()
+        if not self._presenter.choose(environment_id, label, production=production):
+            self._refresh_all()
+            return
+        self._tree.clear()
+        self._refresh_all()
+        if environment_id is None:
+            return
+        presenter, bridge = self._presenter, self._bridge
+
+        def work() -> None:
+            try:
+                session = presenter.open_session(environment_id)
+            except BaseException as error:  # noqa: BLE001 - worded by the presenter
+                bridge.opened.emit(environment_id, None, error)
+                return
+            bridge.opened.emit(environment_id, session, None)
+
+        self._worker = threading.Thread(target=work, name="soql-connect", daemon=True)
+        self._worker.start()
+        self._set_running(running=True)
+        self._cancel_button.setEnabled(False)
+
+    def _opened(self, environment_id: object, session: object, error: object) -> None:
+        self._finish()
+        if not isinstance(environment_id, str):
+            return
+        self._presenter.opened(
+            environment_id,
+            session if isinstance(session, QuerySession) else None,
+            error if isinstance(error, BaseException) else None,
+        )
+        self._fill_objects()
         self._refresh_all()
 
     def check_now(self) -> None:
-        """Check the query and count its rows (one short call), without reading records."""
-        view = self._presenter.check(
-            self._editor.toPlainText(), include_deleted=self._deleted.isChecked()
-        )
-        self._show_check(view.valid, view.scope, runnable=view.runnable)
+        """Check the query and count its rows (one short call, on the worker thread),
+        without reading records."""
+        text = self._editor.toPlainText()
+        if self._busy():
+            return
+        if not self._presenter.validate(text).runnable:
+            self._validate()
+            return
+        include_deleted = self._deleted.isChecked()
+        presenter, bridge = self._presenter, self._bridge
+        self._set_running(running=True)
+        self._cancel_button.setEnabled(False)
+        self._valid.setText("Checking…")
+
+        def work() -> None:
+            try:
+                view = presenter.check(text, include_deleted=include_deleted)
+            except BaseException as error:  # noqa: BLE001 - worded below
+                bridge.checked.emit(text, error)
+                return
+            bridge.checked.emit(text, view)
+
+        self._worker = threading.Thread(target=work, name="soql-check", daemon=True)
+        self._worker.start()
+
+    def _checked(self, _text: object, view: object) -> None:
+        self._finish()
+        if isinstance(view, CheckView):
+            self._show_check(view.valid, view.scope, runnable=view.runnable)
+            return
+        words = self._presenter.failed(view if isinstance(view, BaseException) else RuntimeError())
+        self._show_check(words, "", runnable=False)
 
     def ask_export_path(self, suggested: str) -> str:
         """Where to export; an empty answer cancels. Tests replace this."""

@@ -102,6 +102,7 @@ class _State:
     production: bool = False
     session: QuerySession | None = None
     error: str | None = None
+    connecting: bool = False
     workspace_id: str | None = None
     client_id: str | None = None
     result: QueryResult | None = None
@@ -134,23 +135,57 @@ class QueryPresenter:
         self._state.workspace_id = workspace_id
         self._state.client_id = client_id
 
-    def set_environment(self, environment_id: str | None, label: str, *, production: bool) -> None:
-        """Open a session for ``environment_id`` (once per environment); a failure is kept
-        as words for the banner."""
+    def choose(self, environment_id: str | None, label: str, *, production: bool) -> bool:
+        """Show ``environment_id``; True when its session still has to be opened, which the
+        page does on a worker thread with ``open_session`` and then ``opened`` (INT-023)."""
         state = self._state
-        if environment_id == state.environment_id and (state.session or state.error):
+        if environment_id == state.environment_id and (
+            state.session or state.error or state.connecting
+        ):
             state.label, state.production = label, production
-            return
+            return False
         state.environment_id, state.label, state.production = environment_id, label, production
         state.session, state.error, state.result, state.offset = None, None, None, 0
-        if environment_id is None:
-            return
-        try:
-            state.session = self._connect(environment_id)
-        except DataLoaderError as error:
+        state.connecting = environment_id is not None
+        return state.connecting
+
+    def open_session(self, environment_id: str) -> QuerySession:
+        """Sign in and open the read-only session (on a worker thread); raises."""
+        return self._connect(environment_id)
+
+    def opened(
+        self,
+        environment_id: str,
+        session: QuerySession | None = None,
+        error: BaseException | None = None,
+    ) -> bool:
+        """Keep a session or a failure's words; False when the page moved on meanwhile."""
+        state = self._state
+        if environment_id != state.environment_id or not state.connecting:
+            return False
+        state.connecting = False
+        if session is not None:
+            state.session = session
+        elif isinstance(error, DataLoaderError):
             state.error = str(error)
-        except OSError as error:
+        elif error is not None:
             state.error = f"Couldn't reach Salesforce ({type(error).__name__})."
+        return True
+
+    def set_environment(self, environment_id: str | None, label: str, *, production: bool) -> None:
+        """Open a session for ``environment_id`` (once per environment), on this thread; a
+        failure is kept as words for the banner."""
+        if not self.choose(environment_id, label, production=production):
+            return
+        assert environment_id is not None  # noqa: S101 - choose said a session is needed
+        try:
+            self.opened(environment_id, self.open_session(environment_id))
+        except (DataLoaderError, OSError) as error:
+            self.opened(environment_id, error=error)
+
+    @property
+    def connecting(self) -> bool:
+        return self._state.connecting
 
     @property
     def session(self) -> QuerySession | None:
@@ -164,6 +199,8 @@ class QueryPresenter:
         state = self._state
         if state.environment_id is None:
             return NO_ENVIRONMENT
+        if state.connecting:
+            return f"Connecting to {state.label}…"
         if state.session is None:
             return f"{state.label}: {state.error or 'not connected.'} {SIGN_IN_HINT}"
         kind = "Production · read-only" if state.production else "Read-only"

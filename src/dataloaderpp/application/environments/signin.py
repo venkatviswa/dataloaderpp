@@ -33,17 +33,22 @@ from dataloaderpp.core.bindings import (
     BindingRepository,
     BrowserPrompt,
     Confirm,
+    DuplicateOrgBindingError,
     EnvironmentBinding,
     EnvironmentNotBoundError,
     OrgIdentity,
     OrgSession,
+    OrgTypeMismatchError,
     PkceOpener,
     PkceSession,
+    RebindNotNeededError,
     SessionOpener,
     SignInMethodNotBuiltError,
+    VerificationCheck,
     VerifiedType,
     check_identity,
     new_binding_id,
+    verification_checks,
 )
 from dataloaderpp.core.connections import (
     ConnectionProfile,
@@ -75,6 +80,12 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _auth_method(profile: ConnectionProfile) -> AuthMethod:
+    if profile.method is SignInMethod.PKCE:
+        return AuthMethod.ECA_PKCE
+    return AuthMethod.SF_CLI_DELEGATED
+
+
 class NoConnectionProfileError(DataLoaderError):
     """`dlpp verify` named an environment with no single active profile to use."""
 
@@ -103,6 +114,21 @@ class ConnectedSession:
     identity: OrgIdentity
     binding: EnvironmentBinding
     outcome: SignInOutcome
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionTest:
+    """What Test connection found (CON-04, mockup 04): the checks, and whether the org
+    changed since the leaf was bound (a sandbox refresh needs a rebind, ENV-12)."""
+
+    profile_id: str
+    environment_id: str
+    org_id: str
+    verified_type: VerifiedType
+    api_version: str
+    checks: tuple[VerificationCheck, ...]
+    passed: bool
+    rebind_needed: bool
 
 
 class SignInService:
@@ -154,9 +180,7 @@ class SignInService:
     def _first_binding(
         self, leaf: Environment, profile: ConnectionProfile, found: OrgIdentity
     ) -> EnvironmentBinding:
-        auth = AuthMethod.SF_CLI_DELEGATED
-        if profile.method is SignInMethod.PKCE:
-            auth = AuthMethod.ECA_PKCE
+        auth = _auth_method(profile)
         binding = EnvironmentBinding(
             id=new_binding_id(),
             environment_id=leaf.id,
@@ -412,6 +436,138 @@ class SignInService:
             profile_name=profile.display_name,
         )
 
+    def inspect(self, profile_id: str) -> ConnectionTest:
+        """Test connection: sign in with a saved profile and compare the org, type, user
+        and API version with the leaf, without raising on a mismatch (CON-04).
+
+        Nothing is written, except a rotated refresh token once every check passes.
+        """
+        profile = self._connections.get_profile(profile_id)
+        self._preflight(profile)
+        leaf, _, _ = self._connections.active_leaf(profile.environment_id)
+        binding = self._bindings.latest_binding(leaf.id)
+        session, saved = self._open(profile)
+        found = session.identity()
+        checks = verification_checks(
+            leaf, found, binding=binding, profile_user_id=profile.verified_user_id
+        )
+        passed = binding is not None and all(c.result.value != "mismatch" for c in checks)
+        if passed:
+            self._keep_rotated(profile, session, saved)
+        rebind = binding is not None and binding.org_id != found.org_id
+        self._log("tested", environment_id=leaf.id, profile_id=profile.id, passed=passed)
+        return ConnectionTest(
+            profile_id=profile.id,
+            environment_id=leaf.id,
+            org_id=found.org_id,
+            verified_type=found.verified_type,
+            api_version=found.api_version,
+            checks=checks,
+            passed=passed,
+            rebind_needed=rebind,
+        )
+
+    def rebind(self, profile_id: str, *, confirm: Confirm) -> SignInOutcome:
+        """Bind the leaf to the org its sandbox now reports, after a refresh (ENV-12).
+
+        Refuses an org of the wrong type, the org it is already bound to, and an org bound
+        to another leaf. The new org must be confirmed. A new binding version is added and
+        the old one kept; the pinned API version stays. A refresh gives users new IDs, so
+        the profile's verified user becomes the one this sign-in reached. Saved plans stay
+        blocked: their hash binds the old binding.
+        """
+        profile = self._connections.get_profile(profile_id)
+        self._preflight(profile)
+        leaf, _, _ = self._connections.active_leaf(profile.environment_id)
+        old = self._bindings.latest_binding(leaf.id)
+        if old is None:
+            msg = (
+                "This environment is not bound to an org yet, so there is nothing to rebind. "
+                "Connect it instead."
+            )
+            raise EnvironmentNotBoundError(msg)
+        session, saved = self._open(profile)
+        found = session.identity()
+        if found.verified_type.value != leaf.expected_type.value:
+            raise OrgTypeMismatchError(leaf.expected_type, found.verified_type)
+        if found.org_id == old.org_id:
+            raise RebindNotNeededError
+        others = [e for e in self._bindings.leaves_bound_to(found.org_id) if e != leaf.id]
+        if others:
+            raise DuplicateOrgBindingError(others)
+        self._confirmed(found, confirm)
+        self._keep_rotated(profile, session, saved)
+        self._profiles.update_profile(
+            profile.model_copy(update={"verified_user_id": found.user_id})
+        )
+        binding = EnvironmentBinding(
+            id=new_binding_id(),
+            environment_id=leaf.id,
+            profile_id=profile.id,
+            version=old.version + 1,
+            org_id=found.org_id,
+            verified_type=found.verified_type,
+            auth_method=_auth_method(profile),
+            api_version=old.api_version,
+            instance_url=found.instance_url,
+            verified_at=self._now(),
+        )
+        self._bindings.add_binding(binding)
+        self._log(
+            "rebound",
+            environment_id=leaf.id,
+            profile_id=profile.id,
+            binding_id=binding.id,
+            version=binding.version,
+        )
+        return SignInOutcome(
+            profile_id=profile.id,
+            environment_id=leaf.id,
+            org_id=found.org_id,
+            verified_type=found.verified_type,
+            new_binding=True,
+            binding_version=binding.version,
+            method=profile.method,
+            profile_name=profile.display_name,
+        )
+
+    def _revoke_saved(self, profile: ConnectionProfile) -> None:
+        """Revoke a browser sign-in's saved refresh token at Salesforce, best effort, so a
+        disconnect doesn't leave it valid there (backlog item from INT-022)."""
+        if profile.method is not SignInMethod.PKCE or profile.secret_ref is None:
+            return
+        if self._pkce is None:
+            return
+        try:
+            token = self._connections.read_secret(profile.id)
+        except DataLoaderError:
+            return
+        self._pkce.revoke(profile.login_url, token)
+        self._log("refresh_revoked", environment_id=profile.environment_id)
+
+    def disconnect(self, profile_id: str) -> ConnectionProfile:
+        """Revoke a browser sign-in at Salesforce (best effort), then delete it from the
+        keyring (ENV-10: only by this explicit action). The profile stays."""
+        profile = self._connections.get_profile(profile_id)
+        if profile.active:
+            self._revoke_saved(profile)
+        return self._connections.disconnect(profile_id)
+
+    def archive_profile(self, profile_id: str) -> ConnectionProfile:
+        """``disconnect``, then archive the profile row (ENV-10 keeps it)."""
+        profile = self._connections.get_profile(profile_id)
+        if profile.active:
+            self._revoke_saved(profile)
+        return self._connections.archive_profile(profile_id)
+
+    def profiles(self, environment_id: str) -> list[ConnectionProfile]:
+        """The leaf's active connection profiles (ENV-07)."""
+        return self._connections.list_profiles(environment_id)
+
+    def binding(self, environment_id: str) -> EnvironmentBinding | None:
+        """The leaf's current binding, if it has one."""
+        return self._bindings.latest_binding(environment_id)
+
     def connect(self, profile_id: str) -> ConnectedSession:
         """Open a session for reads, checked as ``verify`` checks it, and hand it over.
 
@@ -451,6 +607,7 @@ __all__ = [
     "DEFAULT_PKCE_NAME",
     "DEFAULT_SF_CLI_NAME",
     "ConnectedSession",
+    "ConnectionTest",
     "EnvironmentNotBoundError",
     "NoConnectionProfileError",
     "SignInOutcome",
