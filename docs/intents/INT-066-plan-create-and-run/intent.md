@@ -4,7 +4,7 @@
 - **SPEC IDs:** CLI-05, CLI-07, AC-32, §9.3, §11.2, LDS-05, QL-03; with INT-070 folded in: AC-06, AC-07, AC-11, AC-24
 - **ADRs touched:** none
 - **Size:** about two days part-time; kept as one intent at Venkat's ask ("Start sending rows now", Dec 15)
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** no new drawing; the Quick Load page's Run button already exists (INT-044 part 2)
 

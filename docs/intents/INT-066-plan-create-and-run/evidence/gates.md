@@ -6,7 +6,7 @@ The first gate run failed one safety test: `tests/security/test_state_has_no_val
 
 Scope check: 34 files changed, 0 out of scope. Secret scan from 44a6bb4: 0 findings.
 
-GitHub Actions: not run yet (each push needs Venkat's yes). Listed on docs/delivery/ci-owed.md. The run lock uses `msvcrt` on Windows and `fcntl` on macOS and Linux, so the Windows and macOS runs matter for `tests/unit/test_run_lock.py`.
+GitHub Actions: Gate run 49642813667 on ac8dbea (pushed on Venkat's "Sure", Dec 15) green on all five jobs: full gate on Linux, Windows and macOS, headless CLI on Linux and Windows. The run lock uses `msvcrt` on Windows and `fcntl` on macOS and Linux, so the Windows and macOS runs matter for `tests/unit/test_run_lock.py`.
 
 No new library. No Salesforce call: fake Collections and Bulk sinks only.
 
