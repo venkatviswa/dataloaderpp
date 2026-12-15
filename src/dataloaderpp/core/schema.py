@@ -11,11 +11,13 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+from datetime import datetime
 from functools import total_ordering
-from typing import Annotated, ClassVar, Final, Protocol, Self
+from typing import Annotated, ClassVar, Final, Protocol, Self, runtime_checkable
 
 from pydantic import AfterValidator, Field, StringConstraints
 
+from dataloaderpp.core.bindings import UserId
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import _Contract
 from dataloaderpp.core.registry import EnvironmentId
@@ -277,6 +279,13 @@ class SchemaKey(_Contract):
     environment_id: EnvironmentId
     org_id: OrgId
     api_version: VersionText
+    #: The signed-in user the cache was filled for (INT-032). When set, the service clears
+    #: the environment's cache if the org, the user or the API version has changed.
+    user_id: UserId | None = None
+
+    def identity(self) -> str:
+        """The stamp text kept beside the cache: IDs and the version only, no secret."""
+        return f"{self.org_id}:{self.user_id}:{self.api_version}"
 
 
 class SchemaWarning(_Contract):
@@ -413,12 +422,33 @@ class SchemaCache(Protocol):
     def clear(self, key: SchemaKey) -> int: ...
 
 
+@runtime_checkable
+class ConditionalSchemaSource(Protocol):
+    """A source that can ask "changed since?" and get None for "not modified" (INT-032)."""
+
+    def object_describe_since(self, object_name: str, since: datetime) -> ObjectDescribe | None: ...
+
+
+@runtime_checkable
+class TimedSchemaCache(Protocol):
+    """A cache that knows when each entry was last checked and whose identity it holds."""
+
+    def checked_at(self, key: SchemaKey, entry: str) -> datetime | None: ...
+
+    def touch(self, key: SchemaKey, entry: str, when: datetime) -> None: ...
+
+    def stamp(self, environment_id: str) -> str | None: ...
+
+    def restamp(self, environment_id: str, text: str) -> int: ...
+
+
 __all__ = [
     "KNOWN_FIELD_TYPES",
     "MAX_VALID_FOR_LENGTH",
     "MIN_API_VERSION",
     "ApiVersion",
     "ChildRelationship",
+    "ConditionalSchemaSource",
     "FieldInfo",
     "FieldNotDependentError",
     "GlobalDescribe",
@@ -439,6 +469,7 @@ __all__ = [
     "SchemaResponseInvalidError",
     "SchemaSource",
     "SchemaWarning",
+    "TimedSchemaCache",
     "UnsupportedApiVersionError",
     "choose_api_version",
     "decode_valid_for",

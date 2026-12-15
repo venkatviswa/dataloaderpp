@@ -4,17 +4,27 @@ Cache entries are ``global``, ``object/{name}`` and ``picklists/{name}/{record t
 with the object name in lower case. What comes back from the cache is validated again;
 a damaged entry, or one for another object, is fetched afresh. Log lines carry counts and
 the API version only: object and field names and picklist values can name a client.
+
+INT-032 adds freshness. ``age`` says how long ago an entry was last checked, ``pull``
+revalidates cached objects with one "changed since?" request each, ``refresh`` fetches in
+full. When the key names the signed-in user, a change of org, user or API version clears the
+environment's cache before anything is read from it.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Final
 
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.schema import (
     MIN_API_VERSION,
     ApiVersion,
+    ConditionalSchemaSource,
     GlobalDescribe,
     ObjectDescribe,
     RecordTypeNotFoundError,
@@ -23,6 +33,7 @@ from dataloaderpp.core.schema import (
     SchemaKey,
     SchemaSource,
     SchemaWarning,
+    TimedSchemaCache,
     UnsupportedApiVersionError,
     dependent_values,
     unknown_metadata,
@@ -30,6 +41,33 @@ from dataloaderpp.core.schema import (
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.schema")
 GLOBAL_ENTRY: Final = "global"
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _object_entry(object_name: str) -> str:
+    return f"object/{object_name.lower()}"
+
+
+class PullOutcome(StrEnum):
+    """What ``pull`` did for one object."""
+
+    FETCHED = "fetched"  # fetched in full: not cached, changed, or a refresh was asked for
+    UNCHANGED = "unchanged"  # Salesforce said "not modified"; the cached copy is current
+    CACHED = "cached"  # the source can't revalidate; the cached copy was used as it is
+
+
+@dataclass(frozen=True, slots=True)
+class PulledObject:
+    name: str
+    outcome: PullOutcome
+    describe: ObjectDescribe
+
+    @property
+    def fields(self) -> int:
+        return len(self.describe.fields)
 
 
 class SchemaService:
@@ -40,6 +78,7 @@ class SchemaService:
         key: SchemaKey,
         *,
         logger: logging.Logger | None = None,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         if ApiVersion(key.api_version) < ApiVersion(MIN_API_VERSION):
             raise UnsupportedApiVersionError(
@@ -50,6 +89,18 @@ class SchemaService:
         self._cache = cache
         self._key = key
         self._logger = logger if logger is not None else _LOGGER
+        self._clock = clock
+        self._check_identity()
+
+    def _check_identity(self) -> None:
+        cache = self._cache
+        if self._key.user_id is None or not isinstance(cache, TimedSchemaCache):
+            return
+        text = self._key.identity()
+        if cache.stamp(self._key.environment_id) == text:
+            return
+        removed = cache.restamp(self._key.environment_id, text)
+        self._log("cache_identity_changed", entries=removed)
 
     def _log(self, event: str, **fields: object) -> None:
         log_event(
@@ -86,11 +137,15 @@ class SchemaService:
         self._log("objects", cached=hit, objects=len(result.objects))
         return result
 
-    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
-        entry = f"object/{object_name.lower()}"
-        result = None if refresh else self._cached(entry, ObjectDescribe)
+    def _cached_object(self, object_name: str) -> ObjectDescribe | None:
+        result = self._cached(_object_entry(object_name), ObjectDescribe)
         if result is not None and result.name.lower() != object_name.lower():
-            result = None
+            return None
+        return result
+
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
+        entry = _object_entry(object_name)
+        result = None if refresh else self._cached_object(object_name)
         hit = result is not None
         if result is None:
             result = self._source.object_describe(object_name)
@@ -103,6 +158,49 @@ class SchemaService:
             warnings=len(unknown_metadata(result)),
         )
         return result
+
+    def age(self, object_name: str) -> timedelta | None:
+        """How long ago the cached describe was last checked; None if unknown or not cached."""
+        cache = self._cache
+        if not isinstance(cache, TimedSchemaCache):
+            return None
+        checked = cache.checked_at(self._key, _object_entry(object_name))
+        if checked is None:
+            return None
+        return max(self._clock() - checked, timedelta(0))
+
+    def refresh(self, object_names: Iterable[str]) -> list[ObjectDescribe]:
+        """Fetch each object in full and replace its cached copy, in the order given."""
+        return [self.describe(name, refresh=True) for name in object_names]
+
+    def pull(self, object_names: Iterable[str], *, refresh: bool = False) -> list[PulledObject]:
+        """Bring each object's cached describe up to date, as cheaply as the source allows."""
+        return [self._pull_one(name, refresh=refresh) for name in object_names]
+
+    def _pull_one(self, object_name: str, *, refresh: bool) -> PulledObject:
+        cached = None if refresh else self._cached_object(object_name)
+        if cached is None:
+            found = self.describe(object_name, refresh=True)
+            return PulledObject(found.name, PullOutcome.FETCHED, found)
+        source, cache = self._source, self._cache
+        if not isinstance(source, ConditionalSchemaSource) or not isinstance(
+            cache, TimedSchemaCache
+        ):
+            self._log("pull", outcome=PullOutcome.CACHED.value)
+            return PulledObject(cached.name, PullOutcome.CACHED, cached)
+        entry = _object_entry(object_name)
+        since = cache.checked_at(self._key, entry)
+        if since is None:
+            found = self.describe(object_name, refresh=True)
+            return PulledObject(found.name, PullOutcome.FETCHED, found)
+        changed = source.object_describe_since(object_name, since)
+        if changed is None:
+            cache.touch(self._key, entry, self._clock())
+            self._log("pull", outcome=PullOutcome.UNCHANGED.value)
+            return PulledObject(cached.name, PullOutcome.UNCHANGED, cached)
+        self._store(entry, changed)
+        self._log("pull", outcome=PullOutcome.FETCHED.value, fields=len(changed.fields))
+        return PulledObject(changed.name, PullOutcome.FETCHED, changed)
 
     def picklists(
         self, object_name: str, record_type_id: str, *, refresh: bool = False

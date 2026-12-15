@@ -176,3 +176,93 @@ def test_guessed_delimiter_and_parquet_import_agree(
     assert cli_csv["table_sha256"] == csv_import.table.sha256
     assert cli_parquet["table_sha256"] == parquet_import.table.sha256
     assert cli_parquet["columns"] == list(parquet_import.columns)
+
+
+# INT-032: AC-32 (read). Every CLI-04 command gives what its service gives.
+
+
+def test_connected_reads_agree_with_the_services(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataloaderpp.application.advisor import AdvisorService
+    from dataloaderpp.bootstrap import connected_reads, registry_service, signin_service
+    from dataloaderpp.core.advisor import parse_scenario
+    from dataloaderpp.core.load_settings import LoadSettings
+    from dataloaderpp.core.mapping import parse_mapping
+    from dataloaderpp.engines.mapping import check_mapping
+    from tests.unit._reads_fakes import FIXTURES as SHARED
+    from tests.unit._reads_fakes import SOURCE_ORG, ReadOpener
+
+    opener = ReadOpener()
+    monkeypatch.setattr(
+        "dataloaderpp.bootstrap.default_session_opener", lambda environ, redactor: opener
+    )
+    env = {"DLPP_DATA_DIR": str(tmp_path / "data")}
+    for step in (
+        ["client", "create", "Acme"],
+        ["env", "create", "Acme", "Core", "UAT", "--type", "sandbox"],
+        ["login", "Acme", "Core", "UAT", "--method", "sf-cli", "--alias", "source-dev",
+         "--confirm-org", SOURCE_ORG],
+        ["workspace", "create", "Q4", "--client", "Acme"],
+    ):  # fmt: skip
+        assert main(step, environ=env) == 0
+    capsys.readouterr()
+    uat = ["Acme", "Core", "UAT"]
+    leaf = _cli(env, capsys, "env", "show", *uat)["environment"]["id"]
+
+    with registry_service(env) as registry:
+        client = registry.list_clients()[0]
+        families = registry.list_families(client.id)
+        listed = registry.list_environments(families[0].id)
+    cli_list = _cli(env, capsys, "env", "list", "Acme")
+    assert [e["id"] for f in cli_list["families"] for e in f["environments"]] == [
+        e.id for e in listed
+    ]
+
+    with signin_service(env) as signin:
+        verified = signin.verify(signin.profile_for(leaf), confirm=lambda found: False)
+    cli_verify = _cli(env, capsys, "verify", *uat)
+    assert (cli_verify["org_id"], cli_verify["binding_version"]) == (
+        verified.org_id,
+        verified.binding_version,
+    )
+
+    source = tmp_path / "accounts.csv"
+    source.write_text("Company,Legacy Key,Revenue,Internal Notes\nAcme One,K1,10,x\n", "utf-8")
+    table = _cli(env, capsys, "import", str(source), "--workspace", "Q4", "--client", "Acme")
+    mapping_file = SHARED / "mapping" / "account-insert.json"
+    with connected_reads(env, leaf) as reads:
+        describe = reads.schema.describe("Account")
+        expected = check_mapping(
+            parse_mapping(mapping_file.read_bytes()),
+            describe,
+            ["Company", "Legacy Key", "Revenue", "Internal Notes"],
+        )
+        assessment = reads.routing.assess(500, "Account", LoadSettings())
+    cli_pull = _cli(env, capsys, "schema", "pull", *uat, "--object", "Account")
+    assert cli_pull["objects"][0]["fields"] == len(describe.fields)
+    code = main(
+        ["--json", "mapping", "check", str(mapping_file), *uat, "--workspace", "Q4",
+         "--client", "Acme", "--table", table["table_id"]],
+        environ=env,
+    )  # fmt: skip
+    cli_check = json.loads(capsys.readouterr().out)["result"]
+    assert code in (0, 1)
+    assert cli_check["readiness"] == expected.readiness.value
+    assert cli_check["mapped_columns"] == expected.mapped
+    assert len(cli_check["findings"]) == len(expected.findings)
+    cli_budget = _cli(
+        env, capsys, "budget", "estimate", *uat, "--object", "Account", "--records", "500"
+    )
+    assert cli_budget["adapter"] == assessment.route.adapter.value
+    assert cli_budget["api_requests"] == assessment.estimate.api_requests
+    assert cli_budget["budget"]["state"] == assessment.budget.state.value
+
+    scenario_file = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "advisor" / "accounts-contacts.json"
+    )
+    advice = AdvisorService().advise(parse_scenario(scenario_file.read_bytes()))
+    code = main(["--json", "advise", str(scenario_file)], environ=env)
+    cli_advice = json.loads(capsys.readouterr().out)["result"]
+    assert code == (1 if advice.blocked else 0)
+    assert cli_advice["advice"]["lines"] == advice.model_dump(mode="json")["lines"]

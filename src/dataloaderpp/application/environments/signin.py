@@ -28,7 +28,9 @@ from dataloaderpp.core.bindings import (
     BindingRepository,
     Confirm,
     EnvironmentBinding,
+    EnvironmentNotBoundError,
     OrgIdentity,
+    OrgSession,
     SessionOpener,
     SignInMethodNotBuiltError,
     VerifiedType,
@@ -76,6 +78,16 @@ class SignInOutcome:
     verified_type: VerifiedType
     new_binding: bool
     binding_version: int
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedSession:
+    """A live session whose org and user were checked against the leaf's binding (INT-032)."""
+
+    session: OrgSession
+    identity: OrgIdentity
+    binding: EnvironmentBinding
+    outcome: SignInOutcome
 
 
 class SignInService:
@@ -256,9 +268,47 @@ class SignInService:
             binding_version=binding.version,
         )
 
+    def connect(self, profile_id: str) -> ConnectedSession:
+        """Open a session for reads, checked as ``verify`` checks it, and hand it over.
+
+        Reads never bind: an environment with no binding yet is refused before any session
+        opens, so a read can't be the first sign-in to an org. Nothing is written.
+        """
+        profile = self._connections.get_profile(profile_id)
+        if not profile.active:
+            msg = "This connection profile is archived. Sign in with dlpp login first."
+            raise NoConnectionProfileError(msg)
+        if profile.method is not SignInMethod.SF_CLI or profile.sf_target is None:
+            msg = "Browser sign-in arrives in a later version; use an sf CLI profile instead."
+            raise SignInMethodNotBuiltError(msg)
+        leaf, _, _ = self._connections.active_leaf(profile.environment_id)
+        if self._bindings.latest_binding(leaf.id) is None:
+            msg = (
+                "This environment is not bound to an org yet. Sign in with dlpp login and "
+                "confirm the org first."
+            )
+            raise EnvironmentNotBoundError(msg)
+        session = self._opener.open_sf_cli(profile.sf_target)
+        found = session.identity()
+        binding = self._check(leaf, found, profile)
+        if binding is None:  # pragma: no cover - checked above; kept for the type checker
+            raise EnvironmentNotBoundError("This environment is not bound to an org yet.")
+        self._log("connected", environment_id=leaf.id, profile_id=profile.id)
+        outcome = SignInOutcome(
+            profile_id=profile.id,
+            environment_id=leaf.id,
+            org_id=found.org_id,
+            verified_type=found.verified_type,
+            new_binding=False,
+            binding_version=binding.version,
+        )
+        return ConnectedSession(session=session, identity=found, binding=binding, outcome=outcome)
+
 
 __all__ = [
     "DEFAULT_SF_CLI_NAME",
+    "ConnectedSession",
+    "EnvironmentNotBoundError",
     "NoConnectionProfileError",
     "SignInOutcome",
     "SignInService",

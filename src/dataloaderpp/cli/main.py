@@ -22,6 +22,7 @@ import typer
 from dataloaderpp.bootstrap import build_cli_services
 from dataloaderpp.cli.commands import (
     advise,
+    budget,
     clients,
     diffs,
     environments,
@@ -32,10 +33,12 @@ from dataloaderpp.cli.commands import (
     plans,
     profiles,
     recipes,
+    schema,
     sheets,
     signin,
     validate,
     workspaces,
+    xref,
 )
 from dataloaderpp.cli.exit_codes import ExitCode, exit_code_for
 from dataloaderpp.cli.output import CliState, write_error, write_result
@@ -119,6 +122,9 @@ def build_app() -> typer.Typer:
     app.add_typer(jobs.app, name="job")
     app.command("login")(signin.login)
     app.command("verify")(signin.verify)
+    app.add_typer(schema.app, name="schema")
+    app.add_typer(xref.app, name="xref")
+    app.add_typer(budget.app, name="budget")
     return app
 
 

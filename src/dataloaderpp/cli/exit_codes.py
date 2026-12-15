@@ -178,6 +178,16 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "salesforce_auth_failed": ExitCode.REFUSED,
     "salesforce_unreachable": ExitCode.REFUSED,
     "api_version_unsupported": ExitCode.REFUSED,
+    # INT-032: connected reads. Metadata that can't be read refuses; nothing was changed.
+    "schema_name_invalid": ExitCode.REFUSED,
+    "schema_object_not_found": ExitCode.REFUSED,
+    "schema_access_denied": ExitCode.REFUSED,
+    "schema_fetch_failed": ExitCode.REFUSED,
+    "schema_response_invalid": ExitCode.REFUSED,
+    "record_type_not_found": ExitCode.REFUSED,
+    "field_not_dependent": ExitCode.REFUSED,
+    "environment_not_bound": ExitCode.REFUSED,
+    "xref_out_exists": ExitCode.REFUSED,
 }
 
 

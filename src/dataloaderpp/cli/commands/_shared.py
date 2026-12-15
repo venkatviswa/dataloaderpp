@@ -17,13 +17,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Final
 
+import polars as pl
 import typer
 
 from dataloaderpp.application.environments import RegistryService
+from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import (
+    ConnectedReads,
     LoadServices,
     OfflineServices,
+    connected_reads,
     load_services,
     offline_services,
     registry_service,
@@ -38,7 +42,8 @@ from dataloaderpp.core.registry import (
     RegistryNotFoundError,
     name_key,
 )
-from dataloaderpp.core.workspace import Workspace, WorkspaceNotFoundError
+from dataloaderpp.core.transforms import is_reserved_name
+from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace, WorkspaceNotFoundError
 
 _CLIENT_PREFIX: Final = "client_"
 _FAMILY_PREFIX: Final = "family_"
@@ -170,6 +175,35 @@ def loader(
         client_id = scope_of(services.registry, client_ref, unassigned)
         workspace = find_workspace(services.workspaces, workspace_ref, client_id)
         yield services, workspace, client_id
+
+
+@contextmanager
+def connected(ctx: typer.Context, environment: Environment) -> Iterator[ConnectedReads]:
+    """Read services over a verified session to ``environment`` (INT-032). The org and
+    user are checked against its binding before anything is read."""
+    state = state_of(ctx)
+    with connected_reads(state.environ, environment.id, redactor=state.redactor) as reads:
+        yield reads
+
+
+def table_file(
+    services: OfflineServices, workspace: Workspace, table_ref: str, client_id: str | None
+) -> Path | None:
+    """The read-only Parquet file of a workspace table, or None when the artifact is not a
+    table. An unknown artifact refuses."""
+    for artifact in services.workspaces.list_artifacts(workspace.id, active_client=client_id):
+        if artifact.id == table_ref:
+            if not is_table(artifact.step_version):
+                return None
+            return services.workspaces.artifact_path(
+                workspace.id, artifact.id, active_client=client_id
+            )
+    raise ArtifactNotFoundError
+
+
+def data_columns(table: Path) -> list[str]:
+    """A table's column names in order, without DataLoader++'s own columns."""
+    return [name for name in pl.read_parquet_schema(table) if not is_reserved_name(name)]
 
 
 def read_limited(path: Path, limit: int) -> bytes:

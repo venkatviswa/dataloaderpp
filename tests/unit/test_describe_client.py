@@ -1,5 +1,7 @@
 """INT-024: the describe client builds safe paths and maps HTTP failures (GET only)."""
 
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -118,3 +120,59 @@ def test_client_only_gets() -> None:
     http = RecordingHttp({"/services/data/v62.0/sobjects/": _fixture("global.json")})
     DescribeClient(http, "62.0").global_describe()
     assert all(path.startswith("/services/data/v62.0/") for path in http.paths)
+
+
+# INT-032: conditional describe.
+
+
+class SendingHttp(RecordingHttp):
+    def __init__(self, reply: HttpReply) -> None:
+        super().__init__()
+        self.reply = reply
+        self.sent: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+
+    def send(
+        self, method: str, path: str, body: bytes, *, headers: Sequence[tuple[str, str]]
+    ) -> HttpReply:
+        assert body == b""
+        self.sent.append((method, path, tuple(headers)))
+        return self.reply
+
+
+SINCE = datetime(2026, 12, 3, 8, 5, 9, tzinfo=UTC)
+
+
+def test_conditional_describe_sends_if_modified_since() -> None:
+    http = SendingHttp(HttpReply(304, b""))
+    assert DescribeClient(http, "62.0").object_describe_since("Account", SINCE) is None
+    assert http.sent == [
+        (
+            "GET",
+            "/services/data/v62.0/sobjects/Account/describe/",
+            (("If-Modified-Since", "Thu, 03 Dec 2026 08:05:09 GMT"),),
+        )
+    ]
+    assert http.paths == []
+
+
+def test_conditional_describe_returns_a_changed_object() -> None:
+    http = SendingHttp(_fixture("account.json"))
+    found = DescribeClient(http, "62.0").object_describe_since("Account", SINCE)
+    assert found is not None
+    assert found.name == "Account"
+
+
+def test_conditional_describe_maps_failures() -> None:
+    with pytest.raises(SchemaAccessDeniedError):
+        DescribeClient(SendingHttp(HttpReply(403, b"")), "62.0").object_describe_since(
+            "Account", SINCE
+        )
+
+
+def test_conditional_describe_without_send_fetches_in_full() -> None:
+    http = RecordingHttp(
+        {"/services/data/v62.0/sobjects/Account/describe/": _fixture("account.json")}
+    )
+    found = DescribeClient(http, "62.0").object_describe_since("Account", SINCE)
+    assert found is not None
+    assert http.paths == ["/services/data/v62.0/sobjects/Account/describe/"]

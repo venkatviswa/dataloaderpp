@@ -473,6 +473,15 @@ class XrefTableError(DataLoaderError):
         )
 
 
+class XrefOutExistsError(DataLoaderError):
+    """`dlpp xref build --out` names a folder that is already there (INT-032)."""
+
+    code: ClassVar[str] = "xref_out_exists"
+
+    def __init__(self) -> None:
+        super().__init__("The output folder already exists; nothing was written.")
+
+
 class XrefOverridesTooLargeError(DataLoaderError):
     code: ClassVar[str] = "xref_overrides_too_large"
 
@@ -555,6 +564,7 @@ __all__ = [
     "XrefEntry",
     "XrefKind",
     "XrefNameInvalidError",
+    "XrefOutExistsError",
     "XrefOverride",
     "XrefOverrideInvalidError",
     "XrefOverrides",

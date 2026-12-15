@@ -89,3 +89,20 @@ def test_unmapped_error_code_is_internal() -> None:
         code = "not_in_the_table"
 
     assert exit_code_for(NewError("x")) is ExitCode.INTERNAL
+
+
+def test_schema_errors_have_exit_codes() -> None:
+    """INT-032: the read commands meet these errors; none falls through to 4."""
+    from dataloaderpp.application.environments import EnvironmentNotBoundError
+    from dataloaderpp.core import schema
+
+    classes = [
+        cls
+        for _, cls in inspect.getmembers(schema, inspect.isclass)
+        if issubclass(cls, DataLoaderError) and cls is not DataLoaderError
+    ]
+    assert len(classes) >= 7
+    missing = [cls.__name__ for cls in classes if cls.code not in EXIT_FOR_ERROR]
+    assert missing == []
+    assert EXIT_FOR_ERROR["schema_object_not_found"] is ExitCode.REFUSED
+    assert EXIT_FOR_ERROR[EnvironmentNotBoundError.code] is ExitCode.REFUSED

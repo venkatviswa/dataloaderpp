@@ -66,16 +66,22 @@ def emit_result(ctx: typer.Context, result: Mapping[str, object], *, text: str) 
 
 
 def emit_findings(
-    ctx: typer.Context, result: Mapping[str, object], *, text: str, message: str
+    ctx: typer.Context,
+    result: Mapping[str, object],
+    *,
+    text: str,
+    message: str,
+    exit_code: int = 1,
+    error: str = "findings",
 ) -> None:
-    """Print a result that found problems (exit 1): with ``--json`` one document with
-    ``ok`` false, ``error`` ``findings``, the message and the result; otherwise the text on
-    stdout."""
+    """Print a result that found problems (exit 1, or 10 when they block): with ``--json``
+    one document with ``ok`` false, the error, the message and the result; otherwise the
+    text on stdout."""
     if _state(ctx).json_output:
         doc = {
             "ok": False,
-            "exit_code": 1,
-            "error": "findings",
+            "exit_code": exit_code,
+            "error": error,
             "message": message,
             "result": dict(result),
         }

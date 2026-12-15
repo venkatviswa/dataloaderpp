@@ -22,14 +22,27 @@ from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
+from dataloaderpp.application.routing import RoutingService
+from dataloaderpp.application.schema import SchemaService
 from dataloaderpp.application.transforms import TransformService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
-from dataloaderpp.core.bindings import SessionOpener
+from dataloaderpp.connectors.salesforce.limits import LimitsClient
+from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
+from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
+from dataloaderpp.core.bindings import (
+    EnvironmentBinding,
+    OrgIdentity,
+    SessionOpener,
+    SignInMethodNotBuiltError,
+)
 from dataloaderpp.core.redaction import Redactor
-from dataloaderpp.infrastructure.locations import data_dir
+from dataloaderpp.core.schema import SchemaKey
+from dataloaderpp.core.xref import ReferenceReader
+from dataloaderpp.infrastructure.locations import data_dir, schema_cache_dir
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
+from dataloaderpp.infrastructure.schema_cache import FileSchemaCache
 from dataloaderpp.infrastructure.secrets import OsKeyringStore
 from dataloaderpp.infrastructure.system_memory import OsResourceProbe
 from dataloaderpp.infrastructure.tls import trusted_ssl_context
@@ -238,3 +251,61 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
             jobs=jobs,
             reconciler=ReconcileService(jobs, plans, workspaces, files),
         )
+
+
+def reference_reader(http: HttpGet, api_version: str) -> ReferenceReader:
+    """The read-only SOQL reader for translation tables (INT-030). Looked up by name when
+    called, so tests can replace it."""
+    return SoqlReferenceReader(http, api_version)
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedReads:
+    """Read-only services over one verified session (INT-032, CON-04). Nothing here writes
+    to the org."""
+
+    schema: SchemaService
+    routing: RoutingService
+    references: ReferenceReader
+    identity: OrgIdentity
+    binding: EnvironmentBinding
+
+
+@contextmanager
+def connected_reads(
+    environ: Mapping[str, str] | None,
+    environment_id: str,
+    *,
+    redactor: Redactor | None = None,
+) -> Iterator[ConnectedReads]:
+    """Sign in with the environment's one profile, check the org and user against its
+    binding, then yield the read services at the binding's API version. A mismatch raises
+    before any request is made; an unbound environment is refused."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        connections = ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
+        signin = SignInService(
+            store, store, store, connections, default_session_opener(env, redactor)
+        )
+        connected = signin.connect(signin.profile_for(environment_id))
+    http = getattr(connected.session, "http", None)
+    if http is None:
+        msg = "This sign-in can't make Salesforce requests yet."
+        raise SignInMethodNotBuiltError(msg)
+    identity, binding = connected.identity, connected.binding
+    version = binding.api_version
+    key = SchemaKey(
+        environment_id=binding.environment_id,
+        org_id=identity.org_id,
+        api_version=version,
+        user_id=identity.user_id,
+    )
+    yield ConnectedReads(
+        schema=SchemaService(
+            DescribeClient(http, version), FileSchemaCache(schema_cache_dir(env)), key
+        ),
+        routing=RoutingService(LimitsClient(http, version)),
+        references=reference_reader(http, version),
+        identity=identity,
+        binding=binding,
+    )

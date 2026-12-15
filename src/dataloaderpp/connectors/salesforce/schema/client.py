@@ -8,8 +8,10 @@ typed errors that never quote the response body.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import format_datetime
 from typing import Final, Protocol
 
 from dataloaderpp.connectors.salesforce.schema.parse import (
@@ -57,6 +59,14 @@ class HttpGet(Protocol):
     def get(self, path: str) -> HttpReply: ...
 
 
+class HttpSend(Protocol):
+    """Send a request with headers; the sign-in sessions' transports have this (INT-032)."""
+
+    def send(
+        self, method: str, path: str, body: bytes, *, headers: Sequence[tuple[str, str]]
+    ) -> HttpReply: ...
+
+
 class DescribeClient:
     """``SchemaSource`` over REST describe and the UI API for one API version."""
 
@@ -77,6 +87,23 @@ class DescribeClient:
         name = _checked_name(object_name)
         return parse_object_describe(self._get(f"{self._base}/sobjects/{name}/describe/"))
 
+    def object_describe_since(self, object_name: str, since: datetime) -> ObjectDescribe | None:
+        """Describe again only if changed since ``since``; None means "not modified".
+
+        Uses ``If-Modified-Since`` when the transport can send headers, and a full describe
+        when it cannot.
+        """
+        name = _checked_name(object_name)
+        path = f"{self._base}/sobjects/{name}/describe/"
+        sender = getattr(self._http, "send", None)
+        if sender is None:
+            return parse_object_describe(self._get(path))
+        stamp = format_datetime(since.astimezone(UTC), usegmt=True)
+        reply = sender("GET", path, b"", headers=[("If-Modified-Since", stamp)])
+        if reply.status == 304:
+            return None
+        return parse_object_describe(_body(reply))
+
     def record_type_picklists(self, object_name: str, record_type_id: str) -> RecordTypePicklists:
         name = _checked_name(object_name)
         if not isinstance(record_type_id, str) or not _RECORD_TYPE_ID.fullmatch(record_type_id):
@@ -85,18 +112,19 @@ class DescribeClient:
         return parse_picklist_values(self._get(path), name, record_type_id)
 
     def _get(self, path: str) -> bytes:
-        reply = self._http.get(path)
-        if reply.status == 200:
-            return reply.body
-        if reply.status == 404:
-            raise SchemaObjectNotFoundError("Salesforce has no such object in this org.")
-        if reply.status in (401, 403):
-            raise SchemaAccessDeniedError(
-                "Salesforce refused to describe this object for the signed-in user."
-            )
-        raise SchemaFetchError(
-            f"Salesforce answered the describe request with HTTP {reply.status}."
+        return _body(self._http.get(path))
+
+
+def _body(reply: HttpReply) -> bytes:
+    if reply.status == 200:
+        return reply.body
+    if reply.status == 404:
+        raise SchemaObjectNotFoundError("Salesforce has no such object in this org.")
+    if reply.status in (401, 403):
+        raise SchemaAccessDeniedError(
+            "Salesforce refused to describe this object for the signed-in user."
         )
+    raise SchemaFetchError(f"Salesforce answered the describe request with HTTP {reply.status}.")
 
 
 def _checked_name(name: str) -> str:

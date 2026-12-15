@@ -224,6 +224,12 @@ class SignInMethodNotBuiltError(DataLoaderError):
     code: ClassVar[str] = "sign_in_method_not_built"
 
 
+class EnvironmentNotBoundError(DataLoaderError):
+    """A read needs an environment that has been bound to its org by a confirmed sign-in."""
+
+    code: ClassVar[str] = "environment_not_bound"
+
+
 def check_identity(
     leaf: Environment,
     identity: OrgIdentity,

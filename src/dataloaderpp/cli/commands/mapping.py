@@ -18,11 +18,27 @@ from typing import Annotated
 
 import typer
 
-from dataloaderpp.cli.commands._shared import read_limited
+from dataloaderpp.cli.commands._shared import (
+    ClientOpt,
+    UnassignedOpt,
+    WorkspaceOpt,
+    connected,
+    data_columns,
+    find_environment,
+    offline,
+    read_limited,
+    table_file,
+)
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import emit_findings, emit_result, plural
 from dataloaderpp.core.errors import parse_contract
-from dataloaderpp.core.mapping import MAX_MAPPING_BYTES, Mapping, Operation
+from dataloaderpp.core.mapping import (
+    MAX_MAPPING_BYTES,
+    Mapping,
+    Operation,
+    Readiness,
+    parse_mapping,
+)
 from dataloaderpp.core.mapping_import import (
     MAX_HEADER_MAP_BYTES,
     Direction,
@@ -32,6 +48,8 @@ from dataloaderpp.core.mapping_import import (
     default_mapping_id,
     parse_header_map,
 )
+from dataloaderpp.core.plans import PlanNotATableError
+from dataloaderpp.engines.mapping import check_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
 from dataloaderpp.engines.sdl_import import parse_sdl
 
@@ -163,3 +181,77 @@ def import_mapping(
         emit_findings(ctx, result, text=_text(done, out), message=message)
         raise typer.Exit(ExitCode.FINDINGS)
     emit_result(ctx, result, text=_text(done, out))
+
+
+@app.command("check")
+def check(
+    ctx: typer.Context,
+    mapping_file: Annotated[Path, typer.Argument(help="The mapping file to check.")],
+    environment: Annotated[
+        list[str],
+        typer.Argument(help="Environment ID, or the client, org family and environment names."),
+    ],
+    workspace: WorkspaceOpt,
+    table: Annotated[str, typer.Option("--table", help="The workspace table it will load.")],
+    client: ClientOpt = None,
+    unassigned: UnassignedOpt = False,
+) -> None:
+    """Check a mapping against the org's live metadata and a table's columns (INT-032).
+
+    Exit 0 when ready, 1 for warnings or what could not be checked, 10 when blocked.
+    """
+    mapping = parse_mapping(read_limited(mapping_file, MAX_MAPPING_BYTES))
+    with offline(ctx, workspace, client, unassigned) as (services, found, client_id):
+        leaf = find_environment(services.registry, environment)
+        path = table_file(services, found, table, client_id)
+        if path is None:
+            raise PlanNotATableError
+        columns = data_columns(path)
+        with connected(ctx, leaf) as reads:
+            describe = reads.schema.describe(mapping.object)
+    report = check_mapping(mapping, describe, columns)
+    present = set(columns)
+    mapped = [
+        entry.target
+        for entry in mapping.fields
+        if entry.source is not None and entry.source in present
+    ]
+    result = {
+        "environment_id": leaf.id,
+        "object": describe.name,
+        "readiness": report.readiness.value,
+        "mapped": mapped,
+        "mapped_columns": report.mapped,
+        "unmapped_columns": report.unmapped,
+        "excluded_columns": report.excluded,
+        "findings": [finding.model_dump(mode="json") for finding in report.findings],
+    }
+    lines = [
+        f"{describe.name}: {report.readiness.value}. "
+        f"{plural(report.mapped, 'column')} mapped, {report.unmapped} unmapped, "
+        f"{report.excluded} excluded."
+    ]
+    lines += [
+        "  "
+        + " ".join(
+            part
+            for part in (finding.readiness.value, finding.code, finding.target, finding.source)
+            if part
+        )
+        for finding in report.findings
+    ]
+    text = "\n".join(lines)
+    if report.readiness is Readiness.PASS_LOCAL:
+        emit_result(ctx, result, text=text)
+        return
+    blocked = report.readiness is Readiness.BLOCKED
+    code = ExitCode.VALIDATION_BLOCKED if blocked else ExitCode.FINDINGS
+    emit_findings(
+        ctx,
+        result,
+        text=text,
+        message="The mapping is blocked for this org." if blocked else "The mapping has findings.",
+        exit_code=int(code),
+        error="mapping_blocked" if blocked else "findings",
+    )
+    raise typer.Exit(code)

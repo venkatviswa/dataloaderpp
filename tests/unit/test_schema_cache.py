@@ -126,3 +126,57 @@ def test_symlinked_key_folder_is_not_followed(tmp_path: Path) -> None:
     with pytest.raises(OSError, match="link"):
         cache.save(_key(), "global", "x")
     assert list(outside.iterdir()) == []
+
+
+# INT-032: freshness and the identity stamp.
+
+
+def test_checked_at_is_the_save_time_and_touch_moves_it(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    cache = FileSchemaCache(tmp_path / "schema")
+    assert cache.checked_at(_key(), "object/account") is None
+    before = datetime.now(UTC) - timedelta(seconds=5)
+    cache.save(_key(), "object/account", "{}")
+    saved = cache.checked_at(_key(), "object/account")
+    assert saved is not None
+    assert saved >= before
+    later = datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC)
+    cache.touch(_key(), "object/account", later)
+    assert cache.checked_at(_key(), "object/account") == later
+    assert cache.load(_key(), "object/account") == "{}"
+
+
+def test_touch_of_a_missing_entry_does_nothing(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    cache = FileSchemaCache(tmp_path / "schema")
+    cache.touch(_key(), "object/account", datetime(2027, 1, 1, tzinfo=UTC))
+    assert not (tmp_path / "schema").exists()
+
+
+def test_restamp_clears_every_folder_of_the_environment_only(tmp_path: Path) -> None:
+    cache = FileSchemaCache(tmp_path / "schema")
+    other_version = SchemaKey(environment_id=ENV_A, org_id=ORG, api_version="61.0")
+    other_org = SchemaKey(environment_id=ENV_A, org_id="00D" + "D" * 15, api_version="62.0")
+    other_env = SchemaKey(environment_id=ENV_B, org_id=ORG, api_version="62.0")
+    for key in (_key(), other_version, other_org, other_env):
+        cache.save(key, "global", "{}")
+        cache.save(key, "object/account", "{}")
+    assert cache.stamp(ENV_A) is None
+    assert cache.restamp(ENV_A, "first") == 6
+    assert cache.stamp(ENV_A) == "first"
+    assert cache.load(_key(), "global") is None
+    assert cache.load(other_org, "global") is None
+    assert cache.load(other_env, "global") == "{}"
+    assert cache.restamp(ENV_A, "second") == 0
+    assert cache.stamp(ENV_A) == "second"
+
+
+def test_stamp_holds_no_secret_and_is_owner_only(tmp_path: Path) -> None:
+    cache = FileSchemaCache(tmp_path / "schema")
+    cache.restamp(ENV_A, "00DCCCCCCCCCCCCCCC:005CCCCCCCCCCCCCCC:62.0")
+    files = [p for p in (tmp_path / "schema" / ENV_A).iterdir() if p.is_file()]
+    assert len(files) == 1
+    if POSIX:
+        assert files[0].stat().st_mode & 0o777 == 0o600
