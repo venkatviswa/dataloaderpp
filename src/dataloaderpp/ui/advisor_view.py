@@ -24,8 +24,10 @@ from pydantic import ValidationError
 
 from dataloaderpp.application.advisor import AdvisorService, DescribeReader
 from dataloaderpp.core.advisor import (
+    DESCRIBES_PER_OBJECT,
     SECTION_TITLES,
     Advice,
+    AdviceLine,
     CountSource,
     LineState,
     Mode,
@@ -35,11 +37,12 @@ from dataloaderpp.core.advisor import (
     render_markdown,
 )
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.mapping_versions import MappingVersion
 from dataloaderpp.core.models import Operation
 from dataloaderpp.core.preview import TableChoice
-from dataloaderpp.core.routing import LimitsSource
+from dataloaderpp.core.routing import LimitsSource, estimate_cost, recommend
 from dataloaderpp.ui.data_view import table_label
 
 READ_ONLY_NOTE: Final = (
@@ -79,6 +82,42 @@ _STATES: Final = {
 }
 
 EXPORT_KINDS: Final = {"markdown": "load-advice.md", "json": "load-advice.json"}
+
+#: The warning categories of the decision summary, by the rule a warning cites first
+#: (INT-065). A rule not listed here counts as Other.
+RISK_KINDS: Final = {
+    "ADV-02": "Two-pass load",
+    "ADV-03": "Parent links",
+    "ADV-04": "Load settings",
+    "LDS-01": "Load settings",
+    "LDS-02": "Load settings",
+    "VAL-01": "Mapping",
+    "VAL-03": "Values",
+    "VAL-04": "Parent keys",
+    "VAL-05": "Keys",
+    "BUD-01": "API budget",
+    "BUD-03": "API budget",
+    "BUD-04": "API budget",
+    "ADV-08": "Schema snapshot",
+}
+API_WORDS: Final = {Adapter.BULK2: "Bulk 2.0", Adapter.COLLECTIONS: "REST Collections"}
+#: Which sections each recommendation card holds (INT-065); a block or warning goes to
+#: Risks whatever its section, so a line shows in one card only.
+_CARD_SECTIONS: Final = {
+    "order": (Section.ORDER, Section.LINK),
+    "api": (Section.API, Section.COST),
+}
+_CARD_TITLES: Final = (
+    ("order", "01", "Load order"),
+    ("api", "02", "API recommendation"),
+    ("risks", "03", "Risks"),
+)
+_ORDER_NOTES: Final = {
+    "any order": "Any order",
+    "parents first": "Parents first",
+    "two passes": "Two passes",
+    "one object": "One object",
+}
 
 
 class AdvisorInputError(DataLoaderError):
@@ -146,6 +185,73 @@ class AdviceRow:
     tone: str
     text: str
     citation: str
+    rules: tuple[str, ...] = ()
+    state: LineState = LineState.INFO
+
+
+@dataclass(frozen=True, slots=True)
+class ApiChoice:
+    """One object's step in the load and the API the router picks for it (ADV-04, BUD-02)."""
+
+    step: int
+    name: str
+    operation: str
+    records: int
+    api: str
+    jobs: int
+    batches: int
+    requests: int
+    rules: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionView:
+    """The decision summary above the cards (INT-065): what to run, in which order, on
+    which API, at what cost in requests, and what stands in the way."""
+
+    order: tuple[str, ...]
+    order_note: str
+    choices: tuple[ApiChoice, ...]
+    requests: int
+    batches: int
+    blocking: int
+    warning_kinds: tuple[str, ...]
+
+    @property
+    def order_text(self) -> str:
+        return " → ".join(self.order)
+
+    @property
+    def order_note_text(self) -> str:
+        return _ORDER_NOTES.get(self.order_note, self.order_note)
+
+    @property
+    def api_text(self) -> str:
+        return " · ".join(f"{choice.name}: {choice.api}" for choice in self.choices)
+
+    @property
+    def calls_text(self) -> str:
+        return f"About {self.requests:,} requests · {self.batches:,} Bulk batches"
+
+    @property
+    def blocking_text(self) -> str:
+        return _plural(self.blocking, "line", "lines") if self.blocking else "None"
+
+    @property
+    def warnings_text(self) -> str:
+        return ", ".join(self.warning_kinds) or "None"
+
+
+@dataclass(frozen=True, slots=True)
+class AdviceCard:
+    """One recommendation card (INT-065): 01 Load order, 02 API recommendation, 03 Risks."""
+
+    key: str
+    number: str
+    title: str
+    chip: str
+    tone: str
+    rows: tuple[AdviceRow, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +262,8 @@ class AdviceView:
     not_checked: tuple[AdviceRow, ...]
     blocked: int
     warnings: int
+    decision: DecisionView | None = None
+    cards: tuple[AdviceCard, ...] = ()
 
 
 @dataclass(slots=True)
@@ -172,16 +280,138 @@ class _State:
     target_text: str = ""
 
 
-def _row_view(line_section: Section, state: LineState, text: str, citation: str) -> AdviceRow:
-    symbol, words, tone = _STATES[state]
+def _row_view(line: AdviceLine) -> AdviceRow:
+    symbol, words, tone = _STATES[line.state]
     return AdviceRow(
-        section=SECTION_TITLES.get(line_section, "Scenario"),
+        section=SECTION_TITLES.get(line.section, "Scenario"),
         symbol=symbol,
         state_text=words,
         tone=tone,
-        text=text,
-        citation=citation,
+        text=line.text,
+        citation=line.citation(),
+        rules=tuple(dict.fromkeys(source.id for source in line.sources)),
+        state=line.state,
     )
+
+
+def _routed_name(line: AdviceLine) -> str | None:
+    """The object an API line is about, from the router source it cites (``router X: n``)."""
+    for source in line.sources:
+        if source.id == "ADV-04" and source.input.startswith("router "):
+            return source.input.removeprefix("router ").partition(": ")[0]
+    return None
+
+
+def _order_note(advice: Advice, order: Sequence[str]) -> str:
+    lines = [line for line in advice.lines if line.section is Section.ORDER]
+    if any(line.state is LineState.WARNING for line in lines):
+        return "two passes"
+    if len(order) <= 1:
+        return "one object"
+    if any(line.text.startswith("Load in any order") for line in lines):
+        return "any order"
+    return "parents first"
+
+
+def decision_view(advice: Advice, scenario: Scenario) -> DecisionView:
+    """The decision summary, from the advice's own lines and the same router and estimate
+    the advice used (ADV-04, BUD-02), so it cannot disagree with them."""
+    by_name = {item.name.lower(): item for item in scenario.objects}
+    api_lines = [line for line in advice.lines if line.section is Section.API]
+    order = [name for line in api_lines if (name := _routed_name(line)) is not None]
+    choices: list[ApiChoice] = []
+    requests = batches = 0
+    for step, name in enumerate(order, start=1):
+        item = by_name[name.lower()]
+        route = recommend(item.records, item.name, scenario.settings, threshold=scenario.threshold)
+        estimate = estimate_cost(route, scenario.settings)
+        line = next(line for line in api_lines if _routed_name(line) == name)
+        choices.append(
+            ApiChoice(
+                step=step,
+                name=item.name,
+                operation=item.operation.value.title(),
+                records=item.records,
+                api=API_WORDS[route.adapter],
+                jobs=estimate.bulk_jobs,
+                batches=estimate.bulk_batches,
+                requests=estimate.api_requests,
+                rules=tuple(dict.fromkeys(source.id for source in line.sources)),
+            )
+        )
+        requests += estimate.api_requests
+        batches += estimate.bulk_batches
+    warnings = [line for line in advice.lines if line.state is LineState.WARNING]
+    kinds = dict.fromkeys(
+        RISK_KINDS.get(line.sources[0].id if line.sources else "", "Other") for line in warnings
+    )
+    return DecisionView(
+        order=tuple(order),
+        order_note=_order_note(advice, order),
+        choices=tuple(choices),
+        requests=requests + DESCRIBES_PER_OBJECT * len(order),
+        batches=batches,
+        blocking=sum(line.state is LineState.BLOCKED for line in advice.lines),
+        warning_kinds=tuple(kinds),
+    )
+
+
+def _risk_chip(blocks: int, warnings: int) -> tuple[str, str]:
+    parts = []
+    if blocks:
+        parts.append(_plural(blocks, "block", "blocks"))
+    if warnings:
+        parts.append(_plural(warnings, "warning", "warnings"))
+    if not parts:
+        return "Clear", "success"
+    return " · ".join(parts), "danger" if blocks else "warning"
+
+
+def advice_cards(advice: Advice, decision: DecisionView) -> tuple[AdviceCard, ...]:
+    """The three recommendation cards; each advice line (but Scenario and Not checked)
+    shows in exactly one of them."""
+    shown = [
+        line for line in advice.lines if line.section not in (Section.SCENARIO, Section.NOT_CHECKED)
+    ]
+    risky = (LineState.BLOCKED, LineState.WARNING)
+    held: dict[str, list[AdviceLine]] = {"order": [], "api": [], "risks": []}
+    for line in shown:
+        if line.state in risky:
+            held["risks"].append(line)
+            continue
+        key = next((k for k, sections in _CARD_SECTIONS.items() if line.section in sections), "api")
+        held[key].append(line)
+    held["risks"].sort(key=lambda line: line.state is not LineState.BLOCKED)
+    cards: list[AdviceCard] = []
+    for key, number, title in _CARD_TITLES:
+        sections = _CARD_SECTIONS.get(key, ())
+        states = {line.state for line in shown if line.section in sections}
+        if key == "order":
+            chip = f"{_plural(len(decision.order), 'object', 'objects')} · {decision.order_note}"
+            tone = "warning" if decision.order_note == "two passes" else "info"
+        elif key == "api":
+            chip = decision.calls_text
+            tone = (
+                "danger"
+                if LineState.BLOCKED in states
+                else "warning"
+                if LineState.WARNING in states
+                else "info"
+            )
+        else:
+            blocks = sum(line.state is LineState.BLOCKED for line in held[key])
+            chip, tone = _risk_chip(blocks, len(held[key]) - blocks)
+        cards.append(
+            AdviceCard(
+                key=key,
+                number=number,
+                title=title,
+                chip=chip,
+                tone=tone,
+                rows=tuple(_row_view(line) for line in held[key]),
+            )
+        )
+    return tuple(cards)
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -438,12 +668,20 @@ class AdvisorPresenter:
         for line in advice.lines:
             if line.section is Section.SCENARIO:
                 continue
-            row = _row_view(line.section, line.state, line.text, line.citation())
+            row = _row_view(line)
             if line.section is Section.NOT_CHECKED:
                 not_checked.append(row)
             else:
                 rows.append(row)
         states = [line.state for line in advice.lines]
+        decision: DecisionView | None = None
+        cards: tuple[AdviceCard, ...] = ()
+        try:
+            decision = decision_view(advice, self.scenario())
+        except DataLoaderError, KeyError:
+            decision = None  # the rows changed under the advice; no summary rather than a wrong one
+        if decision is not None:
+            cards = advice_cards(advice, decision)
         return AdviceView(
             heading=heading,
             mode_text=MODE_WORDS[advice.mode],
@@ -451,6 +689,8 @@ class AdvisorPresenter:
             not_checked=tuple(not_checked),
             blocked=states.count(LineState.BLOCKED),
             warnings=states.count(LineState.WARNING),
+            decision=decision,
+            cards=cards,
         )
 
     @property
@@ -498,6 +738,7 @@ def operations() -> Sequence[Operation]:
 
 
 __all__ = [
+    "API_WORDS",
     "DETERMINISM_NOTE",
     "DRAFT_PLAN_REASON",
     "EXPORT_KINDS",
@@ -507,15 +748,21 @@ __all__ = [
     "NO_ADVICE",
     "NO_TARGET",
     "READ_ONLY_NOTE",
+    "RISK_KINDS",
     "RULES_NOTE",
     "SNAPSHOT_TEXT",
+    "AdviceCard",
     "AdviceRow",
     "AdviceView",
     "AdvisorInputError",
     "AdvisorPort",
     "AdvisorPresenter",
     "AdvisorSources",
+    "ApiChoice",
+    "DecisionView",
     "ScenarioRow",
+    "advice_cards",
     "advice_json",
+    "decision_view",
     "operations",
 ]

@@ -887,6 +887,82 @@ def render_jobs(
     return written
 
 
+def render_advisor(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``advisor-<skin>-<width>x<height>.png`` for each skin and size, and
+    ``advisor-rules-<skin>`` at the first size with every card's rule IDs shown (INT-065):
+    Account and Contact upserted into a synthetic target, advised from its schema snapshot,
+    so no request is made and nothing reaches Salesforce."""
+    from dataloaderpp.core.models import Operation
+    from dataloaderpp.infrastructure.preferences import PreferencesStore
+    from dataloaderpp.ui.advisor_page import AdvisorPage
+    from dataloaderpp.ui.advisor_view import AdvisorPresenter
+    from tests.unit.test_reconcile_service import Setup
+    from tests.unit.test_ui_advisor_view import FakeMappings, FakeSources, FakeTables
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        setup = Setup(Path(tmp))
+        try:
+            for skin in skins:
+                store = PreferencesStore(Path(tmp) / f"prefs-{skin}" / "preferences.toml")
+                shell = ShellPresenter(
+                    setup.registry,
+                    setup.workspaces,
+                    store,
+                    loaded=store.load().preferences,
+                    environ={},
+                )
+                shell.select_client(setup.client.id)
+                shell.open_workspace(setup.workspace.id)
+                shell.set_theme(Theme(skin))
+                presenter = AdvisorPresenter(FakeTables(), FakeMappings(), FakeSources())
+                window = MainWindow(shell, advisor=presenter)
+                window.show()
+                window.go("advisor")
+                page = window.findChild(AdvisorPage)
+                assert page is not None  # noqa: S101
+                page.show_workspace("ws_1", "cl_1")
+                page.set_environment("env_uat", "Northwind / Sales / UAT")
+                for index, (name, records) in enumerate((("Account", 12_000), ("Contact", 48_000))):
+                    if index:
+                        presenter.add_row()
+                    presenter.set_name(index, name)
+                    presenter.set_records(index, records)
+                    presenter.set_operation(index, Operation.UPSERT)
+                presenter.advise_now()
+                page.refresh()
+
+                def settle(width: int, height: int, window: MainWindow = window) -> None:
+                    for _ in range(2):
+                        window.resize(width, height)
+                        for _ in range(8):
+                            app.processEvents()
+
+                for width, height in sizes:
+                    settle(width, height)
+                    target = out / f"advisor-{skin}-{width}x{height}.png"
+                    window.grab().save(str(target))
+                    written.append(target)
+                width, height = sizes[0]
+                for button in page.findChildren(QPushButton):
+                    if button.objectName().startswith("advCardRules_"):
+                        button.click()
+                settle(width, height)
+                target = out / f"advisor-rules-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+                page.shutdown()
+                window.close()
+                shell.shutdown()
+        finally:
+            setup.close()
+    return written
+
+
 def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
     stop = time.monotonic() + seconds
     while not done() and time.monotonic() < stop:
@@ -1035,11 +1111,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--jobs", action="store_true", help="Only the Jobs page, at each size.")
     parser.add_argument(
+        "--advisor", action="store_true", help="Only the Advisor page, at each size."
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query, --map, --validate and --jobs."
+            "--prepare, --query, --map, --validate, --jobs and --advisor."
         ),
     )
     args = parser.parse_args(argv)
@@ -1056,6 +1135,7 @@ def main(argv: list[str] | None = None) -> int:
         "map": render_map,
         "validate": render_validate,
         "jobs": render_jobs,
+        "advisor": render_advisor,
     }
     chosen = next((name for name in pages if getattr(args, name)), None)
     if chosen is not None:

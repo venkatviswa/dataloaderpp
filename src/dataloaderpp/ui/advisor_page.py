@@ -1,18 +1,23 @@
-"""The Load Advisor page (INT-043), laid out as the approved mockup 09.
+"""The Load Advisor page (INT-043), re-laid in the Dec 15 visual standard by INT-065.
 
-Left, describe the load: one row per object with its record count and operation, where
-each count is typed or measured from a workspace table, the saved mappings as a shortcut,
-the target picked in the tree (or none, for offline advice) and the schema snapshot
-checkbox, then Get advice. Right, the advice: a heading with the mode, each line with its
-state and the check or estimate it cites, what was not checked, and the exports. "Create
-draft plan" stays off with its reason until plans are made from the window. Widgets show
-only what the ``AdvisorPresenter`` holds (GUI-01); advice that reads the target runs on a
-worker thread, so a sign-in never freezes the window (GUI-04). Nothing here writes to
-Salesforce.
+The title row carries the page mark, Load Advisor, the line that it only advises, and Get
+advice as the page's one primary. Left, describe the load: one row per object with its
+record count and operation, where each count is typed or measured from a workspace table,
+the saved mappings as a shortcut, the target picked in the tree (or none, for offline
+advice) and the schema snapshot checkbox. Right, the advice scrolls: the heading with the
+mode and the summary; the decision summary (execution order, the API per object, the
+estimated API calls, what blocks and the warning categories); three cards that open and
+close, 01 Load order, 02 API recommendation (a table, one row per object) and 03 Risks
+(blocks, warnings and what was not checked), each with Show rule IDs; and every line with
+its rules in a closed card. "Create draft plan" stays off with its reason until plans are
+made from the window. Widgets show only what the ``AdvisorPresenter`` holds (GUI-01);
+advice that reads the target runs on a worker thread, so a sign-in never freezes the
+window (GUI-04). Nothing here writes to Salesforce.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -28,6 +33,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -38,21 +46,26 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Operation
-from dataloaderpp.ui import components
+from dataloaderpp.ui import components, icons
+from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.advisor_view import (
     DETERMINISM_NOTE,
     DRAFT_PLAN_REASON,
     EXPORT_KINDS,
     EXPORT_NOTE,
+    NO_ADVICE,
     READ_ONLY_NOTE,
     RULES_NOTE,
     SNAPSHOT_TEXT,
+    AdviceCard,
+    AdviceRow,
     AdviceView,
     AdvisorPresenter,
+    DecisionView,
     operations,
 )
 from dataloaderpp.ui.connect_view import failure_text
-from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
 from dataloaderpp.ui.workers import Worker
 
 _MAX_RECORDS: Final = 2_000_000_000
@@ -63,6 +76,21 @@ _OPERATION_WIDTH: Final = 112
 _ROW_HEIGHT: Final = 40
 _SCENARIO_WIDTH: Final = 460
 _FILTERS: Final = {"markdown": "Markdown (*.md)", "json": "JSON (*.json)"}
+WHAT_LINE: Final = "Rule-based advice · nothing is written to Salesforce"
+SHOW_RULES: Final = "Show rule IDs"
+HIDE_RULES: Final = "Hide rule IDs"
+LINES_TITLE: Final = "All lines with rule IDs"
+#: The decision summary's rows (INT-065): key, caption, Lucide icon and the icon's tone.
+_DECISION: Final = (
+    ("order", "Execution order", "layers", "info"),
+    ("api", "API per object", "zap", "info"),
+    ("calls", "Estimated API calls", "hash", "neutral"),
+    ("blocking", "Blocking issues", "x", "danger"),
+    ("warnings", "Warning categories", "triangle-alert", "warning"),
+)
+_DECISION_ICON: Final = 18
+_API_HEADERS: Final = ["#", "Object", "Operation", "Records", "API", "Jobs", "Batches", "Requests"]
+_NUMBER_COLUMNS: Final = frozenset({0, 3, 5, 6, 7})
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -104,6 +132,126 @@ def _item(text: str, *, editable: bool = False) -> QTableWidgetItem:
     return item
 
 
+def _repolish(widget: QWidget) -> None:
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+def _chip(widget: QLabel, tone: str | None) -> None:
+    widget.setProperty("chip", tone)
+    _repolish(widget)
+
+
+def _clear(layout: QVBoxLayout) -> None:
+    """Take every widget out of ``layout`` now, so a lookup never finds the old ones."""
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget() if item is not None else None
+        if widget is not None:
+            widget.setParent(None)
+            widget.deleteLater()
+
+
+def _row_widget(row: AdviceRow, index: int, key: str) -> QWidget:
+    """One advice line in a card: its state as a chip, the words, and its rules (hidden
+    until Show rule IDs)."""
+    holder = components.named(QWidget(), f"advLine_{key}_{index}")
+    line = QHBoxLayout(holder)
+    line.setContentsMargins(0, SPACING["xs"], 0, SPACING["xs"])
+    line.setSpacing(SPACING["s"])
+    if row.state_text:
+        state = components.label(row.state_text, f"advLineState_{key}_{index}")
+        state.setProperty("chip", "neutral" if row.tone == "muted" else row.tone)
+        line.addWidget(state, 0, Qt.AlignmentFlag.AlignTop)
+    words = QVBoxLayout()
+    words.setSpacing(2)
+    section = "" if key == "api" or key == "order" else f"{row.section}: "
+    words.addWidget(_label(f"{section}{row.text}", f"advLineText_{key}_{index}"))
+    rules = _label(f"Rules {row.citation}", f"advLineRules_{key}_{index}", "small")
+    rules.setProperty("ruleIds", True)
+    rules.setToolTip(", ".join(row.rules))
+    rules.setVisible(False)
+    words.addWidget(rules)
+    line.addLayout(words, 1)
+    return holder
+
+
+class _AdviceCard(QFrame):
+    """A recommendation card that opens and closes (INT-065), with Show rule IDs."""
+
+    def __init__(
+        self,
+        key: str,
+        title: str,
+        skin_of: Callable[[], Skin],
+        *,
+        rules: bool = True,
+        open_: bool = True,
+    ) -> None:
+        super().__init__()
+        self._skin_of = skin_of
+        self._rules_shown = False
+        components.named(self, f"advCard_{key}", title)
+        self.setProperty("panel", True)
+        self.key = key
+        column = QVBoxLayout(self)
+        column.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        column.setSpacing(SPACING["xs"])
+        top = QHBoxLayout()
+        top.setSpacing(SPACING["s"])
+        self.toggle = components.button(
+            title, f"advCardToggle_{key}", flat=True, icon="arrow-right"
+        )
+        self.toggle.setProperty("cardToggle", True)
+        self.toggle.setToolTip("Open or close this card")
+        self.toggle.clicked.connect(self._flip)
+        top.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.chip = components.label("", f"advCardChip_{key}")
+        top.addWidget(self.chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.addStretch(1)
+        self.rules: QPushButton | None = None
+        if rules:
+            self.rules = components.button(SHOW_RULES, f"advCardRules_{key}", flat=True)
+            self.rules.clicked.connect(lambda: self._show_rules(not self._rules_shown))
+            top.addWidget(self.rules, 0, Qt.AlignmentFlag.AlignVCenter)
+        column.addLayout(top)
+        self.body = components.named(QWidget(), f"advCardBody_{key}")
+        self.body_layout = QVBoxLayout(self.body)
+        self.body_layout.setContentsMargins(0, 0, 0, 0)
+        self.body_layout.setSpacing(SPACING["xs"])
+        self.rows = QVBoxLayout()
+        self.rows.setSpacing(0)
+        column.addWidget(self.body)
+        self._opened(open_)
+
+    def _flip(self) -> None:
+        self._opened(not self.body.isVisibleTo(self))
+
+    def _opened(self, opened: bool) -> None:
+        self.body.setVisible(opened)
+        components.set_icon(self.toggle, "chevron-down" if opened else "arrow-right")
+        qt_theme.recolor(self.toggle, self._skin_of())
+
+    def _show_rules(self, shown: bool) -> None:
+        self._rules_shown = shown
+        if self.rules is not None:
+            self.rules.setText(HIDE_RULES if shown else SHOW_RULES)
+        for label in self.findChildren(QLabel):
+            if label.property("ruleIds"):
+                label.setVisible(shown)
+
+    def fill(self, card: AdviceCard) -> None:
+        _chip(self.chip, card.tone)
+        self.chip.setText(card.chip)
+        _clear(self.rows)
+        for index, row in enumerate(card.rows):
+            widget = _row_widget(row, index, self.key)
+            self.rows.addWidget(widget)
+            widget.show()
+        self._show_rules(self._rules_shown)
+
+
 def _count_item(counted: str, table: str | None) -> QTableWidgetItem:
     item = _item(counted)
     item.setToolTip(f"Measured from {table}" if table else "Typed by you")
@@ -120,6 +268,9 @@ class AdvisorPage(QWidget):
         self.setObjectName("advisorPage")
         self._presenter = presenter
         self._filling = False
+        self._skin: Skin = SKINS[SkinId.STANDARD]
+        self._shown: AdviceView | None = None
+        self._decision_icons: list[tuple[QLabel, str, str]] = []
         self._worker = Worker("advisor", self)
         self._worker.done.connect(self._advice_done)
         self._worker.failed.connect(self._advice_failed)
@@ -132,15 +283,37 @@ class AdvisorPage(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACING["m"])
-        column.addWidget(components.label("Load Advisor", "advTitle", "title"))
+        column.addWidget(self._build_title())
         splitter = components.named(QSplitter(Qt.Orientation.Horizontal), "advSplitter")
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._build_scenario())
         splitter.addWidget(self._build_advice())
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([480, 560])
+        splitter.setSizes([480, 760])
         column.addWidget(splitter, 1)
+
+    def _build_title(self) -> QWidget:
+        """The title row (INT-065): the mark, Load Advisor, what it does, Get advice."""
+        row_widget = components.named(QWidget(), "advTitleRow")
+        row = QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(SPACING["m"])
+        mark = components.named(QLabel(), "advMark", "Load Advisor")
+        mark.setProperty("pageMark", True)
+        components.set_icon(mark, "lightbulb")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(components.label("Load Advisor", "advTitle", "pageTitle"))
+        names.addWidget(_label(WHAT_LINE, "advWhat", "muted"))
+        row.addLayout(names, 1)
+        self._advise = components.button("Get advice", "advGo", primary=True, icon="lightbulb")
+        self._advise.clicked.connect(self.get_advice)
+        row.addWidget(self._advise, 0, Qt.AlignmentFlag.AlignVCenter)
+        return row_widget
 
     def _build_scenario(self) -> QWidget:
         panel = components.card("advScenario", "Describe the load")
@@ -148,7 +321,7 @@ class AdvisorPage(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
         layout.setSpacing(SPACING["s"])
-        layout.addWidget(components.label("Describe the load", "advScenarioTitle", "heading"))
+        layout.addWidget(components.label("Describe the load", "advScenarioTitle", "panel"))
         self._rows = _table("advRows", "Objects to load", _SCENARIO_HEADERS)
         self._rows.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
@@ -206,27 +379,55 @@ class AdvisorPage(QWidget):
         )
         self._snapshot.toggled.connect(self._snapshot_toggled)
         layout.addWidget(self._snapshot)
-        self._advise = components.button("Get advice", "advGo", primary=True, icon="lightbulb")
-        self._advise.clicked.connect(self.get_advice)
-        layout.addWidget(self._advise, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(_label(READ_ONLY_NOTE, "advReadOnly", "small"))
         return panel
 
     def _build_advice(self) -> QWidget:
-        panel = components.card("advAdvice", "Advice")
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
-        layout.setSpacing(SPACING["s"])
-        self._heading = _label("", "advHeading", "heading")
-        layout.addWidget(self._heading)
-        facts = QHBoxLayout()
-        facts.setSpacing(SPACING["s"])
-        self._mode = components.label("", "advMode", "small")
-        self._mode.setProperty("badge", True)
+        scroll = components.named(QScrollArea(), "advAdviceScroll", "Advice")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = components.named(QWidget(), "advAdvice")
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(0, 0, SPACING["s"], 0)
+        layout.setSpacing(SPACING["m"])
+        head = QVBoxLayout()
+        head.setSpacing(SPACING["xs"])
+        top = QHBoxLayout()
+        top.setSpacing(SPACING["s"])
+        self._heading = _label("", "advHeading", "panel")
+        top.addWidget(self._heading, 1)
+        self._mode = components.label("", "advMode")
+        self._mode.setProperty("chip", "info")
+        top.addWidget(self._mode, 0, Qt.AlignmentFlag.AlignTop)
+        head.addLayout(top)
         self._summary = _label("", "advSummary", "muted")
-        facts.addWidget(self._mode)
-        facts.addWidget(self._summary, 1)
-        layout.addLayout(facts)
+        head.addWidget(self._summary)
+        layout.addLayout(head)
+        layout.addWidget(self._build_empty())
+        layout.addWidget(self._build_decision())
+        self._cards = {
+            key: _AdviceCard(key, f"{number}  {title}", self.skin)
+            for key, number, title in (
+                ("order", "01", "Load order"),
+                ("api", "02", "API recommendation"),
+                ("risks", "03", "Risks"),
+            )
+        }
+        self._api_table = _table("advApiTable", "API per object", _API_HEADERS)
+        self._api_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        _fit(self._api_table, stretch=1)
+        self._api_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._api_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        api = self._cards["api"]
+        api.body_layout.addWidget(self._api_table)
+        for card in self._cards.values():
+            card.body_layout.addLayout(card.rows)
+        self._cards["risks"].body_layout.addWidget(self._build_not_checked())
+        for card in self._cards.values():
+            layout.addWidget(card)
+        self._lines_card = _AdviceCard("lines", LINES_TITLE, self.skin, rules=False, open_=False)
+        self._lines_card.chip.setHidden(True)
         self._lines = _table("advLines", "Advice lines", _ADVICE_HEADERS)
         self._lines.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._lines.setWordWrap(True)
@@ -234,18 +435,9 @@ class AdvisorPage(QWidget):
         self._lines.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._lines.setTextElideMode(Qt.TextElideMode.ElideNone)
         self._lines.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        components.attach_empty_state(
-            self._lines, "No advice yet", "Describe the load and choose Get advice."
-        )
-        layout.addWidget(self._lines, 1)
-        box = components.card("advNotChecked", "Not checked")
-        box_layout = QVBoxLayout(box)
-        box_layout.setContentsMargins(SPACING["s"], SPACING["s"], SPACING["s"], SPACING["s"])
-        box_layout.addWidget(components.label("Not checked", "advNotCheckedTitle", "muted"))
-        self._not_checked = _label("", "advNotCheckedText", "small")
-        box_layout.addWidget(self._not_checked)
-        self._not_checked_box = box
-        layout.addWidget(box)
+        self._lines.setMinimumHeight(320)
+        self._lines_card.body_layout.addWidget(self._lines)
+        layout.addWidget(self._lines_card)
         buttons = QHBoxLayout()
         buttons.setSpacing(SPACING["s"])
         self._draft = components.button("Create draft plan from this advice", "advDraft")
@@ -266,7 +458,97 @@ class AdvisorPage(QWidget):
         notes.addWidget(_label(DETERMINISM_NOTE, "advDeterminism", "small"))
         notes.addWidget(_label(EXPORT_NOTE, "advExportNote", "small"))
         layout.addWidget(footer)
-        return panel
+        layout.addStretch(1)
+        scroll.setWidget(inner)
+        return scroll
+
+    def _build_empty(self) -> QWidget:
+        self._empty = components.card("advEmptyCard", "No advice yet")
+        row = QHBoxLayout(self._empty)
+        row.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
+        row.setSpacing(SPACING["m"])
+        icon = components.named(QLabel(), "advEmptyIcon")
+        icon.setProperty("inlineIcon", True)
+        components.set_icon(icon, "lightbulb")
+        icon.setFixedSize(18, 18)
+        row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        words.addWidget(components.label("No advice yet", "advEmptyTitle", "heading"))
+        words.addWidget(_label(NO_ADVICE, "advEmptyHint", "muted"))
+        row.addLayout(words, 1)
+        return self._empty
+
+    def _build_decision(self) -> QWidget:
+        """The decision summary (INT-065): one row per decision, its icon in its tone."""
+        self._decision = components.card("advDecision", "Decision summary")
+        layout = QVBoxLayout(self._decision)
+        layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        layout.setSpacing(SPACING["s"])
+        layout.addWidget(components.label("Decision summary", "advDecisionTitle", "panel"))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(SPACING["m"])
+        grid.setVerticalSpacing(SPACING["s"])
+        self._decision_values: dict[str, QLabel] = {}
+        for index, (key, caption, icon_name, tone) in enumerate(_DECISION):
+            icon = components.named(QLabel(), f"advDecIcon_{key}")
+            icon.setFixedSize(_DECISION_ICON, _DECISION_ICON)
+            self._decision_icons.append((icon, icon_name, tone))
+            grid.addWidget(icon, index, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(
+                components.label(caption, f"advDecCaption_{key}", "muted"),
+                index,
+                1,
+                Qt.AlignmentFlag.AlignTop,
+            )
+            value = _label("", f"advDec{key.title()}")
+            self._decision_values[key] = value
+            if key == "order":
+                cell = QHBoxLayout()
+                cell.setSpacing(SPACING["s"])
+                cell.addWidget(value)
+                self._order_note = components.label("", "advDecOrderNote")
+                cell.addWidget(self._order_note)
+                cell.addStretch(1)
+                grid.addLayout(cell, index, 2)
+            elif key in ("blocking", "warnings"):
+                cell = QHBoxLayout()
+                cell.addWidget(value)
+                cell.addStretch(1)
+                grid.addLayout(cell, index, 2)
+            else:
+                grid.addWidget(value, index, 2)
+        grid.setColumnStretch(2, 1)
+        layout.addLayout(grid)
+        self._paint_decision_icons()
+        return self._decision
+
+    def _build_not_checked(self) -> QWidget:
+        box = components.named(QFrame(), "advNotChecked", "Not checked")
+        box_layout = QVBoxLayout(box)
+        box_layout.setContentsMargins(0, SPACING["s"], 0, 0)
+        box_layout.setSpacing(2)
+        box_layout.addWidget(components.label("Not checked", "advNotCheckedTitle", "muted"))
+        self._not_checked = _label("", "advNotCheckedText", "small")
+        box_layout.addWidget(self._not_checked)
+        self._not_checked_box = box
+        return box
+
+    # -- skin ---------------------------------------------------------------------------
+
+    def set_skin(self, skin: Skin) -> None:
+        """Take the window's skin for what the page paints itself (INT-065): the decision
+        icons and the cards' open and closed marks."""
+        self._skin = skin
+        qt_theme.recolor(self, skin)
+        self._paint_decision_icons()
+
+    def skin(self) -> Skin:
+        return self._skin
+
+    def _paint_decision_icons(self) -> None:
+        for label, name, tone in self._decision_icons:
+            label.setPixmap(icons.pixmap(name, chip_colors(self._skin, tone)[0], _DECISION_ICON))
 
     # -- public -------------------------------------------------------------------------
 
@@ -382,25 +664,25 @@ class AdvisorPage(QWidget):
         self._mode.setText(view.mode_text if view else p.mode.value.title())
         self._mode.setHidden(view is None)
         self._summary.setText(p.summary)
-        self._lines.setRowCount(0)
-        if view is not None:
-            self._lines.setRowCount(len(view.rows))
-            previous = ""
-            for index, row in enumerate(view.rows):
-                section = "" if row.section == previous else row.section
-                previous = row.section
-                state = f"{row.symbol} {row.state_text}".strip()
-                cells = (section, state, f"{row.text}\nCites {row.citation}")
-                for column, text in enumerate(cells):
-                    item = _item(text)
-                    if column == 1:
-                        item.setData(Qt.ItemDataRole.UserRole, row.tone)
-                    self._lines.setItem(index, column, item)
-            self._lines.resizeRowsToContents()
+        has_advice = view is not None
+        self._empty.setHidden(has_advice)
+        decision = view.decision if view is not None else None
+        self._decision.setHidden(decision is None)
+        for card in self._cards.values():
+            card.setHidden(not view or not view.cards)
+        self._lines_card.setHidden(not has_advice)
+        if view is not self._shown:
+            self._shown = view
+            self._fill_lines(view)
+            if decision is not None:
+                self._fill_decision(decision)
+            if view is not None:
+                for advice_card in view.cards:
+                    self._cards[advice_card.key].fill(advice_card)
+                self._fill_api(decision)
         not_checked = view.not_checked if view else ()
         self._not_checked.setText("\n".join(f"? {row.text}" for row in not_checked))
         self._not_checked_box.setHidden(not not_checked)
-        has_advice = view is not None
         for button in (self._export_md, self._export_json):
             button.setEnabled(has_advice and not self.busy)
             button.setToolTip(
@@ -408,6 +690,63 @@ class AdvisorPage(QWidget):
                 if has_advice
                 else "Get advice first."
             )
+
+    def _fill_lines(self, view: AdviceView | None) -> None:
+        self._lines.setRowCount(0)
+        if view is None:
+            return
+        self._lines.setRowCount(len(view.rows))
+        previous = ""
+        for index, row in enumerate(view.rows):
+            section = "" if row.section == previous else row.section
+            previous = row.section
+            state = f"{row.symbol} {row.state_text}".strip()
+            cells = (section, state, f"{row.text}\nCites {row.citation}")
+            for column, text in enumerate(cells):
+                item = _item(text)
+                if column == 1:
+                    item.setData(Qt.ItemDataRole.UserRole, row.tone)
+                self._lines.setItem(index, column, item)
+        self._lines.resizeRowsToContents()
+
+    def _fill_decision(self, decision: DecisionView) -> None:
+        values = self._decision_values
+        values["order"].setText(decision.order_text)
+        self._order_note.setText(decision.order_note_text)
+        _chip(self._order_note, "warning" if decision.order_note == "two passes" else "neutral")
+        values["api"].setText(decision.api_text)
+        values["calls"].setText(decision.calls_text)
+        values["blocking"].setText(decision.blocking_text)
+        _chip(values["blocking"], "danger" if decision.blocking else "success")
+        values["warnings"].setText(decision.warnings_text)
+        _chip(values["warnings"], "warning" if decision.warning_kinds else "success")
+
+    def _fill_api(self, decision: DecisionView | None) -> None:
+        table = self._api_table
+        choices = decision.choices if decision is not None else ()
+        table.setRowCount(len(choices))
+        for index, choice in enumerate(choices):
+            cells = (
+                str(choice.step),
+                choice.name,
+                choice.operation,
+                f"{choice.records:,}",
+                choice.api,
+                f"{choice.jobs:,}" if choice.jobs else "-",
+                f"{choice.batches:,}" if choice.batches else "-",
+                f"{choice.requests:,}",
+            )
+            for column, text in enumerate(cells):
+                item = _item(text)
+                if column in _NUMBER_COLUMNS:
+                    item.setTextAlignment(
+                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    )
+                if column == 4:
+                    item.setToolTip(f"Rules {', '.join(choice.rules)}")
+                table.setItem(index, column, item)
+        header = table.horizontalHeader().height() or 32
+        table.setFixedHeight(header + components.ROW_HEIGHT * max(len(choices), 1) + 4)
 
     # -- editing the scenario -----------------------------------------------------------
 
