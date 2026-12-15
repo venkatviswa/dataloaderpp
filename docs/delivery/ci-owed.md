@@ -53,3 +53,4 @@ without a run as owing CI.
 | INT-055 | 2026-12-15 | 1298965 | The banding, list popups (see-through except on X11), check-box ticks and the Environment Manager menus draw differently under Fusion on Windows and macOS |
 | INT-042 | 2026-12-15 | f8a36a1 | The Jobs page and its refresh timer draw and run differently under Fusion on Windows and macOS; jobs come from the job services with fake Salesforce clients |
 | INT-043 | 2026-12-15 | ee557ec | The Advisor page's spin boxes, operation boxes and worker draw and run differently under Fusion on Windows and macOS; describes and limits are fakes |
+| INT-056 | 2026-12-15 | 555eba0 | Inter, the grid header painting and the dock hiding draw and run differently under Fusion on Windows and macOS |

@@ -92,4 +92,4 @@ Venkat found the screens plain and dated. He sent an outside review with concept
 - [x] Full gate green apart from the offline dependency audit (`bash scripts/check.sh`)
 - [x] Red run saved in `evidence/`
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
-- [ ] Venkat accepts the look before INT-057 starts (his step)
+Owed by Venkat, not part of closing: his acceptance of the look, which INT-057 waits for.
