@@ -1,6 +1,6 @@
 # INT-065 evidence
 
-Pinned to commit `<hash>`. Synthetic data only: `scripts/ui_screenshots.py --advisor` asks for advice on a made-up two-object load (Account 12,000 and Contact 48,000, both upsert) against the fake environment "Northwind / Sales / UAT" with the test suite's schema snapshot. No real org, client or record, and no Salesforce call.
+Pinned to commit `a0bade6`. Synthetic data only: `scripts/ui_screenshots.py --advisor` asks for advice on a made-up two-object load (Account 12,000 and Contact 48,000, both upsert) against the fake environment "Northwind / Sales / UAT" with the test suite's schema snapshot. No real org, client or record, and no Salesforce call.
 
 | File | What it shows |
 |---|---|
