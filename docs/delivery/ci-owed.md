@@ -59,3 +59,4 @@ without a run as owing CI.
 | INT-059 | 2026-12-15 | 7321ee3 | The step cards, status marks and tinted preview cells draw differently under Fusion on Windows and macOS |
 | INT-060 | 2026-12-15 | 7f02895 | The editor's gutter, highlighting and completion popup, the chips and the safety card draw differently under Fusion on Windows and macOS; the monospace font differs per OS |
 | INT-061 | 2026-12-15 | 7274fef | The method cards, step marks, warning cards and the dialogs fitted to each state draw differently under Fusion on Windows and macOS; the monospace font in the details differs per OS |
+| INT-062 | 2026-12-15 | eb23f5d | The status chips, the Connect view's arrows and the drag with a real mouse or trackpad draw and behave differently under Fusion on Windows and macOS; scroll bars there overlay the lists, so the arrow ends may sit closer to the items |
