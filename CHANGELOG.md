@@ -85,6 +85,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 - Column names starting `__dlpp_`, in any case, are now refused on import and in every transform step, not just `__dlpp_row`; DataLoader++ uses such names for its own working columns.
 - On the Prepare screen a large duplicate group offers one row per version of the row as a survivor, with the group's size and versions in its label, instead of listing every row.
+- Connecting an environment for the first time asks you to type its org ID back inside the Connect dialog instead of a stretched second window. The ID is shown in a fixed-width font with a Copy button, with the org's type, edition and instance, and while you type it says whether the ID matches, has a slip in its last three characters, or belongs to another org. Before, a slip was refused with no word.
 
 ### Security
 

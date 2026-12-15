@@ -14,8 +14,8 @@ import threading
 from collections.abc import Callable
 from typing import Final
 
-from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEventLoop, QObject, Qt, Signal
+from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -40,7 +40,9 @@ from dataloaderpp.ui.connect_view import (
     METHODS,
     ConnectPresenter,
     Method,
-    confirm_text,
+    bind_explanation,
+    org_facts,
+    org_match,
     rebind_text,
     same_org,
 )
@@ -300,6 +302,12 @@ class ConnectDialog(QDialog):
                 column.addWidget(fields)
         self._methods.button(0).setChecked(True)
         self._methods.idToggled.connect(lambda _id, _on: self._update())
+        self._confirm_loop: QEventLoop | None = None
+        self._confirmed = False
+        self._org_id = ""
+        self._confirm = self._confirm_panel()
+        self._confirm.setHidden(True)
+        column.addWidget(self._confirm)
         self._problem = _label("", "connectProblem", "warning")
         self._address = _label("", "connectAddress", "muted")
         self._progress = _label("", "connectProgress", "muted")
@@ -328,6 +336,78 @@ class ConnectDialog(QDialog):
     @property
     def controller(self) -> ConnectionController:
         return self._controller
+
+    def _confirm_panel(self) -> QWidget:
+        """The first-bind question, inside this dialog rather than a second window: the org
+        the sign-in reached, its ID to copy, and a box to type it back (ENV-11)."""
+        panel = components.named(QWidget(), "orgConfirm")
+        panel.setProperty("role", "panel")
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(0, SPACING["s"], 0, 0)
+        column.setSpacing(SPACING["s"])
+        column.addWidget(_label("Bind this environment to an org?", "orgConfirmTitle", "heading"))
+        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        form = QFormLayout()
+        row = QHBoxLayout()
+        self._org_shown = components.named(QLineEdit(), "orgIdShown", "Org ID the sign-in reached")
+        self._org_shown.setReadOnly(True)
+        self._org_shown.setFont(mono)
+        copy = components.button("Copy", "orgIdCopy", flat=True)
+        copy.clicked.connect(self._copy_org)
+        row.addWidget(self._org_shown, 1)
+        row.addWidget(copy)
+        form.addRow("Org ID", row)
+        self._org_facts: dict[str, QLabel] = {}
+        for name in ("Type", "Edition", "Instance"):
+            fact = _label("", f"orgFact{name}")
+            self._org_facts[name] = fact
+            form.addRow(name, fact)
+        column.addLayout(form)
+        self._bind_why = _label("", "orgConfirmWhy", "muted")
+        column.addWidget(self._bind_why)
+        self._org_typed = components.named(QLineEdit(), "orgIdTyped", "Type the org ID")
+        self._org_typed.setFont(mono)
+        self._org_typed.setPlaceholderText("Type or paste the org ID")
+        self._org_typed.textChanged.connect(self._org_typed_changed)
+        self._org_typed.returnPressed.connect(lambda: self._answer_confirm(True))
+        column.addWidget(self._org_typed)
+        self._org_match = _label("", "orgIdMatch", "muted")
+        self._org_match.setHidden(True)
+        column.addWidget(self._org_match)
+        bar = QHBoxLayout()
+        bar.addStretch(1)
+        refuse = components.button("Not this org", "orgRefuse")
+        refuse.clicked.connect(lambda: self._answer_confirm(False))
+        self._bind = components.button("Bind to this org", "orgBind", primary=True)
+        self._bind.setEnabled(False)
+        self._bind.clicked.connect(lambda: self._answer_confirm(True))
+        bar.addWidget(refuse)
+        bar.addWidget(self._bind)
+        column.addLayout(bar)
+        return panel
+
+    def _copy_org(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self._org_id)
+
+    def _org_typed_changed(self, text: str) -> None:
+        ok, words = org_match(text, self._org_id)
+        self._bind.setEnabled(ok)
+        self._org_match.setText(words)
+        self._org_match.setProperty("role", "success" if ok else "warning")
+        self._org_match.setHidden(not words)
+        style = self._org_match.style()
+        style.unpolish(self._org_match)
+        style.polish(self._org_match)
+
+    def _answer_confirm(self, yes: bool) -> None:
+        if yes and not org_match(self._org_typed.text(), self._org_id)[0]:
+            return
+        self._confirmed = yes
+        loop = self._confirm_loop
+        if loop is not None:
+            loop.quit()
 
     def _method_fields(self, method: Method) -> QWidget | None:
         if method is Method.BROWSER:
@@ -431,6 +511,7 @@ class ConnectDialog(QDialog):
         self.reject()
 
     def reject(self) -> None:
+        self._answer_confirm(False)
         if self._running:
             self._controller.cancel()
         self._prompt.drop()
@@ -445,11 +526,31 @@ class ConnectDialog(QDialog):
     # Questions to the person; tests replace these.
 
     def ask_confirm(self, identity: OrgIdentity) -> bool:
-        """Type the org ID back before a first binding."""
-        typed, ok = QInputDialog.getText(
-            self, "Confirm the org", confirm_text(identity, self._crumb)
-        )
-        return ok and same_org(typed, identity.org_id)
+        """Type the org ID back before a first binding, in this dialog (ENV-11). Runs on the
+        window's thread and waits in a local event loop until the person answers or closes
+        the dialog; only an exact 15 or 18 character match binds."""
+        self._org_id = identity.org_id
+        self._org_shown.setText(identity.org_id)
+        for name, value in org_facts(identity):
+            self._org_facts[name].setText(value)
+        self._bind_why.setText(bind_explanation(self._crumb))
+        self._org_typed.clear()
+        self._org_typed_changed("")
+        self._confirm.setHidden(False)
+        self._go.setDefault(False)
+        self._bind.setDefault(True)
+        self._org_typed.setFocus()
+        self._confirmed = False
+        loop = QEventLoop(self)
+        self._confirm_loop = loop
+        try:
+            loop.exec()
+        finally:
+            self._confirm_loop = None
+            self._confirm.setHidden(True)
+            self._bind.setDefault(False)
+            self._go.setDefault(True)
+        return self._confirmed and same_org(self._org_typed.text(), identity.org_id)
 
     def ask_redirect(self) -> str | None:
         """No redirect arrived: the address the browser ended on, or None to give up."""

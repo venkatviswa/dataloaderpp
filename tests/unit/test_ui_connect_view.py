@@ -23,14 +23,21 @@ from dataloaderpp.ui.connect_view import (
     ADMIN_NOTE,
     CANCELLED,
     METHODS,
+    ORG_CHECKSUM,
+    ORG_MATCHES,
+    ORG_OTHER,
+    ORG_SHAPE,
     UNREACHABLE,
     ConnectionBook,
     ConnectPresenter,
     Method,
+    bind_explanation,
     confirm_text,
     declared_line,
     failure_state,
     failure_text,
+    org_facts,
+    org_match,
     rebind_text,
     same_org,
 )
@@ -301,6 +308,29 @@ def test_org_ids_match_in_either_form() -> None:
     assert same_org(f" {ORG_ID} ", ORG_ID)
     assert not same_org(OTHER_ORG_ID, ORG_ID)
     assert not same_org("not an org", ORG_ID)
+
+
+def test_typing_the_org_back_says_what_is_wrong() -> None:
+    """Dec 15: a slip used to be refused with no word; now each kind of slip has its own."""
+    assert org_match("", ORG_ID) == (False, "")
+    assert org_match(ORG_ID, ORG_ID) == (True, ORG_MATCHES)
+    assert org_match(f" {ORG_15} ", ORG_ID) == (True, ORG_MATCHES)
+    slip = ORG_ID[:15] + ("AAA" if ORG_ID[15:] != "AAA" else "BBB")
+    assert org_match(slip, ORG_ID) == (False, ORG_CHECKSUM)
+    assert org_match(ORG_ID.lower(), ORG_ID)[0] is False
+    assert org_match("001000000000001", ORG_ID) == (False, ORG_SHAPE)
+    assert org_match(OTHER_ORG_ID, ORG_ID) == (False, ORG_OTHER)
+
+
+def test_the_bind_question_shows_type_edition_and_host_only() -> None:
+    found = identity(verified_type=VerifiedType.SANDBOX)
+    facts = dict(org_facts(found))
+    assert facts["Type"] == "Sandbox"
+    assert facts["Edition"] == found.organization_type
+    assert "://" not in facts["Instance"]
+    why = bind_explanation("Acme / Core / UAT")
+    assert "Acme / Core / UAT isn't bound" in why
+    assert USERNAME not in why
 
 
 def test_confirm_and_rebind_words_carry_ids_only() -> None:

@@ -180,6 +180,30 @@ def same_org(typed: str, org_id: str) -> bool:
         return False
 
 
+#: The words under the org ID box while the person types it back (INT-023 fix, Dec 15).
+ORG_MATCHES: Final = "✓ This matches the org above."
+ORG_CHECKSUM: Final = (
+    "The last three characters don't fit the first fifteen. Check capital I against "
+    "lowercase l and 1, and the letter O against 0, or copy the ID above."
+)
+ORG_SHAPE: Final = "An org ID starts with 00D and has 15 or 18 letters and digits."
+ORG_OTHER: Final = "That is a valid org ID, but not the org this sign-in reached."
+
+
+def org_match(typed: str, org_id: str) -> tuple[bool, str]:
+    """Whether ``typed`` is ``org_id``, and the words that say so or say what is wrong."""
+    text = typed.strip()
+    if not text:
+        return False, ""
+    try:
+        typed_id = canonical_org_id(text)
+    except ValueError as error:
+        return False, ORG_CHECKSUM if "checksum" in str(error) else ORG_SHAPE
+    if typed_id == org_id:
+        return True, ORG_MATCHES
+    return False, ORG_OTHER
+
+
 class ConnectionBook:
     """Each leaf's connection this session, over the connections port."""
 
@@ -362,6 +386,24 @@ def confirm_text(identity: OrgIdentity, crumb: str) -> str:
     )
 
 
+def bind_explanation(crumb: str) -> str:
+    """Why the person types the org ID back before a first binding (ENV-11)."""
+    return (
+        f"{crumb} isn't bound to an org yet. Type or paste the org ID above to bind it; "
+        "every later sign-in must reach this same org, or it is refused."
+    )
+
+
+def org_facts(identity: OrgIdentity) -> tuple[tuple[str, str], ...]:
+    """What the sign-in proved, as short facts: the type, the edition and the host."""
+    host = identity.instance_url.removeprefix("https://").rstrip("/")
+    return (
+        ("Type", identity.verified_type.value.capitalize()),
+        ("Edition", identity.organization_type),
+        ("Instance", host),
+    )
+
+
 def rebind_text(crumb: str, org_id: str | None) -> str:
     """What the Rebind dialog says first (ENV-12)."""
     found = f"org {org_id}" if org_id else "a different org"
@@ -486,12 +528,15 @@ __all__ = [
     "LeafState",
     "Method",
     "MethodChoice",
+    "bind_explanation",
     "check_rows",
     "confirm_text",
     "connect_title",
     "declared_line",
     "failure_state",
     "failure_text",
+    "org_facts",
+    "org_match",
     "rebind_text",
     "same_org",
 ]

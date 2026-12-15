@@ -4,11 +4,11 @@ ENV-11, ENV-12, CON-04, CON-10, CON-13, GUI-04, GUI-05). Synthetic data, fake op
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import pytest
-from PySide6.QtCore import QThread
+from PySide6.QtCore import Qt, QThread, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -30,7 +30,15 @@ from dataloaderpp.ui.connect_dialog import (
     ConnectionController,
     RebindDialog,
 )
-from dataloaderpp.ui.connect_view import CANCELLED, ConnectionBook, ConnectPresenter, Method
+from dataloaderpp.ui.connect_view import (
+    CANCELLED,
+    ORG_CHECKSUM,
+    ORG_MATCHES,
+    ORG_OTHER,
+    ConnectionBook,
+    ConnectPresenter,
+    Method,
+)
 from dataloaderpp.ui.environment_dock import EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import ConnectionState, EnvironmentPresenter, NodeKind
 from dataloaderpp.ui.presenter import ShellPresenter
@@ -192,6 +200,83 @@ def test_a_refused_org_keeps_the_dialog_open_and_saves_nothing(qtbot: QtBot, rig
     assert rig.port.profiles(rig.uat.id) == []
     assert rig.book.state(rig.uat.id) is ConnectionState.NOT_CONFIGURED
     dialog.reject()
+
+
+def _when_confirm_shows(qtbot: QtBot, dialog: ConnectDialog, act: Callable[[], None]) -> None:
+    panel = _child(dialog, QWidget, "orgConfirm")
+
+    def check() -> None:
+        if panel.isVisible():
+            try:
+                act()
+            except BaseException:  # never leave the question waiting, or the test hangs
+                dialog.reject()
+                raise
+        else:
+            QTimer.singleShot(20, check)
+
+    QTimer.singleShot(20, check)
+
+
+def test_the_org_is_typed_back_inside_the_connect_dialog(qtbot: QtBot, rig: Rig) -> None:
+    """Dec 15 fix: the first-bind question was a bare second window that a typo refused
+    silently; it now sits in this dialog and says what is wrong while you type."""
+    dialog = _open_connect(rig, rig.uat)
+    dialog.set_method(Method.SF_CLI)
+    _child(dialog, QLineEdit, "sfAlias").setText("synthetic-uat")
+    seen: list[tuple[bool, str]] = []
+
+    def answer() -> None:
+        shown = _child(dialog, QLineEdit, "orgIdShown")
+        typed = _child(dialog, QLineEdit, "orgIdTyped")
+        bind = _child(dialog, QPushButton, "orgBind")
+        match = _child(dialog, QLabel, "orgIdMatch")
+        seen.append((shown.isReadOnly(), "shown" if shown.text() == ORG_ID else "other"))
+        qtbot.keyClicks(typed, ORG_ID[:15] + "AAA")  # a slip in the last three
+        seen.append((bind.isEnabled(), match.text()))
+        typed.clear()
+        qtbot.keyClicks(typed, OTHER_ORG_ID)
+        seen.append((bind.isEnabled(), match.text()))
+        typed.clear()
+        qtbot.keyClicks(typed, ORG_ID[:15])  # the 15 character form binds too
+        seen.append((bind.isEnabled(), match.text()))
+        qtbot.mouseClick(bind, Qt.MouseButton.LeftButton)
+
+    _when_confirm_shows(qtbot, dialog, answer)
+    _child(dialog, QPushButton, "connectGo").click()
+    _wait(qtbot, rig)
+    assert seen == [
+        (True, "shown"),
+        (False, ORG_CHECKSUM),
+        (False, ORG_OTHER),
+        (True, ORG_MATCHES),
+    ]
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert rig.book.state(rig.uat.id) is ConnectionState.VERIFIED
+
+
+def test_not_this_org_keeps_nothing(qtbot: QtBot, rig: Rig) -> None:
+    dialog = _open_connect(rig, rig.uat)
+    dialog.set_method(Method.SF_CLI)
+    _child(dialog, QLineEdit, "sfAlias").setText("synthetic-uat")
+    _when_confirm_shows(qtbot, dialog, lambda: _child(dialog, QPushButton, "orgRefuse").click())
+    _child(dialog, QPushButton, "connectGo").click()
+    _wait(qtbot, rig)
+    assert dialog.isVisible()
+    assert _child(dialog, QWidget, "orgConfirm").isHidden()
+    assert rig.port.profiles(rig.uat.id) == []
+    dialog.reject()
+
+
+def test_closing_the_dialog_while_it_asks_binds_nothing(qtbot: QtBot, rig: Rig) -> None:
+    dialog = _open_connect(rig, rig.uat)
+    dialog.set_method(Method.SF_CLI)
+    _child(dialog, QLineEdit, "sfAlias").setText("synthetic-uat")
+    _when_confirm_shows(qtbot, dialog, dialog.reject)
+    _child(dialog, QPushButton, "connectGo").click()
+    _wait(qtbot, rig)
+    assert rig.port.profiles(rig.uat.id) == []
+    assert rig.book.state(rig.uat.id) is not ConnectionState.VERIFIED
 
 
 def test_a_browser_sign_in_shows_no_token_anywhere(qtbot: QtBot, rig: Rig) -> None:
