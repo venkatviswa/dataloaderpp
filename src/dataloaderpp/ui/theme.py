@@ -73,6 +73,9 @@ def polish_combo(combo: QComboBox) -> None:
     if combo.property(_POLISHED):
         return
     combo.setProperty(_POLISHED, True)
+    # Qt gives a drop-down Tab focus alone on macOS, so Tab skips it there (INT-067).
+    if combo.focusPolicy() & Qt.FocusPolicy.StrongFocus != Qt.FocusPolicy.StrongFocus:
+        combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     combo.setItemDelegate(QStyledItemDelegate(combo))
     view = combo.view()
     view.setFrameShape(QFrame.Shape.NoFrame)
@@ -103,14 +106,17 @@ _polisher: _Polisher | None = None
 
 
 def use_fusion() -> None:
-    """Draw the whole application with Fusion and install the polisher; once is enough,
-    and it is safe to repeat."""
+    """Draw the whole application with Fusion, let Tab reach every control and install the
+    polisher; once is enough, and it is safe to repeat."""
     global _polisher
     app = QApplication.instance()
     if not isinstance(app, QApplication):
         return
     if app.style().name().lower() != STYLE.lower():
         app.setStyle(STYLE)
+    # macOS tabs between text fields only unless the person turns on keyboard navigation;
+    # every control is reachable by Tab here on every platform (NFR accessibility, INT-067).
+    app.styleHints().setTabFocusBehavior(Qt.TabFocusBehavior.TabFocusAllControls)
     if _polisher is None:
         _polisher = _Polisher(app)
         app.installEventFilter(_polisher)

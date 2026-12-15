@@ -60,6 +60,13 @@ def _no_target(_environment_id: str, _sign_in: bool) -> None:
     return None
 
 
+def _screen_holds(win: MainWindow, width: int) -> bool:
+    """Whether the window's screen has room for ``width``: a platform window manager keeps
+    a window inside its screen, so on a smaller screen only the minimum size is checked."""
+    screen = win.screen()
+    return screen is None or screen.availableGeometry().width() >= width
+
+
 def _window(qtbot: QtBot, shell: ShellPresenter, services: FakeServices) -> MainWindow:
     win = MainWindow(
         shell,
@@ -128,6 +135,8 @@ def test_the_work_pages_fit_1440_with_both_panes_open(
             page.add_step("trim", "Name")
         QApplication.processEvents()
         assert win.minimumSizeHint().width() <= WIDTH, key
+        if not _screen_holds(win, WIDTH):
+            continue  # INT-067: the Mac runner's screen is narrower than 1440 points
         assert win.width() == WIDTH, key
         clipped = [
             button.objectName()

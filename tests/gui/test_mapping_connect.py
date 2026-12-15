@@ -47,11 +47,15 @@ def page(qtbot: QtBot, bench: Workbench) -> MappingPage:
 
 
 def _center(view: QListWidget, name: str) -> QPoint:
+    """The row's middle, scrolled into view first, as a person would scroll to it (on the
+    Mac runner a smaller screen and taller rows put some fields below the fold)."""
     page_canvas = view.parentWidget()
     assert page_canvas is not None
     for row in range(view.count()):
         item = view.item(row)
         if item.text() == name:
+            view.scrollToItem(item)
+            QApplication.processEvents()
             return view.visualItemRect(item).center()
     raise AssertionError(name)
 
@@ -218,6 +222,18 @@ def test_a_drop_on_a_taken_field_moves_it(page: MappingPage) -> None:
     _drag(page, "Fax", "Name")
     assert page.presenter.links() == (("Fax", "Name"),)
     assert words[-1] == "Name now comes from Fax instead of Company."
+
+
+def test_a_field_below_the_fold_can_take_a_drag(page: MappingPage) -> None:
+    """INT-067: on a short window the field list scrolls; the drag still lands."""
+    page.resize(1280, 360)
+    QApplication.processEvents()
+    fields = page.canvas.fields
+    last = fields.item(fields.count() - 1)
+    assert not fields.viewport().rect().contains(fields.visualItemRect(last).center())
+    name = last.text()
+    _drag(page, "Company", name)
+    assert name in page.presenter.targets_of("Company")
 
 
 def test_picking_a_second_grid_row_shows_that_link(page: MappingPage) -> None:

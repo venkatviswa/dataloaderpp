@@ -222,3 +222,24 @@ def test_repeated_long_value_counted_as_the_text_it_unpacks_to(con, tmp_path: Pa
     assert not target.exists()
     parsed, _ = _parse(con, tmp_path, source, max_uncompressed=2000 * 5000)
     assert parsed.rows == 5000
+
+
+def test_a_file_wider_than_the_expression_limit_imports(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """INT-067: the text size check sums each column on its own, so a file of more columns
+    than DuckDB's expression depth limit (1,000) imports, and Windows' smaller stack never
+    has to parse a 1,000-term sum."""
+    width = 1_200
+    columns = ", ".join(f"'v{i}' AS c{i}" for i in range(width))
+    source = _write(con, tmp_path, f"SELECT {columns} FROM range(2)")
+    parsed, table = _parse(con, tmp_path, source)
+    assert parsed.rows == 2
+    assert len(parsed.columns) == width
+    assert table["c1199"].to_list() == ["v1199", "v1199"]
+
+
+def test_the_text_size_still_counts_every_column_of_a_wide_file(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    width = 1_200
+    columns = ", ".join(f"'{'x' * 10}' AS c{i}" for i in range(width))
+    source = _write(con, tmp_path, f"SELECT {columns} FROM range(100)")
+    with pytest.raises(ParquetTooLargeError):
+        parse_parquet(con, source, tmp_path / "out.parquet", max_uncompressed=width * 100 * 10 - 1)

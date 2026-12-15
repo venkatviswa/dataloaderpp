@@ -100,6 +100,8 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- A Parquet file with 1,000 columns or more imports (INT-067). The size check now counts each column on its own; it refused such files as unreadable everywhere and crashed on Windows.
+- On macOS, Tab now reaches every drop-down, not only text boxes (INT-067).
 - Column names starting `__dlpp_`, in any case, are now refused on import and in every transform step, not just `__dlpp_row`; DataLoader++ uses such names for its own working columns.
 - On the Prepare screen a large duplicate group offers one row per version of the row as a survivor, with the group's size and versions in its label, instead of listing every row.
 - Connecting an environment for the first time asks you to type its org ID back inside the Connect dialog instead of a stretched second window. The ID is shown in a fixed-width font with a Copy button, with the org's type, edition and instance, and while you type it says whether the ID matches, has a slip in its last three characters, or belongs to another org. Before, a slip was refused with no word.

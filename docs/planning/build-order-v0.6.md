@@ -49,6 +49,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 6 | INT-006 Registry persistence (`registry.sqlite`, recents) | C | Clients, families, environments | — |
 | 7 | INT-007 Workspace and artifact store (`state.sqlite`, `data.duckdb`, `tmp/`, UUID folders) | C | Every import and export writes here | — |
 | 8 | INT-004 Spike: encryption and volume detection | S | Feeds DEC-04, which INT-036 needs; DuckDB and Parquet round trips run in the cloud, BitLocker and FileVault detection need real machines | Windows and Mac runs |
+| 8b | INT-067 Windows and macOS gate fixes | C | The 0.1.0 exit gate needs the Gate green on Windows and macOS; CI ran again on Dec 15 and failed there | CI back (repo public, Dec 15) |
 
 0.1.0 exit gate: gates green on Windows x64 and macOS arm64, spike evidence committed, DEC-02 and DEC-03 decided, DEC-04 decided or deferred with the §18.2 interim rule.
 

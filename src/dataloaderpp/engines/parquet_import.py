@@ -88,9 +88,11 @@ def _check_size(con: duckdb.DuckDBPyConnection, file: str, max_uncompressed: int
 def _check_text_size(
     con: duckdb.DuckDBPyConnection, file: str, expressions: list[str], max_uncompressed: int
 ) -> None:
-    total = " + ".join(f"coalesce(sum(strlen({e})), 0)" for e in expressions)
-    row = con.execute(f"SELECT {total} FROM read_parquet({file})").fetchone()  # noqa: S608
-    if row is not None and int(row[0]) > max_uncompressed:
+    # One sum per column, added up here: a single SQL sum of every column passes DuckDB's
+    # expression depth limit (1,000) and overflows the parser's stack on Windows (INT-067).
+    sums = ", ".join(f"coalesce(sum(strlen({e})), 0)" for e in expressions)
+    row = con.execute(f"SELECT {sums} FROM read_parquet({file})").fetchone()  # noqa: S608
+    if row is not None and sum(int(value) for value in row) > max_uncompressed:
         raise ParquetTooLargeError
 
 

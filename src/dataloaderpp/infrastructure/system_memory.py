@@ -69,7 +69,7 @@ class _MemoryStatus(ctypes.Structure):
 def _windows_status() -> tuple[int | None, int | None]:  # pragma: no cover - Windows only
     status = _MemoryStatus()
     status.dwLength = ctypes.sizeof(_MemoryStatus)
-    kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined, unused-ignore]
     if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return None, None
     return int(status.ullTotalPhys), int(status.ullAvailPhys)
