@@ -34,7 +34,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-028 | Lookup validation | VAL-04 | 25a05dd | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | d970816 | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-030 | Translation tables | XREF-01–05, XREF-09 | f959d3c | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); DEC-12 block by default with an optional plan default owner |
-| INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | — | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Metadata from the cache only; live Map and Validate owed (with INT-046). |
+| INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | 2537f20 | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Metadata from the cache only; live Map and Validate owed (with INT-046). |
 | INT-032 | CLI read commands and offline advise stub | CLI-04, CON-04, CON-06, AC-25 (read), AC-32 (read) | fabf292 | v0.3.0 (planned) | done | Adds schema freshness (agreed Dec 14). Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live run owed with INT-046. |
 | INT-033 | Frozen plans and approval records | CLI-05, §11.2, AC-11, AC-24 | f2d0bd6 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | c6b80d8 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
