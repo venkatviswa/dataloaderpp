@@ -38,11 +38,14 @@ from dataloaderpp.bootstrap import (
     cached_schema,
     load_services,
     offline_services,
+    open_connected_load,
     open_connected_reads,
     signin_service,
 )
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
 from dataloaderpp.core.connections import ConnectionProfile
+from dataloaderpp.core.journal import JobRecord
+from dataloaderpp.core.plans import request_now
 from dataloaderpp.core.quick_load import BoundOrg
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.connect_dialog import ConnectionController
@@ -55,7 +58,12 @@ from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.query_view import QueryPresenter, QuerySession
-from dataloaderpp.ui.quick_load_view import QuickLoadPresenter, QuickPort, QuickSession
+from dataloaderpp.ui.quick_load_view import (
+    LoadRunner,
+    QuickLoadPresenter,
+    QuickPort,
+    QuickSession,
+)
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
@@ -169,11 +177,46 @@ def quick_connector(environ: Mapping[str, str]) -> QuickPort:
     return session
 
 
+def load_runner(environ: Mapping[str, str]) -> LoadRunner:
+    """Quick Load's runner (INT-066): sends a started job through the same send service as
+    `dlpp run`, on the page's worker. Each call opens its own registry connection and signs
+    in with the target's profile, checked against its binding, so the worker shares nothing
+    with the window. The plan request is rebuilt from that sign-in, so the send's final
+    checks compare the approved plan with the org it is about to write to."""
+
+    def run(workspace_id: str, job: JobRecord, *, active_client: str | None) -> str:
+        with load_services(environ) as loads:
+            sender = loads.sender
+            plan = sender.plan_of(workspace_id, job.header.id, active_client=active_client)
+            mapping = sender.mapping_of(workspace_id, plan, active_client=active_client)
+            session = open_connected_load(environ, plan.target_environment_id)
+            reads = session.reads
+            current = request_now(
+                plan,
+                org_id=reads.identity.org_id,
+                binding_id=reads.binding.id,
+                profile_id=reads.binding.profile_id,
+                api_version=reads.binding.api_version,
+            )
+            describe = reads.schema.describe(mapping.object)
+            result = sender.send(
+                workspace_id,
+                job.header.id,
+                describe,
+                session.writes,
+                current=current,
+                active_client=active_client,
+            )
+        return result.line()
+
+    return run
+
+
 def quick_load(
     environ: Mapping[str, str], services: OfflineServices, loads: LoadServices
 ) -> QuickLoadPresenter:
-    """Quick Load over the workbench's own services and the loader's plans and jobs. No
-    runner: the window drafts the plan and Run stays off with its reason."""
+    """Quick Load over the workbench's own services and the loader's plans and jobs, with
+    the runner that sends the approved job (INT-066)."""
     service = QuickLoadService(
         services.registry,
         services.workspaces,
@@ -183,7 +226,7 @@ def quick_load(
         loads.plans,
         loads.jobs,
     )
-    return QuickLoadPresenter(service, quick_connector(environ))
+    return QuickLoadPresenter(service, quick_connector(environ), runner=load_runner(environ))
 
 
 class SavedConnections:

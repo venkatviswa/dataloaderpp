@@ -12,6 +12,7 @@ reasons, counts and times only, never a record value (ENC-06).
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from enum import StrEnum
 from typing import Annotated, Final, Protocol, Self
 
@@ -118,6 +119,28 @@ class JobResult(_Contract):
 
 def _allowed(current: JobState, to: JobState) -> bool:
     return current not in JOB_END_STATES and to in ALLOWED_TRANSITIONS[current]
+
+
+class JobPayload(_Contract):
+    """What a run is about to send, bound to the job right before its first request
+    (INT-066, the final checks from the Dec 15 review): the artifact's hash read from its
+    bytes, a hash of the target (object, operation, external ID field and API), the number
+    of rows and a hash of their identities in order, and a hash of the exact serialized
+    requests. Hashes, counts and a time only (ENC-06). A job binds one payload; a second
+    send of the same job must build the same one."""
+
+    job_id: EntityId
+    artifact_sha256: Sha256
+    target_sha256: Sha256
+    rows: Count
+    rows_sha256: Sha256
+    requests_sha256: Sha256
+    at: AwareDatetime
+
+    def same_as(self, other: JobPayload) -> bool:
+        """Whether ``other`` binds the same rows, target and requests (the time aside)."""
+        keys = ("artifact_sha256", "target_sha256", "rows", "rows_sha256", "requests_sha256")
+        return all(getattr(self, key) == getattr(other, key) for key in keys)
 
 
 class JobRecord(_Contract):
@@ -247,6 +270,21 @@ class JobStore(Protocol):
     def record_result(self, folder: str, result: JobResult) -> None: ...
     def get_job(self, folder: str, job_id: str) -> JobRecord | None: ...
     def list_jobs(self, folder: str) -> list[JobRecord]: ...
+    def bind_payload(self, folder: str, payload: JobPayload) -> None: ...
+    def get_payload(self, folder: str, job_id: str) -> JobPayload | None: ...
+
+
+class RunLocks(Protocol):
+    """One lock per job while a run sends it (INT-066). A run in another process holds it
+    as much as one in this process, and the lock goes when its holder ends."""
+
+    def hold(self, folder: str, job_id: str) -> AbstractContextManager[None]:
+        """Hold the job's lock for the ``with`` block; refuse when another holds it."""
+        ...
+
+    def held(self, folder: str, job_id: str) -> bool:
+        """Whether a run, here or in another process, holds the job's lock now."""
+        ...
 
 
 # Errors. Messages hold no value, name or path.
@@ -293,23 +331,98 @@ class ResultNotCollectingError(DataLoaderError):
         super().__init__("Result files are kept only while a job is collecting its results.")
 
 
+class PayloadChangedError(DataLoaderError):
+    code = "payload_changed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "What this job would send is no longer what it was bound to send (the rows, "
+            "the target or the requests changed). Nothing was sent. Make a new plan and "
+            "approve it."
+        )
+
+
+class ApprovalUsedError(DataLoaderError):
+    code = "approval_used"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This approval already started a job, and one approval sends a plan once. "
+            "Look at that job, or approve the plan again to send it again."
+        )
+
+
+class JobRunningError(DataLoaderError):
+    code = "job_running"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Another run is sending this job now, in this window or in a terminal. "
+            "Wait for it to end, then look at the job."
+        )
+
+
+class SendRefusal(StrEnum):
+    """Why a started job can't be sent; each has fixed words (INT-066)."""
+
+    NOT_APPROVED = "not_approved"
+    OPERATION = "operation"
+    NO_ROUTE = "no_route"
+    MAPPING_MISSING = "mapping_missing"
+    DESCRIBE = "describe"
+    BULK_TOO_BIG = "bulk_too_big"
+
+
+_SEND_REFUSALS: Final = {
+    SendRefusal.NOT_APPROVED: (
+        "Only a job that was approved and never sent can be sent. Look at the job instead."
+    ),
+    SendRefusal.OPERATION: "Only insert, update and upsert are sent in this release.",
+    SendRefusal.NO_ROUTE: "The plan has no API route this job can use. Create the plan again.",
+    SendRefusal.MAPPING_MISSING: (
+        "The mapping this plan approved is no longer saved in the workspace. Create the "
+        "plan again from the saved mapping."
+    ),
+    SendRefusal.DESCRIBE: "The object's description is not for the mapping's object.",
+    SendRefusal.BULK_TOO_BIG: (
+        "This load needs more than one Bulk job, and one approved plan sends one Bulk job "
+        "in this release. Split the table, or lower the rows per load."
+    ),
+}
+
+
+class JobNotSendableError(DataLoaderError):
+    code = "job_not_sendable"
+
+    def __init__(self, reason: SendRefusal) -> None:
+        super().__init__(_SEND_REFUSALS[reason])
+        self.reason = reason
+
+
 __all__ = [
     "JOB_END_STATES",
+    "ApprovalUsedError",
     "JobAlreadySubmittedError",
     "JobApi",
     "JobConflictError",
     "JobEvent",
     "JobHeader",
     "JobNotFoundError",
+    "JobNotSendableError",
+    "JobPayload",
     "JobReason",
     "JobRecord",
     "JobRecordInvalidError",
     "JobResult",
+    "JobRunningError",
     "JobStore",
+    "PayloadChangedError",
     "RecoveryAction",
     "RemoteJobId",
     "ResultKind",
     "ResultNotCollectingError",
+    "RunLocks",
+    "SendRefusal",
     "may_submit",
     "outcome",
     "recovery_action",

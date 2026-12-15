@@ -1,27 +1,51 @@
-"""`dlpp plan` (INT-045, CLI-05, CLI-07, AC-32): list, show and approve frozen plans.
+"""`dlpp plan` (INT-045, INT-066, CLI-05, CLI-07, AC-32): create, list, show and approve
+frozen plans.
 
 Approving is the one step that needs a person: the command shows the plan and its phrase
 on stderr, reads what is typed at the terminal and records an approval with the terminal
 method and the operating-system user name. Without a terminal on stdin and stderr it
 refuses with exit 14 before asking and records nothing, so a script cannot approve by
-piping the phrase. No option approves. Creating a plan needs the target org's ID,
-binding and connection profile, so ``create`` comes with connecting (INT-023).
+piping the phrase. No option approves.
+
+``create`` (INT-066) connects to the target, checks the org and user against its binding,
+and runs the same checks as Quick Load (mapping, rows, API route and budget, Load Advisor).
+It freezes the plan only when nothing blocks (exit 10 otherwise), against the binding the
+session holds now. The mapping is a file (CLI-15), saved in the workspace as its next
+version when it changed, so the plan's mapping hash always names a saved version. It never
+approves.
 """
 
 from __future__ import annotations
 
 import getpass
 import sys
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Final
 
 import typer
 
+from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.plans import PlanView
+from dataloaderpp.application.quick_load import QuickLoadService
+from dataloaderpp.application.validation import TargetChecks
 from dataloaderpp.cli.commands import _shared
-from dataloaderpp.cli.commands._shared import ClientOpt, UnassignedOpt, WorkspaceOpt, loader
+from dataloaderpp.cli.commands._shared import (
+    ClientOpt,
+    UnassignedOpt,
+    WorkspaceOpt,
+    connected,
+    find_environment,
+    loader,
+    offline,
+    read_limited,
+)
 from dataloaderpp.cli.exit_codes import ExitCode
-from dataloaderpp.cli.output import emit_result, plural, state_of, write_error
-from dataloaderpp.core.models import ApprovalMethod, ExecutionPlan
+from dataloaderpp.cli.output import emit_findings, emit_result, plural, state_of, write_error
+from dataloaderpp.core.load_settings import Adapter
+from dataloaderpp.core.mapping import MAX_MAPPING_BYTES, parse_mapping
+from dataloaderpp.core.models import ApprovalMethod, ExecutionPlan, Operation
+from dataloaderpp.core.quick_load import BoundOrg, QuickTarget
 from dataloaderpp.core.registry import RegistryArchivedError
 
 UNKNOWN_USER: Final = "terminal user"
@@ -90,6 +114,97 @@ def _text(view: PlanView) -> str:
     else:
         lines.append(f"  Not approved. To approve, type: {view.phrase}")
     return "\n".join(lines)
+
+
+@app.command("create")
+def create(
+    ctx: typer.Context,
+    environment: Annotated[
+        list[str],
+        typer.Argument(
+            help="Target environment ID, or the client, org family and environment names."
+        ),
+    ],
+    workspace_ref: WorkspaceOpt,
+    table_id: Annotated[str, typer.Option("--table", help="The table artifact to load.")],
+    mapping_file: Annotated[
+        Path,
+        typer.Option(
+            "--mapping",
+            help="A mapping file; it is saved in the workspace as its next version if changed.",
+        ),
+    ],
+    client_ref: ClientOpt = None,
+    unassigned: UnassignedOpt = False,
+    api: Annotated[
+        Adapter | None,
+        typer.Option("--api", help="Use this API instead of the recommended one."),
+    ] = None,
+) -> None:
+    """Check a load against the target org and freeze its plan. Approving is a separate
+    step a person takes (`dlpp plan approve`)."""
+    with (
+        offline(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client),
+        loader(ctx, workspace.id, client_ref, unassigned) as (loads, _, _),
+    ):
+        leaf = find_environment(services.registry, environment)
+        mapping = parse_mapping(read_limited(mapping_file, MAX_MAPPING_BYTES))
+        mapping_id = services.mappings.save(workspace.id, mapping, active_client=client).mapping_id
+        quick = QuickLoadService(
+            services.registry,
+            services.workspaces,
+            services.imports,
+            services.mappings,
+            services.validation,
+            loads.plans,
+            loads.jobs,
+        )
+        with connected(ctx, leaf) as reads:
+            describe = reads.schema.describe(mapping.object)
+            check = quick.check(
+                workspace.id,
+                table_id,
+                mapping_id,
+                describe,
+                reads.routing,
+                AdvisorService(describes=reads.schema, limits=reads.limits),
+                active_client=client,
+                finder=TargetChecks(finder=reads.records),
+                preferred=api,
+            )
+            bound = BoundOrg(
+                org_id=reads.identity.org_id,
+                binding_id=reads.binding.id,
+                profile_id=reads.binding.profile_id,
+                api_version=reads.binding.api_version,
+                verified_at=datetime.now(UTC),
+            )
+        if not check.ready:
+            reasons = list(check.blocking_reasons)
+            emit_findings(
+                ctx,
+                {"ready": False, "blocking": reasons},
+                text="\n".join(
+                    ["Nothing was planned. The check found what blocks this load:"]
+                    + [f"  {reason}" for reason in reasons]
+                ),
+                message=f"The check found {plural(len(reasons), 'thing')} that block this load.",
+                exit_code=ExitCode.VALIDATION_BLOCKED,
+                error="validation_blocked",
+            )
+            raise typer.Exit(ExitCode.VALIDATION_BLOCKED)
+        target = QuickTarget(
+            leaf.id, mapping.object, Operation(mapping.operation.value), mapping.external_id_field
+        )
+        request = quick.request(table_id, target, mapping, check, bound)
+        view = quick.draft_plan(workspace.id, request, check, active_client=client)
+    result = {**_view(view), "route": check.route.adapter.value}
+    lines = [
+        _text(view),
+        f"  Route: {check.route.adapter.value} ({check.route.reason})",
+        "To approve it, a person runs `dlpp plan approve` with this plan ID at a terminal.",
+    ]
+    emit_result(ctx, result, text="\n".join(lines))
 
 
 @app.command("list")

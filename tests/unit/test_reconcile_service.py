@@ -67,12 +67,17 @@ class Setup(PlanSetup):
             self.workspaces, self.plans, self.files, now=self.clock, logger=self.logger
         )
         self.plan = self.create()
-        self.approve(self.plan)
+        self.approval = self.approve(self.plan)
         self.reconciler = ReconcileService(
             self.jobs, self.plans, self.workspaces, self.files, now=self.clock, logger=logger
         )
 
     def start(self, api: JobApi) -> str:
+        # One approval starts one job (INT-066), so each later job is approved again.
+        if self.jobs.approval_used(
+            self.workspace.id, self.approval.id, active_client=self.client.id
+        ):
+            self.approval = self.approve(self.plan)
         record = self.jobs.start(
             self.workspace.id, self.plan.id, self.request(), api, active_client=self.client.id
         )

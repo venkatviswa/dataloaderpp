@@ -71,6 +71,22 @@ def freeze(
     )
 
 
+def request_now(
+    plan: ExecutionPlan, *, org_id: str, binding_id: str, profile_id: str, api_version: str
+) -> PlanRequest:
+    """The plan's request as it stands now: what the plan froze, with the org, binding,
+    profile and API version of the session about to run it (INT-066). The job service
+    compares it with the plan, so a changed binding needs a new plan."""
+    fields = plan.model_dump(include=set(PlanRequest.model_fields))
+    fields.update(
+        target_org_id=org_id,
+        target_binding_id=binding_id,
+        target_profile_id=profile_id,
+        api_version=api_version,
+    )
+    return PlanRequest.model_validate(fields)
+
+
 def confirmation_phrase(plan: ExecutionPlan, environment: Environment) -> str:
     """What the user types to approve ``plan``: the start of its hash, after the
     environment's alias for production."""
@@ -180,4 +196,5 @@ __all__ = [
     "confirmation_matches",
     "confirmation_phrase",
     "freeze",
+    "request_now",
 ]

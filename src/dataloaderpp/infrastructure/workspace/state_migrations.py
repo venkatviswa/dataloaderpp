@@ -251,5 +251,39 @@ V10: Final[tuple[str, ...]] = (
     ),
 )
 
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8, V9, V10)
+V11: Final[tuple[str, ...]] = (
+    # INT-066: the payload a run binds to its job right before the first request. One row
+    # per job, never changed; hashes, counts and a time only (ENC-06). Named job_sends, not
+    # payloads, so no state column reads like a value (tests/security/test_state_has_no_values).
+    """
+    CREATE TABLE job_sends (
+        job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+        artifact_sha256 TEXT NOT NULL,
+        target_sha256 TEXT NOT NULL,
+        rows INTEGER NOT NULL CHECK (rows >= 0),
+        rows_sha256 TEXT NOT NULL,
+        requests_sha256 TEXT NOT NULL,
+        at TEXT NOT NULL
+    ) STRICT
+    """,
+    *(
+        f"CREATE TRIGGER job_sends_never_{action}d BEFORE {action.upper()} ON job_sends "
+        f"BEGIN SELECT RAISE(ABORT, 'job sends are never {action}d'); END"
+        for action in ("delete", "update")
+    ),
+)
+
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
+    V1,
+    V2,
+    V3,
+    V4,
+    V5,
+    V6,
+    V7,
+    V8,
+    V9,
+    V10,
+    V11,
+)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

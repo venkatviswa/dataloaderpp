@@ -112,7 +112,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 40 | INT-038 Bulk 2.0 ingest adapter | C | | — |
 | 41 | INT-040 Reconciliation, error workbench (service) and retry | C | Needed to read the first write's results | — |
 | 42 | INT-045 CLI plan and interactive run | C | **Slice 3: first approved write from the CLI** (contract tests in the cloud; the live run is Venkat's) | — |
-| 42b | INT-066 Plan create and run: sending rows (split out of INT-045 on Dec 15) | C | The first approved write; gives the Quick Load window its runner | INT-023 (done) |
+| 42b | INT-066 Plan create and run: sending rows (split out of INT-045 on Dec 15) | C | The first approved write; gives the Quick Load window its runner. Done Dec 15 on local checks, with INT-070's final checks folded in | INT-023 (done) |
 | 43 | INT-041 Load Advisor engine and `dlpp advise` | C | | — |
 | 44 | INT-039 Bulk 2.0 query adapter | C | | — |
 | 45 | INT-042 Jobs and Errors screens (+ GUI-04 cancel, retry, reopen, approval dialog) | U | Done Dec 15 on local checks; cancel, retry and reopen built; the approval dialog moves to the run step with `dlpp run` | Mockup 08 |
@@ -120,7 +120,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | Part 1 (service, every gate) and part 2 (the page in the Dec 15 visual standard) done Dec 15 on local checks; Run sends nothing until INT-066 gives the window its runner | Mockup 10 |
 | 48 | INT-049 **new** Packaged smoke, screenshot baselines, headless CLI journey (GUI-06, GUI-07, AC-39) | S | | Windows and Mac display runs |
 | 49 | INT-046 MVP acceptance and preview builds (both executables) | S | | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
-| 50 | INT-068 Pin the mapping version through Quick Load and plan create | C | P0: validation and plan must use the same mapping version. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 50 | INT-068 Pin the mapping version through Quick Load and plan create | C | P0: validation and plan must use the same mapping version. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked. Folded into INT-066 on Dec 15 ("Yes, that order") | — |
 | 51 | INT-069 Unknown validation results and the full warning count at approval | C | P0: unknown results reach approval today. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | Venkat decides the unknown policy |
 | 52 | INT-070 Final checks just before sending | C | P0: repeat the checks and bind the exact payload before the first request. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
 | 53 | INT-071 Bulk errors and retry on the Jobs page | U | P1: Bulk jobs have no errors or retry in the window. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |

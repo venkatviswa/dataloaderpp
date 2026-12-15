@@ -17,7 +17,7 @@ from dataloaderpp.application.environments import (
 )
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
-from dataloaderpp.application.jobs import JobService, ReconcileService
+from dataloaderpp.application.jobs import JobService, ReconcileService, SendService
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
@@ -31,6 +31,8 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.connectors.salesforce.auth.pkce import BrowserFlow
 from dataloaderpp.connectors.salesforce.auth.pkce_session import PkceSessionOpener
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
+from dataloaderpp.connectors.salesforce.bulk_ingest import BulkIngestClient
+from dataloaderpp.connectors.salesforce.collections import CollectionsClient
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
 from dataloaderpp.connectors.salesforce.lookups import SoqlRecordFinder
 from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
@@ -58,7 +60,7 @@ from dataloaderpp.infrastructure.secrets import OsKeyringStore
 from dataloaderpp.infrastructure.system_memory import OsResourceProbe
 from dataloaderpp.infrastructure.tls import trusted_ssl_context
 from dataloaderpp.infrastructure.volume import OsVolumeProbe
-from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
+from dataloaderpp.infrastructure.workspace import FileRunLocks, FileWorkspaceStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +279,8 @@ class LoadServices:
     plans: PlanService
     jobs: JobService
     reconciler: ReconcileService
+    #: Sends a started job under its run lock (INT-066).
+    sender: SendService
 
 
 @contextmanager
@@ -288,13 +292,14 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         plans = PlanService(workspaces, registry, files)
-        jobs = JobService(workspaces, plans, files)
+        jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
         yield LoadServices(
             registry=registry,
             workspaces=workspaces,
             plans=plans,
             jobs=jobs,
             reconciler=ReconcileService(jobs, plans, workspaces, files),
+            sender=SendService(jobs, plans, workspaces, MappingService(workspaces, files)),
         )
 
 
@@ -321,6 +326,23 @@ class ConnectedReads:
     limits: LimitsSource
 
 
+@dataclass(frozen=True, slots=True)
+class WriteClients:
+    """The two write clients over one verified session (INT-066): ``LoadSinks``."""
+
+    collections: CollectionsClient
+    bulk: BulkIngestClient
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectedLoad:
+    """A verified session's read services and its write clients (INT-066). Only the job
+    runner is given the write clients, and only for an approved job."""
+
+    reads: ConnectedReads
+    writes: WriteClients
+
+
 def open_connected_reads(
     environ: Mapping[str, str] | None,
     environment_id: str,
@@ -331,6 +353,17 @@ def open_connected_reads(
     binding, then return the read services at the binding's API version. A mismatch raises
     before any request is made; an unbound environment is refused. The window keeps the
     result for as long as it shows the environment (INT-025)."""
+    return open_connected_load(environ, environment_id, redactor=redactor).reads
+
+
+def open_connected_load(
+    environ: Mapping[str, str] | None,
+    environment_id: str,
+    *,
+    redactor: Redactor | None = None,
+) -> ConnectedLoad:
+    """``open_connected_reads`` plus the Collections and Bulk ingest clients over the same
+    verified session (INT-066). Making the clients sends nothing."""
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         signin = _signin(store, env, redactor, None)
@@ -348,7 +381,7 @@ def open_connected_reads(
         user_id=identity.user_id,
     )
     limits = LimitsClient(http, version)
-    return ConnectedReads(
+    reads = ConnectedReads(
         schema=SchemaService(
             DescribeClient(http, version), FileSchemaCache(schema_cache_dir(env)), key
         ),
@@ -360,6 +393,10 @@ def open_connected_reads(
         records=SoqlRecordFinder(http, version),
         limits=limits,
     )
+    writes = WriteClients(
+        collections=CollectionsClient(http, version), bulk=BulkIngestClient(http, version)
+    )
+    return ConnectedLoad(reads=reads, writes=writes)
 
 
 def cached_schema(environ: Mapping[str, str] | None, environment_id: str) -> SchemaService | None:
@@ -376,6 +413,17 @@ def cached_schema(environ: Mapping[str, str] | None, environment_id: str) -> Sch
         api_version=binding.api_version,
     )
     return SchemaService(CachedOnlySource(), FileSchemaCache(schema_cache_dir(env)), key)
+
+
+@contextmanager
+def connected_load(
+    environ: Mapping[str, str] | None,
+    environment_id: str,
+    *,
+    redactor: Redactor | None = None,
+) -> Iterator[ConnectedLoad]:
+    """``open_connected_load`` for one command (INT-066)."""
+    yield open_connected_load(environ, environment_id, redactor=redactor)
 
 
 @contextmanager

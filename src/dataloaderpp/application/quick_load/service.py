@@ -229,9 +229,11 @@ class QuickLoadService:
         active_client: str | None,
         settings: LoadSettings | None = None,
         finder: TargetChecks | None = None,
+        preferred: Adapter | None = None,
     ) -> QuickCheck:
         """Everything the workbench checks, read-only: the mapping, the rows, the API route
-        and budget, and the Load Advisor's summary for this one object (QL-08)."""
+        and budget, and the Load Advisor's summary for this one object (QL-08). ``preferred``
+        asks the router for that API instead of its own pick (`dlpp plan create --api`)."""
         chosen = settings if settings is not None else LoadSettings()
         _, mapping = self._mappings.load(workspace_id, mapping_id, active_client=active_client)
         columns = self._mappings.columns(workspace_id, artifact_id, active_client=active_client)
@@ -248,7 +250,7 @@ class QuickLoadService:
             ),
         )
         records = self._artifact(workspace_id, artifact_id, active_client).row_count
-        assessment = routing.assess(records, mapping.object, chosen)
+        assessment = routing.assess(records, mapping.object, chosen, preferred=preferred)
         scenario = Scenario(
             objects=(
                 ScenarioObject(

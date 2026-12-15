@@ -110,6 +110,11 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "bulk_query_incomplete": ExitCode.REFUSED,
     "job_not_found": ExitCode.REFUSED,
     "job_already_submitted": ExitCode.REFUSED,
+    "job_running": ExitCode.REFUSED,
+    # INT-066: one approval starts one job; sending again needs a new approval.
+    "approval_used": ExitCode.APPROVAL_REQUIRED,
+    "payload_changed": ExitCode.APPROVAL_REQUIRED,
+    "job_not_sendable": ExitCode.REFUSED,
     "job_conflict": ExitCode.REFUSED,
     "job_record_invalid": ExitCode.REFUSED,
     "job_result_not_collecting": ExitCode.REFUSED,

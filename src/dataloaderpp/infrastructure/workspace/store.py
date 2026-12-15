@@ -42,6 +42,7 @@ from dataloaderpp.core.journal import (
     JobEvent,
     JobHeader,
     JobNotFoundError,
+    JobPayload,
     JobRecord,
     JobRecordInvalidError,
     JobResult,
@@ -744,6 +745,41 @@ class FileWorkspaceStore:
             ]
         except ValidationError:
             raise JobRecordInvalidError from None
+
+    _PAYLOAD_COLUMNS: Final = (
+        "job_id, artifact_sha256, target_sha256, rows, rows_sha256, requests_sha256, at"
+    )
+
+    def bind_payload(self, folder: str, payload: JobPayload) -> None:
+        """Keep the payload a run is about to send; a job binds one, so a second bind is
+        refused (INT-066)."""
+        params = payload.model_dump(mode="json") | {"at": _iso(payload.at)}
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                if (
+                    db.execute("SELECT 1 FROM jobs WHERE id = ?", (payload.job_id,)).fetchone()
+                    is None
+                ):
+                    raise JobNotFoundError
+                try:
+                    db.execute(
+                        f"INSERT INTO job_sends ({self._PAYLOAD_COLUMNS}) "  # noqa: S608 - fixed columns
+                        f"VALUES ({self._placeholders(self._PAYLOAD_COLUMNS)})",
+                        params,
+                    )
+                except sqlite3.IntegrityError:
+                    raise JobConflictError from None
+
+    def get_payload(self, folder: str, job_id: str) -> JobPayload | None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            rows = self._rows(
+                db,
+                f"SELECT {self._PAYLOAD_COLUMNS} FROM job_sends WHERE job_id = ?",  # noqa: S608 - fixed columns
+                (job_id,),
+            )
+        return JobPayload.model_validate(rows[0]) if rows else None
 
     def get_job(self, folder: str, job_id: str) -> JobRecord | None:
         found = self._job_records(folder, job_id)

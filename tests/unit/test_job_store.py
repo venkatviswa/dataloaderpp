@@ -1,4 +1,4 @@
-"""INT-036: the job journal in a workspace's state.sqlite (schema 10). Rows are never
+"""INT-036: the job journal in a workspace's state.sqlite (schema 10; INT-066 payloads, 11). Rows are never
 deleted or updated; an event whose sequence number is taken is refused, so two processes
 cannot both move one job."""
 
@@ -16,6 +16,7 @@ from dataloaderpp.core.journal import (
     JobEvent,
     JobHeader,
     JobNotFoundError,
+    JobPayload,
     JobReason,
     JobRecordInvalidError,
     JobResult,
@@ -276,3 +277,76 @@ def test_tampered_journal_is_refused(store: FileWorkspaceStore, folder: str) -> 
         store.get_job(folder, header.id)
     with pytest.raises(JobRecordInvalidError):
         store.list_jobs(folder)
+
+
+# INT-066: the payload a run binds to its job (schema 11)
+
+
+def _payload(header: JobHeader, rows: int = 3, body: str = "c") -> JobPayload:
+    return JobPayload(
+        job_id=header.id,
+        artifact_sha256="a" * 64,
+        target_sha256="d" * 64,
+        rows=rows,
+        rows_sha256="e" * 64,
+        requests_sha256=body * 64,
+        at=NOW,
+    )
+
+
+def test_schema_11_adds_the_payload_table(store: FileWorkspaceStore, folder: str) -> None:
+    assert STATE_SCHEMA_VERSION >= 11
+    store.list_jobs(folder)
+    with closing(sqlite3.connect(Path(folder) / STATE_FILE)) as raw:
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(job_sends)")]
+    assert columns == [
+        "job_id", "artifact_sha256", "target_sha256", "rows", "rows_sha256",
+        "requests_sha256", "at",
+    ]  # fmt: skip
+
+
+def test_a_payload_round_trips_and_binds_once(store: FileWorkspaceStore, folder: str) -> None:
+    header = _job(store, folder)
+    assert store.get_payload(folder, header.id) is None
+    payload = _payload(header)
+    store.bind_payload(folder, payload)
+    assert store.get_payload(folder, header.id) == payload
+    with pytest.raises(JobConflictError):
+        store.bind_payload(folder, _payload(header, body="f"))
+    assert store.get_payload(folder, header.id) == payload
+
+
+def test_a_payload_for_a_missing_job(store: FileWorkspaceStore, folder: str) -> None:
+    header = _job(store, folder)
+    missing = _payload(header).model_copy(update={"job_id": new_id("job")})
+    with pytest.raises(JobNotFoundError):
+        store.bind_payload(folder, missing)
+
+
+@pytest.mark.parametrize("action", ["DELETE FROM job_sends", "UPDATE job_sends SET rows = 0"])
+def test_payload_rows_are_never_deleted_or_updated(
+    store: FileWorkspaceStore, folder: str, action: str
+) -> None:
+    store.bind_payload(folder, _payload(_job(store, folder)))
+    with (
+        closing(sqlite3.connect(Path(folder) / STATE_FILE)) as raw,
+        pytest.raises(sqlite3.DatabaseError, match="never"),
+    ):
+        raw.execute(action)
+
+
+def test_payloads_say_whether_they_bind_the_same_requests() -> None:
+    header = JobHeader(
+        id=new_id("job"),
+        plan_id=new_id("plan"),
+        plan_hash="a" * 64,
+        approval_id=new_id("apr"),
+        api=JobApi.REST_COLLECTIONS,
+        expected=3,
+        created_at=NOW,
+    )
+    first = _payload(header)
+    later = first.model_copy(update={"at": NOW + timedelta(minutes=5)})
+    assert first.same_as(later)
+    assert not first.same_as(_payload(header, body="f"))
+    assert not first.same_as(_payload(header, rows=2))

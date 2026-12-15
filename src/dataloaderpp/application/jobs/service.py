@@ -18,9 +18,10 @@ removed by delete-on-close. The log gets IDs, states, reasons and counts only.
 from __future__ import annotations
 
 import builtins
+import contextlib
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
@@ -28,18 +29,22 @@ from typing import Final
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.journal import (
+    ApprovalUsedError,
     JobAlreadySubmittedError,
     JobApi,
     JobEvent,
     JobHeader,
     JobNotFoundError,
+    JobPayload,
     JobReason,
     JobRecord,
     JobResult,
     JobStore,
+    PayloadChangedError,
     RecoveryAction,
     ResultKind,
     ResultNotCollectingError,
+    RunLocks,
     may_submit,
     outcome,
     recovery_action,
@@ -79,12 +84,14 @@ class JobService:
         plans: PlanService,
         store: JobStore,
         *,
+        locks: RunLocks | None = None,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
     ) -> None:
         self._workspaces = workspaces
         self._plans = plans
         self._store = store
+        self._locks = locks
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
 
@@ -155,11 +162,14 @@ class JobService:
         *,
         active_client: str | None,
     ) -> JobRecord:
-        """Open a job for a plan whose approval still covers what is current now."""
+        """Open a job for a plan whose approval still covers what is current now. One
+        approval opens one job (INT-066): sending the plan again needs a new approval."""
         workspace = self._active(workspace_id, active_client)
         plan, approval = self._plans.require_approved(
             workspace_id, plan_id, current, active_client=active_client
         )
+        if self._approval_used(workspace, approval.id):
+            raise ApprovalUsedError
         artifact = self._artifact(workspace, plan.artifact_id, active_client)
         at = self._now()
         header = JobHeader(
@@ -335,12 +345,70 @@ class JobService:
         )
         return artifact
 
+    @contextlib.contextmanager
+    def running(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> Iterator[None]:
+        """Hold the job's run lock while a run sends it (INT-066). Another run, here or in
+        another process, is refused; recovery leaves the job alone while it is held."""
+        workspace = self._active(workspace_id, active_client)
+        self._record(workspace, job_id)
+        if self._locks is None:
+            yield
+            return
+        with self._locks.hold(workspace.folder, job_id):
+            yield
+
+    def bind_payload(
+        self, workspace_id: str, payload: JobPayload, *, active_client: str | None
+    ) -> JobPayload:
+        """Bind what a run is about to send to an Approved job, right before its first
+        request (INT-066). A job binds one payload: a later send of the same job must build
+        the same one, or it is refused and nothing is sent."""
+        workspace = self._active(workspace_id, active_client)
+        record = self._record(workspace, payload.job_id)
+        if record.last.state is not _S.APPROVED:
+            raise JobAlreadySubmittedError
+        bound = self._store.get_payload(workspace.folder, payload.job_id)
+        if bound is None:
+            self._store.bind_payload(workspace.folder, payload)
+            bound = payload
+        elif not bound.same_as(payload):
+            log_event(
+                self._logger,
+                logging.WARNING,
+                "job.payload_changed",
+                workspace_id=workspace.id,
+                job_id=payload.job_id,
+            )
+            raise PayloadChangedError
+        log_event(
+            self._logger,
+            logging.INFO,
+            "job.payload_bound",
+            workspace_id=workspace.id,
+            job_id=payload.job_id,
+            rows=payload.rows,
+        )
+        return bound
+
+    def payload(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobPayload | None:
+        """The payload bound to the job, if a run got that far."""
+        workspace = self._workspace(workspace_id, active_client)
+        self._record(workspace, job_id)
+        return self._store.get_payload(workspace.folder, job_id)
+
     def recover(self, workspace_id: str, *, active_client: str | None) -> tuple[RecoveryItem, ...]:
-        """After a restart: Submitting becomes Unknown; list what to resume and reconcile."""
+        """After a restart: Submitting becomes Unknown; list what to resume and reconcile.
+        A job another run is sending now (its run lock is held) is left alone."""
         workspace = self._workspace(workspace_id, active_client)
         items: builtins.list[RecoveryItem] = []
         for found in self._store.list_jobs(workspace.folder):
             record = found
+            if self._locks is not None and self._locks.held(workspace.folder, record.header.id):
+                continue
             if record.last.state is _S.SUBMITTING:
                 record = self._move(workspace, record, _S.UNKNOWN, JobReason.INTERRUPTED)
             action = recovery_action(record.last.state)
@@ -359,6 +427,18 @@ class JobService:
         return tuple(items)
 
     # Queries
+
+    def _approval_used(self, workspace: Workspace, approval_id: str) -> bool:
+        return any(
+            record.header.approval_id == approval_id
+            for record in self._store.list_jobs(workspace.folder)
+        )
+
+    def approval_used(
+        self, workspace_id: str, approval_id: str, *, active_client: str | None
+    ) -> bool:
+        """Whether a job was already started on this approval."""
+        return self._approval_used(self._workspace(workspace_id, active_client), approval_id)
 
     def get(self, workspace_id: str, job_id: str, *, active_client: str | None) -> JobRecord:
         return self._record(self._workspace(workspace_id, active_client), job_id)

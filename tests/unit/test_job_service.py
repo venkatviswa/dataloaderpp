@@ -14,6 +14,7 @@ import pytest
 from dataloaderpp.application.jobs import JobService, RecoveryItem
 from dataloaderpp.core.errors import ApprovalMismatchError, InvalidTransitionError
 from dataloaderpp.core.journal import (
+    ApprovalUsedError,
     JobAlreadySubmittedError,
     JobApi,
     JobNotFoundError,
@@ -49,6 +50,11 @@ class JobSetup(PlanSetup):
         )
 
     def start(self, api: JobApi = JobApi.BULK_INGEST) -> str:
+        # One approval starts one job (INT-066), so each later job is approved again.
+        if self.jobs.approval_used(
+            self.workspace.id, self.approval.id, active_client=self.client.id
+        ):
+            self.approval = self.approve(self.plan)
         record = self.jobs.start(
             self.workspace.id, self.plan.id, self.request(), api, active_client=self.client.id
         )
@@ -88,6 +94,39 @@ def test_start_opens_an_approved_job_for_a_cleared_plan(setup: JobSetup) -> None
     assert record.header.expected == setup.table.row_count == 2
     assert record.header.api is JobApi.BULK_INGEST
     assert record.events[0].reason is JobReason.APPROVED
+
+
+def test_one_approval_starts_one_job(setup: JobSetup) -> None:
+    """INT-066: an approval sends its plan once. A second start on it is refused and writes
+    no job; approving the plan again lets a second job start."""
+    first = setup.jobs.start(
+        setup.workspace.id,
+        setup.plan.id,
+        setup.request(),
+        JobApi.BULK_INGEST,
+        active_client=setup.client.id,
+    )
+    assert setup.jobs.approval_used(
+        setup.workspace.id, setup.approval.id, active_client=setup.client.id
+    )
+    with pytest.raises(ApprovalUsedError):
+        setup.jobs.start(
+            setup.workspace.id,
+            setup.plan.id,
+            setup.request(),
+            JobApi.BULK_INGEST,
+            active_client=setup.client.id,
+        )
+    assert len(setup.jobs.list(setup.workspace.id, active_client=setup.client.id)) == 1
+    again = setup.approve(setup.plan)
+    second = setup.jobs.start(
+        setup.workspace.id,
+        setup.plan.id,
+        setup.request(),
+        JobApi.BULK_INGEST,
+        active_client=setup.client.id,
+    )
+    assert second.header.approval_id == again.id != first.header.approval_id
 
 
 def test_start_without_an_approval_is_refused(setup: JobSetup) -> None:
