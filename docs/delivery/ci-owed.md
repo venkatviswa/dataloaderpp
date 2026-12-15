@@ -58,3 +58,4 @@ without a run as owing CI.
 | INT-058 | 2026-12-15 | 33b582f | The page's tabs, chips, "…" menu and tree icons draw differently under Fusion on Windows and macOS; sign-in runs through the fake Salesforce CLI only |
 | INT-059 | 2026-12-15 | 7321ee3 | The step cards, status marks and tinted preview cells draw differently under Fusion on Windows and macOS |
 | INT-060 | 2026-12-15 | 7f02895 | The editor's gutter, highlighting and completion popup, the chips and the safety card draw differently under Fusion on Windows and macOS; the monospace font differs per OS |
+| INT-061 | 2026-12-15 | 7274fef | The method cards, step marks, warning cards and the dialogs fitted to each state draw differently under Fusion on Windows and macOS; the monospace font in the details differs per OS |
