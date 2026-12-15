@@ -5,7 +5,8 @@
 - **ADRs touched:** none
 - **Size:** about two days part-time; kept as one intent at Venkat's ask ("Start sending rows now", Dec 15)
 - **Status:** done (CI run owed)
-- **Mockup:** none (the Quick Load page's Run button already exists, INT-044 part 2)
+- **Mockup:** none
+- **Screen:** no new drawing; the Quick Load page's Run button already exists (INT-044 part 2)
 
 ## Why
 
