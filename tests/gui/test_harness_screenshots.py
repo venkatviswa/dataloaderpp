@@ -111,6 +111,7 @@ def test_a_missing_baseline_fails_with_how_to_write_one(
 def test_update_mode_writes_the_baseline_and_skips(
     qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("CI", raising=False)  # CI never writes baselines; this test runs as local
     monkeypatch.setenv(screenshots.UPDATE_ENV, "1")
     with pytest.raises(pytest.skip.Exception, match="review it in a pull request"):
         assert_matches_baseline(_image(qtbot), "new", tmp_path / "out", baselines=tmp_path)
