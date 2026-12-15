@@ -67,3 +67,4 @@ without a run as owing CI.
 | INT-067 | 2026-12-15 | 56e04e8 | Run 49629079689 on 19b96a9, green on Linux, Windows and macOS. Owed for: The whole point of this intent: the Gate on Windows x64 (wide Parquet, mypy, any test the crash hid) and macOS arm64 (Tab to drop-downs, mapping drags, the 1,440 fit). Run 49622937534 on eadb0f1: Linux and macOS green; Windows fixes in 56e04e8 await the next run |
 | INT-066 | 2026-12-15 | bf7fdcd | Run 49642813667 on ac8dbea, green on Linux, Windows and macOS |
 | INT-068 | 2026-12-15 | 31ac0a7 |  |
+| INT-069 | 2026-12-15 | 0b1b7ff |  |
