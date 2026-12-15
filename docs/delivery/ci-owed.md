@@ -63,3 +63,4 @@ without a run as owing CI.
 | INT-063 | 2026-12-15 | cd1718d | The tiles' icons, the quality bar's rounded ends and the washed cells draw differently under Fusion on Windows and macOS; the navigator's painted rows and chips use the platform font metrics |
 | INT-064 | 2026-12-15 | 133239b | The history rows, the state chips and the timeline rail are painted with the platform font metrics; the underlined tabs and the stage chips draw differently under Fusion on Windows and macOS |
 | INT-065 | 2026-12-15 | a0bade6 | The decision summary icons, the card chips and the expandable cards draw with the platform font metrics; the flat toggle buttons and the scroll area look different under Fusion on Windows and macOS |
+| INT-044 | 2026-12-15 | bc343a9 | The stepper chips, tiles, banners and the Approve card draw with the platform font metrics; the worker's import and check timing and the scroll areas behave differently under Fusion on Windows and macOS |

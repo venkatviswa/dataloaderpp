@@ -1,6 +1,6 @@
 # INT-044 evidence
 
-Part 1 is pinned to its feature commit fba5c45, part 2 to its own feature commit (see `gates-part2.md`). Synthetic names only (Northwind, Northwind Corp, NW UAT, Contoso, the made-up org ID 00D5g00000QLOAD and accounts Alder Works and Birch Supply); no real org, token, client or record value. No live Salesforce call: routing and the advisor run offline.
+Part 1 is pinned to its feature commit fba5c45, part 2 to bc343a9. Synthetic names only (Northwind, Northwind Corp, NW UAT, Contoso, the made-up org ID 00D5g00000QLOAD and accounts Alder Works and Birch Supply); no real org, token, client or record value. No live Salesforce call: routing and the advisor run offline.
 
 | File | What it shows |
 |---|---|
