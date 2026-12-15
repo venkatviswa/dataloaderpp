@@ -106,7 +106,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 44 | INT-039 Bulk 2.0 query adapter | C | | — |
 | 45 | INT-042 Jobs and Errors screens (+ GUI-04 cancel, retry, reopen, approval dialog) | U | Done Dec 15 on local checks; cancel, retry and reopen built; the approval dialog moves to the run step with `dlpp run` | Mockup 08 |
 | 46 | INT-043 Load Advisor screen | U | Done Dec 15 on local checks; schema snapshot advice by default, connected on request; Create draft plan waits for plans from the window | Mockup 09 |
-| 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | | Mockup 10 |
+| 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | Part 1 (service, every gate) done Dec 15 on local checks; the page waits for the Dec 15 look | Mockup 10 |
 | 48 | INT-049 **new** Packaged smoke, screenshot baselines, headless CLI journey (GUI-06, GUI-07, AC-39) | S | | Windows and Mac display runs |
 | 49 | INT-046 MVP acceptance and preview builds (both executables) | S | | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
 
