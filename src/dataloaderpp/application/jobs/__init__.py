@@ -7,11 +7,17 @@ from dataloaderpp.application.jobs.collections import (
     CollectionsRun,
     CollectionsRunResult,
 )
-from dataloaderpp.application.jobs.reconcile import ReconcileService, RetryTable
+from dataloaderpp.application.jobs.reconcile import (
+    REVEAL_LIMIT,
+    ReconcileService,
+    RetryTable,
+    RevealedRows,
+)
 from dataloaderpp.application.jobs.service import JobService, RecoveryItem
 
 __all__ = [
     "HANDLE_PREFIX",
+    "REVEAL_LIMIT",
     "BulkIngestRun",
     "CollectionsRun",
     "CollectionsRunResult",
@@ -20,4 +26,5 @@ __all__ = [
     "ReconcileService",
     "RecoveryItem",
     "RetryTable",
+    "RevealedRows",
 ]

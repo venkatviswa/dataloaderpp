@@ -12,7 +12,10 @@ as unprocessed and the job ends Failed. A refused create moves to Unknown throug
 saved; both are then reconciled at once from what is known to be saved, which is nothing.
 
 Once the upload is marked complete the job is watched: its status is read with growing
-waits until Salesforce finishes it. When the wait runs out or a status read gets no answer
+waits until Salesforce finishes it. When the journal says Cancel requested (the Jobs page,
+INT-042), the Salesforce job is aborted once, at the next check, and then watched until it
+ends; rows Salesforce already processed stay processed, and the job is collected as usual.
+An abort that fails is logged and the job is simply watched to its end. When the wait runs out or a status read gets no answer
 the job stays Running in the journal and the error is raised; ``resume`` picks it up later.
 It is never aborted or sent again for that. An unanswered upload-complete is checked by
 reading the job: still Open means it never started, so it is aborted.
@@ -58,6 +61,9 @@ from dataloaderpp.core.redaction import Safe, log_event
 _LOGGER = logging.getLogger("dataloaderpp.jobs.bulk_ingest")
 _KINDS: Final = (ResultKind.SUCCESS, ResultKind.FAILURE, ResultKind.UNPROCESSED)
 _REFUSED: Final = (IngestRefusedError, IngestAccessDeniedError)
+#: The journal states in which the Salesforce job is still being watched.
+_WATCHED: Final = frozenset({JobState.RUNNING, JobState.CANCEL_REQUESTED})
+_RESUMABLE: Final = _WATCHED | {JobState.COLLECTING}
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +174,7 @@ class BulkIngestRun:
         self._log(
             "closed", job_id, remote_job_id=Safe(remote.id), remote_state=Safe(closed.state.value)
         )
-        ended = self._watch(job_id, closed)
+        ended = self._watch(job_id, closed, self._cancel_check(workspace_id, job_id, active_client))
         return self._collect(workspace_id, job_id, remote.id, target, ended.state, active_client)
 
     def resume(
@@ -179,17 +185,22 @@ class BulkIngestRun:
         *,
         active_client: str | None,
     ) -> IngestRunResult:
-        """Continue a Running job (watch, then collect) or a Collecting one (collect)."""
+        """Continue a Running or Cancel requested job (watch, then collect) or a
+        Collecting one (collect)."""
         record = self._bulk_record(workspace_id, job_id, active_client)
         state = record.last.state
-        if state not in (JobState.RUNNING, JobState.COLLECTING):
-            raise IngestInputError("Only a Running or Collecting Bulk job can be resumed.")
+        if state not in _RESUMABLE:
+            raise IngestInputError(
+                "Only a Running or Collecting Bulk job, or one whose cancel was asked, can be "
+                "resumed."
+            )
         remote_id = record.job.remote_job_id
         if remote_id is None:
             raise IngestInputError("This job has no Salesforce job to resume.")
         remote_state: IngestJobState | None = None
-        if state is JobState.RUNNING:
-            remote_state = self._watch(job_id, self._sink.status(remote_id)).state
+        if state in _WATCHED:
+            cancelled = self._cancel_check(workspace_id, job_id, active_client)
+            remote_state = self._watch(job_id, self._sink.status(remote_id), cancelled).state
         return self._collect(workspace_id, job_id, remote_id, target, remote_state, active_client)
 
     # Before upload-complete: nothing was processed
@@ -243,10 +254,39 @@ class BulkIngestRun:
 
     # Watching
 
-    def _watch(self, job_id: str, current: IngestJob) -> IngestJob:
+    def _cancel_check(
+        self, workspace_id: str, job_id: str, active_client: str | None
+    ) -> Callable[[], bool]:
+        def cancelled() -> bool:
+            record = self._jobs.get(workspace_id, job_id, active_client=active_client)
+            return record.last.state is JobState.CANCEL_REQUESTED
+
+        return cancelled
+
+    def _watch(self, job_id: str, current: IngestJob, cancelled: Callable[[], bool]) -> IngestJob:
         started = self._clock()
         delays = ingest_delays(self._policy)
+        aborted = False
         while not current.state.finished:
+            if not aborted and cancelled():
+                aborted = True
+                try:
+                    current = self._sink.abort(current.id)
+                except IngestError as abort_error:
+                    self._log(
+                        "abort_failed",
+                        job_id,
+                        remote_job_id=Safe(current.id),
+                        reason=Safe(abort_error.code),
+                    )
+                else:
+                    self._log(
+                        "cancelled",
+                        job_id,
+                        remote_job_id=Safe(current.id),
+                        remote_state=Safe(current.state.value),
+                    )
+                    continue
             delay = next(delays)
             if self._clock() - started + delay > self._policy.timeout_seconds:
                 self._log("still_running", job_id, remote_job_id=Safe(current.id))
@@ -275,7 +315,7 @@ class BulkIngestRun:
         active_client: str | None,
     ) -> IngestRunResult:
         record = self._jobs.get(workspace_id, job_id, active_client=active_client)
-        if record.last.state is JobState.RUNNING:
+        if record.last.state in _WATCHED:
             record = self._jobs.collecting(workspace_id, job_id, active_client=active_client)
         kept = {result.kind: result.rows for result in record.results}
         counts: dict[ResultKind, int] = {}

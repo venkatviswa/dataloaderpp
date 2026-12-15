@@ -1,6 +1,7 @@
 """The retry engine (INT-040): read a table's input row numbers and write a table holding
 only chosen rows. The rows keep their input row numbers, and the table keeps its payload
-marks (INT-019), so a retry table is reconciled against the same row numbers."""
+marks (INT-019), so a retry table is reconciled against the same row numbers. ``read_rows``
+(INT-042) reads chosen rows' values for the Jobs page's Reveal, on this computer only."""
 
 from __future__ import annotations
 
@@ -46,4 +47,27 @@ def select_rows(source: Path, target: Path, rows: Iterable[int]) -> int:
     return kept.height
 
 
-__all__ = ["select_rows", "table_rows"]
+def read_rows(
+    source: Path, rows: Iterable[int], *, limit: int
+) -> tuple[tuple[str, ...], tuple[tuple[int, tuple[str, ...]], ...], int]:
+    """The columns of the table at ``source`` (without the row-number column) and, in row
+    number order, at most ``limit`` of the rows whose input row number is in ``rows``, each
+    with its values as text (blank for a missing value); and how many more matched."""
+    frame = pl.read_parquet(source)
+    _lineage(frame)
+    wanted = sorted(set(rows))
+    kept = frame.filter(pl.col(LINEAGE_NAME).is_in(wanted)).sort(LINEAGE_NAME)
+    columns = tuple(name for name in kept.columns if name != LINEAGE_NAME)
+    shown = kept.head(limit)
+    texts = shown.select(
+        [pl.col(name).cast(pl.String, strict=False).fill_null("") for name in columns]
+    )
+    numbers = shown.get_column(LINEAGE_NAME).to_list()
+    values = tuple(
+        (int(number), tuple(str(value) for value in row))
+        for number, row in zip(numbers, texts.iter_rows(), strict=True)
+    )
+    return columns, values, kept.height - shown.height
+
+
+__all__ = ["read_rows", "select_rows", "table_rows"]

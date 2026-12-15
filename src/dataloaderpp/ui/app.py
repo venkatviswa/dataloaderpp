@@ -6,6 +6,7 @@ lets it draw and closes it, for the packaged smoke test (GUI-07).
 
 ``SavedConnections`` is the window's connections port (INT-023): each call opens the
 registry for that call only, so a sign-in on the worker thread uses its own connection.
+The Jobs page (INT-042) reads the loader's offline services over their own connection.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
+from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
@@ -184,7 +186,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         font.setPointSizeF(font.pointSizeF() * loaded.preferences.appearance.font_scale)
     # The application font, set before the window, so the stylesheet's headings follow it.
     app.setFont(font)
-    with offline_services(environ) as services:
+    with offline_services(environ) as services, load_services(environ) as loads:
         registry = services.registry
         presenter = ShellPresenter(
             registry, services.workspaces, store, loaded=loaded.preferences, environ=environ
@@ -203,6 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             validation=ValidationPresenter(
                 services.validation, services.mappings, services.previews, target, services.exports
             ),
+            jobs=JobsPresenter(loads.jobs, loads.plans, loads.reconciler, loads.registry),
             connections=connections,
         )
         window.refresh()

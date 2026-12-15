@@ -12,6 +12,9 @@ parent is the plan's table, holding only the rows certainly not in Salesforce, w
 input row numbers. The user can correct it with a recipe and then makes and approves a new
 plan for it, so every plan check runs again on the new bytes. Nothing is sent from here.
 
+Reveal (INT-042) reads chosen rows' values from the plan's table for the Jobs page, on this
+computer only; its log line carries the job ID and a row count, never a value.
+
 Logs carry IDs, counts and error codes only.
 """
 
@@ -49,7 +52,7 @@ from dataloaderpp.core.reconcile import (
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.workspace import ArtifactNotFoundError, StagedArtifact, Workspace
-from dataloaderpp.engines.retry import select_rows, table_rows
+from dataloaderpp.engines.retry import read_rows, select_rows, table_rows
 from dataloaderpp.engines.transforms import schema_hash
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.jobs.reconcile")
@@ -67,6 +70,20 @@ class RetryTable:
 
     table: Artifact
     selection: RetrySelection
+
+
+@dataclass(frozen=True, slots=True)
+class RevealedRows:
+    """Chosen rows' values, for this computer's screen only: the columns, each row's input
+    row number with its values, and how many more rows matched past the limit."""
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple[int, tuple[str, ...]], ...]
+    more: int
+
+
+#: The most rows Reveal shows at once.
+REVEAL_LIMIT: Final = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +230,36 @@ class ReconcileService:
             )
         )
 
+    def reveal(
+        self,
+        workspace_id: str,
+        job_id: str,
+        rows: tuple[int, ...],
+        *,
+        limit: int = REVEAL_LIMIT,
+        active_client: str | None,
+    ) -> RevealedRows:
+        """The values of an ended job's chosen rows, read from its plan's table. Nothing
+        leaves this computer; the log names the job and counts the rows."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        record = self._jobs.get(workspace.id, job_id, active_client=active_client)
+        if record.last.state not in ENDED:
+            raise ReconcileNotEndedError
+        plan = self._plans.show(workspace.id, record.header.plan_id, active_client=active_client)
+        table = self._table(workspace, plan.plan.artifact_id, active_client)
+        source = self._workspaces.artifact_path(workspace.id, table.id, active_client=active_client)
+        columns, values, more = read_rows(source, rows, limit=limit)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "reconcile.revealed",
+            workspace_id=workspace.id,
+            job_id=job_id,
+            rows=len(values),
+            more=more,
+        )
+        return RevealedRows(columns=columns, rows=values, more=more)
+
     # Commands
 
     def create_retry(
@@ -277,4 +324,4 @@ class ReconcileService:
         return RetryTable(table=table, selection=selection)
 
 
-__all__ = ["ENDED", "ReconcileService", "RetryTable"]
+__all__ = ["ENDED", "REVEAL_LIMIT", "ReconcileService", "RetryTable", "RevealedRows"]

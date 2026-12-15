@@ -50,6 +50,8 @@ from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
+from dataloaderpp.ui.jobs_page import JobsPage
+from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter
 from dataloaderpp.ui.prepare_page import PreparePage
@@ -162,6 +164,7 @@ class MainWindow(QMainWindow):
         query: QueryPresenter | None = None,
         mapping: MappingPresenter | None = None,
         validation: ValidationPresenter | None = None,
+        jobs: JobsPresenter | None = None,
         connections: ConnectionController | None = None,
     ) -> None:
         super().__init__()
@@ -178,6 +181,8 @@ class MainWindow(QMainWindow):
         self._mapping_page: MappingPage | None = None
         self._validation = validation
         self._validation_page: ValidationPage | None = None
+        self._jobs = jobs
+        self._jobs_page: JobsPage | None = None
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
@@ -223,7 +228,8 @@ class MainWindow(QMainWindow):
         components.set_icon(activity, "activity")
         activity.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         activity.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        activity.clicked.connect(lambda: self.statusBar().showMessage("No jobs are running.", 5000))
+        activity.clicked.connect(self._activity_clicked)
+        self._activity = activity
         help_button = _named(QToolButton(), "helpButton")
         help_button.setText("Help")
         components.set_icon(help_button, "circle-help")
@@ -475,7 +481,12 @@ class MainWindow(QMainWindow):
 
     def _has_page(self, key: str) -> bool:
         """True when this window was given the services for a 0.3.0 screen."""
-        built = {"query": self._query, "map": self._mapping, "validate": self._validation}
+        built = {
+            "query": self._query,
+            "map": self._mapping,
+            "validate": self._validation,
+            "jobs": self._jobs,
+        }
         return built.get(key) is not None
 
     def _release_page(self, key: str) -> QWidget | None:
@@ -486,7 +497,29 @@ class MainWindow(QMainWindow):
             return self._build_mapping_page(self._mapping)
         if key == "validate" and self._validation is not None:
             return self._build_validation_page(self._validation)
+        if key == "jobs" and self._jobs is not None:
+            return self._build_jobs_page(self._jobs)
         return None
+
+    def _build_jobs_page(self, presenter: JobsPresenter) -> QWidget:
+        page = JobsPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.liveChanged.connect(self._show_activity)
+        self._jobs_page = page
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
+
+    def _show_activity(self, live: int) -> None:
+        """The header's Activity button counts the workspace's live jobs (INT-042)."""
+        self._activity.setText(f"Activity ({live} running)")
+
+    def _activity_clicked(self) -> None:
+        if self._jobs_page is not None:
+            self.go("jobs")
+            return
+        self.statusBar().showMessage("No jobs are running.", 5000)
 
     def _build_mapping_page(self, presenter: MappingPresenter) -> QWidget:
         page = MappingPage(presenter)
@@ -759,6 +792,8 @@ class MainWindow(QMainWindow):
             self._sync_query()
         if key in ("map", "validate"):
             self._sync_targets()
+        if key == "jobs" and self._jobs_page is not None:
+            self._jobs_page.refresh()
 
     def refresh(self) -> None:
         """Show what the presenter holds now."""
@@ -783,6 +818,8 @@ class MainWindow(QMainWindow):
             self._mapping_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._validation_page is not None:
             self._validation_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._jobs_page is not None:
+            self._jobs_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -1061,6 +1098,8 @@ class MainWindow(QMainWindow):
             self._query_page.shutdown()
         if self._validation_page is not None:
             self._validation_page.shutdown()
+        if self._jobs_page is not None:
+            self._jobs_page.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
         self._presenter.shutdown()
