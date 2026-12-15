@@ -8,6 +8,7 @@ import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 from dataloaderpp.application.diffs import DiffService
 from dataloaderpp.application.environments import (
@@ -74,6 +75,11 @@ def build_cli_services(environ: Mapping[str, str] | None = None) -> CliServices:
     """Build the CLI's services for this environment."""
     env = os.environ if environ is None else environ
     return CliServices(preferences=PreferencesStore(preferences_path(env)))
+
+
+def data_folder(environ: Mapping[str, str] | None = None) -> Path:
+    """The data folder this environment uses, for the Settings page (INT-077)."""
+    return data_dir(os.environ if environ is None else environ)
 
 
 @contextmanager

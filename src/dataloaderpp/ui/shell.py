@@ -12,13 +12,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final, cast, override
 
-from PySide6.QtCore import QByteArray, QSize, Qt
-from PySide6.QtGui import QCloseEvent, QColor, QFont
+from PySide6.QtCore import QByteArray, QSize, Qt, QUrl
+from PySide6.QtGui import QCloseEvent, QColor, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDockWidget,
@@ -77,6 +76,8 @@ from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.quick_load_page import QuickLoadPage
 from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
+from dataloaderpp.ui.settings_page import SettingsPage
+from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
@@ -205,10 +206,12 @@ class MainWindow(QMainWindow):
         advisor: AdvisorPresenter | None = None,
         quick_load: QuickLoadPresenter | None = None,
         connections: ConnectionController | None = None,
+        install: InstallInfo | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
         self._connections = connections
+        self._install = install
         self.last_dialog: QDialog | None = None
         self._data = data
         self._data_page: DataPage | None = None
@@ -908,32 +911,21 @@ class MainWindow(QMainWindow):
         return combo
 
     def _build_settings(self) -> QWidget:
-        page = QWidget()
-        column = _page_layout(page)
-        column.addWidget(_label("Settings", "settingsTitle", "title"))
-        form = QFormLayout()
+        """INT-077: the Settings page as cards across the page."""
         self._settings_skin = self._skin_combo("settingsSkin", "Skin")
-        form.addRow("Skin", self._settings_skin)
-        self._skin_note = _label("", "skinNote", "muted")
-        form.addRow(self._skin_note)
-        self._remember = _named(QCheckBox("Remember recent workspaces"), "rememberRecents")
+        page = SettingsPage(
+            self._presenter,
+            self._settings_skin,
+            self._install,
+            lambda folder: self.open_folder(folder),
+        )
+        self._settings_page = page
+        self._skin_note = page.skin_note
+        self._remember = page.remember
         self._remember.toggled.connect(self._remember_toggled)
-        form.addRow(self._remember)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        here = _button("Clear recents for this client", "clearRecentsHere")
-        here.clicked.connect(self._clear_recents)
-        every = _button("Clear recents for all clients", "clearRecentsAll")
-        every.clicked.connect(self._clear_all_recents)
-        reset = _button("Reset preferences…", "resetPreferences")
-        reset.clicked.connect(self._reset_preferences)
-        for button in (here, every, reset):
-            # Each button keeps its natural width instead of stretching across the page.
-            line = QHBoxLayout()
-            line.addWidget(button)
-            line.addStretch(1)
-            form.addRow(line)
-        column.addLayout(form)
-        column.addStretch(1)
+        page.clear_here.clicked.connect(self._clear_recents)
+        page.clear_all.clicked.connect(self._clear_all_recents)
+        page.reset.clicked.connect(self._reset_preferences)
         return page
 
     def _build_context_pane(self) -> None:
@@ -1397,9 +1389,14 @@ class MainWindow(QMainWindow):
             return
         self._presenter.reset_preferences()
         self.apply_skin()
+        self._settings_page.sync()
         self.statusBar().showMessage("Preferences reset.", 5000)
 
-    # Questions to the user; tests replace these.
+    # Questions to the user and the desktop; tests replace these.
+
+    def open_folder(self, folder: Path) -> None:
+        """Open ``folder`` in the system's file manager (Finder, Explorer)."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def ask_name(self) -> str | None:
         text, ok = QInputDialog.getText(self, "New workspace", "Workspace name")

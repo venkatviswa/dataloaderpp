@@ -65,6 +65,7 @@ from dataloaderpp.ui.prepare_view import PreparePresenter  # noqa: E402
 from dataloaderpp.ui.presenter import ShellPresenter  # noqa: E402
 from dataloaderpp.ui.query_page import QueryPage  # noqa: E402
 from dataloaderpp.ui.query_view import QueryPresenter  # noqa: E402
+from dataloaderpp.ui.settings_view import InstallInfo  # noqa: E402
 from dataloaderpp.ui.shell import MainWindow  # noqa: E402
 from tests.gui.harness.services import open_fake_services  # noqa: E402
 from tests.gui.harness.transport import FakeTransport  # noqa: E402
@@ -1264,6 +1265,49 @@ def _connect_shots(app: QCoreApplication, out: Path, name: str, tmp: Path) -> li
     return written
 
 
+def render_settings(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``settings-<skin>-<width>x<height>.png`` for each skin and size (INT-077)."""
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    install = InstallInfo(
+        version="0.4.0.dev1",
+        data_folder=Path("/Users/you/Library/Application Support/DataLoaderPP"),
+        preferences_file=Path("/Users/you/Library/Preferences/DataLoaderPP/preferences.toml"),
+    )
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.set_theme(Theme(skin))
+            window = MainWindow(shell, install=install)
+            window.show()
+            window.go("settings")
+            for width, height in sizes:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"settings-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="Folder for the PNG files.")
@@ -1296,11 +1340,14 @@ def main(argv: list[str] | None = None) -> int:
         "--quick_load", action="store_true", help="Only the Quick Load page, at each size."
     )
     parser.add_argument(
+        "--settings", action="store_true", help="Only the Settings page, at each size."
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query, --map, --validate, --jobs, --advisor and --quick_load."
+            "--prepare, --query, --map, --validate, --jobs, --advisor, --quick_load and --settings."
         ),
     )
     args = parser.parse_args(argv)
@@ -1319,6 +1366,7 @@ def main(argv: list[str] | None = None) -> int:
         "jobs": render_jobs,
         "advisor": render_advisor,
         "quick_load": render_quick_load,
+        "settings": render_settings,
     }
     chosen = next((name for name in pages if getattr(args, name)), None)
     if chosen is not None:

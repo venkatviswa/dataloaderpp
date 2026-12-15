@@ -1,0 +1,388 @@
+"""The Settings page as cards across the page (INT-077, Venkat's Dec 15 hand check).
+
+The title row carries the page mark, Settings and one line on where settings are kept.
+Under it the cards sit in two columns, and in one when the page is narrow:
+
+- Appearance: the skin, and the text size, which takes effect at the next start.
+- Workspaces: remember recents, the two clear buttons, and what new workspaces keep.
+- Loading: the rules the loader works by, read-only.
+- Command line: the output format ``dlpp`` uses when a command does not say.
+- This install: the version, the data folder and the preferences file, each folder with
+  Show folder.
+
+Each editable setting says where its value came from (STO-04). A value set by a ``DLPP_*``
+variable greys its control and names the variable. Reset preferences sits at the foot.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Final
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dataloaderpp.core.preferences import OutputFormat, SettingSource
+from dataloaderpp.ui import components
+from dataloaderpp.ui.presenter import ShellPresenter
+from dataloaderpp.ui.settings_view import (
+    TEXT_SIZE_NOTE,
+    Fact,
+    InstallInfo,
+    install_facts,
+    loading_facts,
+    output_choices,
+    output_label,
+    source_text,
+    text_size_choices,
+    text_size_label,
+    workspace_facts,
+)
+from dataloaderpp.ui.skins import SPACING
+
+#: Below this page width the cards stack in one column.
+TWO_COLUMNS_FROM: Final = 760
+WHAT_LINE: Final = (
+    "Saved in preferences.toml on this computer. A DLPP_ variable wins for its session."
+)
+RESET_NOTE: Final = (
+    "Resets the skin, text size, output format and window layout. "
+    "Workspaces, recents and connections are not touched."
+)
+_TEXT_SIZE: Final = "appearance.font_scale"
+_OUTPUT: Final = "cli.output"
+_MARK: Final = 32
+
+
+def _mark(name: str, icon: str, accessible: str, size: int) -> QLabel:
+    mark = components.named(QLabel(), name, accessible)
+    mark.setProperty("pageMark", True)
+    components.set_icon(mark, icon)
+    mark.setFixedSize(size, size)
+    mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return mark
+
+
+def _natural(widget: QWidget) -> QHBoxLayout:
+    """A row that keeps ``widget`` at its natural width instead of stretching it."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.addWidget(widget)
+    row.addStretch(1)
+    return row
+
+
+class _Card:
+    """A card with an icon, a title and a supporting line, then a grid of rows."""
+
+    def __init__(self, name: str, icon: str, title: str, supporting: str) -> None:
+        self.frame = components.card(name, title)
+        column = QVBoxLayout(self.frame)
+        column.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
+        column.setSpacing(SPACING["m"])
+        head = QHBoxLayout()
+        head.setSpacing(SPACING["m"])
+        head.addWidget(_mark(f"{name}Mark", icon, title, _MARK), 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(components.label(title, f"{name}Title", "section"))
+        line = components.label(supporting, f"{name}Line", "supporting")
+        line.setWordWrap(True)
+        names.addWidget(line)
+        head.addLayout(names, 1)
+        column.addLayout(head)
+        self.grid = QGridLayout()
+        self.grid.setHorizontalSpacing(SPACING["l"])
+        self.grid.setVerticalSpacing(SPACING["s"])
+        self.grid.setColumnStretch(1, 1)
+        column.addLayout(self.grid)
+        # Cards side by side share a row's height; their rows stay at the top.
+        column.addStretch(1)
+        self._row = 0
+
+    def control(self, text: str, widget: QWidget, source: QLabel | None = None) -> None:
+        self.grid.addWidget(
+            components.label(text, f"{widget.objectName()}Label", "muted"), self._row, 0
+        )
+        self.grid.addWidget(widget, self._row, 1, Qt.AlignmentFlag.AlignLeft)
+        self._row += 1
+        if source is not None:
+            self.under(source)
+
+    def under(self, widget: QWidget) -> None:
+        """A muted line under the last row's control."""
+        self.grid.addWidget(widget, self._row, 1)
+        self._row += 1
+
+    def fact(self, fact: Fact, name: str, action: QPushButton | None = None) -> QLabel:
+        self.grid.addWidget(
+            components.label(fact.label, f"{name}Label", "muted"),
+            self._row,
+            0,
+            Qt.AlignmentFlag.AlignTop,
+        )
+        value = components.label(fact.value, name, "value")
+        value.setWordWrap(True)
+        value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        if action is None:
+            self.grid.addWidget(value, self._row, 1)
+        else:
+            row = QHBoxLayout()
+            row.setSpacing(SPACING["m"])
+            row.addWidget(value, 1)
+            row.addWidget(action, 0, Qt.AlignmentFlag.AlignTop)
+            self.grid.addLayout(row, self._row, 1)
+        self._row += 1
+        if fact.note:
+            note = components.label(fact.note, f"{name}Note", "small")
+            note.setWordWrap(True)
+            self.under(note)
+        return value
+
+    def widget(self, item: QWidget) -> None:
+        self.grid.addWidget(item, self._row, 0, 1, 2)
+        self._row += 1
+
+    def layout(self, item: QHBoxLayout) -> None:
+        self.grid.addLayout(item, self._row, 0, 1, 2)
+        self._row += 1
+
+
+class SettingsPage(QWidget):
+    """The Settings page. The shell owns the skin picker and the recents handlers; this
+    page owns the text size and the output format, saved through the shell presenter."""
+
+    def __init__(
+        self,
+        presenter: ShellPresenter,
+        skin: QComboBox,
+        install: InstallInfo | None,
+        open_folder: Callable[[Path], None],
+    ) -> None:
+        super().__init__()
+        self.setObjectName("settingsPage")
+        self._presenter = presenter
+        self._install = install
+        self._open_folder = open_folder
+        self._syncing = False
+        self._two_columns: bool | None = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = components.named(QScrollArea(), "settingsScroll", "Settings")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        inner = components.named(QWidget(), "settingsBody")
+        column = QVBoxLayout(inner)
+        margin = SPACING["l"]
+        column.setContentsMargins(margin, margin, margin, margin)
+        column.setSpacing(SPACING["l"])
+        column.addLayout(self._title_row())
+
+        self.skin = skin
+        self.skin_note = components.label("", "skinNote", "small")
+        self.skin_note.setWordWrap(True)
+        self.text_size = components.named(QComboBox(), "settingsTextSize", "Text size")
+        self.text_size_source = components.label("", "settingsTextSizeSource", "small")
+        self.output = components.named(QComboBox(), "settingsOutput", "Output format")
+        self.output_source = components.label("", "settingsOutputSource", "small")
+        self.remember = components.named(QCheckBox("Remember recent workspaces"), "rememberRecents")
+        self.clear_here = components.button("Clear recents for this client", "clearRecentsHere")
+        self.clear_all = components.button("Clear recents for all clients", "clearRecentsAll")
+        self.reset = components.button("Reset preferences…", "resetPreferences")
+
+        self._cards = (
+            self._appearance(),
+            self._workspaces(),
+            self._loading(),
+            self._command_line(),
+            self._this_install(),
+        )
+        self._grid = QGridLayout()
+        self._grid.setHorizontalSpacing(SPACING["l"])
+        self._grid.setVerticalSpacing(SPACING["l"])
+        column.addLayout(self._grid)
+        column.addLayout(self._footer())
+        column.addStretch(1)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+
+        self.output.addItems([output_label(choice) for choice in output_choices()])
+        for index, choice in enumerate(output_choices()):
+            self.output.setItemData(index, choice.value)
+        self.text_size.currentIndexChanged.connect(self._text_size_picked)
+        self.output.currentIndexChanged.connect(self._output_picked)
+        self._arrange(two_columns=True)
+        self.sync()
+
+    # Building
+
+    def _title_row(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(SPACING["m"])
+        row.addWidget(
+            _mark("settingsMark", "settings", "Settings", 40), 0, Qt.AlignmentFlag.AlignTop
+        )
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(components.label("Settings", "settingsTitle", "pageTitle"))
+        names.addWidget(components.label(WHAT_LINE, "settingsWhat", "muted"))
+        row.addLayout(names, 1)
+        return row
+
+    def _appearance(self) -> QFrame:
+        card = _Card(
+            "settingsAppearanceCard", "type", "Appearance", "How the window looks on this computer"
+        )
+        card.control("Skin", self.skin)
+        card.under(self.skin_note)
+        card.control("Text size", self.text_size, self.text_size_source)
+        note = components.label(TEXT_SIZE_NOTE, "settingsTextSizeNote", "small")
+        card.under(note)
+        return card.frame
+
+    def _workspaces(self) -> QFrame:
+        card = _Card(
+            "settingsWorkspacesCard",
+            "layers",
+            "Workspaces",
+            "What Home remembers and what new workspaces keep",
+        )
+        card.widget(self.remember)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(SPACING["s"])
+        buttons.addWidget(self.clear_here)
+        buttons.addWidget(self.clear_all)
+        buttons.addStretch(1)
+        card.layout(buttons)
+        for index, fact in enumerate(workspace_facts()):
+            card.fact(fact, f"settingsWorkspaceFact{index}")
+        return card.frame
+
+    def _loading(self) -> QFrame:
+        card = _Card(
+            "settingsLoadingCard",
+            "upload",
+            "Loading",
+            "The rules every load follows",
+        )
+        for index, fact in enumerate(loading_facts()):
+            card.fact(fact, f"settingsLoadingFact{index}")
+        return card.frame
+
+    def _command_line(self) -> QFrame:
+        card = _Card(
+            "settingsCommandLineCard",
+            "file-text",
+            "Command line",
+            "What dlpp prints when a command does not say",
+        )
+        card.control("Output format", self.output, self.output_source)
+        return card.frame
+
+    def _this_install(self) -> QFrame:
+        card = _Card(
+            "settingsInstallCard", "server", "This install", "Where DataLoader++ keeps its files"
+        )
+        version, data, prefs = install_facts(self._install)
+        card.fact(version, "settingsVersion")
+        info = self._install
+        data_folder = info.data_folder if info else None
+        prefs_folder = info.preferences_file.parent if info and info.preferences_file else None
+        card.fact(data, "settingsDataFolder", self._show("settingsShowDataFolder", data_folder))
+        card.fact(
+            prefs, "settingsPreferencesFile", self._show("settingsShowPreferences", prefs_folder)
+        )
+        return card.frame
+
+    def _show(self, name: str, folder: Path | None) -> QPushButton:
+        button = components.button("Show folder", name, icon="folder-open")
+        button.setEnabled(folder is not None)
+        if folder is not None:
+            button.clicked.connect(lambda _checked=False, f=folder: self._open_folder(f))
+        return button
+
+    def _footer(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(SPACING["m"])
+        row.addWidget(self.reset)
+        note = components.label(RESET_NOTE, "resetNote", "small")
+        note.setWordWrap(True)
+        row.addWidget(note, 1)
+        return row
+
+    # Layout
+
+    def _arrange(self, *, two_columns: bool) -> None:
+        if two_columns == self._two_columns:
+            return
+        self._two_columns = two_columns
+        for card in self._cards:
+            self._grid.removeWidget(card)
+        appearance, workspaces, loading, command_line, install = self._cards
+        places: tuple[tuple[QFrame, int, int], ...]
+        if two_columns:
+            places = (
+                (appearance, 0, 0),
+                (loading, 0, 1),
+                (workspaces, 1, 0),
+                (install, 1, 1),
+                (command_line, 2, 0),
+            )
+        else:
+            order = (appearance, workspaces, loading, command_line, install)
+            places = tuple((card, row, 0) for row, card in enumerate(order))
+        for card, row, col in places:
+            self._grid.addWidget(card, row, col)
+        self._grid.setColumnStretch(0, 1)
+        self._grid.setColumnStretch(1, 1 if two_columns else 0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._arrange(two_columns=event.size().width() >= TWO_COLUMNS_FROM)
+        super().resizeEvent(event)
+
+    # Values
+
+    def sync(self) -> None:
+        """Show the saved values and where they came from, as after a reset."""
+        self._syncing = True
+        try:
+            size = self._presenter.setting(_TEXT_SIZE)
+            self.text_size.clear()
+            for scale in text_size_choices(float(size.value)):
+                self.text_size.addItem(text_size_label(scale), scale)
+            self.text_size.setCurrentIndex(self.text_size.findData(float(size.value)))
+            self.text_size.setEnabled(size.source is not SettingSource.ENVIRONMENT)
+            self.text_size_source.setText(source_text(_TEXT_SIZE, size))
+            output = self._presenter.setting(_OUTPUT)
+            self.output.setCurrentIndex(self.output.findData(OutputFormat(output.value).value))
+            self.output.setEnabled(output.source is not SettingSource.ENVIRONMENT)
+            self.output_source.setText(source_text(_OUTPUT, output))
+        finally:
+            self._syncing = False
+
+    def _text_size_picked(self, index: int) -> None:
+        if self._syncing or index < 0:
+            return
+        resolved = self._presenter.set_setting(_TEXT_SIZE, float(self.text_size.itemData(index)))
+        self.text_size_source.setText(source_text(_TEXT_SIZE, resolved))
+
+    def _output_picked(self, index: int) -> None:
+        if self._syncing or index < 0:
+            return
+        value = OutputFormat(self.output.itemData(index))
+        resolved = self._presenter.set_setting(_OUTPUT, value)
+        self.output_source.setText(source_text(_OUTPUT, resolved))

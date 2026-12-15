@@ -36,6 +36,7 @@ from dataloaderpp.bootstrap import (
     OfflineServices,
     build_cli_services,
     cached_schema,
+    data_folder,
     load_services,
     offline_services,
     open_connected_load,
@@ -64,6 +65,7 @@ from dataloaderpp.ui.quick_load_view import (
     QuickPort,
     QuickSession,
 )
+from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
@@ -354,6 +356,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
             quick_load=quick_load(environ, services, loads),
             connections=connections,
+            install=InstallInfo(
+                version=_version(),
+                data_folder=data_folder(environ),
+                preferences_file=store.path,
+            ),
         )
         window.refresh()
         if loaded.notice:

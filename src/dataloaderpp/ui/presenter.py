@@ -22,7 +22,7 @@ from dataloaderpp.application.workspaces import CreatedWorkspace, OpenedWorkspac
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.imports import CsvOptions, DelimiterGuess, Encoding, XlsxOptions
 from dataloaderpp.core.models import Artifact
-from dataloaderpp.core.preferences import Preferences, Theme, resolve_setting
+from dataloaderpp.core.preferences import Preferences, ResolvedSetting, Theme, resolve_setting
 from dataloaderpp.core.registry import Client, RecentEntry, RecentKind
 from dataloaderpp.core.workspace import (
     Retention,
@@ -497,6 +497,15 @@ class ShellPresenter:
     def _save(self, preferences: Preferences) -> None:
         self._store.save(preferences)
         self._prefs = preferences
+
+    def setting(self, key: str) -> ResolvedSetting:
+        """A setting's value and where it came from, as the Settings page shows it (STO-04)."""
+        return resolve_setting(key, option=None, environ=self._environ, preferences=self._prefs)
+
+    def set_setting(self, key: str, value: object) -> ResolvedSetting:
+        """Save one setting to ``preferences.toml`` and say where its value now comes from."""
+        self._save(self._prefs.with_setting(key, value))
+        return self.setting(key)
 
     def set_theme(self, theme: Theme) -> Theme:
         self._save(self._prefs.with_setting("appearance.theme", theme.value))
