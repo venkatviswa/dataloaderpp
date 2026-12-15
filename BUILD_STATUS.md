@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 50 of 55
-- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-020, INT-021, INT-054, INT-055, INT-024, INT-026, INT-027, INT-028, INT-030, INT-032, INT-029, INT-022, INT-025, INT-023, INT-031, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039, INT-042
+- **MVP intents done:** 51 of 55
+- **Done on Linux, Windows and macOS run owed:** INT-003, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-020, INT-021, INT-054, INT-055, INT-024, INT-026, INT-027, INT-028, INT-030, INT-032, INT-029, INT-022, INT-025, INT-023, INT-031, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039, INT-042, INT-043
 - **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013, INT-014, INT-018, INT-052, INT-053
 
 ## 0.1.0 Foundation (7 of 8 done)
@@ -64,7 +64,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 14 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 15 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (11 of 15 done)
+## 0.4.0 MVP loader (12 of 15 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -79,7 +79,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 9 | INT-041 Load Advisor engine and `dlpp advise` | Done | 2026-12-14 | ad6b9f3 |  |
 | 10 | INT-039 Bulk 2.0 query adapter | Done | 2026-12-14 | 7eb3763 |  |
 | 11 | INT-042 Jobs and Errors screens | Done | 2026-12-15 | f8a36a1 |  |
-| 12 | INT-043 Load Advisor screen | Not started |  |  | Mockup 09 |
+| 12 | INT-043 Load Advisor screen | Done | 2026-12-15 | ee557ec |  |
 | 13 | INT-044 Quick Load | Not started |  |  | Mockup 10 |
 | 14 | INT-049 Packaged smoke and headless CLI journey | Not started |  |  | Windows and Mac display runs |
 | 15 | INT-046 MVP acceptance and preview builds | Not started |  |  | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
