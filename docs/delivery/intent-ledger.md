@@ -25,7 +25,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-019 | Export and whole-field handling | PREP-09, §2 privacy row, PRV-06, LDS-04 | 06b6aed | v0.2.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-020 | Connection profiles and keyring | CON-02, CON-03, CON-07, CON-13, ENV-07 | bb9aa55 | v0.3.0 (planned) | done | keyring and truststore added (Venkat: "Add both", Dec 14). Closed on local checks; CI run owed (docs/delivery/ci-owed.md). |
 | INT-021 | Delegated `sf` CLI sign-in | CON-08, CON-04, CON-10, CLI-14, AC-36 | c2b2b1b | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live `dlpp login` by Venkat owed. |
-| INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | — | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live PKCE run owed (Venkat). |
+| INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | c1ee1bd | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live PKCE run owed (Venkat). |
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
 | INT-024 | Schema service | §9.2, VAL-06 | 1a2fa4c | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | planned | |

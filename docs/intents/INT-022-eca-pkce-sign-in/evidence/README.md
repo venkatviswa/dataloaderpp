@@ -1,10 +1,8 @@
 # INT-022 evidence
 
-Pinned to commit `<hash>`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit `c1ee1bd`. Synthetic data only (made-up orgs, users, consumer keys and tokens behind fake connections and a fake browser); no tokens, real org IDs or client records. Venkat's consumer key from the INT-003 run is not used anywhere.
 
 | File | What it shows |
 |---|---|
-| `red-run.md` | The failing test run before the change: test names and the failure line, pasted |
-| `gates.md` | Output summary of `scripts/check.sh` at the commit (each gate and its exit code) |
-| `screenshots/` | UI intents only: the screen with fake data next to its mockup |
-| `spike.md` | Spike intents only: what was tried, measured results, recommendation |
+| `red-run.md` | The failing test runs before the change |
+| `gates.md` | `scripts/check.sh` at the commit, gate by gate, and the review |
