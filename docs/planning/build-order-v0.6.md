@@ -111,11 +111,12 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 40 | INT-038 Bulk 2.0 ingest adapter | C | | — |
 | 41 | INT-040 Reconciliation, error workbench (service) and retry | C | Needed to read the first write's results | — |
 | 42 | INT-045 CLI plan and interactive run | C | **Slice 3: first approved write from the CLI** (contract tests in the cloud; the live run is Venkat's) | — |
+| 42b | INT-066 Plan create and run: sending rows (split out of INT-045 on Dec 15) | C | The first approved write; gives the Quick Load window its runner | INT-023 (done) |
 | 43 | INT-041 Load Advisor engine and `dlpp advise` | C | | — |
 | 44 | INT-039 Bulk 2.0 query adapter | C | | — |
 | 45 | INT-042 Jobs and Errors screens (+ GUI-04 cancel, retry, reopen, approval dialog) | U | Done Dec 15 on local checks; cancel, retry and reopen built; the approval dialog moves to the run step with `dlpp run` | Mockup 08 |
 | 46 | INT-043 Load Advisor screen | U | Done Dec 15 on local checks; schema snapshot advice by default, connected on request; Create draft plan waits for plans from the window | Mockup 09 |
-| 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | Part 1 (service, every gate) done Dec 15 on local checks; the page waits for the Dec 15 look | Mockup 10 |
+| 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | Part 1 (service, every gate) and part 2 (the page in the Dec 15 visual standard) done Dec 15 on local checks; Run sends nothing until INT-066 gives the window its runner | Mockup 10 |
 | 48 | INT-049 **new** Packaged smoke, screenshot baselines, headless CLI journey (GUI-06, GUI-07, AC-39) | S | | Windows and Mac display runs |
 | 49 | INT-046 MVP acceptance and preview builds (both executables) | S | | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
 

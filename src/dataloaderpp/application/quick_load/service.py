@@ -165,6 +165,12 @@ class QuickLoadService:
 
     # Step 3: mapping
 
+    def columns(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> tuple[str, ...]:
+        """The imported table's columns, in file order, for the mapping step's rows."""
+        return self._mappings.columns(workspace_id, artifact_id, active_client=active_client)
+
     def suggest(
         self,
         workspace_id: str,

@@ -75,6 +75,8 @@ from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import QuickImportResult, ShellPresenter, WorkspaceRow, disk_text
 from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
+from dataloaderpp.ui.quick_load_page import QuickLoadPage
+from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
@@ -117,6 +119,7 @@ _FOCUSED_KEYS: Final = (
     "map",
     "validate",
     "jobs",
+    "quick_load",
     "advisor",
 )
 _COMING: Final = {
@@ -200,6 +203,7 @@ class MainWindow(QMainWindow):
         validation: ValidationPresenter | None = None,
         jobs: JobsPresenter | None = None,
         advisor: AdvisorPresenter | None = None,
+        quick_load: QuickLoadPresenter | None = None,
         connections: ConnectionController | None = None,
     ) -> None:
         super().__init__()
@@ -220,6 +224,8 @@ class MainWindow(QMainWindow):
         self._jobs_page: JobsPage | None = None
         self._advisor = advisor
         self._advisor_page: AdvisorPage | None = None
+        self._quick_load = quick_load
+        self._quick_load_page: QuickLoadPage | None = None
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
@@ -554,6 +560,7 @@ class MainWindow(QMainWindow):
             "validate": self._validation,
             "jobs": self._jobs,
             "advisor": self._advisor,
+            "quick_load": self._quick_load,
         }
         return built.get(key) is not None
 
@@ -569,7 +576,24 @@ class MainWindow(QMainWindow):
             return self._build_jobs_page(self._jobs)
         if key == "advisor" and self._advisor is not None:
             return self._build_advisor_page(self._advisor)
+        if key == "quick_load" and self._quick_load is not None:
+            return self._build_quick_load_page(self._quick_load)
         return None
+
+    def _build_quick_load_page(self, presenter: QuickLoadPresenter) -> QWidget:
+        page = QuickLoadPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
+        self._quick_load_page = page
+        p = self._presenter
+        environment_id, label, _production = self._query_target
+        page.set_environment(environment_id, label)
+        page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
 
     def _build_advisor_page(self, presenter: AdvisorPresenter) -> QWidget:
         page = AdvisorPage(presenter)
@@ -654,6 +678,8 @@ class MainWindow(QMainWindow):
             self._validation_page.set_environment(environment_id, label)
         if self._advisor_page is not None:
             self._advisor_page.set_environment(environment_id, label)
+        if self._quick_load_page is not None:
+            self._quick_load_page.set_environment(environment_id, label)
 
     def _query_dataset_opened(self, _artifact_id: str) -> None:
         p = self._presenter
@@ -1035,6 +1061,8 @@ class MainWindow(QMainWindow):
             self._jobs_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._advisor_page is not None:
             self._advisor_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._quick_load_page is not None:
+            self._quick_load_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -1201,18 +1229,17 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_recent"):
             self._paint_states()
         self._env_dock.set_icon_color(self.skin.tokens.muted)
-        if self._prepare_page is not None:
-            self._prepare_page.set_skin(self.skin)
-        if self._query_page is not None:
-            self._query_page.set_skin(self.skin)
-        if self._mapping_page is not None:
-            self._mapping_page.set_skin(self.skin)
-        if self._validation_page is not None:
-            self._validation_page.set_skin(self.skin)
-        if self._jobs_page is not None:
-            self._jobs_page.set_skin(self.skin)
-        if self._advisor_page is not None:
-            self._advisor_page.set_skin(self.skin)
+        for page in (
+            self._prepare_page,
+            self._query_page,
+            self._mapping_page,
+            self._validation_page,
+            self._jobs_page,
+            self._advisor_page,
+            self._quick_load_page,
+        ):
+            if page is not None:
+                page.set_skin(self.skin)
         if self._node is not None:
             qt_theme.recolor(self._node_details, self.skin)
 
@@ -1443,6 +1470,8 @@ class MainWindow(QMainWindow):
             self._jobs_page.shutdown()
         if self._advisor_page is not None:
             self._advisor_page.shutdown()
+        if self._quick_load_page is not None:
+            self._quick_load_page.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
         self._presenter.shutdown()

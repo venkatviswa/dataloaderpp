@@ -27,10 +27,12 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QLineEdit,
     QListWidget,
@@ -963,6 +965,136 @@ def render_advisor(
     return written
 
 
+def render_quick_load(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``quick_load-<skin>-<width>x<height>.png`` for each skin and size at the
+    approval step, as this window shows it (no load runner yet, so Run stays off with its
+    reason), and at the first size the mapping step, a check that blocks, the production
+    and strict privacy banners, and ``quick_load-ready`` with a fake runner and the code
+    typed (INT-044 part 2). A synthetic sandbox and file; the check reads cached metadata
+    only, so no request is made and nothing reaches Salesforce."""
+    from tests.unit.test_ui_quick_load_view import Setup
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    for skin in skins:
+        with tempfile.TemporaryDirectory() as tmp:
+            setup = Setup(Path(tmp))
+            try:
+                written += _quick_load_shots(app, out, skin, sizes, setup)
+            finally:
+                setup.close()
+    return written
+
+
+def _quick_load_shots(  # noqa: C901 - one skin's six scenes
+    app: QCoreApplication,
+    out: Path,
+    skin: str,
+    sizes: tuple[tuple[int, int], ...],
+    setup: Any,
+) -> list[Path]:
+    from dataloaderpp.infrastructure.preferences import PreferencesStore
+    from dataloaderpp.ui.quick_load_page import QuickLoadPage
+
+    written: list[Path] = []
+    tmp = setup.tmp
+    label = "Northwind / Northwind Corp / NW UAT"
+
+    def window_for(*, runner: bool) -> tuple[MainWindow, Any, Any]:
+        store = PreferencesStore(tmp / f"prefs-{skin}-{runner}" / "preferences.toml")
+        shell = ShellPresenter(
+            setup.registry, setup.workspaces, store, loaded=store.load().preferences, environ={}
+        )
+        shell.select_client(setup.client.id)
+        shell.open_workspace(setup.workspace.id)
+        shell.set_theme(Theme(skin))
+        window = MainWindow(shell, quick_load=setup.presenter(runner=runner))
+        window.show()
+        window.go("quick_load")
+        page = window.findChild(QuickLoadPage)
+        assert page is not None  # noqa: S101
+        page.set_environment(setup.sandbox.id, label)
+        page.pick_file = lambda: str(setup.clean)  # type: ignore[method-assign]
+        return window, shell, page
+
+    def settle(window: MainWindow, width: int, height: int) -> None:
+        for _ in range(2):
+            window.resize(width, height)
+            for _ in range(8):
+                app.processEvents()
+
+    def press(page: Any) -> None:
+        page.findChild(QPushButton, "qlNext").click()
+        _until(app, lambda: not page.busy)
+        for _ in range(4):
+            app.processEvents()
+
+    def shot(window: MainWindow, name: str, width: int, height: int) -> None:
+        settle(window, width, height)
+        target = out / f"{name}-{skin}-{width}x{height}.png"
+        window.grab().save(str(target))
+        written.append(target)
+
+    def to_target(page: Any) -> None:
+        page.findChild(QComboBox, "qlObject").setCurrentText("Account")
+        press(page)
+
+    def close(window: MainWindow, shell: Any, page: Any) -> None:
+        page.shutdown()
+        window.close()
+        shell.shutdown()
+
+    width, height = sizes[0]
+    # The approval step as this window shows it, at each size.
+    window, shell, page = window_for(runner=False)
+    to_target(page)
+    press(page)  # file
+    shot(window, "quick_load-mapping", width, height)
+    press(page)  # mapping
+    press(page)  # check
+    approval = page.presenter.approval()
+    if approval is not None:
+        page.findChild(QLineEdit, "qlTyped").setText(approval.phrase)
+    for size in sizes:
+        shot(window, "quick_load", *size)
+    close(window, shell, page)
+    # Ready to run, with a fake runner.
+    window, shell, page = window_for(runner=True)
+    to_target(page)
+    press(page)
+    press(page)
+    press(page)
+    approval = page.presenter.approval()
+    if approval is not None:
+        page.findChild(QLineEdit, "qlTyped").setText(approval.phrase)
+    shot(window, "quick_load-ready", width, height)
+    close(window, shell, page)
+    # A check that blocks: the workbench's own file maps no required name.
+    window, shell, page = window_for(runner=False)
+    page.pick_file = lambda: str(tmp / "accounts.csv")
+    to_target(page)
+    press(page)
+    press(page)
+    press(page)
+    shot(window, "quick_load-check", width, height)
+    close(window, shell, page)
+    # Production and strict privacy, each its own blocked state.
+    window, shell, page = window_for(runner=False)
+    page.set_environment(setup.production.id, "Northwind / Northwind Corp / NW Prod")
+    to_target(page)
+    shot(window, "quick_load-production", width, height)
+    page.set_environment(setup.sandbox.id, label)
+    setup.gate.on = True
+    to_target(page)
+    shot(window, "quick_load-strict", width, height)
+    setup.gate.on = False
+    close(window, shell, page)
+    return written
+
+
 def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
     stop = time.monotonic() + seconds
     while not done() and time.monotonic() < stop:
@@ -1114,11 +1246,14 @@ def main(argv: list[str] | None = None) -> int:
         "--advisor", action="store_true", help="Only the Advisor page, at each size."
     )
     parser.add_argument(
+        "--quick_load", action="store_true", help="Only the Quick Load page, at each size."
+    )
+    parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query, --map, --validate, --jobs and --advisor."
+            "--prepare, --query, --map, --validate, --jobs, --advisor and --quick_load."
         ),
     )
     args = parser.parse_args(argv)
@@ -1136,6 +1271,7 @@ def main(argv: list[str] | None = None) -> int:
         "validate": render_validate,
         "jobs": render_jobs,
         "advisor": render_advisor,
+        "quick_load": render_quick_load,
     }
     chosen = next((name for name in pages if getattr(args, name)), None)
     if chosen is not None:

@@ -8,6 +8,9 @@ lets it draw and closes it, for the packaged smoke test (GUI-07).
 registry for that call only, so a sign-in on the worker thread uses its own connection.
 The Jobs page (INT-042) reads the loader's offline services over their own connection.
 The Load Advisor page (INT-043) reads cached describes, or signs in only when asked.
+Quick Load (INT-044) composes the workbench's services with the loader's plans and jobs;
+it reads cached metadata offline and signs in only for its check. This window has no load
+runner yet, so Quick Load drafts the plan and stops before approval.
 """
 
 from __future__ import annotations
@@ -16,14 +19,20 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 
 from PySide6.QtWidgets import QApplication
 
+from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
 from dataloaderpp.application.plans import TargetPlan
+from dataloaderpp.application.quick_load import QuickLoadService
+from dataloaderpp.application.routing import RoutingService
 from dataloaderpp.application.soql import SoqlWorkbench
+from dataloaderpp.application.validation import TargetChecks
 from dataloaderpp.bootstrap import (
+    LoadServices,
     OfflineServices,
     build_cli_services,
     cached_schema,
@@ -34,6 +43,7 @@ from dataloaderpp.bootstrap import (
 )
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
 from dataloaderpp.core.connections import ConnectionProfile
+from dataloaderpp.core.quick_load import BoundOrg
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
@@ -45,6 +55,7 @@ from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.query_view import QueryPresenter, QuerySession
+from dataloaderpp.ui.quick_load_view import QuickLoadPresenter, QuickPort, QuickSession
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
@@ -120,6 +131,59 @@ def advisor_connector(environ: Mapping[str, str]) -> Callable[[str, bool], Advis
         return AdvisorSources(describes=schema, limits=None, snapshot=True)
 
     return sources
+
+
+def quick_connector(environ: Mapping[str, str]) -> QuickPort:
+    """Quick Load's port (INT-044 part 2). Offline it reads the environment's cached
+    describes with no request, for the target and mapping steps; connected, for the check,
+    it opens the saved sign-in (checked against its binding) and reads describes, ``/limits``
+    and target records, read-only, and returns the verified binding the plan is frozen
+    against. None when the environment was never bound."""
+
+    def session(environment_id: str, connected: bool) -> QuickSession | None:
+        if connected:
+            reads = open_connected_reads(environ, environment_id)
+            bound = BoundOrg(
+                org_id=reads.identity.org_id,
+                binding_id=reads.binding.id,
+                profile_id=reads.binding.profile_id,
+                api_version=reads.binding.api_version,
+                verified_at=datetime.now(UTC),
+            )
+            return QuickSession(
+                schema=reads.schema,
+                routing=reads.routing,
+                advisor=AdvisorService(describes=reads.schema, limits=reads.limits),
+                bound=bound,
+                finder=TargetChecks(finder=reads.records),
+            )
+        schema = cached_schema(environ, environment_id)
+        if schema is None:
+            return None
+        return QuickSession(
+            schema=schema,
+            routing=RoutingService(None),
+            advisor=AdvisorService(describes=schema, snapshot=True),
+        )
+
+    return session
+
+
+def quick_load(
+    environ: Mapping[str, str], services: OfflineServices, loads: LoadServices
+) -> QuickLoadPresenter:
+    """Quick Load over the workbench's own services and the loader's plans and jobs. No
+    runner: the window drafts the plan and Run stays off with its reason."""
+    service = QuickLoadService(
+        services.registry,
+        services.workspaces,
+        services.imports,
+        services.mappings,
+        services.validation,
+        loads.plans,
+        loads.jobs,
+    )
+    return QuickLoadPresenter(service, quick_connector(environ))
 
 
 class SavedConnections:
@@ -245,6 +309,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             advisor=AdvisorPresenter(
                 services.previews, services.mappings, advisor_connector(environ)
             ),
+            quick_load=quick_load(environ, services, loads),
             connections=connections,
         )
         window.refresh()

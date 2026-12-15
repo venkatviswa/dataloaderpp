@@ -4,8 +4,8 @@
 - **SPEC IDs:** §3.4, QL-01 to QL-05, QL-08, REL-03, GUI-04
 - **ADRs touched:** none
 - **Size:** two parts. Part 1, the Quick Load service, Dec 15 overnight. Part 2, the page (mockup 10), after Venkat accepts the Dec 15 visual standard.
-- **Status:** in progress (part 1 done on local checks; part 2 waits for the look)
-- **Mockup:** mockup 10 on the mockups canvas (approved Dec 14; its markdown copy and the Dec 15 restyle come with part 2)
+- **Status:** done on local checks (part 1 the service, part 2 the page, Dec 15). The window has no runner yet: sending the approved job waits for INT-066.
+- **Mockup:** mockup 10 on the mockups canvas (approved Dec 14), drawn in the Dec 15 visual standard (part 2), with the outside review's Approve and run notes
 
 ## Why
 
@@ -23,10 +23,19 @@ Administrators who need one object inserted, updated or upserted shouldn't have 
 - `application/plans/service.py`: `check_target`, the plan service's own target checks before there is a plan, so step 1 refuses with the same errors.
 - `cli/exit_codes.py`: the new error codes.
 
+## Scope (part 2: the page)
+
+Started Dec 15 after Venkat accepted the Data Explorer ("Let's do the next ones") and said "Yes proceed" for Advisor then Quick Load.
+
+- `application/quick_load/service.py`: `columns`, the imported table's columns in file order, so the mapping step lists every column.
+- `ui/quick_load_view.py` (new, no Qt): `QuickLoadPresenter`, the five steps' state over `QuickLoadService`: the target (object, operation, upsert key), the file, the mapping rows (one field box per column, Not mapped to leave a column out, at least one column kept), the check (tiles for the mapping, rows ready and blocked, API, API budget and the Load Advisor; every blocking reason, the mapping's own findings included; the advisor's lines with their rule IDs), and the approval (load summary, execution safeguards, load settings, warnings, the code to type, the Run label naming the operation and environment). Going back to the mapping or earlier voids the check, the plan and the typed code. A target set in the window stays: picking another environment in the tree doesn't retarget the load (ENV-08). A production environment shows a read-only banner and a strict workspace a strict banner, each with its words, not only a color (GUI-04).
+- `ui/quick_load_page.py` (new): the page. Title row with the zap mark, the breadcrumb (client / family / environment, type, verified org) and Start over; a five-step stepper with ticks for done steps; one panel per step; the check as tiles, What blocks this load and the Load Advisor lines; Approve and run as Load summary, Execution safeguards, Load settings, then the Approve card, where the typed code sits right above the Run button (outside review: "typed confirmation sits immediately above an explicit button"). Run stays off until the typed code matches, and says why when the window has no runner. The import and the check run on the page's worker.
+- `ui/shell.py` and `ui/app.py`: the rail item opens the page; `quick_connector` gives the check its session (connected: schema, routing, advisor and record finder from the verified binding; offline: the cached schema); the presenter gets no runner until INT-066.
+- `scripts/ui_screenshots.py`: `--quick_load` renders the page in four skins and three sizes, plus the mapping, check, ready (with a fake runner and the code typed), production and strict states.
+
 ## Out of scope
 
-- The page, the rail item and the GUI-04 flows through real widgets (part 2, after Venkat accepts the look).
-- Sending the batches: the window will hand the started job to `CollectionsRun` or `BulkIngestRun`, the same runners the workbench uses, with the connector's sink (part 2).
+- Sending the batches. No code yet builds the requests from a plan and hands them to `CollectionsRun` or `BulkIngestRun`; `dlpp run` (INT-066, split out of INT-045 part 2) builds that once, and the window then passes it to the presenter as its runner. Until then Run says so and nothing is sent.
 - Strict privacy mode itself arrives with the privacy studio (0.5.0). Until then the gate's default answers "not strict"; the refusal is built and tested with a strict gate.
 - Saved Quick Load templates (QL-07, P1) and "Open in workbench" carrying a plan draft (QL-06, P1). The import, mapping and plan are ordinary workspace artifacts, so the workbench already sees them.
 - Set Audit Fields: there is no such setting yet, so Quick Load writes none.
@@ -46,7 +55,7 @@ Administrators who need one object inserted, updated or upserted shouldn't have 
 
 ## Open questions
 
-- None for part 1.
+- None.
 
 ## Files that change
 
@@ -57,6 +66,13 @@ Administrators who need one object inserted, updated or upserted shouldn't have 
 - tests/unit/test_core_quick_load.py
 - tests/unit/test_quick_load_service.py
 - tests/security/test_quick_load_gates.py
+- src/dataloaderpp/ui/quick_load_view.py
+- src/dataloaderpp/ui/quick_load_page.py
+- src/dataloaderpp/ui/shell.py
+- src/dataloaderpp/ui/app.py
+- scripts/ui_screenshots.py
+- tests/unit/test_ui_quick_load_view.py
+- tests/gui/test_quick_load_page.py
 - docs/intents/INT-044-quick-load/**
 - docs/delivery/*
 - docs/ARCHITECTURE.md
@@ -77,4 +93,10 @@ Administrators who need one object inserted, updated or upserted shouldn't have 
 - [x] Strict privacy refuses at the target, plan, approval and start (QL-04, REL-03)
 - [x] Full gate green apart from the offline dependency audit (`bash scripts/check.sh`)
 - [x] Red run saved in `evidence/`
-- [ ] The page matches mockup 10 in the Dec 15 standard, with screenshots and the GUI-04 flows (part 2)
+- [x] The page matches mockup 10 in the Dec 15 standard, with screenshots in four skins (part 2)
+- [x] GUI-04 through real widgets: the production and strict banners in words, the typed code bound to the plan, a step back voiding the plan and the code, the tree not retargeting a set load (part 2)
+- [x] Part 2 red run and full gate saved in `evidence/`
+
+## Departures
+
+- Part 2 was to hand the started job to the Collections or Bulk runner. No runner exists yet that turns a plan into requests, so that moves to INT-066 (`dlpp plan create` and `dlpp run`, split out of INT-045 on Dec 15), and the window gets it from there. Recorded in the thread on Dec 15.

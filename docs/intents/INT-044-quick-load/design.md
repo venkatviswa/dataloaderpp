@@ -24,6 +24,18 @@ The routing and advisor services are passed to `check` rather than held, because
 - **The plan binds the route.** `request` puts the load settings (`load.*`) and the router's choice (`route.*`) in the plan settings, so the approval covers the API too. `start` reads `route.adapter` back from the stored plan: Collections → REST Collections, Bulk 2.0 → Bulk ingest.
 - **Blocked rows block.** Any blocking reason (mapping blocked, rows that would fail, budget blocked, an advisor block) stops `draft_plan` with every reason listed. Excluding rows stays a workbench step.
 
-## Not in part 1
+## Part 2: the page
 
-The page (mockup 10 restyled to the Dec 15 standard), handing the started job to the Collections or Bulk runner with the connector's sink, templates (QL-07) and "Open in workbench" (QL-06).
+`QuickLoadPresenter` (Qt-free) holds the step, the target, the table, the mapping rows, the check, the request and the plan, and turns them into views: `StepView`, `Blocked`, `MapRow`, `Tile`, `SummaryLine`, `Safeguard`, `ApprovalView`. The page only draws views and calls the presenter, so the rules are tested without Qt.
+
+- **One session per check.** `QuickPort(environment_id, connected)` returns a `QuickSession` (schema, routing, advisor, the bound org and the record finder). The window's port opens the connected reads for the check and the cached schema otherwise; the presenter never opens infrastructure.
+- **Going back voids.** Back to the mapping or earlier drops the check, the request, the plan and the session; back to the target clears everything and takes the tree's environment. The typed code is cleared whenever there is no plan.
+- **The tree doesn't retarget.** `set_environment` is ignored once a target is set (ENV-08); the page says so in a note under the title.
+- **Refusals are states.** Production (`EnvironmentReadOnlyError`) and strict privacy (`QuickLoadStrictPrivacyError`) become a `Blocked` banner with a chip and words, and Next is off.
+- **Run sits under the code.** The Approve card holds the code to type, the text box and the Run button in that order, with a note that the job runs on after the window closes. The page's bottom Next is hidden on that step, so there is one primary button.
+- **No runner, no Run.** `approve_and_start` needs a `LoadRunner`; without one it refuses before approving, and the page shows why under the button.
+- **Busy until handled.** The page counts a step as running until its result has reached the page, not only until the worker thread ends, so buttons stay off in between.
+
+## Not built
+
+Sending the batches (INT-066 provides the runner), templates (QL-07) and "Open in workbench" (QL-06).
