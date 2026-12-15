@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 63 of 75
-- **Done on Linux, Windows and macOS run owed:** none
-- **Closed on local checks, CI run owed:** none
+- **MVP intents done:** 64 of 75
+- **Done on Linux, Windows and macOS run owed:** INT-066
+- **Closed on local checks, CI run owed:** INT-066
 
 ## 0.1.0 Foundation (8 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (13 of 24 done)
+## 0.4.0 MVP loader (14 of 24 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -87,7 +87,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 6 | INT-038 Bulk 2.0 ingest adapter | Done | 2026-12-14 | 0b26d92 |  |
 | 7 | INT-040 Reconciliation, error workbench and retry | Done | 2026-12-14 | 3e15ccc |  |
 | 8 | INT-045 CLI plan and interactive run | Done | 2026-12-14 | 2980fa8 |  |
-| 9 | INT-066 Plan create and run: sending rows | Not started |  |  | INT-023 (done) |
+| 9 | INT-066 Plan create and run: sending rows | Done | 2026-12-15 | bf7fdcd |  |
 | 10 | INT-041 Load Advisor engine and `dlpp advise` | Done | 2026-12-14 | ad6b9f3 |  |
 | 11 | INT-039 Bulk 2.0 query adapter | Done | 2026-12-14 | 7eb3763 |  |
 | 12 | INT-042 Jobs and Errors screens | Done | 2026-12-15 | f8a36a1 |  |
@@ -97,7 +97,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 16 | INT-046 MVP acceptance and preview builds | Not started |  |  | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
 | 17 | INT-068 Pin the mapping version through Quick Load and plan create | Not started |  |  |  |
 | 18 | INT-069 Unknown validation results and the full warning count at approval | Not started |  |  | Venkat decides the unknown policy |
-| 19 | INT-070 Final checks just before sending | Not started |  |  |  |
+| 19 | INT-070 Final checks just before sending | Dropped |  |  |  |
 | 20 | INT-071 Bulk errors and retry on the Jobs page | Not started |  |  |  |
 | 21 | INT-072 Quick Load follows workspace changes made while it is busy | Not started |  |  |  |
 | 22 | INT-073 Windows layout checks at supported sizes | Not started |  |  |  |
