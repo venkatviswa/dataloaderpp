@@ -46,6 +46,7 @@ _PROFILE_ID = re.compile(r"profile_[0-9a-f]{32}")
 _LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 _MY_DOMAIN = re.compile(rf"(?:{_LABEL}\.)+my\.salesforce\.com")
 _SF_TARGET = re.compile(r"[A-Za-z0-9._@+][A-Za-z0-9._@+-]{0,254}")
+_CONSUMER_KEY = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]{19,255}")
 
 
 def new_profile_id() -> str:
@@ -92,6 +93,30 @@ def _check_sf_target(value: object) -> object:
         raise ValueError(msg)
     return value
 
+
+def _check_consumer_key(value: object) -> object:
+    if isinstance(value, str) and not _CONSUMER_KEY.fullmatch(value):
+        msg = (
+            "A consumer key is the External Client App's key from Salesforce: 20 to 256 "
+            "letters, digits, dots, underscores or hyphens, not starting with a hyphen."
+        )
+        raise ValueError(msg)
+    return value
+
+
+def check_consumer_key(value: object) -> str:
+    """``value`` if it is a well-formed consumer key; ValueError otherwise. The key itself
+    is never repeated in the message."""
+    if not isinstance(value, str):
+        msg = "A consumer key is the External Client App's key from Salesforce."
+        raise ValueError(msg)
+    _check_consumer_key(value)
+    return value
+
+
+#: An External Client App's consumer key (INT-022, CON-01). A public PKCE client has no
+#: secret, so the key alone opens nothing; it is still never logged or printed.
+ConsumerKey = Annotated[str, BeforeValidator(_check_consumer_key)]
 
 MyDomainHost = Annotated[str, BeforeValidator(_lower), Field(min_length=1, max_length=HOST_MAX)]
 SfTarget = Annotated[
@@ -145,6 +170,8 @@ class ConnectionProfile(_Archivable):
     #: The Salesforce user the first verified sign-in reached (INT-021, CON-04); a later
     #: sign-in as anyone else is refused.
     verified_user_id: UserId | None = None
+    #: The External Client App a browser sign-in uses (INT-022); PKCE profiles only.
+    consumer_key: ConsumerKey | None = None
 
     @model_validator(mode="after")
     def _rules(self) -> Self:
@@ -162,6 +189,9 @@ class ConnectionProfile(_Archivable):
                 raise ValueError(msg)
         elif self.sf_target is not None:
             msg = "Only an sf CLI profile names an sf alias or username."
+            raise ValueError(msg)
+        if self.consumer_key is not None and self.method is not SignInMethod.PKCE:
+            msg = "Only a browser sign-in profile names an External Client App's consumer key."
             raise ValueError(msg)
         if self.secret_ref is not None and self.secret_ref.profile_id != self.id:
             msg = "A profile's keyring reference names that profile."
@@ -241,6 +271,7 @@ __all__ = [
     "LOGIN_URLS",
     "ConnectionContext",
     "ConnectionProfile",
+    "ConsumerKey",
     "KeyringRef",
     "LoginHost",
     "ProfileId",
@@ -250,6 +281,7 @@ __all__ = [
     "SecretStore",
     "SecureStoreUnavailableError",
     "SignInMethod",
+    "check_consumer_key",
     "keyring_ref",
     "new_profile_id",
 ]

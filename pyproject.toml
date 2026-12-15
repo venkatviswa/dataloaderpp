@@ -57,6 +57,7 @@ filterwarnings = ["error"]
 markers = [
     "live: talks to a real Developer Edition, scratch org or sandbox; Venkat runs these with -m live",
     "slow: performance fixtures, left out of the fast loop",
+    "loopback: may connect to 127.0.0.1 on this machine only (the browser sign-in's redirect listener)",
     "benchmark: local measurements on large synthetic tables; the gate leaves them out, run with -m benchmark",
 ]
 

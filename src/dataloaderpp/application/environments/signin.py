@@ -1,10 +1,15 @@
-"""Sign-in and org verification (INT-021; CON-04, CON-07, CON-08, ENV-12, SPEC §5.1.1).
+"""Sign-in and org verification (INT-021, INT-022; CON-01, CON-03, CON-04, CON-07, CON-08,
+ENV-12, SPEC §5.1.1).
 
 A sign-in only counts once the org and user it reached have been read back from Salesforce
 and checked against the environment leaf: its expected type, its binding history, the
 profile's verified user, and every other active leaf's binding. A first binding is written
 only after the user confirms the org shown; a mismatch changes nothing. Checks that need no
 sign-in (an archived leaf, a name already taken, a method not built yet) run first.
+
+A browser sign-in's refresh token reaches the keyring only after every check and the
+confirmation pass. Whenever it is not kept, it is revoked, best effort. A rotated refresh
+token replaces the saved one only after the org and user checks pass again.
 
 Log events carry registry IDs and kinds only, never an org ID, user ID, username, alias or
 token (§5.4, SEC-03).
@@ -26,11 +31,14 @@ from dataloaderpp.core.bindings import (
     AuthMethod,
     BindingNotConfirmedError,
     BindingRepository,
+    BrowserPrompt,
     Confirm,
     EnvironmentBinding,
     EnvironmentNotBoundError,
     OrgIdentity,
     OrgSession,
+    PkceOpener,
+    PkceSession,
     SessionOpener,
     SignInMethodNotBuiltError,
     VerifiedType,
@@ -39,8 +47,10 @@ from dataloaderpp.core.bindings import (
 )
 from dataloaderpp.core.connections import (
     ConnectionProfile,
+    LoginHost,
     ProfileRepository,
     SignInMethod,
+    check_consumer_key,
     new_profile_id,
 )
 from dataloaderpp.core.errors import DataLoaderError, parse_contract
@@ -52,9 +62,12 @@ from dataloaderpp.core.registry import (
     RegistryStatus,
     name_key,
 )
+from dataloaderpp.core.signin import NoConsumerKeyError
 
 #: The name a profile gets when `dlpp login` is not given one.
 DEFAULT_SF_CLI_NAME: Final = "Salesforce CLI"
+#: The name a browser sign-in profile gets when `dlpp login --method pkce` is not given one.
+DEFAULT_PKCE_NAME: Final = "Browser sign-in"
 _LOGGER = logging.getLogger("dataloaderpp.signin")
 
 
@@ -78,6 +91,8 @@ class SignInOutcome:
     verified_type: VerifiedType
     new_binding: bool
     binding_version: int
+    method: SignInMethod = SignInMethod.SF_CLI
+    profile_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +116,7 @@ class SignInService:
         connections: ConnectionProfileService,
         opener: SessionOpener,
         *,
+        pkce: PkceOpener | None = None,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
     ) -> None:
@@ -109,6 +125,7 @@ class SignInService:
         self._bindings = bindings
         self._connections = connections
         self._opener = opener
+        self._pkce = pkce
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
 
@@ -163,6 +180,136 @@ class SignInService:
         )
         return binding
 
+    def _name_free(self, leaf: Environment, display_name: str) -> None:
+        key = name_key(display_name)
+        for other in self._profiles.list_profiles(leaf.id, include_archived=False):
+            if name_key(other.display_name) == key:
+                msg = "Another active connection profile of this environment already has this name."
+                raise RegistryConflictError(msg)
+
+    def _pkce_opener(self) -> PkceOpener:
+        if self._pkce is None:
+            msg = "Browser sign-in isn't available in this build; use --method sf-cli instead."
+            raise SignInMethodNotBuiltError(msg)
+        return self._pkce
+
+    def _revoke(self, profile: ConnectionProfile, session: PkceSession) -> None:
+        try:
+            token = session.refresh_token
+        except Exception:  # noqa: BLE001 - nothing to revoke if it can't be read
+            return
+        self._pkce_opener().revoke(profile.login_url, token)
+        self._log("refresh_revoked", environment_id=profile.environment_id)
+
+    def _discard(self, profile: ConnectionProfile) -> None:
+        """Undo a profile written during a sign-in that then failed: keyring entry gone,
+        row archived (ENV-10 keeps rows)."""
+        current = self._profiles.get_profile(profile.id)
+        if current.active:
+            self._connections.archive_profile(profile.id)
+
+    def _open(self, profile: ConnectionProfile) -> tuple[OrgSession, str | None]:
+        """A session for a saved profile, and the refresh token it resumed from (browser
+        sign-in only)."""
+        if profile.method is SignInMethod.SF_CLI and profile.sf_target is not None:
+            return self._opener.open_sf_cli(profile.sf_target), None
+        if profile.method is not SignInMethod.PKCE:
+            msg = "That sign-in method arrives in a later version."
+            raise SignInMethodNotBuiltError(msg)
+        pkce = self._pkce_opener()
+        if profile.consumer_key is None:
+            raise NoConsumerKeyError
+        saved = self._connections.read_secret(profile.id)
+        return pkce.resume(profile.login_url, profile.consumer_key, saved), saved
+
+    def _keep_rotated(
+        self, profile: ConnectionProfile, session: OrgSession, saved: str | None
+    ) -> None:
+        if saved is None:
+            return
+        rotated = session.refresh_token  # type: ignore[attr-defined]  # a PkceSession
+        if isinstance(rotated, str) and rotated != saved:
+            self._connections.store_secret(profile.id, rotated)
+            self._log("refresh_rotated", profile_id=profile.id)
+
+    def _preflight(self, profile: ConnectionProfile) -> None:
+        if not profile.active:
+            msg = "This connection profile is archived. Sign in with dlpp login first."
+            raise NoConnectionProfileError(msg)
+        if profile.method is SignInMethod.PKCE:
+            self._pkce_opener()
+            if profile.consumer_key is None:
+                raise NoConsumerKeyError
+        elif profile.method is not SignInMethod.SF_CLI or profile.sf_target is None:
+            msg = "That sign-in method arrives in a later version."
+            raise SignInMethodNotBuiltError(msg)
+
+    def login_pkce(
+        self,
+        environment_id: str,
+        consumer_key: str,
+        prompt: BrowserPrompt,
+        *,
+        confirm: Confirm,
+        display_name: str | None = None,
+        my_domain: str | None = None,
+    ) -> SignInOutcome:
+        """Sign in in the browser with an External Client App (PKCE), verify the org and
+        user, then save a profile and keep the refresh token in the keyring (CON-01, CON-03).
+
+        Nothing is written, and the refresh token is revoked, if a check or the
+        confirmation fails or the keyring refuses.
+        """
+        leaf, _, _ = self._connections.active_leaf(environment_id)
+        pkce = self._pkce_opener()
+        key = check_consumer_key(consumer_key)
+        name = DEFAULT_PKCE_NAME if display_name is None else display_name
+        host = DEFAULT_HOSTS[leaf.expected_type] if my_domain is None else LoginHost.MY_DOMAIN
+        profile = parse_contract(
+            ConnectionProfile,
+            {
+                "id": new_profile_id(),
+                "environment_id": leaf.id,
+                "display_name": name,
+                "method": SignInMethod.PKCE,
+                "login_host": host,
+                "my_domain": None if my_domain is None else my_domain.strip().lower(),
+                "consumer_key": key,
+                "created_at": self._now(),
+            },
+        )
+        self._name_free(leaf, profile.display_name)
+        session = pkce.sign_in(profile.login_url, key, prompt)
+        written = False
+        try:
+            found = session.identity()
+            binding = self._check(leaf, found, None)
+            if binding is None:
+                self._confirmed(found, confirm)
+            profile = profile.model_copy(update={"verified_user_id": found.user_id})
+            self._profiles.add_profile(profile)
+            written = True
+            self._connections.store_secret(profile.id, session.refresh_token)
+            self._log("profile_verified", environment_id=leaf.id, profile_id=profile.id)
+            new = binding is None
+            if binding is None:
+                binding = self._first_binding(leaf, profile, found)
+        except BaseException:
+            if written:
+                self._discard(profile)
+            self._revoke(profile, session)
+            raise
+        return SignInOutcome(
+            profile_id=profile.id,
+            environment_id=leaf.id,
+            org_id=found.org_id,
+            verified_type=found.verified_type,
+            new_binding=new,
+            binding_version=binding.version,
+            method=profile.method,
+            profile_name=profile.display_name,
+        )
+
     def login_sf_cli(
         self,
         environment_id: str,
@@ -190,11 +337,7 @@ class SignInService:
                 "created_at": self._now(),
             },
         )
-        key = name_key(profile.display_name)
-        for other in self._profiles.list_profiles(leaf.id, include_archived=False):
-            if name_key(other.display_name) == key:
-                msg = "Another active connection profile of this environment already has this name."
-                raise RegistryConflictError(msg)
+        self._name_free(leaf, profile.display_name)
         assert profile.sf_target is not None  # noqa: S101 - an sf CLI profile always has one
         found = self._opener.open_sf_cli(profile.sf_target).identity()
         binding = self._check(leaf, found, None)
@@ -222,6 +365,8 @@ class SignInService:
             verified_type=found.verified_type,
             new_binding=new,
             binding_version=binding.version,
+            method=profile.method,
+            profile_name=profile.display_name,
         )
 
     def profile_for(self, environment_id: str) -> str:
@@ -241,17 +386,14 @@ class SignInService:
     def verify(self, profile_id: str, *, confirm: Confirm) -> SignInOutcome:
         """Sign in with a saved profile and check the org and user again (CON-04)."""
         profile = self._connections.get_profile(profile_id)
-        if not profile.active:
-            msg = "This connection profile is archived. Sign in with dlpp login first."
-            raise NoConnectionProfileError(msg)
-        if profile.method is not SignInMethod.SF_CLI or profile.sf_target is None:
-            msg = "Browser sign-in arrives in a later version; verify an sf CLI profile instead."
-            raise SignInMethodNotBuiltError(msg)
+        self._preflight(profile)
         leaf, _, _ = self._connections.active_leaf(profile.environment_id)
-        found = self._opener.open_sf_cli(profile.sf_target).identity()
+        session, saved = self._open(profile)
+        found = session.identity()
         binding = self._check(leaf, found, profile)
         if binding is None:
             self._confirmed(found, confirm)
+        self._keep_rotated(profile, session, saved)
         if profile.verified_user_id is None:
             profile = profile.model_copy(update={"verified_user_id": found.user_id})
             self._profiles.update_profile(profile)
@@ -266,6 +408,8 @@ class SignInService:
             verified_type=found.verified_type,
             new_binding=new,
             binding_version=binding.version,
+            method=profile.method,
+            profile_name=profile.display_name,
         )
 
     def connect(self, profile_id: str) -> ConnectedSession:
@@ -275,12 +419,7 @@ class SignInService:
         opens, so a read can't be the first sign-in to an org. Nothing is written.
         """
         profile = self._connections.get_profile(profile_id)
-        if not profile.active:
-            msg = "This connection profile is archived. Sign in with dlpp login first."
-            raise NoConnectionProfileError(msg)
-        if profile.method is not SignInMethod.SF_CLI or profile.sf_target is None:
-            msg = "Browser sign-in arrives in a later version; use an sf CLI profile instead."
-            raise SignInMethodNotBuiltError(msg)
+        self._preflight(profile)
         leaf, _, _ = self._connections.active_leaf(profile.environment_id)
         if self._bindings.latest_binding(leaf.id) is None:
             msg = (
@@ -288,9 +427,10 @@ class SignInService:
                 "confirm the org first."
             )
             raise EnvironmentNotBoundError(msg)
-        session = self._opener.open_sf_cli(profile.sf_target)
+        session, saved = self._open(profile)
         found = session.identity()
         binding = self._check(leaf, found, profile)
+        self._keep_rotated(profile, session, saved)
         if binding is None:  # pragma: no cover - checked above; kept for the type checker
             raise EnvironmentNotBoundError("This environment is not bound to an org yet.")
         self._log("connected", environment_id=leaf.id, profile_id=profile.id)
@@ -301,11 +441,14 @@ class SignInService:
             verified_type=found.verified_type,
             new_binding=False,
             binding_version=binding.version,
+            method=profile.method,
+            profile_name=profile.display_name,
         )
         return ConnectedSession(session=session, identity=found, binding=binding, outcome=outcome)
 
 
 __all__ = [
+    "DEFAULT_PKCE_NAME",
     "DEFAULT_SF_CLI_NAME",
     "ConnectedSession",
     "EnvironmentNotBoundError",

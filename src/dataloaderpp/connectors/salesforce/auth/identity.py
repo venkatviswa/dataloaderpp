@@ -18,6 +18,7 @@ from urllib.parse import quote
 from dataloaderpp.connectors.salesforce.schema.client import HttpGet, HttpReply
 from dataloaderpp.core.bindings import (
     OrgIdentity,
+    VerifiedType,
     canonical_org_id,
     canonical_user_id,
     verified_type_of,
@@ -104,11 +105,8 @@ def _records(http: HttpGet, version: ApiVersion, soql: str) -> list[Mapping[str,
     return records
 
 
-def read_identity(
-    http: HttpGet, *, username: str, expected_org_id: str, instance_url: str
-) -> OrgIdentity:
-    """The org and user ``http`` is signed in to; the org must be ``expected_org_id``."""
-    version = _newest_version(http)
+def _org(http: HttpGet, version: ApiVersion) -> tuple[str, VerifiedType, str]:
+    """The org's canonical ID, verified type and organization type, from its own record."""
     org_rows = _records(http, version, ORG_QUERY)
     if len(org_rows) != 1:
         raise _unreadable()
@@ -123,9 +121,42 @@ def read_identity(
         raise _unreadable()
     try:
         org_id = canonical_org_id(org.get("Id"))
+        verified = verified_type_of(
+            is_sandbox=is_sandbox, organization_type=organization_type, trial_expiration=trial
+        )
     except ValueError:
         raise _unreadable() from None
-    if org_id != canonical_org_id(expected_org_id):
+    return org_id, verified, organization_type
+
+
+def _identity(
+    org: tuple[str, VerifiedType, str],
+    *,
+    user_id: str,
+    version: ApiVersion,
+    instance_url: str,
+) -> OrgIdentity:
+    org_id, verified, organization_type = org
+    try:
+        return OrgIdentity(
+            org_id=org_id,
+            user_id=user_id,
+            verified_type=verified,
+            organization_type=organization_type,
+            api_version=str(version),
+            instance_url=instance_url,
+        )
+    except ValueError:
+        raise _unreadable() from None
+
+
+def read_identity(
+    http: HttpGet, *, username: str, expected_org_id: str, instance_url: str
+) -> OrgIdentity:
+    """The org and user ``http`` is signed in to; the org must be ``expected_org_id``."""
+    version = _newest_version(http)
+    org = _org(http, version)
+    if org[0] != canonical_org_id(expected_org_id):
         msg = (
             "Salesforce reported a different org than the Salesforce CLI did, so the "
             "sign-in was not used."
@@ -143,16 +174,40 @@ def read_identity(
         user_id = canonical_user_id(users[0].get("Id"))
     except ValueError:
         raise _unreadable() from None
-    try:
-        return OrgIdentity(
-            org_id=org_id,
-            user_id=user_id,
-            verified_type=verified_type_of(
-                is_sandbox=is_sandbox, organization_type=organization_type, trial_expiration=trial
-            ),
-            organization_type=organization_type,
-            api_version=str(version),
-            instance_url=instance_url,
+    return _identity(org, user_id=user_id, version=version, instance_url=instance_url)
+
+
+def read_identity_for_user(
+    http: HttpGet, *, user_id: str, expected_org_id: str, instance_url: str
+) -> OrgIdentity:
+    """The org and user a browser sign-in reached (INT-022). The user ID comes from the
+    token answer's identity URL; the org's own record must be that URL's org, and the user
+    must exist there and be active."""
+    expected_user = canonical_user_id(user_id)
+    version = _newest_version(http)
+    org = _org(http, version)
+    if org[0] != canonical_org_id(expected_org_id):
+        msg = (
+            "Salesforce reported a different org than the sign-in named, so the sign-in "
+            "was not used."
         )
+        raise SalesforceReplyError(msg)
+    users = _records(
+        http,
+        version,
+        f"SELECT Id, IsActive FROM User WHERE Id = {soql_quote(expected_user)} LIMIT 2",  # noqa: S608 - SOQL literal escaped by soql_quote
+    )
+    if len(users) != 1:
+        msg = "Salesforce did not find the signed-in user in this org."
+        raise SalesforceReplyError(msg)
+    row = users[0]
+    try:
+        found = canonical_user_id(row.get("Id"))
     except ValueError:
         raise _unreadable() from None
+    if found != expected_user:
+        raise _unreadable()
+    if row.get("IsActive") is not True:
+        msg = "The signed-in Salesforce user is not active, so the sign-in was not used."
+        raise SalesforceReplyError(msg)
+    return _identity(org, user_id=found, version=version, instance_url=instance_url)

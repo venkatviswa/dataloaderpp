@@ -93,6 +93,7 @@ def test_schema_has_a_profiles_table(store: SqliteRegistry, path: Path) -> None:
         "created_at",
         "archived_at",
         "verified_user_id",
+        "consumer_key",
     ]
     assert not any("password" in c or "token" in c for c in columns)
 
@@ -178,3 +179,29 @@ def test_version_3_file_upgrades_and_keeps_its_rows(path: Path) -> None:
     with SqliteRegistry.open(path) as store:
         assert store.schema_version() == SCHEMA_VERSION
         assert len(store.list_clients(include_archived=False)) == 1
+
+
+CONSUMER_KEY = "3MVG9SyntheticConsumerKey.0123456789_abcdefABCDEF"  # nosecret: public client id
+
+
+def test_consumer_key_round_trips_on_a_pkce_profile(store: SqliteRegistry) -> None:
+    """INT-022: the External Client App's consumer key lives on the profile."""
+    _, leaf = _leaf(store)
+    pkce = _profile(leaf, consumer_key=CONSUMER_KEY)
+    store.add_profile(pkce)
+    assert store.get_profile(pkce.id).consumer_key == CONSUMER_KEY
+    renamed = pkce.model_copy(update={"display_name": "Renamed"})
+    store.update_profile(renamed)
+    assert store.get_profile(pkce.id) == renamed
+
+
+def test_registry_refuses_a_consumer_key_on_an_sf_cli_row(
+    store: SqliteRegistry, path: Path
+) -> None:
+    _, leaf = _leaf(store)
+    cli = _profile(leaf, "CLI", method=SignInMethod.SF_CLI, sf_target="acme-uat")
+    store.add_profile(cli)
+    with closing(sqlite3.connect(path)) as raw, pytest.raises(sqlite3.IntegrityError), raw:
+        raw.execute(
+            "UPDATE connection_profiles SET consumer_key = ? WHERE id = ?", (CONSUMER_KEY, cli.id)
+        )

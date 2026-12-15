@@ -329,6 +329,7 @@ class SqliteRegistry:
             "created_at": _iso(profile.created_at),
             "archived_at": _iso(profile.archived_at),
             "verified_user_id": profile.verified_user_id,
+            "consumer_key": profile.consumer_key,
         }
 
     @staticmethod
@@ -343,7 +344,8 @@ class SqliteRegistry:
             "environment",
             "INSERT INTO connection_profiles VALUES (:id, :environment_id, :display_name, "
             ":name_key, :method, :login_host, :my_domain, :sf_target, :keychain_service, "
-            ":keychain_account, :status, :created_at, :archived_at, :verified_user_id)",
+            ":keychain_account, :status, :created_at, :archived_at, :verified_user_id, "
+            ":consumer_key)",
             self._profile_params(profile),
         )
 
@@ -354,7 +356,7 @@ class SqliteRegistry:
             "name_key = :name_key, login_host = :login_host, my_domain = :my_domain, "
             "sf_target = :sf_target, keychain_service = :keychain_service, "
             "keychain_account = :keychain_account, status = :status, archived_at = :archived_at, "
-            "verified_user_id = :verified_user_id "
+            "verified_user_id = :verified_user_id, consumer_key = :consumer_key "
             "WHERE id = :id AND environment_id = :environment_id AND method = :method",
             self._profile_params(profile),
         )
@@ -363,7 +365,8 @@ class SqliteRegistry:
 
     _PROFILE_COLUMNS: Final = (
         "id, environment_id, display_name, method, login_host, my_domain, sf_target, "
-        "keychain_service, keychain_account, status, created_at, archived_at, verified_user_id"
+        "keychain_service, keychain_account, status, created_at, archived_at, verified_user_id, "
+        "consumer_key"
     )
 
     def get_profile(self, profile_id: str) -> ConnectionProfile:

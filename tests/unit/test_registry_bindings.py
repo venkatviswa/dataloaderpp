@@ -103,8 +103,8 @@ def _binding(
     )
 
 
-def test_schema_version_5_adds_bindings(store: SqliteRegistry, path: Path) -> None:
-    assert store.schema_version() == SCHEMA_VERSION == 5
+def test_schema_version_5_added_bindings(store: SqliteRegistry, path: Path) -> None:
+    assert store.schema_version() == SCHEMA_VERSION == 6
     with closing(sqlite3.connect(path)) as raw, raw:
         columns = [row[1] for row in raw.execute("PRAGMA table_info(environment_bindings)")]
         profile_columns = [row[1] for row in raw.execute("PRAGMA table_info(connection_profiles)")]
@@ -120,7 +120,7 @@ def test_schema_version_5_adds_bindings(store: SqliteRegistry, path: Path) -> No
         "instance_url",
         "verified_at",
     ]
-    assert profile_columns[-1] == "verified_user_id"
+    assert profile_columns[-2:] == ["verified_user_id", "consumer_key"]
     assert not any("token" in c or "password" in c or "secret" in c for c in columns)
 
 

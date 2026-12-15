@@ -79,21 +79,29 @@ def _no_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
         return
     real_connect = socket.socket.connect
     real_connect_ex = socket.socket.connect_ex
+    real_create = socket.create_connection
+    # The browser sign-in's redirect listener (INT-022) is tested over 127.0.0.1 only.
+    loopback = request.node.get_closest_marker("loopback") is not None
 
-    def _refuse(sock: socket.socket) -> None:
-        if sock.family in _BLOCKED_FAMILIES:
+    def _to_loopback(address: object) -> bool:
+        return loopback and isinstance(address, tuple) and address[:1] == ("127.0.0.1",)
+
+    def _refuse(sock: socket.socket, address: object) -> None:
+        if sock.family in _BLOCKED_FAMILIES and not _to_loopback(address):
             msg = "network is blocked in tests; only tests marked live may connect"
             raise NetworkBlockedError(msg)
 
     def connect(self: socket.socket, address: object) -> None:
-        _refuse(self)
+        _refuse(self, address)
         real_connect(self, address)  # type: ignore[arg-type]  # forwards whatever the caller gave
 
     def connect_ex(self: socket.socket, address: object) -> int:
-        _refuse(self)
+        _refuse(self, address)
         return real_connect_ex(self, address)  # type: ignore[arg-type]  # forwards whatever the caller gave
 
-    def create_connection(*args: object, **kwargs: object) -> socket.socket:
+    def create_connection(address: object, *args: object, **kwargs: object) -> socket.socket:
+        if _to_loopback(address):
+            return real_create(address, *args, **kwargs)  # type: ignore[arg-type]  # loopback only
         del args, kwargs
         msg = "network is blocked in tests; only tests marked live may connect"
         raise NetworkBlockedError(msg)

@@ -177,6 +177,13 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "salesforce_reply_invalid": ExitCode.REFUSED,
     "salesforce_auth_failed": ExitCode.REFUSED,
     "salesforce_unreachable": ExitCode.REFUSED,
+    # INT-022: browser sign-in (PKCE)
+    "signin_refused": ExitCode.REFUSED,
+    "signin_redirect_invalid": ExitCode.REFUSED,
+    "signin_no_redirect": ExitCode.REFUSED,
+    "signin_port_busy": ExitCode.REFUSED,
+    "signin_no_consumer_key": ExitCode.REFUSED,
+    "signin_expired": ExitCode.REFUSED,
     "api_version_unsupported": ExitCode.REFUSED,
     # INT-032: connected reads. Metadata that can't be read refuses; nothing was changed.
     "schema_name_invalid": ExitCode.REFUSED,

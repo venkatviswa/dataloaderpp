@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Protocol
 from urllib.parse import urlsplit
@@ -263,6 +264,56 @@ class SessionOpener(Protocol):
     """Opens sessions; one method per sign-in method."""
 
     def open_sf_cli(self, target: str) -> OrgSession: ...
+
+
+#: The loopback port an External Client App's callback names by default (INT-003 run).
+DEFAULT_LOOPBACK_PORT: Final = 1717
+#: How long a browser sign-in waits for the redirect before offering the paste fallback.
+DEFAULT_SIGN_IN_WAIT: Final = 300.0
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserSettings:
+    """How a browser sign-in runs (INT-022, CLI-14): the loopback port, how long to wait,
+    and whether to open the system browser or only show the address."""
+
+    port: int = DEFAULT_LOOPBACK_PORT
+    wait: float = DEFAULT_SIGN_IN_WAIT
+    use_browser: bool = True
+
+
+class BrowserPrompt(Protocol):
+    """What the person sees during a browser sign-in (INT-022, CLI-14)."""
+
+    def show(self, url: str, *, opened: bool) -> None:
+        """The sign-in address, and whether a browser was opened at it."""
+
+    def ask_redirect(self) -> str | None:
+        """No redirect arrived in time: the address the browser ended on, if the person
+        can paste it; an empty answer means they fixed it in the browser instead."""
+
+
+class PkceSession(Protocol):
+    """A live browser sign-in session; ``refresh_token`` is its current refresh token,
+    which a rotation may have replaced. It goes to the keyring only, never elsewhere."""
+
+    def identity(self) -> OrgIdentity: ...
+
+    @property
+    def refresh_token(self) -> str: ...
+
+
+class PkceOpener(Protocol):
+    """Browser PKCE against an External Client App (INT-022, CON-01)."""
+
+    def sign_in(self, login_url: str, consumer_key: str, prompt: BrowserPrompt) -> PkceSession:
+        """Run the browser sign-in and exchange its code; no check has run yet."""
+
+    def resume(self, login_url: str, consumer_key: str, refresh_token: str) -> PkceSession:
+        """A session from a saved refresh token."""
+
+    def revoke(self, login_url: str, refresh_token: str) -> None:
+        """Revoke a refresh token that is not kept; never raises."""
 
 
 class BindingRepository(Protocol):

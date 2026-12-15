@@ -186,3 +186,36 @@ def test_connection_context_is_frozen_and_complete() -> None:
     assert context.read_only
     with pytest.raises(Exception, match="frozen"):
         context.profile_id = new_profile_id()  # type: ignore[misc]
+
+
+CONSUMER_KEY = "3MVG9SyntheticConsumerKey.0123456789_abcdefABCDEF"  # nosecret: public client id
+
+
+def test_pkce_profile_names_its_consumer_key() -> None:
+    """INT-022: a browser profile carries its External Client App's consumer key."""
+    profile = ConnectionProfile.model_validate(_profile(consumer_key=CONSUMER_KEY))
+    assert profile.consumer_key == CONSUMER_KEY
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "short",
+        "has space 0123456789abcdef",
+        "-3MVG9StartsWithADash0123456789",
+        "x" * 257,
+        "a/b" * 10,
+    ],
+)
+def test_bad_consumer_keys_are_refused(key: str) -> None:
+    with pytest.raises(ContractError) as caught:
+        parse_contract(ConnectionProfile, _profile(consumer_key=key))
+    assert key not in str(caught.value)
+
+
+def test_only_a_pkce_profile_has_a_consumer_key() -> None:
+    with pytest.raises(ContractError):
+        parse_contract(
+            ConnectionProfile,
+            _profile(method=SignInMethod.SF_CLI, sf_target="acme-uat", consumer_key=CONSUMER_KEY),
+        )

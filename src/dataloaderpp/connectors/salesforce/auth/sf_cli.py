@@ -57,8 +57,8 @@ _NO_SIGN_IN_WORDS: Final = re.compile(
 )
 #: CON-10: Salesforce documents the cause, not one error code, so words from its notice are
 #: matched. A real refusal should be captured when one happens (INT-003 carried this).
-_BLOCKED_WORDS: Final = re.compile(
-    r"uninstalled|not installed|app[ _-]?blocked|blocked by (?:your )?admin|"
+BLOCKED_WORDS: Final = re.compile(
+    r"uninstalled|not installed|must be installed|app[ _-]?blocked|blocked by (?:your )?admin|"
     r"approve uninstalled connected apps|use any api client|api access control",
     re.IGNORECASE,
 )
@@ -97,7 +97,7 @@ def _refusal(payload: Mapping[str, Any]) -> DataLoaderError:
     text = f"{name} {message}"
     if name in _NO_SIGN_IN_NAMES or _NO_SIGN_IN_WORDS.search(text):
         return SfCliNoSignInError()
-    if _BLOCKED_WORDS.search(text):
+    if BLOCKED_WORDS.search(text):
         return ConnectedAppBlockedError()
     if _EXPIRED_WORDS.search(text):
         return SfCliSignInExpiredError()

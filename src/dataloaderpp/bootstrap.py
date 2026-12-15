@@ -26,13 +26,17 @@ from dataloaderpp.application.routing import RoutingService
 from dataloaderpp.application.schema import SchemaService
 from dataloaderpp.application.transforms import TransformService
 from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.connectors.salesforce.auth.pkce import BrowserFlow
+from dataloaderpp.connectors.salesforce.auth.pkce_session import PkceSessionOpener
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
 from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
 from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
 from dataloaderpp.core.bindings import (
+    BrowserSettings,
     EnvironmentBinding,
     OrgIdentity,
+    PkceOpener,
     SessionOpener,
     SignInMethodNotBuiltError,
 )
@@ -92,17 +96,46 @@ def default_session_opener(environ: Mapping[str, str], redactor: Redactor | None
     )
 
 
+def default_pkce_opener(
+    environ: Mapping[str, str], redactor: Redactor | None, browser: BrowserSettings
+) -> PkceOpener:
+    """Browser PKCE with an External Client App over the OS trust store (INT-022, CON-01,
+    CON-02)."""
+    flow = BrowserFlow(port=browser.port, wait=browser.wait, use_browser=browser.use_browser)
+    return PkceSessionOpener(
+        flow, ssl_context=trusted_ssl_context, redactor=redactor, environ=environ
+    )
+
+
+def _signin(
+    store: SqliteRegistry,
+    env: Mapping[str, str],
+    redactor: Redactor | None,
+    browser: BrowserSettings | None,
+) -> SignInService:
+    connections = ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
+    return SignInService(
+        store,
+        store,
+        store,
+        connections,
+        default_session_opener(env, redactor),
+        pkce=default_pkce_opener(env, redactor, browser or BrowserSettings()),
+    )
+
+
 @contextmanager
 def signin_service(
-    environ: Mapping[str, str] | None = None, *, redactor: Redactor | None = None
+    environ: Mapping[str, str] | None = None,
+    *,
+    redactor: Redactor | None = None,
+    browser: BrowserSettings | None = None,
 ) -> Iterator[SignInService]:
-    """Open the registry and yield the sign-in service (INT-021); closes on exit. The
-    opener is looked up by name when called, so tests can replace it."""
+    """Open the registry and yield the sign-in service (INT-021, INT-022); closes on exit.
+    The openers are looked up by name when called, so tests can replace them."""
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
-        connections = ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
-        opener = default_session_opener(env, redactor)
-        yield SignInService(store, store, store, connections, opener)
+        yield _signin(store, env, redactor, browser)
 
 
 @contextmanager
@@ -283,10 +316,7 @@ def connected_reads(
     before any request is made; an unbound environment is refused."""
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
-        connections = ConnectionProfileService(store, store, OsKeyringStore(), redactor=redactor)
-        signin = SignInService(
-            store, store, store, connections, default_session_opener(env, redactor)
-        )
+        signin = _signin(store, env, redactor, None)
         connected = signin.connect(signin.profile_for(environment_id))
     http = getattr(connected.session, "http", None)
     if http is None:

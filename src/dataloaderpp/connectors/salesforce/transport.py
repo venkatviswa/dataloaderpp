@@ -70,7 +70,7 @@ class _Response(Protocol):
 ConnectionFactory = Callable[..., Connection]
 
 
-def _https_connection(
+def https_connection(
     host: str, port: int | None = None, *, context: ssl.SSLContext, timeout: float
 ) -> Connection:
     return http.client.HTTPSConnection(host, port, context=context, timeout=timeout)
@@ -106,7 +106,7 @@ def _bypassed(host: str, no_proxy: str) -> bool:
     return False
 
 
-def _proxy(environ: Mapping[str, str], host: str) -> tuple[str, int, dict[str, str]] | None:
+def proxy_for(environ: Mapping[str, str], host: str) -> tuple[str, int, dict[str, str]] | None:
     """The proxy host, port and tunnel headers for ``host``, or None to connect directly."""
     url = environ.get("HTTPS_PROXY") or environ.get("https_proxy")
     if not url or _bypassed(host, environ.get("NO_PROXY") or environ.get("no_proxy") or ""):
@@ -124,6 +124,23 @@ def _proxy(environ: Mapping[str, str], host: str) -> tuple[str, int, dict[str, s
         pair = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
         headers["Proxy-Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
     return parts.hostname, port, headers
+
+
+def open_connection(
+    host: str,
+    *,
+    factory: ConnectionFactory,
+    proxy: tuple[str, int, dict[str, str]] | None,
+    context: ssl.SSLContext,
+    timeout: float,
+) -> Connection:
+    """An HTTPS connection to ``host`` on port 443, tunnelled through ``proxy`` if any."""
+    if proxy is None:
+        return factory(host, _HTTPS_PORT, context=context, timeout=timeout)
+    proxy_host, proxy_port, tunnel_headers = proxy
+    connection = factory(proxy_host, proxy_port, context=context, timeout=timeout)
+    connection.set_tunnel(host, _HTTPS_PORT, headers=tunnel_headers)
+    return connection
 
 
 def _checked_path(path: str) -> str:
@@ -151,8 +168,8 @@ class SalesforceHttp:
         self._host = instance_host(instance_url)
         self._tokens = tokens
         self._context = ssl_context
-        self._factory = connection_factory or _https_connection
-        self._proxy = _proxy(environ or {}, self._host)
+        self._factory = connection_factory or https_connection
+        self._proxy = proxy_for(environ or {}, self._host)
         self._timeout = timeout
         self._max = max_reply_bytes
         self._agent = user_agent
@@ -204,16 +221,13 @@ class SalesforceHttp:
         return reply
 
     def _connect(self) -> Connection:
-        if self._proxy is None:
-            return self._factory(
-                self._host, _HTTPS_PORT, context=self._context, timeout=self._timeout
-            )
-        proxy_host, proxy_port, tunnel_headers = self._proxy
-        connection = self._factory(
-            proxy_host, proxy_port, context=self._context, timeout=self._timeout
+        return open_connection(
+            self._host,
+            factory=self._factory,
+            proxy=self._proxy,
+            context=self._context,
+            timeout=self._timeout,
         )
-        connection.set_tunnel(self._host, _HTTPS_PORT, headers=tunnel_headers)
-        return connection
 
     def _once(
         self,

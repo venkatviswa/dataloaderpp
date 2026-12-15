@@ -199,6 +199,14 @@ V5: Final[tuple[str, ...]] = (
     "BEGIN SELECT RAISE(ABORT, 'bindings are added, never deleted'); END",
 )
 
+# INT-022, CON-01: the External Client App a browser sign-in profile uses. A consumer key
+# is not a secret (a public PKCE client has none); only PKCE profiles carry one.
+V6: Final[tuple[str, ...]] = (
+    "ALTER TABLE connection_profiles ADD COLUMN consumer_key TEXT CHECK (consumer_key IS NULL "
+    "OR (method = 'pkce' AND length(consumer_key) BETWEEN 20 AND 256 "
+    "AND consumer_key NOT GLOB '*[^0-9A-Za-z._-]*' AND substr(consumer_key, 1, 1) <> '-'))",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6)
 SCHEMA_VERSION: Final = len(MIGRATIONS)
