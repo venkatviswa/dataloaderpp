@@ -124,8 +124,9 @@ def index_of(tree: QTreeView, label: str, parent: QModelIndex | None = None) -> 
 
 def test_dock_parts_match_mockup_02(window: MainWindow) -> None:
     assert find(window, QDockWidget, "environmentDock").windowTitle() == "Environment Manager"
+    # INT-055 replaced "+ Client" with one "+ Add" menu that follows the selection.
+    assert find(window, QToolButton, "addButton").text() == "+ Add"
     for name, text in (
-        ("addClientButton", "+ Client"),
         ("expandAllButton", "Expand all"),
         ("collapseAllButton", "Collapse all"),
     ):
@@ -230,7 +231,7 @@ def test_add_client_and_family_from_the_dock(
     dock = dock_of(window)
     answers = iter(["Fabrikam", "Retail"])
     dock.ask_name = lambda *_args, **_kw: next(answers)  # type: ignore[method-assign]
-    find(window, QPushButton, "addClientButton").click()
+    next(a for a in dock.add_menu().actions() if a.text() == "Client…").trigger()
     tree = find(window, QTreeView, "envTree")
     assert index_of(tree, "Fabrikam").isValid()
     fabrikam = next(

@@ -18,3 +18,9 @@ Size 1280 × 800, Standard skin, synthetic data (Northwind, Contoso Bank).
 ## For 0.2.0 (offline)
 
 Every environment shows Not configured and Connect is disabled. The drawn mix of states, the My Domain field and Delete stored sign-in arrive with sign-in in 0.3.0.
+
+## Changed by INT-055 (Venkat's hand look, Dec 15)
+
+- **Dock toolbar:** "+ Client" became one "+ Add" menu that follows the selection: Client… always, "Org family in {client}…" when a client, family or environment is selected, and "Environment in {family}…" when a family or environment is selected. Nothing is offered under an archived node.
+- **Tree:** rows band; the hovered row shows a "…" button that opens the same menu as a right-click. An empty tree shows "Add your first client".
+- **Details panel:** one main button (Connect… or Test connection for an environment, Add org family… for a client, Add environment… for a family, none when archived) and a More menu with the other actions.

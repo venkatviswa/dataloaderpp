@@ -50,6 +50,10 @@ class Tokens:
     selected: str
     #: A primary button under the pointer; ``accent_text`` sits on it.
     accent_hover: str
+    #: Every other row of a table or tree (INT-055); ``text`` and ``muted`` sit on it.
+    band: str
+    #: The edge of buttons, fields, drop-downs and check boxes, so they read as controls.
+    control_border: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +72,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
         SkinId.STANDARD,
         "Standard",
         Tokens(
-            window="#f4f5f7",
-            window_end="#f4f5f7",
+            window="#eceef2",
+            window_end="#eceef2",
             panel="#ffffff",
             panel_alpha=255,
             text="#1b1f24",
@@ -84,6 +88,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
             hover="#eef2fc",
             selected="#dde5f9",
             accent_hover="#1c47b3",
+            band="#f5f7fa",
+            control_border="#9aa2ae",
         ),
     ),
     SkinId.DARK: Skin(
@@ -106,6 +112,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
             hover="#262e3c",
             selected="#2d384c",
             accent_hover="#a3c0ff",
+            band="#252b34",
+            control_border="#5d6775",
         ),
     ),
     SkinId.HIGH_CONTRAST: Skin(
@@ -128,16 +136,18 @@ SKINS: Final[dict[SkinId, Skin]] = {
             hover="#2e2e00",
             selected="#4d4d00",
             accent_hover="#ffffff",
+            band="#1a1a1a",
+            control_border="#ffffff",
         ),
     ),
     SkinId.GLASS: Skin(
         SkinId.GLASS,
         "Glass",
         Tokens(
-            window="#e3ecf9",
-            window_end="#c3d3ec",
+            window="#d8e4f7",
+            window_end="#b3c7e8",
             panel="#ffffff",
-            panel_alpha=166,
+            panel_alpha=208,
             text="#10213a",
             muted="#3a4961",
             accent="#1a46b0",
@@ -150,6 +160,8 @@ SKINS: Final[dict[SkinId, Skin]] = {
             hover="#e4eaf7",
             selected="#d3dcf1",
             accent_hover="#143a96",
+            band="#eef3fb",
+            control_border="#6e84ab",
         ),
     ),
 }
@@ -168,6 +180,7 @@ GLASS_SOLID: Final = Skin(
         border="#b9c7de",
         hover="#e6ebf7",
         selected="#d4ddf1",
+        band="#edf1f8",
     ),
 )
 
@@ -275,6 +288,8 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
     pairs.append(("text on hover", t.text, t.hover))
     pairs.append(("text on selected", t.text, t.selected))
     pairs.append(("accent on selected", t.accent, t.selected))
+    pairs.append(("text on band", t.text, t.band))
+    pairs.append(("muted on band", t.muted, t.band))
     return pairs
 
 
@@ -289,9 +304,12 @@ def _paint(color: str, alpha: int) -> str:
     return f"rgba({r}, {g}, {b}, {alpha})"
 
 
-def stylesheet(skin: Skin, *, base_pt: float = 10.0) -> str:
+def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = None) -> str:
     """One Qt stylesheet for the whole window, built from the skin's tokens and the window
-    font's point size (headings follow it, so the font scale reaches them)."""
+    font's point size (headings follow it, so the font scale reaches them).
+
+    ``check_image`` is the path of a tick drawn in the skin's ``accent_text`` (INT-055);
+    without it a checked box is filled with the accent and shows no tick."""
     t = skin.tokens
     panel = _paint(t.panel, t.panel_alpha)
     solid_panel = blend(t.panel, t.panel_alpha, t.window)
@@ -307,6 +325,8 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0) -> str:
     width = "2px" if skin.id is SkinId.HIGH_CONTRAST else "1px"
     size = font_sizes(base_pt)
     s = SPACING
+    control = f"{width} solid {t.control_border}"
+    tick = f" image: url({check_image});" if check_image else ""
     return f"""
 QMainWindow, QDialog {{ background: {window}; }}
 QWidget {{ color: {t.text}; }}
@@ -334,8 +354,8 @@ QLabel[role="warning"] {{
     padding: 2px {s["s"]}px;
 }}
 QPushButton, QToolButton {{
-    color: {t.text}; background: {panel}; border: {width} solid {t.border};
-    border-radius: {pill}; padding: 5px {s["m"]}px; min-height: 20px;
+    color: {t.text}; background: {panel}; border: {control};
+    border-radius: {pill}; padding: 5px {s["m"]}px; min-height: 20px; font-weight: 500;
 }}
 QPushButton:hover, QToolButton:hover {{ background: {t.hover}; border-color: {t.accent}; }}
 QPushButton:pressed, QToolButton:pressed {{ background: {t.selected}; }}
@@ -351,6 +371,8 @@ QPushButton[flat="true"] {{
 }}
 QPushButton[flat="true"]:hover {{ background: {t.hover}; }}
 QPushButton[iconOnly="true"] {{ padding: 5px {s["s"]}px; }}
+QToolButton[iconOnly="true"] {{ padding: 1px; border: none; background: transparent; }}
+QToolButton[iconOnly="true"]:hover {{ background: {t.hover}; }}
 QPushButton:checked, QToolButton:checked {{
     color: {t.accent}; background: {t.selected}; border-color: {t.accent};
 }}
@@ -369,17 +391,29 @@ QToolButton[rail="true"]:checked {{
 QToolButton[rail="true"]:checked:hover {{ background: {t.selected}; }}
 QFrame#railDivider {{ color: {t.border}; background: {t.border}; max-height: 1px; border: none; }}
 QComboBox {{
-    color: {t.text}; background: {panel}; border: {width} solid {t.border};
+    color: {t.text}; background: {panel}; border: {control};
     border-radius: {field}; padding: 5px {s["m"]}px; min-height: 20px;
 }}
 QComboBox:hover {{ border-color: {t.accent}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
-QComboBox QAbstractItemView {{
+QComboBox[compact="true"] {{ padding: 2px {s["s"]}px; min-height: 16px; }}
+QComboBoxPrivateContainer {{
     background: {solid_panel}; border: {width} solid {t.border}; border-radius: {field};
     padding: {s["xs"]}px;
 }}
+QComboBox QAbstractItemView {{
+    background: {solid_panel}; border: none; border-radius: {field}; padding: 0;
+    outline: 0; alternate-background-color: {solid_panel};
+}}
+QComboBox QAbstractItemView::item {{
+    min-height: 24px; padding: {s["xs"]}px {s["s"]}px; border-radius: 6px; border: none;
+}}
+QComboBox QAbstractItemView::item:hover {{ background: {t.hover}; }}
+QComboBox QAbstractItemView::item:selected {{
+    color: {t.text}; background: {t.selected}; border: none;
+}}
 QLineEdit {{
-    color: {t.text}; background: {panel}; border: {width} solid {t.border};
+    color: {t.text}; background: {panel}; border: {control};
     border-radius: {field}; padding: 5px {s["m"]}px;
 }}
 QLineEdit:hover {{ border-color: {t.accent}; }}
@@ -390,6 +424,16 @@ QRadioButton::indicator {{
 QRadioButton::indicator:hover {{ border-color: {t.accent}; }}
 QRadioButton::indicator:checked {{ background: {t.accent}; border: 2px solid {t.accent}; }}
 QRadioButton::indicator:disabled {{ border-color: {t.disabled}; }}
+QCheckBox {{ spacing: {s["s"]}px; background: transparent; }}
+QCheckBox::indicator {{
+    width: 14px; height: 14px; border-radius: 4px;
+    background: {solid_panel}; border: {control};
+}}
+QCheckBox::indicator:hover {{ border-color: {t.accent}; }}
+QCheckBox::indicator:checked {{
+    background: {t.accent}; border: {width} solid {t.accent};{tick}
+}}
+QCheckBox::indicator:disabled {{ border-color: {t.disabled}; background: {solid_panel}; }}
 QPlainTextEdit {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
     border-radius: {field}; padding: {s["xs"]}px;
@@ -399,7 +443,7 @@ QPlainTextEdit:hover {{ border-color: {t.accent}; }}
 QPlainTextEdit:focus {{ border: 2px solid {t.focus}; }}
 QAbstractItemView {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
-    border-radius: {field}; outline: 0;
+    border-radius: {field}; outline: 0; alternate-background-color: {t.band};
     selection-background-color: {t.selected}; selection-color: {t.text};
 }}
 QAbstractItemView::item {{ padding: {s["xs"]}px {s["s"]}px; }}

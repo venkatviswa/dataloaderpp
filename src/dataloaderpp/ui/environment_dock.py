@@ -18,6 +18,7 @@ from typing import Final
 
 from PySide6.QtCore import (
     QAbstractItemModel,
+    QEvent,
     QModelIndex,
     QObject,
     QPersistentModelIndex,
@@ -41,6 +42,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
+    QToolButton,
     QTreeView,
     QVBoxLayout,
     QWidget,
@@ -245,8 +248,19 @@ class EnvironmentDock(QWidget):
         column.setSpacing(SPACING["s"])
         bar = QHBoxLayout()
         bar.setSpacing(SPACING["xs"])
-        add = _button("+ Client", "addClientButton", "Add client")
-        add.clicked.connect(self._add_client)
+        # One "+ Add" whose menu follows the selection (INT-055): a client always, an org
+        # family in the selected client, an environment in the selected family.
+        self._add = QToolButton()
+        self._add.setObjectName("addButton")
+        self._add.setAccessibleName("Add client, org family or environment")
+        self._add.setText("+ Add")
+        self._add.setProperty("arrowInText", True)
+        self._add.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._add_menu = QMenu(self._add)
+        self._add_menu.setObjectName("addMenu")
+        self._add_menu.aboutToShow.connect(self._fill_add_menu)
+        self._add.setMenu(self._add_menu)
+        add = self._add
         hide = components.icon_button(
             "panel-left-close", "hideDockButton", "Hide Environment Manager"
         )
@@ -294,7 +308,25 @@ class EnvironmentDock(QWidget):
         self._tree.expanded.connect(lambda index: self._expansion(index, opened=True))
         self._tree.collapsed.connect(lambda index: self._expansion(index, opened=False))
         self._tree.selectionModel().currentChanged.connect(self._current_changed)
+        self._tree.entered.connect(self._hovered)
+        self._tree.viewport().installEventFilter(self)
+        # A "…" button on the hovered row opens the same menu as a right-click, so the
+        # actions can be found without knowing to right-click (INT-055).
+        self._row_button = QToolButton(self._tree.viewport())
+        self._row_button.setObjectName("rowMenuButton")
+        self._row_button.setProperty("iconOnly", True)
+        components.set_icon(self._row_button, "ellipsis")
+        self._row_button.setAutoRaise(True)
+        self._row_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._row_button.clicked.connect(self._open_row_menu)
+        self._row_button.hide()
+        self._row_index = QPersistentModelIndex()
         column.addWidget(self._tree, 1)
+        self._first_client = _button("Add your first client", "addFirstClient")
+        self._first_client.setProperty("primary", True)
+        self._first_client.clicked.connect(self.add_client)
+        self._first_client.setHidden(True)
+        column.addWidget(self._first_client, 0, Qt.AlignmentFlag.AlignHCenter)
         self._active = _label("Active: none selected", "envActive")
         self._source = _label("", "envSource")
         self._target = _label("", "envTarget")
@@ -321,6 +353,8 @@ class EnvironmentDock(QWidget):
                     self._tree.setCurrentIndex(index)
         finally:
             self._restoring = False
+        self._row_button.hide()
+        self._first_client.setHidden(self._presenter.has_clients())
         self._show_picks()
 
     def _apply_expansion(self) -> None:
@@ -446,7 +480,7 @@ class EnvironmentDock(QWidget):
 
     # The context menu (ENV-04)
 
-    def build_menu(self, index: QModelIndex) -> QMenu:
+    def build_menu(self, index: _ModelIndex) -> QMenu:
         menu = QMenu(self)
         menu.setObjectName("envMenu")
         menu.setToolTipsVisible(True)
@@ -466,6 +500,72 @@ class EnvironmentDock(QWidget):
                 lambda _checked=False, k=state.key: self.run_action(k, kind, node_id)
             )
         return menu
+
+    def _selected(self) -> tuple[NodeKind | None, str | None]:
+        """The selected node's kind and ID (both None with nothing selected)."""
+        index = self._tree.currentIndex()
+        if not index.isValid():
+            return None, None
+        return NodeKind(str(index.data(KIND_ROLE))), index.data(ID_ROLE)
+
+    def add_menu(self) -> QMenu:
+        """The "+ Add" menu as it reads for the current selection."""
+        self._fill_add_menu()
+        return self._add_menu
+
+    def _fill_add_menu(self) -> None:
+        self._add_menu.clear()
+        kind, node_id = self._selected()
+        for choice in self._presenter.add_menu(kind or NodeKind.CLIENT, node_id):
+            action = self._add_menu.addAction(choice.label)
+            action.triggered.connect(
+                lambda _checked=False, c=choice: self._run_add(c.key, c.parent_id)
+            )
+
+    def _run_add(self, key: str, parent_id: str | None) -> None:
+        if key == "add_client" or parent_id is None:
+            self.add_client()
+        elif key == "add_family":
+            self._add_family(NodeKind.CLIENT, parent_id)
+        else:
+            self._add_environment(NodeKind.FAMILY, parent_id)
+
+    def _hovered(self, index: QModelIndex) -> None:
+        if not index.isValid():
+            self._row_button.hide()
+            return
+        self._row_index = QPersistentModelIndex(index)
+        rect = self._tree.visualRect(index)
+        if not rect.isValid() or not self._tree.viewport().rect().intersects(rect):
+            self._row_button.hide()
+            return
+        side = max(18, rect.height() - 4)
+        self._row_button.setFixedSize(side + 6, side)
+        viewport = self._tree.viewport().rect()
+        x = viewport.right() - self._row_button.width() - 2
+        y = rect.top() + (rect.height() - side) // 2
+        self._row_button.move(x, y)
+        self._row_button.setAccessibleName(f"Actions for {index.data(LABEL_ROLE)}")
+        self._row_button.setToolTip("Actions")
+        self._row_button.show()
+        self._row_button.raise_()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is self._tree.viewport()
+            and event.type() == QEvent.Type.Leave
+            and not self._row_button.underMouse()
+        ):
+            self._row_button.hide()
+        return super().eventFilter(watched, event)
+
+    def row_menu(self) -> QMenu:
+        """The menu of the row under the "…" button, the same as its right-click menu."""
+        return self.build_menu(self._row_index)
+
+    def _open_row_menu(self) -> None:
+        menu = self.row_menu()
+        menu.popup(self._row_button.mapToGlobal(self._row_button.rect().bottomLeft()))
 
     def _show_menu(self, point: QPoint) -> None:
         index = self._tree.indexAt(point)
@@ -501,7 +601,8 @@ class EnvironmentDock(QWidget):
         parent = index.parent() if index.isValid() else QModelIndex()
         return str(parent.data(KEY_ROLE)) if parent.isValid() else None
 
-    def _add_client(self) -> None:
+    def add_client(self) -> None:
+        """Ask for a client's name and add it (the Add menu, Home and the empty tree)."""
         name = self.ask_name("Add client", "Client name")
         if not name:
             return
@@ -687,6 +788,10 @@ class EnvironmentDialog(QDialog):
             f"Add environment under {crumb}" if environment is None else f"Edit {environment.alias}"
         )
         form = QFormLayout(self)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        # Wide enough for its title and a roomy name box (Venkat's hand look, Dec 15).
+        title = self.fontMetrics().horizontalAdvance(self.windowTitle())
+        self.setMinimumWidth(max(420, title + 120))
         self._name = QLineEdit(environment.alias if environment else "")
         self._name.setObjectName("envName")
         self._name.setAccessibleName("Name")
@@ -749,6 +854,8 @@ def _clear(layout: QVBoxLayout) -> None:
         item = layout.takeAt(0)
         widget = item.widget() if item is not None else None
         if widget is not None:
+            widget.hide()
+            widget.setParent(None)  # off the tree now, so a lookup finds the new one
             widget.deleteLater()
 
 
@@ -847,10 +954,48 @@ class EnvironmentDetails(QWidget):
         for part in (self._checks_heading, self._checks):
             part.setHidden(not details.checks)
         _clear(self._buttons)
-        for state in details.buttons:
-            button = _button(state.label, f"detail_{state.key}")
-            button.setEnabled(state.enabled)
-            if state.reason:
-                button.setToolTip(state.reason)
-            button.clicked.connect(lambda _checked=False, k=state.key: run(k))
-            self._buttons.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        # One main action as a filled button, the rest under More (INT-055), so the pane
+        # reads as "what you do next" rather than a column of equal buttons.
+        row = QHBoxLayout()
+        row.setSpacing(SPACING["s"])
+        main = next((s for s in details.buttons if s.key == details.main), None)
+        if main is not None:
+            button = _button(main.label, "detailMain")
+            button.setProperty("primary", True)
+            button.setEnabled(main.enabled)
+            if main.reason:
+                button.setToolTip(main.reason)
+            button.clicked.connect(lambda _checked=False, k=main.key: run(k))
+            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            button.resize(button.sizeHint())
+            row.addWidget(button)
+        rest = [s for s in details.buttons if s is not main]
+        if rest:
+            more = QToolButton()
+            more.setObjectName("detailMore")
+            more.setText("More")
+            # The chevron sits after the word; Qt's own menu arrow crowded it.
+            more.setProperty("arrowInText", True)
+            more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            more.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            components.set_icon(more, "chevron-down")
+            more.setAccessibleName(f"More actions for {details.title}")
+            more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(more)
+            menu.setObjectName("detailMoreMenu")
+            menu.setToolTipsVisible(True)
+            for state in rest:
+                action = menu.addAction(state.label)
+                action.setObjectName(f"detail_{state.key}")
+                action.setEnabled(state.enabled)
+                if state.reason:
+                    action.setToolTip(state.reason)
+                action.triggered.connect(lambda _checked=False, k=state.key: run(k))
+            more.setMenu(menu)
+            row.addWidget(more)
+        row.addStretch(1)
+        holder = QWidget()
+        holder.setObjectName("detailActions")
+        holder.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self._buttons.addWidget(holder)

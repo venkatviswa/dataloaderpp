@@ -264,7 +264,7 @@ def style_table(view: QTableView, *, row_numbers: bool = False) -> RowDelegate:
     view.setWordWrap(False)
     view.setTextElideMode(Qt.TextElideMode.ElideRight)
     view.setMouseTracking(True)
-    view.setAlternatingRowColors(False)
+    view.setAlternatingRowColors(True)
     rows = view.verticalHeader()
     rows.setDefaultSectionSize(ROW_HEIGHT)
     rows.setMinimumSectionSize(ROW_HEIGHT)

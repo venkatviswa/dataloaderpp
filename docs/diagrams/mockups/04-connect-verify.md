@@ -24,3 +24,7 @@ Size 1280 × 800, Standard skin, synthetic data (Northwind / Sales).
 
 - "Target can't be a production org in 0.4.0" is not a SPEC rule; the window says "Production · read-only" in words and does not refuse (see INT-023 Departures).
 - The last verification is one row per check, not a four-column table, so it fits the context pane (see INT-023 Departures).
+
+## Changed by INT-055 (Dec 15)
+
+The environment details show Connect… (or Test connection once a sign-in profile exists) as the one filled button; Disconnect, View org details, Set as source and target, Open query editor, Rename, Edit and Archive sit under More. See the 02 note.

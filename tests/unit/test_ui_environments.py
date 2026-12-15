@@ -428,3 +428,66 @@ def test_expanded_nodes_are_saved_through_the_registry(
     assert presenter.expanded() == frozenset()
     presenter.save_expanded({estate["northwind"], estate["sales"]})
     assert EnvironmentPresenter(registry).expanded() == {estate["northwind"], estate["sales"]}
+
+
+# INT-055: every add action in one "+ Add" menu that follows the selection, and one main
+# button in the details pane.
+
+
+def test_the_add_menu_follows_the_selection(
+    presenter: EnvironmentPresenter, estate: dict[str, str]
+) -> None:
+    def menu(kind: NodeKind, node_id: str | None) -> list[tuple[str, str, str | None]]:
+        return [(c.key, c.label, c.parent_id) for c in presenter.add_menu(kind, node_id)]
+
+    assert menu(NodeKind.UNASSIGNED, None) == [("add_client", "Client…", None)]
+    assert menu(NodeKind.CLIENT, estate["northwind"]) == [
+        ("add_client", "Client…", None),
+        ("add_family", "Org family in Northwind…", estate["northwind"]),
+    ]
+    assert menu(NodeKind.FAMILY, estate["sales"]) == [
+        ("add_client", "Client…", None),
+        ("add_family", "Org family in Northwind…", estate["northwind"]),
+        ("add_environment", "Environment in Sales…", estate["sales"]),
+    ]
+    assert menu(NodeKind.ENVIRONMENT, estate["uat"]) == [
+        ("add_client", "Client…", None),
+        ("add_family", "Org family in Northwind…", estate["northwind"]),
+        ("add_environment", "Environment in Sales…", estate["sales"]),
+    ]
+
+
+def test_an_archived_selection_only_offers_a_client(
+    presenter: EnvironmentPresenter, registry: RegistryService, estate: dict[str, str]
+) -> None:
+    registry.archive_client(estate["contoso"])
+    assert [c.key for c in presenter.add_menu(NodeKind.CLIENT, estate["contoso"])] == ["add_client"]
+
+
+def test_details_name_one_main_button(
+    presenter: EnvironmentPresenter, estate: dict[str, str]
+) -> None:
+    assert presenter.details(NodeKind.CLIENT, estate["northwind"]).main == "add_family"
+    assert presenter.details(NodeKind.FAMILY, estate["sales"]).main == "add_environment"
+    env = presenter.details(NodeKind.ENVIRONMENT, estate["uat"])
+    assert env.main == "connect"
+    assert env.main in {b.key for b in env.buttons}
+    assert presenter.details(NodeKind.UNASSIGNED, None).main is None
+
+
+def test_an_archived_node_has_no_main_button(
+    presenter: EnvironmentPresenter, registry: RegistryService, estate: dict[str, str]
+) -> None:
+    registry.archive_client(estate["contoso"])
+    assert presenter.details(NodeKind.CLIENT, estate["contoso"]).main is None
+
+
+def test_has_clients(presenter: EnvironmentPresenter, registry: RegistryService) -> None:
+    assert presenter.has_clients()
+    empty = EnvironmentPresenter(_EmptyRegistry())  # type: ignore[arg-type]
+    assert not empty.has_clients()
+
+
+class _EmptyRegistry:
+    def list_clients(self, *, include_archived: bool = False) -> list[object]:
+        return []

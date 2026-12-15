@@ -181,6 +181,17 @@ class NodeDetails:
     message: str = ""
     #: Whether "+ Add profile" works (it opens Connect).
     can_add_profile: bool = False
+    #: The key of the one main button among ``buttons`` (INT-055); the rest go under More.
+    main: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AddChoice:
+    """One entry of the dock's "+ Add" menu (INT-055): what it adds and under which node."""
+
+    key: str
+    label: str
+    parent_id: str | None
 
 
 class EnvironmentRegistryPort(Protocol):
@@ -405,6 +416,34 @@ class EnvironmentPresenter:
         client, family, env = self._environment_chain(node_id)
         return f"{client.display_name} / {family.display_name} / {env.alias}"
 
+    # The "+ Add" menu (INT-055)
+
+    def has_clients(self) -> bool:
+        """Whether any active client exists (Home and the empty tree offer one if not)."""
+        return bool(self._registry.list_clients())
+
+    def add_menu(self, kind: NodeKind, node_id: str | None) -> list[AddChoice]:
+        """What "+ Add" offers for the selected node: a client always; an org family in the
+        selected client (or the client of the selected family or environment); an
+        environment in the selected family (or the family of the selected environment).
+        Nothing goes under an archived node."""
+        choices = [AddChoice("add_client", "Client…", None)]
+        if node_id is None or kind is NodeKind.UNASSIGNED or self._is_archived(kind, node_id):
+            return choices
+        if kind is NodeKind.CLIENT:
+            client = self._registry.get_client(node_id)
+            family = None
+        elif kind is NodeKind.FAMILY:
+            client, family = self._family_chain(node_id)
+        else:
+            client, family, _env = self._environment_chain(node_id)
+        choices.append(AddChoice("add_family", f"Org family in {client.display_name}…", client.id))
+        if family is not None:
+            choices.append(
+                AddChoice("add_environment", f"Environment in {family.display_name}…", family.id)
+            )
+        return choices
+
     # Context actions (ENV-04)
 
     def actions(self, kind: NodeKind, node_id: str | None) -> list[ActionState]:
@@ -457,7 +496,14 @@ class EnvironmentPresenter:
                 ("Environments", str(count)),
                 ("Status", status),
             )
-            return NodeDetails(client.display_name, client.display_name, rows, "", tuple(actions))
+            return NodeDetails(
+                client.display_name,
+                client.display_name,
+                rows,
+                "",
+                tuple(actions),
+                main=None if status == "Archived" else "add_family",
+            )
         if kind is NodeKind.FAMILY:
             client, family = self._family_chain(node_id)
             members = self._registry.list_environments(family.id)
@@ -476,6 +522,7 @@ class EnvironmentPresenter:
                 rows,
                 "",
                 tuple(actions),
+                main=None if status == "Archived" else "add_environment",
             )
         client, family, env = self._environment_chain(node_id)
         archived = status == "Archived"
@@ -520,7 +567,14 @@ class EnvironmentPresenter:
             checks=checks,
             message=message,
             can_add_profile=self._book is not None and not archived,
+            main=None if archived else self._main_for(env.id),
         )
+
+    def _main_for(self, environment_id: str) -> str:
+        """Connect until the environment has a sign-in profile, then Test connection."""
+        if self._book is not None and self._book.profiles(environment_id):
+            return "test"
+        return "connect"
 
     # Adding, editing and archiving (ENV-01, ENV-02, ENV-10)
 

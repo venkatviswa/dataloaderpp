@@ -224,3 +224,55 @@ def test_stylesheet_sizes_headings_from_the_base_font() -> None:
     skin = SKINS[SkinId.STANDARD]
     assert f"font-size: {font_sizes(10.0)['heading']}pt" in stylesheet(skin, base_pt=10.0)
     assert f"font-size: {font_sizes(14.0)['heading']}pt" in stylesheet(skin, base_pt=14.0)
+
+
+# INT-055: banding, control borders, check boxes and drop-down lists.
+
+
+@pytest.mark.parametrize("skin", [*SKINS.values(), GLASS_SOLID], ids=lambda s: s.label)
+def test_text_on_the_row_band_meets_the_contrast_minimum(skin: Skin) -> None:
+    t = skin.tokens
+    assert t.band != t.panel
+    for name, color in (("text", t.text), ("muted", t.muted)):
+        ratio = contrast_ratio(color, t.band)
+        assert ratio >= minimum_ratio(skin), (name, ratio)
+    assert ("text on band", t.text, t.band) in text_pairs(skin)
+
+
+@pytest.mark.parametrize("skin", [*SKINS.values(), GLASS_SOLID], ids=lambda s: s.label)
+def test_controls_have_a_border_that_shows(skin: Skin) -> None:
+    t = skin.tokens
+    for background in backgrounds(skin):
+        assert contrast_ratio(t.control_border, background) >= 1.9, background
+
+
+def test_standard_and_glass_panels_stand_apart_from_the_window() -> None:
+    standard = SKINS[SkinId.STANDARD].tokens
+    assert contrast_ratio(standard.panel, standard.window) >= 1.1
+    glass = SKINS[SkinId.GLASS].tokens
+    assert glass.panel_alpha >= 200
+    assert (
+        contrast_ratio(blend(glass.panel, glass.panel_alpha, glass.window_end), glass.window_end)
+        >= 1.25
+    )
+
+
+@pytest.mark.parametrize("skin", SKINS.values(), ids=lambda s: s.label)
+def test_stylesheet_bands_rows_and_draws_boxes_and_lists(skin: Skin) -> None:
+    t = skin.tokens
+    sheet = stylesheet(skin, check_image="icons/check-x.svg")
+    assert f"alternate-background-color: {t.band}" in sheet
+    assert "QCheckBox::indicator" in sheet
+    assert "QCheckBox::indicator:checked" in sheet
+    assert "image: url(icons/check-x.svg)" in sheet
+    assert "QComboBox QAbstractItemView::item" in sheet
+    assert "QComboBoxPrivateContainer" in sheet
+    assert f"border: 1px solid {t.control_border}" in sheet or (
+        skin.id is SkinId.HIGH_CONTRAST and f"border: 2px solid {t.control_border}" in sheet
+    )
+
+
+def test_stylesheet_without_a_tick_image_still_draws_the_box() -> None:
+    sheet = stylesheet(SKINS[SkinId.STANDARD])
+    assert "QCheckBox::indicator" in sheet
+    assert "image: url(" not in sheet

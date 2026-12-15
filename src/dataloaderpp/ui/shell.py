@@ -579,17 +579,25 @@ class MainWindow(QMainWindow):
         quick = _button("Quick offline import", "quickImportButton", primary=True, icon="upload")
         quick.setEnabled(False)
         quick.setToolTip("Quick offline import arrives later in release 0.2.0.")
-        for button in (self._open_button, new, quick):
+        # With no client yet, Home offers one first (INT-055: "I am unable to add a client").
+        self._home_add_client = _button("Add client…", "homeAddClient", primary=True, icon="plus")
+        self._home_add_client.clicked.connect(self._add_client_from_home)
+        for button in (self._home_add_client, self._open_button, new, quick):
             actions.addWidget(button)
         actions.addStretch(1)
         column.addLayout(actions)
         column.addWidget(_label(_GUIDED, "guidedStart", "muted"))
-        column.addWidget(self._build_recent_panel(), 2)
+        self._home_column = column
+        self._recent_panel = self._build_recent_panel()
+        column.addWidget(self._recent_panel, 2)
         column.addWidget(self._build_unassigned_panel(), 1)
+        self._home_stretch = column.count()
+        column.addStretch(0)
         return page
 
     def _build_recent_panel(self) -> QFrame:
         panel = _panel()
+        panel.setObjectName("recentPanel")
         column = _card_layout(panel)
         top = QHBoxLayout()
         self._recent_title = _label("", "recentTitle", "heading")
@@ -612,12 +620,14 @@ class MainWindow(QMainWindow):
             header.setSectionResizeMode(column_index, QHeaderView.ResizeMode.ResizeToContents)
         self._recent.itemSelectionChanged.connect(self._recent_selected)
         self._recent.itemDoubleClicked.connect(lambda _item: self._open_selected())
-        components.attach_empty_state(
-            self._recent,
-            "No recent workspaces",
-            "Open or create a workspace and it shows here.",
-        )
         column.addWidget(self._recent)
+        # An empty list is one line, not a tall empty card (INT-055).
+        self._recent_hint = _label(
+            "No recent workspaces yet. Open or create one and it shows here.",
+            "recentHint",
+            "muted",
+        )
+        column.addWidget(self._recent_hint)
         return panel
 
     def _build_unassigned_panel(self) -> QFrame:
@@ -661,6 +671,7 @@ class MainWindow(QMainWindow):
         self._remember = _named(QCheckBox("Remember recent workspaces"), "rememberRecents")
         self._remember.toggled.connect(self._remember_toggled)
         form.addRow(self._remember)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
         here = _button("Clear recents for this client", "clearRecentsHere")
         here.clicked.connect(self._clear_recents)
         every = _button("Clear recents for all clients", "clearRecentsAll")
@@ -668,7 +679,11 @@ class MainWindow(QMainWindow):
         reset = _button("Reset preferences…", "resetPreferences")
         reset.clicked.connect(self._reset_preferences)
         for button in (here, every, reset):
-            form.addRow(button)
+            # Each button keeps its natural width instead of stretching across the page.
+            line = QHBoxLayout()
+            line.addWidget(button)
+            line.addStretch(1)
+            form.addRow(line)
         column.addLayout(form)
         column.addStretch(1)
         return page
@@ -725,6 +740,7 @@ class MainWindow(QMainWindow):
         ):
             bar.addPermanentWidget(widget)
         self._status_skin = self._skin_combo("skinPicker", "Skin")
+        self._status_skin.setProperty("compact", True)
         bar.addPermanentWidget(self._status_skin)
 
     # Showing
@@ -753,6 +769,7 @@ class MainWindow(QMainWindow):
         self._disk.setProperty("role", "warning" if "Warning" in self._disk.text() else None)
         self._disk.style().polish(self._disk)
         self._fill_recent(p.recents())
+        self._show_home_parts()
         self._fill_unassigned(p.unassigned())
         self._show_workspace_button()
         self._show_details()
@@ -771,6 +788,19 @@ class MainWindow(QMainWindow):
             self._remember.setChecked(p.remember_recents())
         finally:
             self._syncing = False
+
+    def _show_home_parts(self) -> None:
+        """Home's add-client button and the short recent hint, as the estate stands."""
+        self._home_add_client.setHidden(self._environments.has_clients())
+        empty = self._recent.rowCount() == 0
+        self._recent.setHidden(empty)
+        self._recent_hint.setHidden(not empty)
+        # The recent card keeps its share of the page only when it lists something.
+        self._home_column.setStretchFactor(self._recent_panel, 0 if empty else 2)
+        self._home_column.setStretch(self._home_stretch, 1 if empty else 0)
+
+    def _add_client_from_home(self) -> None:
+        self._env_dock.add_client()
 
     def _show_workspace_button(self) -> None:
         name = self._presenter.open_workspace_name or "none open"
@@ -897,6 +927,7 @@ class MainWindow(QMainWindow):
         self._node_details.show_details(
             details, lambda key: self._env_dock.run_action(key, kind, node_id)
         )
+        qt_theme.recolor(self._node_details, self.skin)
         self._context.setCurrentWidget(self._node_scroll)
 
     def _registry_changed(self) -> None:
@@ -982,13 +1013,21 @@ class MainWindow(QMainWindow):
     def ask_client(self) -> str | None:
         choices = [c for c in self._presenter.clients() if c.client_id is not None]
         if not choices:
-            self.statusBar().showMessage("Add a client first.", 5000)
-            return None
+            return self._add_client_for_assign()
         labels = [c.label for c in choices]
         label, ok = QInputDialog.getItem(
             self, "Assign to client", "Client", labels, 0, editable=False
         )
         return choices[labels.index(label)].client_id if ok else None
+
+    def _add_client_for_assign(self) -> str | None:
+        """Offer to add a client when a workspace is assigned and none exists (INT-055)."""
+        if not self.confirm("There's no client yet. Add one now and assign the workspace to it?"):
+            return None
+        before = {c.id for c in self._environments.registry.list_clients()}
+        self._env_dock.add_client()
+        made = [c.id for c in self._environments.registry.list_clients() if c.id not in before]
+        return made[0] if made else None
 
     def confirm(self, text: str) -> bool:
         answer = QMessageBox.question(self, "DataLoader++", text)
