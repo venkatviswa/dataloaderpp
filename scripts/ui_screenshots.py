@@ -32,6 +32,7 @@ from typing import Any
 from PySide6.QtCore import QCoreApplication, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QLineEdit,
@@ -972,7 +973,8 @@ def render_quick_load(
     approval step, as this window shows it (no load runner yet, so Run stays off with its
     reason), and at the first size the mapping step, a check that blocks, the production
     and strict privacy banners, and ``quick_load-ready`` with a fake runner and the code
-    typed (INT-044 part 2). A synthetic sandbox and file; the check reads cached metadata
+    typed (INT-044 part 2); ``quick_load-unknown`` and ``quick_load-unknown-accepted`` show
+    a check that left one row unknown, before and after the on-screen confirm (INT-069). A synthetic sandbox and file; the check reads cached metadata
     only, so no request is made and nothing reaches Salesforce."""
     from tests.unit.test_ui_quick_load_view import Setup
 
@@ -1080,6 +1082,27 @@ def _quick_load_shots(  # noqa: C901 - one skin's six scenes
     press(page)
     press(page)
     shot(window, "quick_load-check", width, height)
+    close(window, shell, page)
+    # INT-069: a check that leaves one row unknown waits for the on-screen confirm, then
+    # the approval lists the accepted unknown result with the warnings.
+    from tests.unit.test_quick_load_service import _with_unknown
+
+    window, shell, page = window_for(runner=False)
+    real = page.presenter.check_job
+
+    def unknown_job() -> Callable[[], Any]:
+        job = real()
+        return lambda: (lambda result: (result[0], _with_unknown(result[1])))(job())
+
+    page.presenter.check_job = unknown_job
+    to_target(page)
+    press(page)
+    press(page)
+    press(page)
+    shot(window, "quick_load-unknown", width, height)
+    page.findChild(QCheckBox, "qlUnknownAccept").setChecked(True)
+    press(page)
+    shot(window, "quick_load-unknown-accepted", width, height)
     close(window, shell, page)
     # Production and strict privacy, each its own blocked state.
     window, shell, page = window_for(runner=False)

@@ -16,6 +16,7 @@ from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
 from dataloaderpp.connectors.salesforce.schema import HttpReply
 from dataloaderpp.core.mapping import mapping_sha256, parse_mapping
+from dataloaderpp.core.quick_load import QuickCheck
 from tests.unit._reads_fakes import BASE, TARGET_ORG, FakeOrgHttp, ReadOpener
 from tests.unit._signin_fakes import ACCESS_TOKEN
 
@@ -183,6 +184,57 @@ def test_create_refuses_a_blocked_check_with_exit_10(cli: Cli) -> None:
     assert doc["result"]["ready"] is False
     plans = cli.json("plan", "list", *SCOPE)["result"]["plans"]
     assert plans == []
+
+
+# INT-069: unknown results are planned only when the person accepts them
+
+UNKNOWN = ("1 row(s) could not be fully checked, so their result is unknown.",)
+
+
+def _unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check leaves one row's result unknown, as a lookup it could not settle would."""
+    monkeypatch.setattr(QuickCheck, "unknowns", property(lambda _check: UNKNOWN))
+
+
+def test_create_refuses_unknown_results_without_accept_unknown(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unknown(monkeypatch)
+    doc = cli.create(code=ExitCode.VALIDATION_BLOCKED)
+    assert doc["error"] == "unknown_not_accepted"
+    assert doc["result"]["unknown"] == list(UNKNOWN)
+    assert cli.json("plan", "list", *SCOPE)["result"]["plans"] == []
+
+
+def test_create_in_text_lists_the_unknown_results_and_the_option(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unknown(monkeypatch)
+    table = cli.table()
+    code, out, _ = cli.run(
+        "plan", "create", *QA, *SCOPE, "--table", table, "--mapping", str(cli.mapping())
+    )
+    assert code == ExitCode.VALIDATION_BLOCKED
+    assert UNKNOWN[0] in out
+    assert "--accept-unknown" in out
+
+
+def test_accept_unknown_plans_but_never_approves(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
+    _unknown(monkeypatch)
+    result = cli.create("--accept-unknown")["result"]
+    assert result["approved"] is False
+    assert result["unknown_accepted"] == list(UNKNOWN)
+    assert cli.http.writes == []
+
+
+def test_accept_unknown_never_plans_a_blocked_check(cli: Cli) -> None:
+    table = cli.table()
+    broken = cli.mapping({"fields": [{"source": "Name", "target": "No_Such_Field__c"}]})
+    doc = cli.json(
+        "plan", "create", *QA, *SCOPE, "--table", table, "--mapping", str(broken),
+        "--accept-unknown", code=ExitCode.VALIDATION_BLOCKED,
+    )  # fmt: skip
+    assert doc["error"] == "validation_blocked"
 
 
 # run

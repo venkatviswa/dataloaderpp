@@ -5,6 +5,7 @@ QL-05, QL-08). Every name, key and value here is made up."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from dataloaderpp.application.jobs import JobService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.quick_load import NoStrictMode, QuickLoadService
 from dataloaderpp.application.routing import RoutingService
+from dataloaderpp.core.advisor import LineState
 from dataloaderpp.core.journal import JobApi
 from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.mapping import Readiness
@@ -26,6 +28,7 @@ from dataloaderpp.core.quick_load import (
     QuickLoadMappingChangedError,
     QuickLoadNeedsWorkbenchError,
     QuickLoadNotReadyError,
+    QuickLoadUnknownNotAcceptedError,
     QuickTarget,
     UpsertKeyError,
 )
@@ -313,3 +316,86 @@ def test_a_plan_for_another_mapping_hash_is_refused(setup: QuickSetup) -> None:
     with pytest.raises(QuickLoadMappingChangedError):
         setup.quick.draft_plan(setup.ws, other, check, active_client=setup.cid)
     assert setup.plans.list(setup.ws, active_client=setup.cid) == []
+
+
+# INT-069: unknown results are allowed only after the person accepts them on screen
+
+
+def _with_unknown(check: QuickCheck, rows: int = 1, *, mapping: bool = False) -> QuickCheck:
+    """The check as if ``rows`` rows (and, with ``mapping``, the mapping) came back unknown,
+    such as a lookup that could not be checked."""
+    validation = check.validation.model_copy(
+        update={"rows_unknown": rows, "rows_ready": check.validation.rows_ready - rows}
+    )
+    report = (
+        check.mapping.model_copy(update={"readiness": Readiness.UNKNOWN})
+        if mapping
+        else check.mapping
+    )
+    return replace(check, validation=validation, mapping=report)
+
+
+def test_unknown_results_do_not_block_the_check(setup: QuickSetup) -> None:
+    _, _, check = setup.checked()
+    unknown = _with_unknown(check, mapping=True)
+    assert unknown.ready
+    assert unknown.blocking_reasons == ()
+    assert unknown.unknowns == (
+        "The mapping's fit for the object could not be fully checked.",
+        "1 row(s) could not be fully checked, so their result is unknown.",
+    )
+
+
+def test_a_clean_check_has_no_unknowns(setup: QuickSetup) -> None:
+    _, _, check = setup.checked()
+    assert check.unknowns == ()
+
+
+def test_unknown_results_need_acceptance_before_the_plan(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    unknown = _with_unknown(check)
+    request = setup.quick.request(table_id, target, setup.mapping, unknown, setup.bound)
+    with pytest.raises(QuickLoadUnknownNotAcceptedError) as raised:
+        setup.quick.draft_plan(setup.ws, request, unknown, active_client=setup.cid)
+    assert raised.value.unknowns == unknown.unknowns
+    assert setup.plans.list(setup.ws, active_client=setup.cid) == []
+
+
+def test_accepted_unknown_results_freeze_the_plan(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    unknown = _with_unknown(check)
+    request = setup.quick.request(table_id, target, setup.mapping, unknown, setup.bound)
+    view = setup.quick.draft_plan(
+        setup.ws, request, unknown, active_client=setup.cid, accept_unknown=True
+    )
+    assert view.plan.mapping_sha256 == check.mapping_version.sha256
+
+
+def test_accepting_unknown_never_lets_blocked_rows_through(setup: QuickSetup) -> None:
+    table_id, target, check = setup.checked()
+    blocked = replace(
+        _with_unknown(check),
+        validation=_with_unknown(check).validation.model_copy(update={"rows_blocked": 1}),
+    )
+    request = setup.quick.request(table_id, target, setup.mapping, blocked, setup.bound)
+    with pytest.raises(QuickLoadNotReadyError):
+        setup.quick.draft_plan(
+            setup.ws, request, blocked, active_client=setup.cid, accept_unknown=True
+        )
+
+
+def test_the_warnings_count_validation_and_mapping_as_well_as_the_advisor(
+    setup: QuickSetup,
+) -> None:
+    _, _, check = setup.checked()
+    warned = replace(
+        check,
+        validation=check.validation.model_copy(update={"rows_warning": 2}),
+        mapping=check.mapping.model_copy(update={"readiness": Readiness.WARNING}),
+    )
+    advisor = tuple(line.text for line in check.advice.lines if line.state is LineState.WARNING)
+    assert warned.warnings == (
+        "The mapping has warnings for the object.",
+        "2 row(s) have validation warnings.",
+        *advisor,
+    )

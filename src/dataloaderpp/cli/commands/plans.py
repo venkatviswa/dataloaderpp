@@ -140,9 +140,18 @@ def create(
         Adapter | None,
         typer.Option("--api", help="Use this API instead of the recommended one."),
     ] = None,
+    accept_unknown: Annotated[
+        bool,
+        typer.Option(
+            "--accept-unknown",
+            help="Plan the load even though the check left some results unknown. It never "
+            "plans a blocked check, and approving is still a separate step.",
+        ),
+    ] = False,
 ) -> None:
     """Check a load against the target org and freeze its plan. Approving is a separate
-    step a person takes (`dlpp plan approve`)."""
+    step a person takes (`dlpp plan approve`). Results the check leaves unknown need
+    `--accept-unknown` (INT-069)."""
     with (
         offline(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client),
         loader(ctx, workspace.id, client_ref, unassigned) as (loads, _, _),
@@ -194,15 +203,39 @@ def create(
                 error="validation_blocked",
             )
             raise typer.Exit(ExitCode.VALIDATION_BLOCKED)
+        unknowns = list(check.unknowns)
+        if unknowns and not accept_unknown:
+            emit_findings(
+                ctx,
+                {"ready": True, "unknown": unknowns},
+                text="\n".join(
+                    ["Nothing was planned. The check left results unknown:"]
+                    + [f"  {line}" for line in unknowns]
+                    + ["To plan the load with them, run this again with --accept-unknown."]
+                ),
+                message=f"The check left {plural(len(unknowns), 'result')} unknown.",
+                exit_code=ExitCode.VALIDATION_BLOCKED,
+                error="unknown_not_accepted",
+            )
+            raise typer.Exit(ExitCode.VALIDATION_BLOCKED)
         target = QuickTarget(
             leaf.id, mapping.object, Operation(mapping.operation.value), mapping.external_id_field
         )
         request = quick.request(table_id, target, mapping, check, bound)
-        view = quick.draft_plan(workspace.id, request, check, active_client=client)
-    result = {**_view(view), "route": check.route.adapter.value}
+        view = quick.draft_plan(
+            workspace.id, request, check, active_client=client, accept_unknown=accept_unknown
+        )
+    result = {
+        **_view(view),
+        "route": check.route.adapter.value,
+        "unknown_accepted": unknowns,
+        "warnings": list(check.warnings),
+    }
     lines = [
         _text(view),
         f"  Route: {check.route.adapter.value} ({check.route.reason})",
+        *(f"  Unknown, accepted: {line}" for line in unknowns),
+        *(f"  Warning: {line}" for line in check.warnings),
         "To approve it, a person runs `dlpp plan approve` with this plan ID at a terminal.",
     ]
     emit_result(ctx, result, text="\n".join(lines))

@@ -28,6 +28,7 @@ from typing import Final
 from PySide6.QtCore import QCoreApplication, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -55,6 +56,9 @@ from dataloaderpp.ui.quick_load_view import (
     OPERATIONS,
     SENT_NOTE,
     TONE_NAMES,
+    UNKNOWN_ACCEPT,
+    UNKNOWN_CONTINUE,
+    UNKNOWN_NOTE,
     ApprovalView,
     QuickLoadPresenter,
     StepIndex,
@@ -280,6 +284,17 @@ class QuickLoadPage(QWidget):
         self._reasons.setSpacing(SPACING["xs"])
         reasons.addLayout(self._reasons)
         layout.addWidget(self._reasons_card)
+        self._unknown_card, unknown = _panel("qlUnknown", "Results the check could not settle")
+        unknown.addWidget(_label(UNKNOWN_NOTE, "qlUnknownNote", "small"))
+        self._unknown = QVBoxLayout()
+        self._unknown.setSpacing(SPACING["xs"])
+        unknown.addLayout(self._unknown)
+        self._unknown_accept = components.named(
+            QCheckBox(UNKNOWN_ACCEPT), "qlUnknownAccept", UNKNOWN_ACCEPT
+        )
+        self._unknown_accept.toggled.connect(self._accept_toggled)
+        unknown.addWidget(self._unknown_accept)
+        layout.addWidget(self._unknown_card)
         advice_card, advice = _panel("qlAdvice", "Load Advisor")
         advice.addWidget(
             _label("Read-only advice for this object, with its rule IDs.", "qlAdviceNote", "small")
@@ -427,6 +442,9 @@ class QuickLoadPage(QWidget):
             elif step is StepIndex.MAP:
                 version = self._presenter.save_mapping()
                 self.message.emit(f"Mapping saved as version {version}.")
+            elif step is StepIndex.CHECK and self._presenter.awaiting_unknown:
+                if self._unknown_accept.isChecked() and self._presenter.accept_unknown():
+                    self.message.emit("Unknown results accepted. The plan is drafted.")
             elif step is StepIndex.CHECK:
                 self._run_check()
             else:
@@ -512,6 +530,8 @@ class QuickLoadPage(QWidget):
                 self.message.emit(
                     "The check passed and the plan is drafted."
                     if drafted
+                    else "The check left results unknown. Read them and confirm to go on."
+                    if self._presenter.awaiting_unknown
                     else "The check found what blocks this load."
                 )
             elif pending == "run" and isinstance(outcome, str):
@@ -535,6 +555,9 @@ class QuickLoadPage(QWidget):
             self._presenter.set_field(source, None if value == NOT_MAPPED else value)
         except DataLoaderError as error:
             self.message.emit(str(error))
+        self.refresh()
+
+    def _accept_toggled(self) -> None:
         self.refresh()
 
     def _typed_changed(self) -> None:
@@ -580,10 +603,16 @@ class QuickLoadPage(QWidget):
         if running:
             self._show_run_button(approval)
         else:
-            self._next.setText(_NEXT_WORDS[step])
-            components.set_icon(self._next, _NEXT_ICONS[step])
+            awaiting = p.awaiting_unknown
+            self._next.setText(UNKNOWN_CONTINUE if awaiting else _NEXT_WORDS[step])
+            components.set_icon(self._next, "arrow-right" if awaiting else _NEXT_ICONS[step])
             qt_theme.recolor(self._next, self._skin)
-            self._next.setEnabled(not self.busy and p.workspace_id is not None and blocked is None)
+            self._next.setEnabled(
+                not self.busy
+                and p.workspace_id is not None
+                and blocked is None
+                and (not awaiting or self._unknown_accept.isChecked())
+            )
 
     def _fill_file(self) -> None:
         text = self._presenter.file_text
@@ -630,6 +659,17 @@ class QuickLoadPage(QWidget):
             self._reasons.addWidget(line)
             line.show()
         self._reasons_card.setVisible(bool(reasons))
+        _clear(self._unknown)
+        awaiting = p.awaiting_unknown
+        for index, text in enumerate(p.unknowns() if awaiting else ()):
+            line = _label(text, f"qlUnknownLine_{index}")
+            self._unknown.addWidget(line)
+            line.show()
+        if not awaiting and self._unknown_accept.isChecked():
+            self._unknown_accept.blockSignals(True)
+            self._unknown_accept.setChecked(False)
+            self._unknown_accept.blockSignals(False)
+        self._unknown_card.setVisible(awaiting)
         _clear(self._advice)
         for index, (tone, word, text, rules) in enumerate(p.advisor_lines()):
             holder = components.named(QWidget(), f"qlAdviceLine_{index}")

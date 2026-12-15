@@ -41,6 +41,7 @@ from dataloaderpp.core.quick_load import (
     QuickLoadMappingChangedError,
     QuickLoadNotReadyError,
     QuickLoadStrictPrivacyError,
+    QuickLoadUnknownNotAcceptedError,
     QuickTarget,
     UpsertKeyError,
     context_for,
@@ -327,13 +328,18 @@ class QuickLoadService:
         check: QuickCheck,
         *,
         active_client: str | None,
+        accept_unknown: bool = False,
     ) -> PlanView:
         """Freeze the plan through the plan service once the check found nothing blocking.
-        The view carries the phrase the person types to approve it."""
+        Results the check left unknown need ``accept_unknown``, which the page sets only when
+        the person confirms on screen (INT-069). The view carries the phrase the person types
+        to approve it."""
         self._require_not_strict(workspace_id, active_client)
         require_operation(request.operation)
         if not check.ready:
             raise QuickLoadNotReadyError(check.blocking_reasons)
+        if check.unknowns and not accept_unknown:
+            raise QuickLoadUnknownNotAcceptedError(check.unknowns)
         if request.mapping_sha256 != check.mapping_version.sha256:
             raise QuickLoadMappingChangedError
         plan = self._plans.create(workspace_id, request, active_client=active_client)
@@ -344,6 +350,7 @@ class QuickLoadService:
             workspace_id=workspace_id,
             plan_id=plan.id,
             plan_hash=Safe(plan.plan_hash),
+            unknown_accepted=len(check.unknowns),
         )
         return self._plans.show(workspace_id, plan.id, active_client=active_client)
 

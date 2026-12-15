@@ -17,6 +17,7 @@ from dataloaderpp.core.quick_load import (
     QuickLoadNeedsWorkbenchError,
     QuickLoadNotReadyError,
     QuickLoadStrictPrivacyError,
+    QuickLoadUnknownNotAcceptedError,
     Step,
     UpsertKeyError,
     require_file,
@@ -78,6 +79,13 @@ def test_every_refusal_has_an_exit_code() -> None:
     assert EXIT_FOR_ERROR[QuickLoadStrictPrivacyError.code] is ExitCode.PRIVACY_GATE_BLOCKED
     assert EXIT_FOR_ERROR[QuickLoadNotReadyError.code] is ExitCode.VALIDATION_BLOCKED
     assert EXIT_FOR_ERROR[UpsertKeyError.code] is ExitCode.REFUSED
+    assert EXIT_FOR_ERROR[QuickLoadUnknownNotAcceptedError.code] is ExitCode.VALIDATION_BLOCKED
+
+
+def test_an_unknown_refusal_keeps_what_is_unknown() -> None:
+    error = QuickLoadUnknownNotAcceptedError(("one",))
+    assert error.unknowns == ("one",)
+    assert "1 result(s)" in str(error)
 
 
 def test_a_not_ready_refusal_keeps_its_reasons() -> None:

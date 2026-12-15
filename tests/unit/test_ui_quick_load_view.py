@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import getpass
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ from dataloaderpp.ui.quick_load_view import (
     Tone,
 )
 from tests.unit._workbench import ACCOUNT
-from tests.unit.test_quick_load_service import NOW, QuickSetup
+from tests.unit.test_quick_load_service import NOW, QuickSetup, _with_unknown
 
 
 class Schema:
@@ -366,3 +367,69 @@ def test_the_page_checks_the_version_it_saved(setup: Setup) -> None:
     assert check.validation.mapping_version == version
     assert made.plan is not None
     assert made.plan.plan.mapping_sha256 == check.mapping_version.sha256
+
+
+# INT-069: unknown results wait at the check for the person to accept them
+
+
+def _walk_unknown(setup: Setup, made: QuickLoadPresenter) -> bool:
+    """Steps 1 to 4 with one row's result unknown; True when the plan is drafted."""
+    assert made.choose_target("Account", Operation.INSERT, None)
+    made.imported(made.import_job(setup.clean)())
+    made.save_mapping()
+    session, check = made.check_job()()
+    return made.checked((session, _with_unknown(check)))
+
+
+def test_unknown_results_wait_at_the_check_for_acceptance(setup: Setup) -> None:
+    made = setup.presenter()
+    assert not _walk_unknown(setup, made)
+    assert made.step is StepIndex.CHECK
+    assert made.plan is None
+    assert made.awaiting_unknown
+    assert made.reasons() == ()
+    assert made.unknowns() == ("1 row(s) could not be fully checked, so their result is unknown.",)
+    # The rows tile counts only rows known to be ready.
+    tiles = {tile.key: tile for tile in made.tiles()}
+    assert tiles["ready"].value == "1"
+
+
+def test_accepting_unknown_results_drafts_the_plan(setup: Setup) -> None:
+    made = setup.presenter()
+    assert not _walk_unknown(setup, made)
+    assert made.accept_unknown()
+    assert made.step is StepIndex.RUN
+    assert made.plan is not None
+    assert not made.awaiting_unknown
+    approval = made.approval()
+    assert approval is not None
+    words = {item.text: item.tone for item in approval.safeguards}
+    assert words["1 unknown result accepted"] is Tone.WARNING
+    assert approval.warnings[0] == (
+        "1 row(s) could not be fully checked, so their result is unknown."
+    )
+
+
+def test_a_clean_check_never_asks_to_accept_unknown(setup: Setup) -> None:
+    made = setup.presenter()
+    assert setup.walk(made)
+    assert not made.awaiting_unknown
+    assert made.unknowns() == ()
+    with pytest.raises(QuickLoadUiError):
+        made.accept_unknown()
+
+
+def test_the_approval_counts_every_warning(setup: Setup) -> None:
+    made = setup.presenter()
+    assert made.choose_target("Account", Operation.INSERT, None)
+    made.imported(made.import_job(setup.clean)())
+    made.save_mapping()
+    session, check = made.check_job()()
+    warned = replace(check, validation=check.validation.model_copy(update={"rows_warning": 2}))
+    assert made.checked((session, warned))
+    approval = made.approval()
+    assert approval is not None
+    assert approval.warnings == warned.warnings
+    words = {item.text: item.tone for item in approval.safeguards}
+    count = len(warned.warnings)
+    assert words[f"{count} warning{'' if count == 1 else 's'} to review"] is Tone.WARNING

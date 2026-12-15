@@ -88,6 +88,13 @@ PRODUCTION_TEXT: Final = (
 )
 NOT_BOUND: Final = "This environment has no saved sign-in yet. Connect it first, then try again."
 UNKNOWN_USER: Final = "unknown user"
+#: INT-069: the on-screen confirm for results the check could not settle.
+UNKNOWN_NOTE: Final = (
+    "Nothing here blocks the load, but these results are not known. Salesforce may still "
+    "refuse some of these rows when they are sent."
+)
+UNKNOWN_ACCEPT: Final = "I've read these and want to plan the load with them"
+UNKNOWN_CONTINUE: Final = "Continue with unknown results"
 
 
 class StepIndex(IntEnum):
@@ -604,11 +611,39 @@ class QuickLoadPresenter:
         s.request, s.plan = None, None
         if session.bound is not None and s.environment_id is not None:
             s.context = self._service.context(s.environment_id, session.bound)
-        if not check.ready:
+        if not check.ready or check.unknowns:
             return False
-        if session.bound is None:
+        return self._plan_and_move_on(accept_unknown=False)
+
+    @property
+    def awaiting_unknown(self) -> bool:
+        """The check found nothing blocking but left results unknown, and the plan waits for
+        the person to accept them on screen (INT-069)."""
+        s = self._s
+        return (
+            s.check is not None
+            and s.check.ready
+            and bool(s.check.unknowns)
+            and s.plan is None
+            and s.step is StepIndex.CHECK
+        )
+
+    def unknowns(self) -> tuple[str, ...]:
+        check = self._s.check
+        return () if check is None else check.unknowns
+
+    def accept_unknown(self) -> bool:
+        """The person read the unknown results and confirmed on screen: draft the plan and
+        move to step 5. Only while the check waits on that confirm."""
+        if not self.awaiting_unknown:
+            raise QuickLoadUiError("There is nothing unknown to accept. Run the check first.")
+        return self._plan_and_move_on(accept_unknown=True)
+
+    def _plan_and_move_on(self, *, accept_unknown: bool) -> bool:
+        s = self._s
+        if s.session is None or s.session.bound is None:
             raise QuickLoadUiError(NOT_BOUND)
-        self._draft(session.bound)
+        self._draft(s.session.bound, accept_unknown=accept_unknown)
         s.step = StepIndex.RUN
         return True
 
@@ -622,13 +657,17 @@ class QuickLoadPresenter:
             s.table.id, s.target, s.mapping, s.check, bound, self._settings
         )
 
-    def _draft(self, bound: BoundOrg) -> None:
+    def _draft(self, bound: BoundOrg, *, accept_unknown: bool) -> None:
         s = self._s
         assert self._workspace_id is not None  # noqa: S101
         assert s.check is not None  # noqa: S101
         s.request = self._current_request(bound)
         s.plan = self._service.draft_plan(
-            self._workspace_id, s.request, s.check, active_client=self._client
+            self._workspace_id,
+            s.request,
+            s.check,
+            active_client=self._client,
+            accept_unknown=accept_unknown,
         )
 
     @property
@@ -751,7 +790,8 @@ class QuickLoadPresenter:
             SummaryLine("Plan hash", f"{plan.plan_hash[:4]}…{plan.plan_hash[-4:]}"),
         )
         verified = s.context is not None and s.context.verified
-        warnings = self._advice_lines(LineState.WARNING)
+        warnings = check.warnings
+        unknowns = check.unknowns
         budget = check.budget.state
         safeguards = (
             Safeguard(
@@ -774,13 +814,18 @@ class QuickLoadPresenter:
                 f"{_plural(len(warnings), 'warning')} to review" if warnings else "No warnings",
                 Tone.WARNING if warnings else Tone.SUCCESS,
             ),
+            *(
+                (Safeguard(f"{_plural(len(unknowns), 'unknown result')} accepted", Tone.WARNING),)
+                if unknowns
+                else ()
+            ),
             Safeguard("Plan frozen", Tone.SUCCESS),
         )
         return ApprovalView(
             summary=summary,
             safeguards=safeguards,
             settings=check.settings_lines,
-            warnings=warnings,
+            warnings=(*unknowns, *warnings),
             phrase=s.plan.phrase,
             run_label=self.run_label(),
             can_run=self._runner is not None and s.job is None,
@@ -870,6 +915,9 @@ __all__ = [
     "STRICT_TEXT",
     "STRICT_TITLE",
     "TONE_NAMES",
+    "UNKNOWN_ACCEPT",
+    "UNKNOWN_CONTINUE",
+    "UNKNOWN_NOTE",
     "ApprovalView",
     "Blocked",
     "LoadRunner",

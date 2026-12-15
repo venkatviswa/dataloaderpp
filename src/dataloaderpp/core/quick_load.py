@@ -15,7 +15,7 @@ from enum import StrEnum
 from pathlib import PurePath
 from typing import ClassVar, Final
 
-from dataloaderpp.core.advisor import Advice
+from dataloaderpp.core.advisor import Advice, LineState
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.mapping import MappingReport, Readiness
 from dataloaderpp.core.mapping_versions import MappingVersion
@@ -94,6 +94,21 @@ class QuickLoadMappingChangedError(DataLoaderError):
             "The mapping changed after the check, so no plan was made. Check again to load "
             "the mapping as it is now."
         )
+
+
+class QuickLoadUnknownNotAcceptedError(DataLoaderError):
+    """The check left results it could not settle, and the person has not accepted them
+    (INT-069). Unknown results never block the load; they need an on-screen confirm (or the
+    CLI's ``--accept-unknown``) before the plan is made."""
+
+    code: ClassVar[str] = "quick_load_unknown_not_accepted"
+
+    def __init__(self, unknowns: tuple[str, ...]) -> None:
+        super().__init__(
+            f"The check left {len(unknowns)} result(s) unknown. Read them and accept them "
+            "before the plan is made, or fix the file and check again."
+        )
+        self.unknowns = unknowns
 
 
 class UpsertKeyError(DataLoaderError):
@@ -219,3 +234,27 @@ class QuickCheck:
     @property
     def ready(self) -> bool:
         return not self.blocking_reasons
+
+    @property
+    def unknowns(self) -> tuple[str, ...]:
+        """What the check could not settle (INT-069). It never blocks the load; the person
+        accepts it on screen before the plan is made."""
+        found: list[str] = []
+        if self.mapping.readiness is Readiness.UNKNOWN:
+            found.append("The mapping's fit for the object could not be fully checked.")
+        if self.validation.rows_unknown:
+            rows = self.validation.rows_unknown
+            found.append(f"{rows:,} row(s) could not be fully checked, so their result is unknown.")
+        return tuple(found)
+
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """Every warning the approval shows (INT-069): the mapping's, the rows' and the Load
+        Advisor's, so the count is not the Advisor's alone."""
+        found: list[str] = []
+        if self.mapping.readiness is Readiness.WARNING:
+            found.append("The mapping has warnings for the object.")
+        if self.validation.rows_warning:
+            found.append(f"{self.validation.rows_warning:,} row(s) have validation warnings.")
+        found.extend(line.text for line in self.advice.lines if line.state is LineState.WARNING)
+        return tuple(found)

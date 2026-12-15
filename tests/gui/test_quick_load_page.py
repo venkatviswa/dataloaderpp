@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDockWidget,
     QLabel,
@@ -30,6 +31,7 @@ from dataloaderpp.ui.quick_load_page import QuickLoadPage
 from dataloaderpp.ui.quick_load_view import NO_RUNNER, NOT_MAPPED, SENT_NOTE
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.skins import SKINS, SkinId
+from tests.unit.test_quick_load_service import _with_unknown
 from tests.unit.test_ui_quick_load_view import Setup
 
 
@@ -261,3 +263,52 @@ def test_the_window_builds_the_page_and_the_context_steps_aside(
     assert page is not None
     assert page.presenter.workspace_id == setup.workspace.id
     window.close()
+
+
+# INT-069: unknown results wait at the check for an on-screen confirm
+
+
+def test_unknown_results_wait_for_a_confirm_before_the_plan(qtbot: QtBot, setup: Setup) -> None:
+    page = _page(qtbot, setup)
+    presenter = page.presenter
+    real = presenter.check_job
+
+    def unknown_job():  # type: ignore[no-untyped-def]
+        job = real()
+        return lambda: (lambda result: (result[0], _with_unknown(result[1])))(job())
+
+    presenter.check_job = unknown_job  # type: ignore[method-assign]
+    _to_run(qtbot, page)
+    # Still at the check: the plan waits for the confirm.
+    assert find(page, QStackedWidget, "qlSteps").currentIndex() == 3
+    assert presenter.plan is None
+    card = find(page, QWidget, "qlUnknown")
+    assert card.isVisible()
+    assert find(page, QLabel, "qlUnknownLine_0").text() == (
+        "1 row(s) could not be fully checked, so their result is unknown."
+    )
+    accept = find(page, QCheckBox, "qlUnknownAccept")
+    button = find(page, QPushButton, "qlNext")
+    assert button.text() == "Continue with unknown results"
+    assert not accept.isChecked()
+    assert not button.isEnabled()
+    accept.setChecked(True)
+    assert button.isEnabled()
+    _next(qtbot, page)
+    assert find(page, QStackedWidget, "qlSteps").currentIndex() == 4
+    assert presenter.plan is not None
+    guards = [
+        label.text()
+        for label in page.findChildren(QLabel)
+        if label.objectName().startswith("qlGuard_")
+    ]
+    assert "1 unknown result accepted" in guards
+    assert find(page, QLabel, "qlWarning_0").text() == (
+        "1 row(s) could not be fully checked, so their result is unknown."
+    )
+
+
+def test_a_clean_check_shows_no_unknown_card(qtbot: QtBot, setup: Setup) -> None:
+    page = _page(qtbot, setup)
+    _to_check(qtbot, page)
+    assert not find(page, QWidget, "qlUnknown").isVisible()
