@@ -50,3 +50,4 @@ without a run as owing CI.
 | INT-025 | 2026-12-15 | bf23123 | The rail and the Query page draw differently under Fusion on Windows and macOS; tests use a scripted reader for Salesforce |
 | INT-023 | 2026-12-15 | 6b3897a | The Connect and Rebind dialogs and the worker thread draw and run differently under Fusion on Windows and macOS; tests use fake sign-in openers for Salesforce |
 | INT-031 | 2026-12-15 | 2537f20 | The Map and Validate pages and the validation worker thread draw and run differently under Fusion on Windows and macOS; tests use a fake schema and record finder for Salesforce |
+| INT-055 | 2026-12-15 | 1298965 | The banding, list popups (see-through except on X11), check-box ticks and the Environment Manager menus draw differently under Fusion on Windows and macOS |
