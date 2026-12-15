@@ -35,7 +35,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-029 | `.sdl` and Excel mapping import | VAL-09, VAL-10 | d970816 | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-030 | Translation tables | XREF-01–05, XREF-09 | f959d3c | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md); DEC-12 block by default with an optional plan default owner |
 | INT-031 | Mapping and Validation screens | VAL-01–07, XREF-03 | — | v0.3.0 (planned) | planned | |
-| INT-032 | CLI read commands and offline advise stub | CLI-04, CON-04, CON-06, AC-25 (read), AC-32 (read) | — | v0.3.0 (planned) | done | Adds schema freshness (agreed Dec 14). Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live run owed with INT-046. |
+| INT-032 | CLI read commands and offline advise stub | CLI-04, CON-04, CON-06, AC-25 (read), AC-32 (read) | fabf292 | v0.3.0 (planned) | done | Adds schema freshness (agreed Dec 14). Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live run owed with INT-046. |
 | INT-033 | Frozen plans and approval records | CLI-05, §11.2, AC-11, AC-24 | f2d0bd6 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-034 | Load settings and serializers | LDS-01–05, LDS-08, LDS-10 | c6b80d8 | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-035 | API router and budget preflight | §9.3, BUD-01–05, DEC-10, AC-29 | 652235f | v0.4.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |

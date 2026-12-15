@@ -81,7 +81,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 26 | INT-027 Validation checks | C | | — |
 | 27 | INT-028 Lookup validation | C | | — |
 | 28 | INT-030 Translation tables | C | | DEC-12 decided Dec 14: block unresolved owners, optional plan default owner or queue |
-| 29 | INT-032 CLI read commands and offline advise stub | C | **Slice 2: "will this file load into my org?" from the CLI**, read-only | — |
+| 29 | INT-032 CLI read commands and offline advise stub | C | **Slice 2: "will this file load into my org?" from the CLI**, read-only; `advise` was already built in INT-041, so this adds the four connected reads and schema freshness | — |
 | 30 | INT-029 `.sdl` and Excel mapping import | C | | — |
 | 31 | INT-022 ECA PKCE sign-in (+ `dlpp login --method pkce`) | S | Second method, off the critical path | One live run by Venkat; DEC-05 decided Dec 14 (ECA PKCE main, `sf` fallback) |
 | 32 | INT-025 SOQL workbench | U | | Mockup 05 |

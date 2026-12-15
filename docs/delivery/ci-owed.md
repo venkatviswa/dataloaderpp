@@ -45,3 +45,4 @@ without a run as owing CI.
 | INT-020 | 2026-12-14 | bb9aa55 | Keyring backends differ by platform; tests use fakes |
 | INT-021 | 2026-12-14 | c2b2b1b | `sf` lookup differs on Windows (`sf.cmd`); tests use a fake runner |
 | INT-054 | 2026-12-14 | 7debda9 | Fusion and fonts look different on Windows and macOS; the width checks run on each |
+| INT-032 | 2026-12-15 | fabf292 | File times and owner-only folders differ on Windows; tests use fakes for Salesforce |

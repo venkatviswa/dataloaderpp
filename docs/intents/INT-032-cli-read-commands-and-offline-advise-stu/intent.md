@@ -5,7 +5,7 @@
 - **ADRs touched:** none (exit codes from ADR-0020 unchanged)
 - **Size:** one or two days part-time; split into a and b if it adds more than two modules
 - **Status:** done
-- **Mockup:** none (CLI only)
+- **Mockup:** none
 
 ## Why
 
