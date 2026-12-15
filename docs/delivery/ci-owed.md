@@ -47,3 +47,4 @@ without a run as owing CI.
 | INT-054 | 2026-12-14 | 7debda9 | Fusion and fonts look different on Windows and macOS; the width checks run on each |
 | INT-032 | 2026-12-15 | fabf292 | File times and owner-only folders differ on Windows; tests use fakes for Salesforce |
 | INT-022 | 2026-12-15 | c1ee1bd | Loopback listening and the default browser differ on Windows and macOS; tests use a fake browser and fakes for Salesforce |
+| INT-025 | 2026-12-15 | bf23123 | The rail and the Query page draw differently under Fusion on Windows and macOS; tests use a scripted reader for Salesforce |

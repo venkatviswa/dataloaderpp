@@ -28,7 +28,7 @@ One row per intent: what it was for (SPEC IDs), where it landed (commit or PR) a
 | INT-022 | ECA PKCE sign-in | CON-01, CON-04, CON-05, CLI-14, AC-36 | c1ee1bd | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Live PKCE run owed (Venkat). |
 | INT-023 | Connect, verify, switch and rebind | ENV-06, ENV-08, ENV-11, ENV-12 | — | v0.3.0 (planned) | planned | |
 | INT-024 | Schema service | §9.2, VAL-06 | 1a2fa4c | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
-| INT-025 | SOQL workbench | §9.2, EXP-02 | — | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Icon-only rail built here (Venkat, Dec 14). Live query owed (with INT-046). |
+| INT-025 | SOQL workbench | §9.2, EXP-02 | bf23123 | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md). Icon-only rail built here (Venkat, Dec 14). Live query owed (with INT-046). |
 | INT-026 | Mapping engine | VAL-01, VAL-02 | d38025b | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-027 | Validation checks | VAL-03, VAL-05, VAL-07, LDS-10 | 046e2aa | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
 | INT-028 | Lookup validation | VAL-04 | 25a05dd | v0.3.0 (planned) | done | Closed on local checks; CI run owed (docs/delivery/ci-owed.md) |
