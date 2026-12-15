@@ -347,23 +347,34 @@ def soql_colors(skin: Skin) -> dict[TokenKind, str]:
     success green, numbers and dates in the warning amber, each moved toward the text
     color only as far as it takes to keep the skin's contrast on every panel."""
     t = skin.tokens
-    editor = panel_backgrounds(skin)
-    need = minimum_ratio(skin)
     bases = {
         TokenKind.KEYWORD: t.accent,
         TokenKind.STRING: t.success,
         TokenKind.NUMBER: t.warning,
         TokenKind.DATE: t.warning,
     }
-    colors: dict[TokenKind, str] = {}
-    for kind, base in bases.items():
-        colors[kind] = t.text.lower()
-        for alpha in range(0, 256, 8):
-            color = blend(t.text, alpha, base)
-            if all(contrast_ratio(color, b) >= need for b in editor):
-                colors[kind] = color.lower()
-                break
-    return colors
+    return {kind: readable_color(skin, base) for kind, base in bases.items()}
+
+
+def readable_color(skin: Skin, base: str) -> str:
+    """``base`` moved toward the text color only as far as it takes to keep the skin's
+    contrast on every panel; the text color itself when nothing short of it does."""
+    t = skin.tokens
+    panels = panel_backgrounds(skin)
+    need = minimum_ratio(skin)
+    for alpha in range(0, 256, 8):
+        color = blend(t.text, alpha, base)
+        if all(contrast_ratio(color, b) >= need for b in panels):
+            return color.lower()
+    return t.text.lower()
+
+
+def step_colors(skin: Skin) -> dict[str, str]:
+    """The Connect dialog's step marks (INT-061), by step state: waiting muted, in
+    progress in the accent, done in green, stopped in amber, each readable on the panel."""
+    t = skin.tokens
+    bases = {"waiting": t.muted, "active": t.accent, "done": t.success, "stopped": t.warning}
+    return {state: readable_color(skin, base) for state, base in bases.items()}
 
 
 def panel_backgrounds(skin: Skin) -> tuple[str, ...]:
@@ -497,9 +508,13 @@ QLabel[role="productMark"] {{
 QFrame#continueCard[panel="true"], QFrame#envNote[panel="true"] {{
     background: {tint}; border-color: {tint};
 }}
-QFrame#groupsPanel[panel="true"], QFrame#safetyBanner[tone="warning"] {{
+QFrame#groupsPanel[panel="true"], QFrame#safetyBanner[tone="warning"],
+QFrame#connectResultCard[tone="warning"], QFrame#rebindWarning[tone="warning"] {{
     background: {warning_card}; border-color: {warning_card};
 }}
+QFrame[methodCard="true"][selected="true"] {{ border-color: {t.accent}; }}
+QLabel[unavailable="true"], QRadioButton[unavailable="true"] {{ color: {t.disabled}; }}
+QLabel[stepActive="true"] {{ font-weight: 600; }}
 QFrame[pane="left"] {{
     background: transparent; border: none; border-right: {width} solid {t.border};
 }}

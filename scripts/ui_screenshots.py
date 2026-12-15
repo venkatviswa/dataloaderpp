@@ -23,12 +23,15 @@ import argparse
 import random
 import sys
 import tempfile
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QLineEdit,
     QListWidget,
     QPlainTextEdit,
@@ -43,9 +46,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from dataloaderpp.core.bindings import OrgIdentity  # noqa: E402
 from dataloaderpp.core.imports import CsvOptions  # noqa: E402
 from dataloaderpp.core.preferences import Theme  # noqa: E402
 from dataloaderpp.core.profiling import ProfileOptions  # noqa: E402
+from dataloaderpp.core.registry import Environment  # noqa: E402
+from dataloaderpp.ui.connect_view import Method  # noqa: E402
 from dataloaderpp.ui.data_page import DataPage  # noqa: E402
 from dataloaderpp.ui.data_view import DataPresenter  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
@@ -560,6 +566,128 @@ def render_query(
     return written
 
 
+def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
+    stop = time.monotonic() + seconds
+    while not done() and time.monotonic() < stop:
+        app.processEvents()
+        time.sleep(0.01)
+    for _ in range(8):
+        app.processEvents()
+
+
+def _grab(app: QCoreApplication, dialog: QDialog, target: Path) -> Path:
+    for _ in range(16):
+        app.processEvents()
+    dialog.grab().save(str(target))
+    return target
+
+
+def render_connect(out: Path, skins: tuple[str, ...]) -> list[Path]:
+    """Write ``connect-<state>-<skin>.png`` and ``rebind-<skin>.png`` for each skin (INT-061):
+    the Connect dialog choosing, verifying, confirming the org and stopped with its details
+    open, then the Rebind dialog, over a synthetic registry and fake sign-in openers."""
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    for name in skins:
+        with tempfile.TemporaryDirectory() as tmp:
+            written += _connect_shots(app, out, name, Path(tmp))
+    return written
+
+
+def _connect_shots(app: QCoreApplication, out: Path, name: str, tmp: Path) -> list[Path]:
+    from dataloaderpp.core.signin import ConnectedAppBlockedError
+    from dataloaderpp.infrastructure.registry.store import REGISTRY_FILE
+    from dataloaderpp.ui import theme as qt_theme
+    from dataloaderpp.ui.connect_dialog import ConnectDialog, ConnectionController, RebindDialog
+    from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter, declared_line
+    from dataloaderpp.ui.skins import SKINS as SKIN_SET
+    from dataloaderpp.ui.skins import SkinId
+    from tests.unit._connect_estate import FilePort
+    from tests.unit._signin_fakes import ORG_ID, FakeSession
+
+    skin = SKIN_SET[SkinId(name)]
+    written: list[Path] = []
+    port = FilePort(tmp / REGISTRY_FILE)
+    uat = port.leaf()
+    controller = ConnectionController(ConnectPresenter(ConnectionBook(port), port.client_of))
+
+    def dialog_for(leaf: Environment) -> ConnectDialog:
+        crumb = f"Acme Synthetic / Acme Core / {leaf.alias}"
+        made = ConnectDialog(controller, leaf.id, crumb, declared_line(leaf))
+        qt_theme.apply_to(made, skin)
+        made.set_skin(skin)
+        made.show()
+        return made
+
+    def sign_in_with_sf(dialog: ConnectDialog) -> None:
+        dialog.set_method(Method.SF_CLI)
+        alias = dialog.findChild(QLineEdit, "sfAlias")
+        go = dialog.findChild(QPushButton, "connectGo")
+        assert alias is not None  # noqa: S101
+        assert go is not None  # noqa: S101
+        alias.setText("synthetic-uat")
+        go.click()
+
+    def idle() -> bool:
+        return not controller.busy
+
+    dialog = dialog_for(uat)
+    written.append(_grab(app, dialog, out / f"connect-choose-{name}.png"))
+    started, release = threading.Event(), threading.Event()
+    original = port.sf.open_sf_cli
+
+    def held(target: str) -> FakeSession:
+        started.set()
+        release.wait(10)
+        return original(target)
+
+    port.sf.open_sf_cli = held  # type: ignore[method-assign]
+    asked = ConnectDialog.ask_confirm
+
+    def answer() -> None:
+        typed = dialog.findChild(QLineEdit, "orgIdTyped")
+        bind = dialog.findChild(QPushButton, "orgBind")
+        assert typed is not None  # noqa: S101
+        assert bind is not None  # noqa: S101
+        typed.setText(ORG_ID)
+        written.append(_grab(app, dialog, out / f"connect-confirm-{name}.png"))
+        bind.click()
+
+    def confirm(found: OrgIdentity) -> bool:
+        QTimer.singleShot(150, answer)
+        return asked(dialog, found)
+
+    dialog.ask_confirm = confirm  # type: ignore[method-assign]
+    sign_in_with_sf(dialog)
+    _until(app, started.is_set)
+    written.append(_grab(app, dialog, out / f"connect-verifying-{name}.png"))
+    release.set()
+    _until(app, idle)
+    port.sf.open_sf_cli = original  # type: ignore[method-assign]
+    port.sf.error = ConnectedAppBlockedError()
+    stopped = dialog_for(port.leaf("QA"))
+    sign_in_with_sf(stopped)
+    _until(app, idle)
+    toggle = stopped.findChild(QPushButton, "detailsToggle")
+    assert toggle is not None  # noqa: S101
+    toggle.click()
+    written.append(_grab(app, stopped, out / f"connect-stopped-{name}.png"))
+    stopped.reject()
+    port.sf.error = None
+    port.refreshed()
+    controller.test(uat.id)
+    _until(app, idle)
+    rebind = RebindDialog(controller, uat.id, f"Acme Synthetic / Acme Core / {uat.alias}")
+    qt_theme.apply_to(rebind, skin)
+    rebind.set_skin(skin)
+    rebind.show()
+    written.append(_grab(app, rebind, out / f"rebind-{name}.png"))
+    rebind.reject()
+    controller.shutdown()
+    return written
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="Folder for the PNG files.")
@@ -576,6 +704,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prepare", action="store_true", help="Only Prepare, at each size.")
     parser.add_argument(
         "--query", action="store_true", help="Only the SOQL workbench, at each size."
+    )
+    parser.add_argument(
+        "--connect", action="store_true", help="Only the Connect and Rebind dialogs."
     )
     parser.add_argument(
         "--sizes",
@@ -600,6 +731,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_prepare(args.out, skins, sizes)
     elif args.query:
         written = render_query(args.out, skins, sizes)
+    elif args.connect:
+        written = render_connect(args.out, skins)
     else:
         written = render(args.out, skins)
     for path in written:

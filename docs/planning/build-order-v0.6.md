@@ -93,6 +93,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 34e | INT-058 Environment Manager redesign | U | Done Dec 15 on local checks; third screen in the Dec 15 visual standard, a page rather than a drawer as the concept draws it | Concept screen 02-Environment-Manager in reviews/2026-12-15-visual-redesign/ |
 | 34f | INT-059 Prepare redesign | U | Done Dec 15 on local checks; fourth screen in the Dec 15 visual standard; recipe versions and drag to reorder left for later | Concept screen 04-Prepare in reviews/2026-12-15-visual-redesign/ |
 | 34g | INT-060 SOQL workbench redesign | U | Done Dec 15 on local checks; fifth screen in the Dec 15 visual standard; query tabs, saved queries and field metadata left for later | Mockup 05 and the second outside review's SOQL notes |
+| 34h | INT-061 Connections redesign | U | Done Dec 15 on local checks; sixth screen in the Dec 15 visual standard; the Environment Manager's connected state and banner stay as INT-058 drew them | Mockup 04 and the second outside review's Connections notes |
 
 ### 0.4.0 MVP loader
 

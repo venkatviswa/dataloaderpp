@@ -15,12 +15,13 @@ from collections.abc import Callable
 from typing import Final
 
 from PySide6.QtCore import QEventLoop, QObject, Qt, Signal
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QMouseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -33,20 +34,28 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.application.environments import SignInOutcome
 from dataloaderpp.core.bindings import OrgIdentity
-from dataloaderpp.ui import components
+from dataloaderpp.ui import components, icons
+from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.components import BUTTON_ICON, ICON_PROPERTY
 from dataloaderpp.ui.connect_view import (
     ADMIN_NOTE,
     CANCELLED,
     METHODS,
     ConnectPresenter,
     Method,
+    StepState,
+    StepTrack,
     bind_explanation,
     org_facts,
     org_match,
     rebind_text,
     same_org,
+    sign_in_steps,
+    step_icon,
+    technical_details,
 )
-from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.skins import SPACING, Skin, step_colors
+from dataloaderpp.ui.theme import PAGE_MARK_ICON
 from dataloaderpp.ui.workers import Worker
 
 WAITING: Final = "↻ Connecting… waiting for your browser"
@@ -82,6 +91,7 @@ class ConnectionController(QObject):
         self._worker.failed.connect(self._failed)
         self._cancel = threading.Event()
         self._job: tuple[str, Callable[[object], str], str] | None = None
+        self._errors: dict[str, str] = {}
 
     @property
     def presenter(self) -> ConnectPresenter:
@@ -91,6 +101,11 @@ class ConnectionController(QObject):
     def busy(self) -> bool:
         """True from the start of a job until its result is shown in the window."""
         return self._worker.busy or self._job is not None
+
+    def error_kind(self, environment_id: str) -> str | None:
+        """The kind of error the last job on this leaf ended with (INT-061's technical
+        details): the error's class name only, never what it carried."""
+        return self._errors.get(environment_id)
 
     @property
     def cancelled(self) -> bool:
@@ -113,6 +128,7 @@ class ConnectionController(QObject):
             self.message.emit(BUSY)
             return False
         self._cancel.clear()
+        self._errors.pop(environment_id, None)
         self._job = (environment_id, finish, verb)
         if not self._worker.start(job):
             self._job = None  # the window is closing
@@ -232,6 +248,7 @@ class ConnectionController(QObject):
             book.cancelled(environment_id)
         else:
             book.failed(environment_id, error)
+            self._errors[environment_id] = type(error).__name__
         self.changed.emit(environment_id)
         self.message.emit(book.leaf(environment_id).message)
         self.finished.emit(environment_id, False)
@@ -262,8 +279,92 @@ class _Prompt:
         return dialog.controller.ask(dialog.ask_redirect, None)
 
 
+class _MethodCard(QFrame):
+    """One way to sign in, as a card: a click anywhere on an enabled card picks it."""
+
+    def __init__(self, radio: QRadioButton, name: str) -> None:
+        super().__init__()
+        components.named(self, name)
+        self.setProperty("panel", True)
+        self.setProperty("methodCard", True)
+        self.setProperty("selected", False)
+        self._radio = radio
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self.isEnabled() and event.button() is Qt.MouseButton.LeftButton:
+            self._radio.setChecked(True)
+            self._radio.setFocus()
+        super().mousePressEvent(event)
+
+
+def _icon_label(icon: str, name: str, *, mark: bool = False) -> QLabel:
+    made = components.label("", name)
+    made.setProperty("pageMark" if mark else "inlineIcon", True)
+    made.setProperty(ICON_PROPERTY, icon)
+    size = PAGE_MARK_ICON if mark else BUTTON_ICON
+    made.setFixedSize(size + 4, size + 4)
+    made.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return made
+
+
+def _header(icon: str, mark_name: str, title: QLabel, under: QLabel | None) -> QHBoxLayout:
+    """The dialog's head: the mark, the title and the line under it."""
+    row = QHBoxLayout()
+    row.setSpacing(SPACING["m"])
+    row.addWidget(_icon_label(icon, mark_name, mark=True), 0, Qt.AlignmentFlag.AlignTop)
+    words = QVBoxLayout()
+    words.setSpacing(SPACING["xs"])
+    words.addWidget(title)
+    if under is not None:
+        words.addWidget(under)
+    row.addLayout(words, 1)
+    return row
+
+
+def _window_skin(widget: QWidget) -> Skin | None:
+    """The skin of the window a dialog belongs to, to draw its icons in."""
+    parent = widget.parentWidget()
+    while parent is not None:
+        skin = getattr(parent, "skin", None)
+        if isinstance(skin, Skin):
+            return skin
+        parent = parent.parentWidget()
+    return None
+
+
+def _fit(dialog: QDialog) -> None:
+    """Grow or shrink the dialog to what its shown state needs, keeping its width."""
+    layout = dialog.layout()
+    if layout is None:
+        return
+    layout.activate()
+    width = dialog.width()
+    height = (
+        layout.totalHeightForWidth(width)
+        if layout.hasHeightForWidth()
+        else layout.totalSizeHint().height()
+    )
+    dialog.resize(width, max(height, layout.totalMinimumSize().height()))
+
+
+def _repolish(widget: QWidget) -> None:
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+_METHOD_ICONS: Final = {
+    Method.BROWSER: "shield-check",
+    Method.SF_CLI: "server",
+    Method.JWT: "file-text",
+}
+_CONNECT: Final = "Connect and verify"
+_TRY_AGAIN: Final = "Try again"
+
+
 class ConnectDialog(QDialog):
-    """Connect one environment leaf: pick how to sign in, then connect and verify."""
+    """Connect one environment leaf, in one state at a time (INT-061): pick how to sign in,
+    watch the steps while it verifies, or see where it stopped and why."""
 
     def __init__(
         self,
@@ -276,54 +377,44 @@ class ConnectDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("connectDialog")
         self.setWindowTitle(f"Connect {crumb}")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(560)
         self._controller = controller
         self._environment_id = environment_id
         self._crumb = crumb
         self._prompt = _Prompt(self)
         self._running = False
+        self._skin: Skin | None = None
+        self._track = StepTrack(Method.BROWSER)
         controller.finished.connect(self._finished)
         column = QVBoxLayout(self)
-        column.setSpacing(SPACING["s"])
-        column.addWidget(_label(f"Connect {crumb}", "connectTitle", "title"))
-        column.addWidget(_label(declared, "connectDeclared", "muted"))
-        column.addWidget(_label("How do you want to sign in?", "connectQuestion", "heading"))
-        self._methods = QButtonGroup(self)
-        self._fields: dict[Method, QWidget] = {}
-        for index, choice in enumerate(METHODS):
-            radio = components.named(QRadioButton(choice.title), f"method_{choice.method.value}")
-            radio.setEnabled(choice.enabled)
-            self._methods.addButton(radio, index)
-            column.addWidget(radio)
-            column.addWidget(_label(choice.hint, f"hint_{choice.method.value}", "muted"))
-            fields = self._method_fields(choice.method)
-            if fields is not None:
-                self._fields[choice.method] = fields
-                column.addWidget(fields)
-        self._methods.button(0).setChecked(True)
-        self._methods.idToggled.connect(lambda _id, _on: self._update())
+        column.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
+        column.setSpacing(SPACING["m"])
+        column.addLayout(
+            _header(
+                "key-round",
+                "connectMark",
+                _label(f"Connect {crumb}", "connectTitle", "title"),
+                _label(declared, "connectDeclared", "muted"),
+            )
+        )
+        column.addWidget(self._choose_panel())
         self._confirm_loop: QEventLoop | None = None
         self._confirmed = False
         self._org_id = ""
+        column.addWidget(self._steps_panel())
         self._confirm = self._confirm_panel()
         self._confirm.setHidden(True)
         column.addWidget(self._confirm)
-        self._problem = _label("", "connectProblem", "warning")
-        self._address = _label("", "connectAddress", "muted")
-        self._progress = _label("", "connectProgress", "muted")
-        self._result = _label("", "connectResult")
-        for shown in (self._problem, self._address, self._progress, self._result):
-            shown.setHidden(True)
-            column.addWidget(shown)
-        self._admin = components.button("What to send your admin", "adminNoteButton", flat=True)
-        self._admin.setHidden(True)
-        self._admin.clicked.connect(self._copy_admin_note)
-        column.addWidget(self._admin, 0, Qt.AlignmentFlag.AlignLeft)
+        column.addWidget(self._result_panel())
+        column.addStretch(1)
         bar = QHBoxLayout()
+        self._back = components.button("Back to sign-in options", "connectBack", flat=True)
+        self._back.clicked.connect(self.back)
+        bar.addWidget(self._back)
         bar.addStretch(1)
         self._cancel = components.button("Cancel", "connectCancel")
         self._cancel.clicked.connect(self._cancel_clicked)
-        self._go = components.button("Connect and verify", "connectGo", primary=True)
+        self._go = components.button(_CONNECT, "connectGo", primary=True)
         self._go.setDefault(True)
         self._go.clicked.connect(self.start)
         bar.addWidget(self._cancel)
@@ -331,23 +422,196 @@ class ConnectDialog(QDialog):
         column.addLayout(bar)
         for field in (self._key, self._domain, self._alias):
             field.textChanged.connect(lambda _text: self._update())
+        self._show_state("choose")
         self._update()
 
     @property
     def controller(self) -> ConnectionController:
         return self._controller
 
+    # The three states
+
+    def _choose_panel(self) -> QWidget:
+        """How to sign in: one card for each method, the picked card's fields on it."""
+        panel = components.named(QWidget(), "connectChoose")
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACING["s"])
+        column.addWidget(_label("How do you want to sign in?", "connectQuestion", "heading"))
+        self._methods = QButtonGroup(self)
+        self._fields: dict[Method, QWidget] = {}
+        self._cards: dict[Method, _MethodCard] = {}
+        for index, choice in enumerate(METHODS):
+            value = choice.method.value
+            radio = components.named(QRadioButton(choice.title), f"method_{value}")
+            radio.setEnabled(choice.enabled)
+            radio.setProperty("unavailable", not choice.enabled)
+            self._methods.addButton(radio, index)
+            card = _MethodCard(radio, f"methodCard_{value}")
+            card.setEnabled(choice.enabled)
+            self._cards[choice.method] = card
+            inside = QVBoxLayout(card)
+            inside.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+            inside.setSpacing(SPACING["xs"])
+            top = QHBoxLayout()
+            top.setSpacing(SPACING["s"])
+            top.addWidget(_icon_label(_METHOD_ICONS[choice.method], f"methodIcon_{value}"))
+            top.addWidget(radio)
+            top.addStretch(1)
+            if not choice.enabled:
+                chip = components.label("V1", f"methodChip_{value}")
+                chip.setProperty("chip", "neutral")
+                top.addWidget(chip)
+            inside.addLayout(top)
+            hint = _label(choice.hint, f"hint_{value}", "muted")
+            hint.setProperty("unavailable", not choice.enabled)
+            hint.setContentsMargins(BUTTON_ICON + 4 + SPACING["s"], 0, 0, 0)
+            inside.addWidget(hint)
+            fields = self._method_fields(choice.method)
+            if fields is not None:
+                self._fields[choice.method] = fields
+                inside.addWidget(fields)
+            column.addWidget(card)
+        self._methods.button(0).setChecked(True)
+        self._methods.idToggled.connect(lambda _id, _on: self._update())
+        self._problem = _label("", "connectProblem", "warning")
+        self._problem.setHidden(True)
+        column.addWidget(self._problem)
+        return panel
+
+    def _steps_panel(self) -> QFrame:
+        """The sign-in's steps, each with its mark, and the line on what it waits for."""
+        panel = components.card("connectSteps", "Sign-in steps")
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        column.setSpacing(SPACING["s"])
+        self._progress = _label("", "connectProgress", "muted")
+        column.addWidget(self._progress)
+        self._step_rows: list[tuple[QFrame, QLabel, QLabel]] = []
+        for index in range(max(len(sign_in_steps(m)) for m in Method)):
+            row = components.named(QFrame(), f"step_{index}")
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(SPACING["s"])
+            mark = components.label("", f"step_{index}_icon")
+            mark.setFixedSize(BUTTON_ICON + 4, BUTTON_ICON + 4)
+            text = components.label("", f"step_{index}_text")
+            line.addWidget(mark)
+            line.addWidget(text, 1)
+            column.addWidget(row)
+            self._step_rows.append((row, mark, text))
+        self._address = _label("", "connectAddress", "muted")
+        self._address.setHidden(True)
+        column.addWidget(self._address)
+        return panel
+
+    def _result_panel(self) -> QFrame:
+        """Where the sign-in stopped: the words, the admin note and the technical details."""
+        panel = components.card("connectResultCard", "Why it stopped")
+        panel.setProperty("tone", "warning")
+        self._result_card = panel
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        column.setSpacing(SPACING["s"])
+        top = QHBoxLayout()
+        top.setSpacing(SPACING["s"])
+        top.addWidget(
+            _icon_label("triangle-alert", "connectResultIcon"), 0, Qt.AlignmentFlag.AlignTop
+        )
+        self._result = _label("", "connectResult")
+        top.addWidget(self._result, 1)
+        column.addLayout(top)
+        actions = QHBoxLayout()
+        self._admin = components.button("What to send your admin", "adminNoteButton", flat=True)
+        self._admin.setHidden(True)
+        self._admin.clicked.connect(self._copy_admin_note)
+        self._details_toggle = components.button(
+            "Technical details", "detailsToggle", flat=True, icon="chevron-down"
+        )
+        self._details_toggle.clicked.connect(self._toggle_details)
+        actions.addWidget(self._admin)
+        actions.addWidget(self._details_toggle)
+        actions.addStretch(1)
+        column.addLayout(actions)
+        self._details = _label("", "connectDetails", "small")
+        self._details.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self._details.setHidden(True)
+        column.addWidget(self._details)
+        return panel
+
+    def _show_state(self, state: str) -> None:
+        """``choose``, ``verifying`` or ``stopped``; only that state's parts are shown."""
+        self._state = state
+        self.findChild(QWidget, "connectChoose").setHidden(state != "choose")  # type: ignore[union-attr]
+        self.findChild(QFrame, "connectSteps").setHidden(state == "choose")  # type: ignore[union-attr]
+        self._result_card.setHidden(state != "stopped")
+        if state != "stopped":
+            self._details.setHidden(True)
+        self._back.setHidden(state != "stopped")
+        self._go.setHidden(state == "verifying")
+        self._go.setText(_TRY_AGAIN if state == "stopped" else _CONNECT)
+        self._paint_steps()
+        _fit(self)
+
+    def back(self) -> None:
+        """From where it stopped back to the sign-in options."""
+        if self._running:
+            return
+        self._track.reset()
+        self._show_state("choose")
+        self._update()
+
+    def _toggle_details(self) -> None:
+        self._details.setHidden(not self._details.isHidden())
+        _fit(self)
+
+    def _paint_steps(self) -> None:
+        """Each step's words and mark in the skin: done in green, the one in progress in the
+        accent, a stop in amber, the rest muted."""
+        steps, states = self._track.steps, self._track.states
+        skin = self._skin
+        colors = step_colors(skin) if skin is not None else None
+        for index, (row, mark, text) in enumerate(self._step_rows):
+            shown = index < len(steps)
+            row.setHidden(not shown)
+            if not shown:
+                continue
+            state = states[index]
+            row.setProperty("state", state.value)
+            text.setText(steps[index].text)
+            text.setProperty("role", "muted" if state is StepState.WAITING else None)
+            text.setProperty("stepActive", state is StepState.ACTIVE)
+            _repolish(text)
+            if colors is not None:
+                mark.setPixmap(icons.pixmap(step_icon(state), colors[state.value], BUTTON_ICON))
+
+    # Skin
+
+    def set_skin(self, skin: Skin) -> None:
+        self._skin = skin
+        qt_theme.recolor(self, skin)
+        self._paint_steps()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        skin = _window_skin(self)
+        if skin is not None and skin is not self._skin:
+            self.set_skin(skin)
+        super().showEvent(event)
+        _fit(self)
+
+    # The org confirmation (ENV-11)
+
     def _confirm_panel(self) -> QWidget:
         """The first-bind question, inside this dialog rather than a second window: the org
         the sign-in reached, its ID to copy, and a box to type it back (ENV-11)."""
-        panel = components.named(QWidget(), "orgConfirm")
-        panel.setProperty("role", "panel")
+        panel = components.card("orgConfirm", "Confirm the org")
         column = QVBoxLayout(panel)
-        column.setContentsMargins(0, SPACING["s"], 0, 0)
+        column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
         column.setSpacing(SPACING["s"])
         column.addWidget(_label("Bind this environment to an org?", "orgConfirmTitle", "heading"))
         mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         form = QFormLayout()
+        form.setVerticalSpacing(SPACING["s"])
         row = QHBoxLayout()
         self._org_shown = components.named(QLineEdit(), "orgIdShown", "Org ID the sign-in reached")
         self._org_shown.setReadOnly(True)
@@ -397,9 +661,7 @@ class ConnectDialog(QDialog):
         self._org_match.setText(words)
         self._org_match.setProperty("role", "success" if ok else "warning")
         self._org_match.setHidden(not words)
-        style = self._org_match.style()
-        style.unpolish(self._org_match)
-        style.polish(self._org_match)
+        _repolish(self._org_match)
 
     def _answer_confirm(self, yes: bool) -> None:
         if yes and not org_match(self._org_typed.text(), self._org_id)[0]:
@@ -410,10 +672,11 @@ class ConnectDialog(QDialog):
             loop.quit()
 
     def _method_fields(self, method: Method) -> QWidget | None:
+        indent = BUTTON_ICON + 4 + SPACING["s"]
         if method is Method.BROWSER:
             box = components.named(QWidget(), "browserFields")
             form = QFormLayout(box)
-            form.setContentsMargins(24, 0, 0, 0)
+            form.setContentsMargins(indent, SPACING["xs"], 0, 0)
             self._key = components.named(QLineEdit(), "consumerKey", "Consumer key")
             self._key.setPlaceholderText("From the client's External Client App")
             self._domain = components.named(QLineEdit(), "myDomain", "My Domain (optional)")
@@ -424,7 +687,7 @@ class ConnectDialog(QDialog):
         if method is Method.SF_CLI:
             box = components.named(QWidget(), "sfCliFields")
             form = QFormLayout(box)
-            form.setContentsMargins(24, 0, 0, 0)
+            form.setContentsMargins(indent, SPACING["xs"], 0, 0)
             self._alias = components.named(QLineEdit(), "sfAlias", "Alias")
             self._alias.setPlaceholderText("The sf alias or username")
             form.addRow("Alias", self._alias)
@@ -440,13 +703,20 @@ class ConnectDialog(QDialog):
 
     def _update(self) -> None:
         chosen = self.method()
+        for method, card in self._cards.items():
+            if card.property("selected") is not (method is chosen):
+                card.setProperty("selected", method is chosen)
+                _repolish(card)
         for method, fields in self._fields.items():
-            fields.setEnabled(method is chosen and not self._running)
+            fields.setHidden(method is not chosen)
+            fields.setEnabled(not self._running)
         problem = self._controller.presenter.problem(
             chosen, alias=self._alias.text(), consumer_key=self._key.text()
         )
         self._go.setEnabled(problem is None and not self._running)
         self._go.setToolTip(problem or "")
+
+    # Connecting
 
     def start(self) -> None:
         """Connect and verify, on the controller's worker."""
@@ -464,24 +734,40 @@ class ConnectDialog(QDialog):
             consumer_key=self._key.text(),
             my_domain=self._domain.text(),
             prompt=self._prompt,
-            confirm=self.ask_confirm,
+            confirm=self._confirm_step,
         )
         if not started:
             self._show(self._problem, BUSY)
             return
         self._running = True
-        for shown in (self._problem, self._result, self._address):
-            shown.setHidden(True)
+        self._problem.setHidden(True)
+        self._address.setHidden(True)
         self._admin.setHidden(True)
+        self._track = StepTrack(chosen)
+        self._track.start()
         self._show(self._progress, WAITING if chosen is Method.BROWSER else WORKING)
+        self._show_state("verifying")
         self._update()
+
+    def _confirm_step(self, identity: OrgIdentity) -> bool:
+        """The sign-in reached an org: mark the step, then ask (tests replace the asking)."""
+        self._track.org_reached()
+        self._paint_steps()
+        yes = self.ask_confirm(identity)
+        if yes:
+            self._track.confirmed()
+            self._paint_steps()
+        return yes
 
     def _show(self, label: QLabel, text: str) -> None:
         label.setText(text)
         label.setHidden(not text)
 
     def show_address(self, url: str, *, opened: bool) -> None:
-        """The sign-in address: only shown when no browser opened at it."""
+        """The browser step is done; the address is shown only when no browser opened."""
+        self._track.browser_opened()
+        self._paint_steps()
+        self._show(self._progress, WORKING)
         if not opened:
             self._show(
                 self._address,
@@ -496,11 +782,16 @@ class ConnectDialog(QDialog):
         self._address.setHidden(True)
         leaf = self._controller.presenter.book.leaf(environment_id)
         if ok:
+            self._track.finish()
             self._prompt.drop()
             self.accept()
             return
+        self._track.stop()
         self._show(self._result, leaf.message)
         self._admin.setHidden(not leaf.blocked_app)
+        rows = technical_details(self.method(), leaf, self._controller.error_kind(environment_id))
+        self._details.setText("\n".join(f"{name}: {value}" for name, value in rows))
+        self._show_state("stopped")
         self._update()
 
     def _cancel_clicked(self) -> None:
@@ -540,6 +831,7 @@ class ConnectDialog(QDialog):
         self._go.setDefault(False)
         self._bind.setDefault(True)
         self._org_typed.setFocus()
+        _fit(self)
         self._confirmed = False
         loop = QEventLoop(self)
         self._confirm_loop = loop
@@ -550,6 +842,7 @@ class ConnectDialog(QDialog):
             self._confirm.setHidden(True)
             self._bind.setDefault(False)
             self._go.setDefault(True)
+            _fit(self)
         return self._confirmed and same_org(self._org_typed.text(), identity.org_id)
 
     def ask_redirect(self) -> str | None:
@@ -564,7 +857,8 @@ class ConnectDialog(QDialog):
 
 
 class RebindDialog(QDialog):
-    """Review and rebind one leaf whose org changed (ENV-12, mockup 04's banner)."""
+    """Review and rebind one leaf whose org changed (ENV-12): the warning on its own card,
+    the plans that stay blocked, then the profile and the new org ID (INT-061)."""
 
     def __init__(
         self,
@@ -576,44 +870,69 @@ class RebindDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("rebindDialog")
         self.setWindowTitle(f"Rebind {crumb}")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(560)
         self._controller = controller
         self._environment_id = environment_id
         self._crumb = crumb
         self._running = False
+        self._skin: Skin | None = None
         presenter = controller.presenter
         leaf = presenter.book.leaf(environment_id)
         self._new_org = leaf.org_id
         controller.finished.connect(self._finished)
         column = QVBoxLayout(self)
-        column.setSpacing(SPACING["s"])
-        column.addWidget(_label(f"Rebind {crumb}", "rebindTitle", "title"))
-        column.addWidget(_label(rebind_text(crumb, leaf.org_id), "rebindText"))
+        column.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
+        column.setSpacing(SPACING["m"])
+        column.addLayout(
+            _header(
+                "refresh-cw", "rebindMark", _label(f"Rebind {crumb}", "rebindTitle", "title"), None
+            )
+        )
+        warning = components.card("rebindWarning", "Why a rebind is needed")
+        warning.setProperty("tone", "warning")
+        line = QHBoxLayout(warning)
+        line.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        line.setSpacing(SPACING["s"])
+        line.addWidget(
+            _icon_label("triangle-alert", "rebindWarningIcon"), 0, Qt.AlignmentFlag.AlignTop
+        )
+        line.addWidget(_label(rebind_text(crumb, leaf.org_id), "rebindText"), 1)
+        column.addWidget(warning)
+        plans = components.card("rebindPlansCard", "Saved plans")
+        inside = QVBoxLayout(plans)
+        inside.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        inside.setSpacing(SPACING["s"])
         blocked = presenter.blocked_plans(environment_id)
         heading = (
             f"{len(blocked)} saved plan(s) that target it stay blocked:"
             if blocked
             else "No saved plans target it."
         )
-        column.addWidget(_label(heading, "blockedHeading", "heading"))
+        inside.addWidget(_label(heading, "blockedHeading", "heading" if blocked else "muted"))
         self._plans = components.named(QListWidget(), "blockedPlans", "Blocked plans")
         for row in blocked:
             self._plans.addItem(row.text)
         self._plans.setHidden(not blocked)
         self._plans.setMaximumHeight(120)
-        column.addWidget(self._plans)
-        form = QFormLayout()
+        inside.addWidget(self._plans)
+        column.addWidget(plans)
+        form_card = components.card("rebindFormCard", "Sign in to the new org")
+        form = QFormLayout(form_card)
+        form.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        form.setSpacing(SPACING["s"])
         self._profile = components.named(QComboBox(), "rebindProfile", "Sign-in profile")
         for profile_id, name in presenter.profile_choices(environment_id):
             self._profile.addItem(name, profile_id)
         form.addRow("Sign in with", self._profile)
         self._typed = components.named(QLineEdit(), "rebindOrg", "New org ID")
+        self._typed.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self._typed.setPlaceholderText("Type the new org ID to confirm")
         form.addRow("New org ID", self._typed)
-        column.addLayout(form)
-        self._result = _label("", "rebindResult")
+        column.addWidget(form_card)
+        self._result = _label("", "rebindResult", "muted")
         self._result.setHidden(True)
         column.addWidget(self._result)
+        column.addStretch(1)
         bar = QHBoxLayout()
         bar.addStretch(1)
         cancel = components.button("Cancel", "rebindCancel")
@@ -625,6 +944,17 @@ class RebindDialog(QDialog):
         column.addLayout(bar)
         self._typed.textChanged.connect(lambda _t: self._update())
         self._update()
+
+    def set_skin(self, skin: Skin) -> None:
+        self._skin = skin
+        qt_theme.recolor(self, skin)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        skin = _window_skin(self)
+        if skin is not None and skin is not self._skin:
+            self.set_skin(skin)
+        super().showEvent(event)
+        _fit(self)
 
     def _update(self) -> None:
         typed = self._typed.text()

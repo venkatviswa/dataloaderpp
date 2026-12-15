@@ -21,6 +21,7 @@ from typing import Final, Protocol
 from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
 from dataloaderpp.application.plans import TargetPlan
 from dataloaderpp.core.bindings import (
+    DEFAULT_LOOPBACK_PORT,
     BindingNotConfirmedError,
     BrowserPrompt,
     Confirm,
@@ -516,11 +517,136 @@ class ConnectPresenter:
         self._book.port.archive_profile(profile_id)
 
 
+# The Connect dialog's steps and technical details (INT-061, the Dec 15 visual standard)
+
+
+class StepState(StrEnum):
+    """Where one sign-in step stands."""
+
+    WAITING = "waiting"
+    ACTIVE = "active"
+    DONE = "done"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True, slots=True)
+class SignInStep:
+    key: str
+    text: str
+
+
+_STEPS: Final = {
+    Method.BROWSER: (
+        SignInStep("open", "Open the sign-in page in your browser"),
+        SignInStep("sign_in", "Sign in to Salesforce"),
+        SignInStep("confirm", "Confirm the org"),
+        SignInStep("verify", "Verify the org and user"),
+    ),
+    Method.SF_CLI: (
+        SignInStep("read", "Read the sf CLI sign-in"),
+        SignInStep("confirm", "Confirm the org"),
+        SignInStep("verify", "Verify the org and user"),
+    ),
+    Method.JWT: (SignInStep("verify", "Verify the org and user"),),
+}
+_STEP_ICONS: Final = {
+    StepState.WAITING: "circle-dashed",
+    StepState.ACTIVE: "refresh-cw",
+    StepState.DONE: "circle-check",
+    StepState.STOPPED: "triangle-alert",
+}
+#: The scopes the External Client App asks for (CON-10), as the admin note names them.
+SCOPES: Final = "api, refresh_token"
+CALLBACK: Final = f"http://127.0.0.1:{DEFAULT_LOOPBACK_PORT}/callback"
+
+
+def sign_in_steps(method: Method) -> tuple[SignInStep, ...]:
+    """The steps a sign-in by ``method`` goes through, in order."""
+    return _STEPS[method]
+
+
+def step_icon(state: StepState) -> str:
+    """The bundled icon that marks a step in ``state``."""
+    return _STEP_ICONS[state]
+
+
+class StepTrack:
+    """The steps of one sign-in and where each stands. It moves only forward, as the
+    sign-in reports; the services verify in one go, so the last step completes at once."""
+
+    def __init__(self, method: Method) -> None:
+        self._steps = sign_in_steps(method)
+        self._states = [StepState.WAITING] * len(self._steps)
+
+    @property
+    def steps(self) -> tuple[SignInStep, ...]:
+        return self._steps
+
+    @property
+    def states(self) -> tuple[StepState, ...]:
+        return tuple(self._states)
+
+    def reset(self) -> None:
+        self._states = [StepState.WAITING] * len(self._steps)
+
+    def start(self) -> None:
+        self.reset()
+        self._states[0] = StepState.ACTIVE
+
+    def _reach(self, key: str) -> None:
+        keys = [step.key for step in self._steps]
+        if key not in keys:
+            return
+        index = keys.index(key)
+        if self._states[index] is not StepState.WAITING:
+            return  # never move back
+        for before in range(index):
+            self._states[before] = StepState.DONE
+        self._states[index] = StepState.ACTIVE
+
+    def browser_opened(self) -> None:
+        self._reach("sign_in")
+
+    def org_reached(self) -> None:
+        self._reach("confirm")
+
+    def confirmed(self) -> None:
+        self._reach("verify")
+
+    def stop(self) -> None:
+        self._states = [
+            StepState.STOPPED if state is StepState.ACTIVE else state for state in self._states
+        ]
+
+    def finish(self) -> None:
+        self._states = [StepState.DONE] * len(self._steps)
+
+
+def technical_details(
+    method: Method, leaf: LeafState, error_kind: str | None
+) -> tuple[tuple[str, str], ...]:
+    """What a failed sign-in's Technical details show: the method, the browser's callback
+    and scopes, the state and the kind of error. Never a token, key, username or address
+    of the org (CON-13)."""
+    title = next(choice.title for choice in METHODS if choice.method is method)
+    rows: list[tuple[str, str]] = [("Sign-in method", title)]
+    if method is Method.BROWSER:
+        rows += [("Callback address", CALLBACK), ("Scopes", SCOPES)]
+    rows.append(("Connection state", state_text(leaf.state)))
+    if error_kind:
+        rows.append(("Error", error_kind))
+    if leaf.api_version:
+        rows.append(("API version", leaf.api_version))
+    return tuple(rows)
+
+
 __all__ = [
     "ADMIN_NOTE",
+    "CALLBACK",
     "CANCELLED",
     "LEGEND",
     "METHODS",
+    "SCOPES",
     "BlockedPlanRow",
     "ConnectPresenter",
     "ConnectionBook",
@@ -528,6 +654,9 @@ __all__ = [
     "LeafState",
     "Method",
     "MethodChoice",
+    "SignInStep",
+    "StepState",
+    "StepTrack",
     "bind_explanation",
     "check_rows",
     "confirm_text",
@@ -539,4 +668,7 @@ __all__ = [
     "org_match",
     "rebind_text",
     "same_org",
+    "sign_in_steps",
+    "step_icon",
+    "technical_details",
 ]
