@@ -11,14 +11,16 @@ from __future__ import annotations
 import base64
 import binascii
 import builtins
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sized
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Final, Protocol
 
 from dataloaderpp.application.workspaces import CreatedWorkspace, OpenedWorkspace
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.imports import CsvOptions, DelimiterGuess, Encoding, XlsxOptions
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.preferences import Preferences, Theme, resolve_setting
 from dataloaderpp.core.registry import Client, RecentEntry, RecentKind
@@ -27,6 +29,19 @@ from dataloaderpp.core.workspace import (
     Workspace,
     WorkspaceScopeError,
     WorkspaceWarning,
+)
+from dataloaderpp.ui.home_view import (
+    QUICK_IMPORT_SUFFIXES,
+    ContinueCard,
+    Progress,
+    QuickImportFileError,
+    QuickImportReadError,
+    newest_table,
+    progress,
+    progress_text,
+    size_text,
+    table_label,
+    when_text,
 )
 
 UNASSIGNED: Final = "Unassigned"
@@ -54,6 +69,47 @@ class WorkspacePort(Protocol):
     def list_artifacts(
         self, workspace_id: str, *, active_client: str | None
     ) -> builtins.list[Artifact]: ...
+    def archive(self, workspace_id: str, *, active_client: str | None) -> Workspace: ...
+
+
+class TablesPort(Protocol):
+    """Saved mappings and table columns, for Home's progress and table line (INT-057)."""
+
+    def mappings(self, workspace_id: str, *, active_client: str | None) -> Sized: ...
+    def columns(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> tuple[str, ...]: ...
+
+
+class ImportedLike(Protocol):
+    @property
+    def rows(self) -> int: ...
+
+
+class ImportsPort(Protocol):
+    """The import service, for Quick offline import (INT-057)."""
+
+    def import_csv(
+        self,
+        workspace_id: str,
+        source_path: Path,
+        options: CsvOptions,
+        *,
+        active_client: str | None,
+    ) -> ImportedLike: ...
+    def import_xlsx(
+        self,
+        workspace_id: str,
+        source_path: Path,
+        options: XlsxOptions,
+        *,
+        active_client: str | None,
+    ) -> ImportedLike: ...
+    def import_parquet(
+        self, workspace_id: str, source_path: Path, *, active_client: str | None
+    ) -> ImportedLike: ...
+    @staticmethod
+    def guess_delimiter(source_path: Path, *, encoding: Encoding, quote: str) -> DelimiterGuess: ...
 
 
 class LoadedPreferencesLike(Protocol):
@@ -98,6 +154,8 @@ class WorkspaceRow:
     opened: str
     datasets: int
     state: str
+    #: Where the workspace stands in the six steps (INT-057).
+    progress: Progress | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,10 +166,20 @@ class WorkspaceDetails:
     datasets: int
     retention: str
     opened: str
+    #: How many steps are done and which is next (INT-057).
+    progress: str = ""
+    #: The newest table's kind, rows and columns (INT-057).
+    table: str = ""
 
 
-def _when(moment: datetime) -> str:
-    return moment.astimezone().strftime("%Y-%m-%d %H:%M")
+@dataclass(frozen=True, slots=True)
+class QuickImportResult:
+    row: WorkspaceRow
+    rows: int
+
+
+def _local_now() -> datetime:
+    return datetime.now(UTC).astimezone()
 
 
 class ShellPresenter:
@@ -125,8 +193,14 @@ class ShellPresenter:
         *,
         loaded: Preferences,
         environ: Mapping[str, str],
+        tables: TablesPort | None = None,
+        imports: ImportsPort | None = None,
+        now: Callable[[], datetime] = _local_now,
     ) -> None:
         self._registry = registry
+        self._tables = tables
+        self._imports = imports
+        self._now = now
         self._workspaces = workspaces
         self._store = preferences
         self._prefs = loaded
@@ -217,14 +291,47 @@ class ShellPresenter:
         ]
         return max(times, default=None)
 
+    def _when(self, moment: datetime) -> str:
+        return when_text(moment, self._now())
+
+    def _mapping_count(self, workspace_id: str, scope: str | None) -> int:
+        if self._tables is None:
+            return 0
+        try:
+            return len(self._tables.mappings(workspace_id, active_client=scope))
+        except DataLoaderError, OSError:
+            return 0
+
+    def _progress(
+        self, workspace_id: str, scope: str | None, artifacts: list[Artifact]
+    ) -> Progress:
+        return progress(
+            (a.step_version for a in artifacts), mappings=self._mapping_count(workspace_id, scope)
+        )
+
+    def _table_line(self, workspace_id: str, scope: str | None, artifacts: list[Artifact]) -> str:
+        table = newest_table(artifacts)
+        if table is None:
+            return "No tables yet"
+        columns: int | None = None
+        if self._tables is not None:
+            try:
+                columns = len(self._tables.columns(workspace_id, table.id, active_client=scope))
+            except DataLoaderError, OSError:
+                columns = None
+        label = table_label(table.step_version) or "Table"
+        return size_text(label, table.row_count, columns)
+
     def _row(self, workspace: Workspace, scope: str | None) -> WorkspaceRow:
         opened = self._last_opened(workspace.id, scope)
+        artifacts = self._workspaces.list_artifacts(workspace.id, active_client=scope)
         return WorkspaceRow(
             workspace_id=workspace.id,
             name=workspace.display_name,
-            opened="" if opened is None else _when(opened),
-            datasets=len(self._workspaces.list_artifacts(workspace.id, active_client=scope)),
+            opened="" if opened is None else self._when(opened),
+            datasets=len(artifacts),
             state="Open" if workspace.id == self.open_workspace_id else "Closed",
+            progress=self._progress(workspace.id, scope, artifacts),
         )
 
     def recents(self) -> list[WorkspaceRow]:
@@ -254,14 +361,78 @@ class ShellPresenter:
     def details(self, workspace_id: str) -> WorkspaceDetails:
         workspace, scope = self._scope(workspace_id)
         opened = self._last_opened(workspace.id, scope)
+        artifacts = self._workspaces.list_artifacts(workspace.id, active_client=scope)
         return WorkspaceDetails(
             workspace_id=workspace.id,
             name=workspace.display_name,
             client=self._label(workspace.client_id),
-            datasets=len(self._workspaces.list_artifacts(workspace.id, active_client=scope)),
+            datasets=len(artifacts),
             retention=_RETENTION[workspace.retention],
-            opened="Never" if opened is None else _when(opened),
+            opened="Never" if opened is None else self._when(opened),
+            progress=progress_text(self._progress(workspace.id, scope, artifacts)),
+            table=self._table_line(workspace.id, scope, artifacts),
         )
+
+    def continue_card(self) -> ContinueCard | None:
+        """Home's Continue working card: the open workspace, else the newest recent one."""
+        workspace_id = self.open_workspace_id
+        if workspace_id is None:
+            recents = self.recents()
+            if not recents:
+                return None
+            workspace_id = recents[0].workspace_id
+        try:
+            workspace, scope = self._scope(workspace_id)
+        except DataLoaderError:
+            return None
+        artifacts = self._workspaces.list_artifacts(workspace.id, active_client=scope)
+        return ContinueCard(
+            workspace_id=workspace.id,
+            name=workspace.display_name,
+            client=self._label(workspace.client_id),
+            table_line=self._table_line(workspace.id, scope, artifacts),
+            progress=self._progress(workspace.id, scope, artifacts),
+        )
+
+    # Quick offline import (INT-057)
+
+    @property
+    def can_quick_import(self) -> bool:
+        return self._imports is not None
+
+    def quick_import(self, path: Path) -> QuickImportResult:
+        """Make a workspace named after the file in the active client (Unassigned when
+        none), import the file into it the way `dlpp import` does, and open it. A refused
+        file leaves no workspace behind: the new one is archived."""
+        imports = self._imports
+        suffix = path.suffix.lower()
+        if imports is None or suffix not in QUICK_IMPORT_SUFFIXES:
+            raise QuickImportFileError
+        created = self._workspaces.create(self._active, path.stem.strip() or "Imported file")
+        workspace_id = created.workspace.id
+        scope = self._active
+        try:
+            if suffix == ".csv":
+                defaults = CsvOptions()
+                guess = imports.guess_delimiter(
+                    path, encoding=defaults.encoding, quote=defaults.quote
+                )
+                options = CsvOptions(delimiter=guess.delimiter)
+                imported = imports.import_csv(workspace_id, path, options, active_client=scope)
+            elif suffix == ".xlsx":
+                imported = imports.import_xlsx(
+                    workspace_id, path, XlsxOptions(), active_client=scope
+                )
+            else:
+                imported = imports.import_parquet(workspace_id, path, active_client=scope)
+        except DataLoaderError:
+            self._workspaces.archive(workspace_id, active_client=scope)
+            raise
+        except (OSError, ValueError) as error:
+            # A window shows a DataLoader++ message; the OS error may name the path.
+            self._workspaces.archive(workspace_id, active_client=scope)
+            raise QuickImportReadError from error
+        return QuickImportResult(row=self.open_workspace(workspace_id), rows=imported.rows)
 
     def create_workspace(self, name: str) -> WorkspaceRow:
         created = self._workspaces.create(self._active, name)

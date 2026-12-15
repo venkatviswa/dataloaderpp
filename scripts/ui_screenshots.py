@@ -9,6 +9,10 @@ INT-056: ``--explorer`` renders only the redesigned Data Explorer, profiled, wit
 column selected, over 5,000 made-up accounts, at each of ``--sizes`` (1280x800, 1440x900
 and 1920x1080 by default) in each skin, as ``data-<skin>-<width>x<height>.png``.
 
+INT-057: ``--home`` renders only the redesigned Home over three made-up workspaces (one
+imported and profiled, one imported, one empty), at each of ``--sizes`` in each skin, as
+``home-<skin>-<width>x<height>.png``.
+
 The data is made up (a Northwind-style accounts table) in a throwaway data folder; nothing
 of the user's is read or written.
 """
@@ -21,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QTableView
+from PySide6.QtWidgets import QApplication, QTableView, QTableWidget
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -29,6 +33,7 @@ if str(ROOT) not in sys.path:
 
 from dataloaderpp.core.imports import CsvOptions  # noqa: E402
 from dataloaderpp.core.preferences import Theme  # noqa: E402
+from dataloaderpp.core.profiling import ProfileOptions  # noqa: E402
 from dataloaderpp.ui.data_page import DataPage  # noqa: E402
 from dataloaderpp.ui.data_view import DataPresenter  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
@@ -160,6 +165,70 @@ def render_explorer(
     return written
 
 
+def _contacts_csv() -> bytes:
+    rows = [f"C-{i:04d},Contact {i},contact{i}@example.com" for i in range(1, 1_201)]
+    return ("Legacy_Id,Full_Name,Email\n" + "\n".join(rows) + "\n").encode()
+
+
+def render_home(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``home-<skin>-<width>x<height>.png`` for each skin and size (INT-057)."""
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        empty = services.workspaces.create(client.id, "Opportunities January").workspace
+        contacts = services.workspaces.create(client.id, "Contacts cleanup").workspace
+        main = services.workspaces.create(client.id, "Q4 migration").workspace
+        files = Path(tmp) / "files"
+        files.mkdir()
+        (files / "contacts.csv").write_bytes(_contacts_csv())
+        (files / "accounts.csv").write_bytes(accounts_csv())
+        services.imports.import_csv(
+            contacts.id, files / "contacts.csv", CsvOptions(), active_client=client.id
+        )
+        table = services.imports.import_csv(
+            main.id, files / "accounts.csv", CsvOptions(), active_client=client.id
+        ).table
+        services.profiles.profile(main.id, table.id, ProfileOptions(), active_client=client.id)
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+                tables=services.mappings,
+                imports=services.imports,
+            )
+            shell.select_client(client.id)
+            for workspace in (empty, contacts, main):
+                shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            window = MainWindow(shell, data=DataPresenter(services.previews, services.profiles))
+            window.show()
+            window.go("home")
+            recent = window.findChild(QTableWidget, "recentTable")
+            if recent is not None:
+                recent.selectRow(0)
+            for width, height in sizes:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"home-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def render(out: Path, skins: tuple[str, ...]) -> list[Path]:
     """Write ``<page>-<skin>.png`` for each page and skin; returns the files written."""
     app = QApplication.instance() or QApplication(["ui-screenshots"])
@@ -215,18 +284,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--explorer", action="store_true", help="Only the Data Explorer, at each size."
     )
+    parser.add_argument("--home", action="store_true", help="Only Home, at each size.")
     parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
-        help="Comma-separated WIDTHxHEIGHT sizes for --explorer.",
+        help="Comma-separated WIDTHxHEIGHT sizes for --explorer and --home.",
     )
     args = parser.parse_args(argv)
     skins = tuple(name for name in args.skins.split(",") if name)
+    sizes = tuple(
+        (int(w), int(h)) for w, h in (size.split("x") for size in args.sizes.split(",") if size)
+    )
     if args.explorer:
-        sizes = tuple(
-            (int(w), int(h)) for w, h in (size.split("x") for size in args.sizes.split(",") if size)
-        )
         written = render_explorer(args.out, skins, sizes)
+    elif args.home:
+        written = render_home(args.out, skins, sizes)
     else:
         written = render(args.out, skins)
     for path in written:

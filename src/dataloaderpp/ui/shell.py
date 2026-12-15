@@ -9,17 +9,20 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Final, cast, override
 
 from PySide6.QtCore import QByteArray, QSize, Qt
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
     QDockWidget,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -32,6 +35,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -50,15 +54,19 @@ from dataloaderpp.ui.advisor_view import AdvisorPresenter
 from dataloaderpp.ui.connect_dialog import ConnectionController, RebindDialog
 from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
+from dataloaderpp.ui.design import typography
+from dataloaderpp.ui.design.tokens import SPACE
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
+from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES
+from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
-from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
+from dataloaderpp.ui.presenter import QuickImportResult, ShellPresenter, WorkspaceRow, disk_text
 from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
@@ -102,14 +110,20 @@ _COMING: Final = {
     "quick_load": "0.4.0",
     "advisor": "0.4.0",
 }
-_GUIDED: Final = (
-    "Guided start:  Import  →  Profile  →  Prepare  →  Map  →  Validate  →  Export or load"
-)
 _COLUMNS: Final = ("Workspace", "Last opened", "Datasets", "State")
+#: The recent list shows about four rows before it scrolls (INT-057).
+_RECENT_MIN: Final = 168
+#: Rows the recent list shows before it scrolls.
+_RECENT_ROWS: Final = 8
+#: The unassigned list: room for its empty-state words or about four workspaces.
+_UNASSIGNED_HEIGHT: Final = 150
+_FILE_FILTER: Final = "Data files ({});;All files (*)".format(
+    " ".join(f"*{suffix}" for suffix in QUICK_IMPORT_SUFFIXES)
+)
 
 
-def _named[W: QWidget](widget: W, name: str) -> W:
-    return components.named(widget, name)
+def _named[W: QWidget](widget: W, name: str, accessible: str | None = None) -> W:
+    return components.named(widget, name, accessible)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -224,10 +238,13 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(header)
         row.setContentsMargins(SPACING["xs"], 0, SPACING["xs"], 0)
         row.setSpacing(SPACING["s"])
+        # The product mark leads the header, as in the Dec 15 concept (INT-057).
+        mark = _label("DataLoader++", "productMark", "productMark")
+        mark.setAccessibleName("DataLoader++")
         self._workspace_button = _named(QToolButton(), "workspaceButton")
         self._workspace_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._workspace_button.clicked.connect(lambda: self.go("home"))
-        self._breadcrumb = _label("", "breadcrumb")
+        self._breadcrumb = _label("", "breadcrumb", "supporting")
         activity = _named(QToolButton(), "activityButton")
         activity.setText("Activity (0 running)")
         components.set_icon(activity, "activity")
@@ -245,6 +262,16 @@ class MainWindow(QMainWindow):
         components.set_icon(self._environment_toggle, "panel-left")
         self._environment_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._environment_toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # The header's buttons are quiet, as the concept draws them; focus still shows.
+        for button in (
+            self._environment_toggle,
+            self._workspace_button,
+            activity,
+            help_button,
+        ):
+            button.setProperty("headerAction", True)
+        row.addWidget(mark)
+        row.addSpacing(SPACING["s"])
         row.addWidget(self._environment_toggle)
         row.addWidget(self._workspace_button)
         row.addWidget(self._breadcrumb, 1)
@@ -623,42 +650,105 @@ class MainWindow(QMainWindow):
         return page
 
     def _build_home(self) -> QWidget:
+        """Home in the Dec 15 look (INT-057): the title and the two workspace actions, the
+        workspace to carry on with its six steps, the recent list with each workspace's
+        progress, then Quick offline import and the unassigned workspaces."""
         page = QWidget()
-        column = _page_layout(page)
-        column.addWidget(_label("Workspaces", "homeTitle", "title"))
-        actions = QHBoxLayout()
-        actions.setSpacing(SPACING["s"])
-        self._open_button = _button("Open workspace…", "openButton", icon="folder-open")
-        self._open_button.clicked.connect(self._open_selected)
-        new = _button("New workspace", "newButton", icon="plus")
-        new.clicked.connect(self._new_workspace)
-        quick = _button("Quick offline import", "quickImportButton", primary=True, icon="upload")
-        quick.setEnabled(False)
-        quick.setToolTip("Quick offline import arrives later in release 0.2.0.")
+        # The new look's font, as on the Data Explorer (INT-056).
+        typography.apply(page)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = _named(QScrollArea(), "homeScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = _named(QWidget(), "homeBody")
+        column = QVBoxLayout(body)
+        column.setContentsMargins(SPACE.page, SPACE.page - 4, SPACE.page, SPACE.section)
+        column.setSpacing(SPACE.section)
+        column.addLayout(self._build_home_title())
+        self._continue = self._build_continue_card()
+        column.addWidget(self._continue)
+        self._recent_panel = self._build_recent_panel()
+        column.addWidget(self._recent_panel)
+        # Quick offline import runs the width of the page, as in the concept; the
+        # unassigned workspaces follow it.
+        column.addWidget(self._build_quick_import_card())
+        column.addWidget(self._build_unassigned_panel())
+        # Every card is as tall as what it holds; the space left stays at the foot.
+        column.addStretch(1)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
+        return page
+
+    def _build_home_title(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(SPACE.section)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(_label("Workspaces", "homeTitle", "pageTitle"))
+        self._home_subtitle = _label("", "homeSubtitle", "supporting")
+        names.addWidget(self._home_subtitle)
+        row.addLayout(names, 1)
+        actions = _named(QWidget(), "homeActions")
+        line = QHBoxLayout(actions)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(SPACE.component)
         # With no client yet, Home offers one first (INT-055: "I am unable to add a client").
         self._home_add_client = _button("Add client…", "homeAddClient", primary=True, icon="plus")
         self._home_add_client.clicked.connect(self._add_client_from_home)
-        for button in (self._home_add_client, self._open_button, new, quick):
-            actions.addWidget(button)
-        actions.addStretch(1)
-        column.addLayout(actions)
-        column.addWidget(_label(_GUIDED, "guidedStart", "muted"))
-        self._home_column = column
-        self._recent_panel = self._build_recent_panel()
-        column.addWidget(self._recent_panel, 2)
-        column.addWidget(self._build_unassigned_panel(), 1)
-        self._home_stretch = column.count()
-        column.addStretch(0)
-        return page
+        self._open_button = _button("Open workspace…", "openButton", icon="folder-open")
+        self._open_button.clicked.connect(self._open_selected)
+        self._new_button = _button("New workspace", "newButton", primary=True, icon="plus")
+        self._new_button.clicked.connect(self._new_workspace)
+        for button in (self._home_add_client, self._open_button, self._new_button):
+            line.addWidget(button)
+        row.addWidget(actions, 0, Qt.AlignmentFlag.AlignTop)
+        return row
+
+    def _build_continue_card(self) -> QFrame:
+        card = components.card("continueCard", "Continue working")
+        column = QVBoxLayout(card)
+        column.setContentsMargins(SPACE.page, SPACE.section, SPACE.page, SPACE.section + 4)
+        column.setSpacing(SPACE.section)
+        top = QHBoxLayout()
+        top.setSpacing(SPACE.section - 4)
+        mark = _named(QLabel(), "continueIcon", "Workspace")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "folder-open")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        top.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(_label("CONTINUE WORKING", "continueOverline", "overline"))
+        self._continue_name = _label("", "continueName", "section")
+        names.addWidget(self._continue_name)
+        self._continue_meta = _label("", "continueMeta", "supporting")
+        names.addWidget(self._continue_meta)
+        top.addLayout(names, 1)
+        self._resume = _button("Resume", "resumeButton", primary=True, icon="arrow-right")
+        # The arrow follows the words, as in the concept.
+        self._resume.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._resume.clicked.connect(self._resume_clicked)
+        top.addWidget(self._resume, 0, Qt.AlignmentFlag.AlignVCenter)
+        column.addLayout(top)
+        self._tracker = _named(StepTracker(), "stepTracker", "Steps")
+        column.addWidget(self._tracker)
+        self._continue_target: tuple[str, str] | None = None
+        card.setHidden(True)
+        return card
 
     def _build_recent_panel(self) -> QFrame:
         panel = _panel()
         panel.setObjectName("recentPanel")
+        # As tall as its rows, so Quick offline import sits right under it.
+        panel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         column = _card_layout(panel)
         top = QHBoxLayout()
-        self._recent_title = _label("", "recentTitle", "heading")
+        self._recent_title = _label("", "recentTitle", "panel")
         top.addWidget(self._recent_title, 1)
-        clear = _button("Clear recents", "clearRecentsButton")
+        clear = components.button("Clear recents", "clearRecentsButton", flat=True)
         clear.clicked.connect(self._clear_recents)
         top.addWidget(clear)
         column.addLayout(top)
@@ -669,9 +759,11 @@ class MainWindow(QMainWindow):
         self._recent.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._recent.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._recent.setTabKeyNavigation(False)
+        self._recent.setFixedHeight(_RECENT_MIN)
         components.style_table(self._recent)
         header = self._recent.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for column_index in range(1, len(_COLUMNS)):
             header.setSectionResizeMode(column_index, QHeaderView.ResizeMode.ResizeToContents)
         self._recent.itemSelectionChanged.connect(self._recent_selected)
@@ -686,16 +778,47 @@ class MainWindow(QMainWindow):
         column.addWidget(self._recent_hint)
         return panel
 
+    def _build_quick_import_card(self) -> QFrame:
+        card = components.card("quickImportCard", "Quick offline import")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(SPACE.page, SPACE.section, SPACE.page, SPACE.section)
+        row.setSpacing(SPACE.section - 4)
+        mark = _named(QLabel(), "quickImportIcon", "Import")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "upload")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        words.addWidget(_label("Quick offline import", "quickImportTitle", "panel"))
+        note = _label(
+            "Start a new workspace from a CSV, Excel or Parquet file on this computer.",
+            "quickImportNote",
+            "supporting",
+        )
+        note.setWordWrap(True)
+        words.addWidget(note)
+        row.addLayout(words, 1)
+        quick = _button("Choose file…", "quickImportButton", icon="upload")
+        quick.clicked.connect(self._quick_import)
+        if not self._presenter.can_quick_import:
+            quick.setEnabled(False)
+            quick.setToolTip("This window was opened without the import service.")
+        row.addWidget(quick, 0, Qt.AlignmentFlag.AlignVCenter)
+        return card
+
     def _build_unassigned_panel(self) -> QFrame:
         panel = _panel()
         column = _card_layout(panel)
-        column.addWidget(_label("Unassigned workspaces", "unassignedTitle", "heading"))
+        column.addWidget(_label("Unassigned workspaces", "unassignedTitle", "panel"))
         column.addWidget(
-            _label("Offline imports not yet given to a client.", "unassignedNote", "muted")
+            _label("Offline imports not yet given to a client.", "unassignedNote", "supporting")
         )
         self._unassigned = _named(QListWidget(), "unassignedList")
         self._unassigned.setAccessibleName("Unassigned workspaces")
         self._unassigned.currentItemChanged.connect(self._unassigned_selected)
+        self._unassigned.setFixedHeight(_UNASSIGNED_HEIGHT)
         components.attach_empty_state(
             self._unassigned,
             "Nothing unassigned",
@@ -750,8 +873,9 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout(body)
         column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
         column.setSpacing(SPACING["s"])
-        column.addWidget(_label("Workspace details", "detailsTitle", "heading"))
-        self._details_name = _label("No workspace selected", "detailsName")
+        column.addWidget(_label("Workspace details", "detailsTitle", "panel"))
+        self._details_name = _label("No workspace selected", "detailsName", "value")
+        self._details_name.setWordWrap(True)
         column.addWidget(self._details_name)
         form = QFormLayout()
         self._details: dict[str, QLabel] = {}
@@ -760,8 +884,11 @@ class MainWindow(QMainWindow):
             ("Datasets", "Datasets"),
             ("Retention", "Retention"),
             ("Opened", "Last opened"),
+            ("Progress", "Progress"),
+            ("Table", "Newest table"),
         ):
             value = _label("—", f"details{key}")
+            value.setWordWrap(True)
             self._details[key] = value
             form.addRow(text, value)
         column.addLayout(form)
@@ -789,9 +916,12 @@ class MainWindow(QMainWindow):
         bar.setContentsMargins(SPACING["s"], 0, SPACING["s"], 0)
         self._disk = _label("", "statusDisk")
         self._salesforce_status = _label("Salesforce not connected", "statusSalesforce")
+        # INT-057: the open workspace and its client, as the concept's status bar shows.
+        self._status_workspace = _label("No workspace open", "statusWorkspace")
         for widget in (
-            _label("Workers idle", "statusWorkers"),
             self._salesforce_status,
+            self._status_workspace,
+            _label("Workers idle", "statusWorkers"),
             self._disk,
         ):
             bar.addPermanentWidget(widget)
@@ -841,6 +971,7 @@ class MainWindow(QMainWindow):
         p = self._presenter
         self._breadcrumb.setText(f"{p.breadcrumb()} · Not connected")
         self._recent_title.setText(f"Recent in {p.active_label()}")
+        self._home_subtitle.setText(p.active_label())
         self._disk.setText(disk_text(p.disk_state))
         self._disk.setProperty("role", "warning" if "Warning" in self._disk.text() else None)
         self._disk.style().polish(self._disk)
@@ -848,6 +979,7 @@ class MainWindow(QMainWindow):
         self._show_home_parts()
         self._fill_unassigned(p.unassigned())
         self._show_workspace_button()
+        self._show_continue()
         self._show_details()
         if self._data_page is not None:
             self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
@@ -871,27 +1003,69 @@ class MainWindow(QMainWindow):
 
     def _show_home_parts(self) -> None:
         """Home's add-client button and the short recent hint, as the estate stands."""
-        self._home_add_client.setHidden(self._environments.has_clients())
+        has_clients = self._environments.has_clients()
+        self._home_add_client.setHidden(has_clients)
+        # One primary action in the header: Add client while there is none, else New.
+        if bool(self._new_button.property("primary")) != has_clients:
+            self._new_button.setProperty("primary", has_clients)
+            self._new_button.style().polish(self._new_button)
+            if hasattr(self, "skin"):
+                qt_theme.recolor(self._new_button, self.skin)
         empty = self._recent.rowCount() == 0
         self._recent.setHidden(empty)
         self._recent_hint.setHidden(not empty)
-        # The recent card keeps its share of the page only when it lists something.
-        self._home_column.setStretchFactor(self._recent_panel, 0 if empty else 2)
-        self._home_column.setStretch(self._home_stretch, 1 if empty else 0)
 
     def _add_client_from_home(self) -> None:
         self._env_dock.add_client()
 
     def _show_workspace_button(self) -> None:
-        name = self._presenter.open_workspace_name or "none open"
+        p = self._presenter
+        name = p.open_workspace_name or "none open"
         self._workspace_button.setText(f"Workspace: {name}")
+        if p.open_workspace_name is None:
+            self._status_workspace.setText("No workspace open")
+        else:
+            client = self._client_label(p.open_workspace_scope)
+            self._status_workspace.setText(f"{client} · {p.open_workspace_name}")
+
+    def _client_label(self, client_id: str | None) -> str:
+        return next(
+            (c.label for c in self._presenter.clients() if c.client_id == client_id), "Unassigned"
+        )
+
+    def _show_continue(self) -> None:
+        """Home's Continue working card: the open or newest workspace and its steps."""
+        try:
+            card = self._presenter.continue_card()
+        except DataLoaderError:
+            card = None
+        self._continue.setHidden(card is None)
+        if card is None:
+            self._continue_target = None
+            return
+        self._continue_name.setText(card.name)
+        self._continue_meta.setText(card.table_line)
+        self._continue_meta.setToolTip(card.client)
+        self._tracker.show_progress(card.progress)
+        self._resume.setText(card.progress.resume_label)
+        self._continue_target = (card.workspace_id, card.progress.resume_page)
+
+    def _resume_clicked(self) -> None:
+        if self._continue_target is None:
+            return
+        workspace_id, page = self._continue_target
+        if self._presenter.open_workspace_id != workspace_id:
+            self._open(workspace_id)
+        self.go(page)
 
     def _fill_recent(self, rows: list[WorkspaceRow]) -> None:
         self._recent.blockSignals(True)
         try:
             self._recent.setRowCount(len(rows))
             for r, row in enumerate(rows):
-                cells = (row.name, row.opened, str(row.datasets), row.state)
+                opened = "Open now" if row.state == "Open" else (row.opened or "Not yet")
+                word = row.progress.word if row.progress is not None else row.state
+                cells = (row.name, opened, str(row.datasets), word)
                 for c, text in enumerate(cells):
                     item = QTableWidgetItem(text)
                     item.setData(Qt.ItemDataRole.UserRole, row.workspace_id)
@@ -900,6 +1074,38 @@ class MainWindow(QMainWindow):
                     self._recent.selectRow(r)
         finally:
             self._recent.blockSignals(False)
+        self._paint_states()
+        self._fit_recent()
+
+    def _fit_recent(self) -> None:
+        """Size the recent list to its rows, up to eight, so Quick offline import stays in
+        view under a short list instead of below an empty table."""
+        table = self._recent
+        rows = min(table.rowCount(), _RECENT_ROWS)
+        height = table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+        height += sum(table.rowHeight(r) for r in range(rows)) if rows else 0
+        table.setFixedHeight(max(_RECENT_MIN, height + 2))
+
+    def _paint_states(self) -> None:
+        """Color each workspace's State word in the skin, as in the concept: in progress
+        in the accent, validated or completed in the success color, empty in muted."""
+        tokens = self.skin.tokens
+        colors = {
+            "In progress": tokens.accent,
+            "Validated": tokens.success,
+            "Completed": tokens.success,
+            "Empty": tokens.muted,
+        }
+        for r in range(self._recent.rowCount()):
+            item = self._recent.item(r, len(_COLUMNS) - 1)
+            if item is None:
+                continue
+            color = colors.get(item.text())
+            if color is not None:
+                item.setForeground(QColor(color))
+            font = item.font()
+            font.setWeight(QFont.Weight.DemiBold)
+            item.setFont(font)
 
     def _fill_unassigned(self, rows: list[WorkspaceRow]) -> None:
         self._unassigned.blockSignals(True)
@@ -929,6 +1135,8 @@ class MainWindow(QMainWindow):
         self._details["Datasets"].setText(str(details.datasets))
         self._details["Retention"].setText(details.retention)
         self._details["Opened"].setText(details.opened)
+        self._details["Progress"].setText(details.progress or "—")
+        self._details["Table"].setText(details.table or "—")
 
     # Skins
 
@@ -950,6 +1158,8 @@ class MainWindow(QMainWindow):
         )
         self._skin_note.setText(note)
         self._skin_note.setVisible(bool(note))
+        if hasattr(self, "_recent"):
+            self._paint_states()
 
     def _skin_picked(self, combo: QComboBox, index: int) -> None:
         if self._syncing or index < 0:
@@ -1047,6 +1257,31 @@ class MainWindow(QMainWindow):
         if self._guard(lambda: created.append(self._presenter.create_workspace(name))):
             self._open(created[0].workspace_id)
 
+    def _quick_import(self) -> None:
+        """Quick offline import (INT-057): a new workspace from one file, opened on the
+        Data page. It runs on this thread under a wait cursor for now (BACKLOG)."""
+        path = self.ask_file()
+        if path is None:
+            return
+        results: list[QuickImportResult] = []
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            done = self._guard(lambda: results.append(self._presenter.quick_import(path)))
+        finally:
+            QApplication.restoreOverrideCursor()
+        if not done:
+            self.refresh()
+            return
+        result = results[0]
+        self._selected = result.row.workspace_id
+        self._context.setCurrentIndex(0)
+        self.refresh()
+        self.go("data")
+        rows = f"{result.rows:,} row" if result.rows == 1 else f"{result.rows:,} rows"
+        self.statusBar().showMessage(
+            f"Imported {rows} into the new workspace {result.row.name}.", 8000
+        )
+
     def _assign_selected(self) -> None:
         item = self._unassigned.currentItem()
         if item is None:
@@ -1089,6 +1324,12 @@ class MainWindow(QMainWindow):
     def ask_name(self) -> str | None:
         text, ok = QInputDialog.getText(self, "New workspace", "Workspace name")
         return text.strip() if ok and text.strip() else None
+
+    def ask_file(self) -> Path | None:
+        chosen, _filter = QFileDialog.getOpenFileName(
+            self, "Quick offline import", "", _FILE_FILTER
+        )
+        return Path(chosen) if chosen else None
 
     def ask_client(self) -> str | None:
         choices = [c for c in self._presenter.clients() if c.client_id is not None]

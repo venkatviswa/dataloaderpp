@@ -163,7 +163,9 @@ def test_new_workspace_is_created_and_opened(
     table = find(window, QTableWidget, "recentTable")
     assert table.rowCount() == 1
     assert table.item(0, 0).text() == "Q4 cleanup"
-    assert table.item(0, 3).text() == "Open"
+    # INT-057: the last column shows progress now; "Open now" marks the open workspace.
+    assert table.item(0, 1).text() == "Open now"
+    assert table.item(0, 3).text() == "Empty"
     assert find(window, QLabel, "statusDisk").text() == "Warning: disk encryption not detected"
     assert find(window, QLabel, "detailsName").text() == "Q4 cleanup"
 
@@ -176,10 +178,12 @@ def test_cancelled_new_workspace_creates_nothing(
     assert presenter.recents() == []
 
 
-def test_quick_offline_import_waits_for_the_grid(window: MainWindow) -> None:
+def test_quick_offline_import_needs_the_import_service(window: MainWindow) -> None:
+    # INT-057: Quick offline import works when the window has the import service
+    # (tests/gui/test_home.py); this window was built without it, so the button says so.
     button = find(window, QPushButton, "quickImportButton")
     assert button.isEnabled() is False
-    assert "0.2.0" in button.toolTip()
+    assert "0.2.0" not in button.toolTip()
 
 
 def test_open_button_opens_the_selected_recent(

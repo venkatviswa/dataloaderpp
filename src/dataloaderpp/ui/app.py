@@ -218,7 +218,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     with offline_services(environ) as services, load_services(environ) as loads:
         registry = services.registry
         presenter = ShellPresenter(
-            registry, services.workspaces, store, loaded=loaded.preferences, environ=environ
+            registry,
+            services.workspaces,
+            store,
+            loaded=loaded.preferences,
+            environ=environ,
+            # Home's step tracker and Quick offline import (INT-057).
+            tables=services.mappings,
+            imports=services.imports,
         )
         clients = presenter.clients()
         presenter.select_client(clients[0].client_id)

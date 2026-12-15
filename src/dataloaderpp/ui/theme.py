@@ -37,6 +37,7 @@ from dataloaderpp.ui.grid.bars import BarListDelegate, MetricBar
 from dataloaderpp.ui.grid.colors import GridColors
 from dataloaderpp.ui.grid.delegates import GridDelegate
 from dataloaderpp.ui.grid.header import GridHeader
+from dataloaderpp.ui.home_widgets import StepTracker, TrackerColors
 from dataloaderpp.ui.skins import Skin, stylesheet
 
 #: The Qt style every widget draws with under the stylesheet.
@@ -215,6 +216,7 @@ def recolor(root: QWidget, skin: Skin) -> None:
     grid's header, cells and bars in the skin's colors."""
     t = skin.tokens
     grid_colors = GridColors.for_skin(skin)
+    tracker_colors = TrackerColors.for_skin(skin)
     for item in [root, *root.findChildren(QWidget)]:
         _recolor_icon(item, skin)
         if isinstance(item, QComboBox):
@@ -229,3 +231,6 @@ def recolor(root: QWidget, skin: Skin) -> None:
                 delegate.set_colors(grid_colors)
         if isinstance(item, (GridHeader, MetricBar)):
             item.set_colors(grid_colors)
+        # INT-057: Home's step tracker.
+        if isinstance(item, StepTracker):
+            item.set_colors(tracker_colors)

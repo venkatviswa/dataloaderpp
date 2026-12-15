@@ -1,0 +1,245 @@
+"""What Home shows about a workspace, worked out without Qt (INT-057, GUI-01).
+
+A workspace's place in the six steps of the guided start is read from what it already
+stores: its artifacts' step versions and its saved mappings. Nothing new is recorded for
+it. A step with its own evidence is done; a step with none, before one that has evidence,
+was skipped (never called done); the step after the last one with evidence is next.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Final, Protocol
+
+from dataloaderpp.application.jobs.service import RESULT_STEP
+from dataloaderpp.application.profiling import STEP_VERSION as PROFILE_STEP
+from dataloaderpp.application.transforms import RECIPE_PREFIX, STEP_PREFIX, is_table
+from dataloaderpp.application.transforms.service import IMPORT_STEPS, RETRY_PREFIX
+from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.validation_runs import CLEAN_STEP, ISSUES_STEP, VALIDATED_PREFIX
+
+#: The kinds of file Quick offline import takes, the same as `dlpp import`.
+QUICK_IMPORT_SUFFIXES: Final = (".csv", ".xlsx", ".parquet")
+
+
+class QuickImportFileError(DataLoaderError):
+    code = "quick_import_file"
+
+    def __init__(self) -> None:
+        super().__init__("Quick offline import takes CSV, XLSX and Parquet files.")
+
+
+class QuickImportReadError(DataLoaderError):
+    """The file could not be read: it names no path or value, only what to check."""
+
+    code = "quick_import_read"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Quick offline import could not read that file. Check that it is a CSV, XLSX "
+            "or Parquet file that no other program has open."
+        )
+
+
+class Step(StrEnum):
+    IMPORT = "Import"
+    PROFILE = "Profile"
+    PREPARE = "Prepare"
+    MAP = "Map"
+    VALIDATE = "Validate"
+    LOAD = "Export or load"
+
+
+STEPS: Final = tuple(Step)
+
+
+class StepState(StrEnum):
+    DONE = "done"
+    SKIPPED = "skipped"
+    CURRENT = "is next"
+    TODO = "to do"
+
+
+#: The page that carries on each step.
+_PAGES: Final = {
+    Step.IMPORT: "data",
+    Step.PROFILE: "profile",
+    Step.PREPARE: "prepare",
+    Step.MAP: "map",
+    Step.VALIDATE: "validate",
+    Step.LOAD: "jobs",
+}
+
+
+def _reached(step: str) -> Step | None:
+    """The step a stored artifact is evidence of, if any."""
+    if step in IMPORT_STEPS:
+        return Step.IMPORT
+    if step == PROFILE_STEP:
+        return Step.PROFILE
+    if step.startswith((STEP_PREFIX, RECIPE_PREFIX)):
+        return Step.PREPARE
+    if step.startswith(VALIDATED_PREFIX):
+        return Step.VALIDATE
+    if step == RESULT_STEP:
+        return Step.LOAD
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """A workspace's place in the six steps."""
+
+    states: tuple[StepState, ...]
+
+    @property
+    def current(self) -> Step | None:
+        return next(
+            (s for s, state in zip(STEPS, self.states, strict=True) if state is StepState.CURRENT),
+            None,
+        )
+
+    @property
+    def done(self) -> int:
+        return sum(state is StepState.DONE for state in self.states)
+
+    @property
+    def word(self) -> str:
+        """The recent list's State column: a word, never a color (GUI-05)."""
+        if self.states[-1] is StepState.DONE:
+            return "Completed"
+        if self.states[STEPS.index(Step.VALIDATE)] is StepState.DONE:
+            return "Validated"
+        if self.done:
+            return "In progress"
+        return "Empty"
+
+    @property
+    def summary(self) -> str:
+        return f"{self.done} of {len(STEPS)} steps done"
+
+    @property
+    def resume_page(self) -> str:
+        return _PAGES[self.current or Step.LOAD]
+
+    @property
+    def resume_label(self) -> str:
+        current = self.current
+        if current is None:
+            return "Review jobs"
+        if current is Step.IMPORT:
+            return "Open Data"
+        return f"Resume {current.value}"
+
+    @property
+    def description(self) -> str:
+        """Every step's state in words, for the tooltip and screen readers."""
+        return "; ".join(
+            f"{step.value} {state.value}" for step, state in zip(STEPS, self.states, strict=True)
+        )
+
+
+def progress(step_versions: Iterable[str | None], *, mappings: int) -> Progress:
+    """The workspace's progress from its artifacts' step versions and its saved mappings."""
+    reached = {found for step in step_versions if step and (found := _reached(step))}
+    if mappings > 0:
+        reached.add(Step.MAP)
+    last = max((STEPS.index(step) for step in reached), default=-1)
+    states: list[StepState] = []
+    for index, step in enumerate(STEPS):
+        if step in reached:
+            states.append(StepState.DONE)
+        elif index < last:
+            states.append(StepState.SKIPPED)
+        elif index == last + 1:
+            states.append(StepState.CURRENT)
+        else:
+            states.append(StepState.TODO)
+    return Progress(states=tuple(states))
+
+
+def progress_text(found: Progress) -> str:
+    """The details pane's line: how many steps are done and which is next."""
+    current = found.current
+    following = f" · next: {current.value}" if current is not None else " · all steps done"
+    return f"{found.summary}{following}"
+
+
+def when_text(moment: datetime, now: datetime) -> str:
+    """A time as people say it, read in the clock ``now`` carries."""
+    local = moment.astimezone(now.tzinfo)
+    clock = local.strftime("%I:%M %p").lstrip("0")
+    day = local.date()
+    today = now.date()
+    if day == today:
+        return f"Today, {clock}"
+    if day == today - timedelta(days=1):
+        return f"Yesterday, {clock}"
+    month = local.strftime("%b")
+    if day.year == today.year:
+        return f"{month} {day.day}, {clock}"
+    return f"{month} {day.day}, {day.year}"
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number:,} {word}" if number == 1 else f"{number:,} {word}s"
+
+
+def size_text(label: str, rows: int | None, columns: int | None) -> str:
+    """The table line: its kind, then its rows and columns when known."""
+    parts = [label]
+    if rows is not None:
+        parts.append(_count(rows, "row"))
+    if columns is not None:
+        parts.append(_count(columns, "column"))
+    return " · ".join(parts)
+
+
+def table_label(step: str | None) -> str | None:
+    """What made a table, in words (the workspace keeps no file name); None for an
+    artifact that is not a table."""
+    if not is_table(step):
+        return None
+    value = step or ""
+    if value in IMPORT_STEPS:
+        return "Imported table"
+    if value.startswith(RECIPE_PREFIX):
+        return "Recipe output"
+    if value.startswith(RETRY_PREFIX):
+        return "Retry table"
+    if value == CLEAN_STEP:
+        return "Validated clean rows"
+    if value == ISSUES_STEP:
+        return "Validated issue rows"
+    return "Transformed table"
+
+
+class StoredLike(Protocol):
+    @property
+    def id(self) -> str: ...
+    @property
+    def step_version(self) -> str | None: ...
+    @property
+    def created_at(self) -> datetime: ...
+    @property
+    def row_count(self) -> int: ...
+
+
+def newest_table[A: StoredLike](artifacts: Sequence[A]) -> A | None:
+    """The workspace's newest table, or None when it has none."""
+    tables = [a for a in artifacts if is_table(a.step_version)]
+    return max(tables, key=lambda a: (a.created_at, a.id), default=None)
+
+
+@dataclass(frozen=True, slots=True)
+class ContinueCard:
+    """Home's Continue working card: the workspace to carry on and where it stands."""
+
+    workspace_id: str
+    name: str
+    client: str
+    table_line: str
+    progress: Progress

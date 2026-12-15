@@ -275,6 +275,28 @@ def blend(color: str, alpha: int, over: str) -> str:
     return "#" + "".join(f"{v:02x}" for v in mixed)
 
 
+#: How strongly the accent tints a highlighted card, such as Home's Continue working (INT-057).
+CARD_TINT_ALPHA: Final = 20
+
+
+def card_tint(skin: Skin) -> str:
+    """The background of a highlighted card: a light wash of the accent over the panel."""
+    t = skin.tokens
+    return blend(t.accent, CARD_TINT_ALPHA, blend(t.panel, t.panel_alpha, t.window))
+
+
+def card_muted(skin: Skin) -> str:
+    """Secondary text on a highlighted card: the skin's muted color, moved toward the
+    text color only as far as it takes to keep 4.5:1 on the tint."""
+    t = skin.tokens
+    tint = card_tint(skin)
+    for alpha in range(0, 256, 8):
+        color = blend(t.text, alpha, t.muted)
+        if contrast_ratio(color, tint) >= 4.5:
+            return color
+    return t.text
+
+
 def backgrounds(skin: Skin) -> tuple[str, ...]:
     """Every background text can sit on: both ends of the window, and the panel over each."""
     t = skin.tokens
@@ -295,6 +317,10 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
         pairs.append(("text", t.text, background))
         pairs.append(("muted", t.muted, background))
         pairs.append(("link", t.accent, background))
+    tint = card_tint(skin)
+    pairs.append(("text on a highlighted card", t.text, tint))
+    pairs.append(("muted on a highlighted card", card_muted(skin), tint))
+    pairs.append(("link on a highlighted card", t.accent, tint))
     pairs.append(("accent text on accent", t.accent_text, t.accent))
     pairs.append(("accent text on accent hover", t.accent_text, t.accent_hover))
     pairs.append(("warning", t.warning, t.warning_bg))
@@ -347,6 +373,7 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = N
     s = SPACING
     control = f"{width} solid {t.control_border}"
     tick = f" image: url({check_image});" if check_image else ""
+    tint, tint_muted = card_tint(skin), card_muted(skin)
     return f"""
 QMainWindow, QDialog {{ background: {window}; }}
 QWidget {{ color: {t.text}; }}
@@ -370,6 +397,13 @@ QLabel[role="small"] {{ color: {t.muted}; font-size: {size["small"]}pt; }}
 QLabel[role="heading"] {{ font-weight: 600; font-size: {size["heading"]}pt; }}
 QLabel[role="title"] {{ font-weight: 600; font-size: {size["title"]}pt; }}
 QLabel[role="pageTitle"] {{ font-weight: 600; font-size: {role[TextRole.PAGE_TITLE]}pt; }}
+QLabel[role="productMark"] {{
+    font-weight: 700; font-size: {role[TextRole.PANEL]}pt; padding: 0 {s["xs"]}px;
+}}
+QFrame#continueCard[panel="true"] {{ background: {tint}; border-color: {tint}; }}
+QFrame#continueCard QLabel[role="supporting"], QFrame#continueCard QLabel[role="overline"] {{
+    color: {tint_muted};
+}}
 QLabel[role="section"] {{ font-weight: 600; font-size: {role[TextRole.SECTION]}pt; }}
 QLabel[role="panel"] {{ font-weight: 600; font-size: {role[TextRole.PANEL]}pt; }}
 QLabel[role="supporting"] {{ color: {t.muted}; font-size: {role[TextRole.SUPPORTING]}pt; }}
@@ -430,6 +464,13 @@ QToolButton[rail="true"]:checked {{
     color: {t.accent}; background: {t.selected}; border: 1px solid {t.accent};
 }}
 QToolButton[rail="true"]:checked:hover {{ background: {t.selected}; }}
+QToolButton[headerAction="true"] {{
+    background: transparent; border-color: transparent; padding: 5px {s["s"]}px;
+}}
+QToolButton[headerAction="true"]:hover {{ background: {t.hover}; border-color: transparent; }}
+QToolButton[headerAction="true"]:checked {{
+    color: {t.accent}; background: {t.selected}; border-color: transparent;
+}}
 QFrame#railDivider {{ color: {t.border}; background: {t.border}; max-height: 1px; border: none; }}
 QComboBox {{
     color: {t.text}; background: {panel}; border: {control};
