@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 67 of 77
-- **Done on Linux, Windows and macOS run owed:** INT-068, INT-069, INT-076
-- **Closed on local checks, CI run owed:** INT-068, INT-069, INT-076
+- **MVP intents done:** 68 of 77
+- **Done on Linux, Windows and macOS run owed:** INT-076, INT-077
+- **Closed on local checks, CI run owed:** INT-076, INT-077
 
 ## 0.1.0 Foundation (8 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (17 of 26 done)
+## 0.4.0 MVP loader (18 of 26 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -98,7 +98,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 17 | INT-068 Pin the mapping version through Quick Load and plan create | Done | 2026-12-15 | 31ac0a7 |  |
 | 18 | INT-069 Unknown validation results and the full warning count at approval | Done | 2026-12-15 | 0b1b7ff |  |
 | 19 | INT-076 Prepare preview before any step, with removed spaces shown | Done | 2026-12-15 | 812abac |  |
-| 20 | INT-077 Settings page: preferences and install details, laid out across the page | Not started |  |  |  |
+| 20 | INT-077 Settings page: preferences and install details, laid out across the page | Done | 2026-12-15 | 5430774 |  |
 | 21 | INT-070 Final checks just before sending | Dropped |  |  |  |
 | 22 | INT-071 Bulk errors and retry on the Jobs page | Not started |  |  |  |
 | 23 | INT-072 Quick Load follows workspace changes made while it is busy | Not started |  |  |  |
