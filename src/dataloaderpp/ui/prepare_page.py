@@ -1,8 +1,10 @@
-"""The Prepare page (INT-018), laid out as the approved mockup 03.
+"""The Prepare page (INT-018), laid out as the Dec 15 concept since INT-059.
 
-Left, the applied steps (on/off box, summary, warning) with Undo, Redo, Move up, Move down,
-+ Add step, Replay all, Save recipe and Export recipe. Centre, the selected step's preview
-on the sample, then the duplicate groups that need a survivor. Right, the step editor.
+A title row with the table and recipe pickers and the page's actions (Undo, Redo, Import,
+Export and Save recipe). Left, the applied steps as cards (number, summary, waiting line and
+an on/off status mark) with Move up, Move down, + Add step and Replay all. Centre, the
+selected step's preview on the sample, changed cells tinted, then the duplicate groups that
+need a survivor in a warning card. Right, the step editor with labels above its fields.
 Widgets show only what the ``PreparePresenter`` holds and pass clicks to it (GUI-01);
 changed and untouched cells carry ▲ and ⚠ in words, not color alone (GUI-05).
 """
@@ -14,6 +16,7 @@ from pathlib import Path
 from typing import Any, Final, override
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -22,6 +25,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -41,6 +45,8 @@ from PySide6.QtWidgets import (
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.recipes import MAX_RECIPE_BYTES
 from dataloaderpp.ui import components
+from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.design.tokens import SPACE
 from dataloaderpp.ui.prepare_view import (
     ADD_GROUPS,
     STATUS_NOTE,
@@ -48,7 +54,21 @@ from dataloaderpp.ui.prepare_view import (
     FieldSpec,
     PreparePresenter,
 )
-from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.prepare_widgets import (
+    NUMBER_ROLE,
+    SUMMARY_ROLE,
+    WARNING_ROLE,
+    StepCardDelegate,
+    TintDelegate,
+)
+from dataloaderpp.ui.skins import (
+    SKINS,
+    SPACING,
+    Skin,
+    SkinId,
+    changed_cell_color,
+    warning_card_color,
+)
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
 
@@ -71,6 +91,13 @@ def _panel(name: str, accessible: str) -> QFrame:
     return components.card(name, accessible)
 
 
+def _pane(name: str, accessible: str, side: str) -> QFrame:
+    """A plain column beside the preview, set off by one line (INT-059)."""
+    frame = _named(QFrame(), name, accessible)
+    frame.setProperty("pane", side)
+    return frame
+
+
 def _card_layout(panel: QFrame) -> QVBoxLayout:
     column = QVBoxLayout(panel)
     column.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
@@ -78,12 +105,14 @@ def _card_layout(panel: QFrame) -> QVBoxLayout:
     return column
 
 
-#: Prepare's side panels open at their drawn widths (mockup 03); with less room they shrink
-#: to what their buttons need, never further, so the page fits 1,440 px beside the
-#: Environment Manager and the context pane (INT-054).
-STEPS_WIDTH: Final = 290
-EDITOR_WIDTH: Final = 280
+#: Prepare's side panes open at their drawn widths (the Dec 15 concept); with less room
+#: they shrink to what their buttons need, never further, so the page fits 1,440 px beside
+#: the context pane (INT-054, INT-059).
+STEPS_WIDTH: Final = 300
+EDITOR_WIDTH: Final = 320
 CENTRE_MIN_WIDTH: Final = 240
+#: The trash column of a value map or condition table, in pixels.
+_TRASH_WIDTH: Final = 40
 
 
 def _split(text: str) -> list[str]:
@@ -97,11 +126,19 @@ class StepDiffModel(QAbstractTableModel):
         super().__init__()
         self._headers: tuple[str, ...] = ()
         self._rows: list[tuple[str, ...]] = []
+        self._tints: dict[tuple[int, int], str] = {}
 
-    def set_rows(self, headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> None:
+    def set_rows(
+        self,
+        headers: tuple[str, ...],
+        rows: list[tuple[str, ...]],
+        tints: dict[tuple[int, int], str] | None = None,
+    ) -> None:
+        """Show ``rows``; ``tints`` maps (row, column) to a cell's background (INT-059)."""
         self.beginResetModel()
         self._headers = headers if rows or headers else ()
         self._rows = list(rows)
+        self._tints = dict(tints or {})
         self.endResetModel()
 
     @override
@@ -114,6 +151,9 @@ class StepDiffModel(QAbstractTableModel):
 
     @override
     def data(self, index: AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if index.isValid() and role == Qt.ItemDataRole.BackgroundRole:
+            tint = self._tints.get((index.row(), index.column()))
+            return None if tint is None else QColor(tint)
         if not index.isValid() or role not in (
             Qt.ItemDataRole.DisplayRole,
             Qt.ItemDataRole.ToolTipRole,
@@ -170,9 +210,11 @@ class PreparePage(QWidget):
         self._group_combos: dict[int, QComboBox] = {}
         self.choose_export_path: Callable[[str], Path | None] = _choose_export_path
         self.choose_import_path: Callable[[], Path | None] = _choose_import_path
+        self._skin = SKINS[SkinId.STANDARD]
         column = QVBoxLayout(self)
         column.setContentsMargins(SPACING["l"], SPACING["m"], SPACING["l"], SPACING["s"])
         column.setSpacing(SPACING["s"])
+        column.addWidget(self._build_title())
         self._empty = _label("", "emptyNote", "muted")
         self._empty.setWordWrap(True)
         column.addWidget(self._empty)
@@ -199,44 +241,95 @@ class PreparePage(QWidget):
 
     # Building
 
-    def _build_steps(self) -> QFrame:
-        panel = _panel("stepsPanel", "Applied steps")
-        column = _card_layout(panel)
+    def _build_title(self) -> QWidget:
+        """The page's title row (INT-059): the mark and title, the table and recipe pickers
+        under the title, and the page's actions with Save recipe as the one primary."""
+        row_widget = _named(QWidget(), "prepareTitleRow")
+        row = QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, SPACING["s"])
+        row.setSpacing(SPACE.section - 4)
+        # A picture, not a control: the theme paints the icon in the skin's accent.
+        mark = _named(QLabel(), "prepareMark", "Prepare")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "wand-sparkles")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addWidget(_label("Prepare", "prepareTitle", "pageTitle"))
+        line = QHBoxLayout()
+        line.setSpacing(SPACE.component)
         self._tables = _named(QComboBox(), "tableCombo", "Table")
+        self._tables.setProperty("compact", True)
         self._tables.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self._tables.setMinimumContentsLength(16)
+        self._tables.setToolTip("The table this recipe runs on")
         self._tables.currentIndexChanged.connect(self._table_chosen)
-        column.addWidget(self._tables)
+        line.addWidget(self._tables)
+        line.addWidget(_label("·", "pickerDot", "muted"))
         self._recipes = _named(QComboBox(), "recipeCombo", "Recipe")
+        self._recipes.setProperty("compact", True)
+        self._recipes.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._recipes.setMinimumContentsLength(12)
+        self._recipes.setToolTip("Open a saved recipe or start a new one")
         self._recipes.currentIndexChanged.connect(self._recipe_chosen)
-        chooser = QHBoxLayout()
-        chooser.addWidget(self._recipes, 1)
-        self._import = _button("Import…", "importButton", "download")
-        self._import.setAccessibleName("Import recipe")
-        self._import.setToolTip("Import a recipe file someone shared with you")
-        self._import.clicked.connect(self._import_clicked)
-        chooser.addWidget(self._import)
-        column.addLayout(chooser)
-        self._name = _named(QLineEdit(), "recipeNameEdit", "Recipe name")
-        self._name.setPlaceholderText("Recipe name")
-        self._name.textChanged.connect(self._name_changed)
-        column.addWidget(self._name)
-        self._title = _label("", "stepsTitle", "heading")
-        self._title.setWordWrap(True)
-        column.addWidget(self._title)
-        head = QHBoxLayout()
+        line.addWidget(self._recipes)
+        line.addStretch(1)
+        names.addLayout(line)
+        row.addLayout(names, 1)
+        actions = QHBoxLayout()
+        actions.setSpacing(SPACE.component)
         self._undo = _button("Undo", "undoButton", "undo-2")
         self._undo.clicked.connect(lambda: self._act(self._presenter.undo, editor=True))
         self._redo = _button("Redo", "redoButton", "redo-2")
         self._redo.clicked.connect(lambda: self._act(self._presenter.redo, editor=True))
-        head.addWidget(self._undo)
-        head.addWidget(self._redo)
-        head.addStretch(1)
+        self._import = _button("Import…", "importButton", "download")
+        self._import.setAccessibleName("Import recipe")
+        self._import.setToolTip("Import a recipe file someone shared with you")
+        self._import.clicked.connect(self._import_clicked)
+        self._export = _button("Export…", "exportButton", "upload")
+        self._export.setAccessibleName("Export recipe")
+        self._export.setToolTip("Save this recipe as a file to share")
+        self._export.clicked.connect(self._export_clicked)
+        self._save = _button("Save recipe", "saveButton", "save")
+        self._save.setProperty("primary", True)
+        self._save.clicked.connect(lambda: self._act(self._presenter.save, show=True))
+        for button in (self._undo, self._redo, self._import, self._export, self._save):
+            actions.addWidget(button)
+        row.addLayout(actions)
+        return row_widget
+
+    def _build_steps(self) -> QFrame:
+        panel = _pane("stepsPanel", "Applied steps", "left")
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(0, SPACING["s"], SPACING["l"], 0)
+        column.setSpacing(SPACING["s"])
+        head = QHBoxLayout()
+        self._title = _label("", "stepsTitle", "panel")
+        self._title.setWordWrap(True)
+        head.addWidget(self._title, 1)
+        self._up = components.icon_button("arrow-up", "moveUpButton", "Move up")
+        self._up.clicked.connect(lambda: self._move(-1))
+        self._down = components.icon_button("arrow-down", "moveDownButton", "Move down")
+        self._down.clicked.connect(lambda: self._move(1))
+        head.addWidget(self._up, 0, Qt.AlignmentFlag.AlignTop)
+        head.addWidget(self._down, 0, Qt.AlignmentFlag.AlignTop)
         column.addLayout(head)
+        self._name = _named(QLineEdit(), "recipeNameEdit", "Recipe name")
+        self._name.setPlaceholderText("Recipe name")
+        self._name.textChanged.connect(self._name_changed)
+        column.addWidget(self._name)
         self._steps = _named(QListWidget(), "stepsList", "Applied steps")
+        self._steps.setProperty("bars", True)
         self._steps.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._steps.setUniformItemSizes(False)
+        self._cards = StepCardDelegate(self._steps)
+        self._steps.setItemDelegate(self._cards)
         self._steps.currentRowChanged.connect(self._step_chosen)
         self._steps.itemChanged.connect(self._step_toggled)
         self._steps.setMouseTracking(True)
@@ -244,14 +337,6 @@ class PreparePage(QWidget):
         self._no_steps = _label("", "emptyStepsNote", "muted")
         self._no_steps.setWordWrap(True)
         column.addWidget(self._no_steps)
-        moves = QHBoxLayout()
-        self._up = _button("Move up", "moveUpButton")
-        self._up.clicked.connect(lambda: self._move(-1))
-        self._down = _button("Move down", "moveDownButton")
-        self._down.clicked.connect(lambda: self._move(1))
-        moves.addWidget(self._up)
-        moves.addWidget(self._down)
-        column.addLayout(moves)
         actions = QHBoxLayout()
         add = _named(QToolButton(), "addStepButton", "Add step")
         add.setText("+ Add step ▾")
@@ -269,26 +354,18 @@ class PreparePage(QWidget):
         self._replay = _button("Replay all", "replayButton", "play")
         self._replay.clicked.connect(lambda: self._act(self._presenter.replay, show=True))
         actions.addWidget(self._replay)
+        actions.addStretch(1)
         column.addLayout(actions)
-        footer = QHBoxLayout()
-        self._save = _button("Save recipe", "saveButton")
-        self._save.setProperty("primary", True)
-        self._save.clicked.connect(lambda: self._act(self._presenter.save, show=True))
-        self._export = _button("Export recipe…", "exportButton")
-        self._export.clicked.connect(self._export_clicked)
-        footer.addWidget(self._save)
-        footer.addWidget(self._export)
-        column.addLayout(footer)
         return panel
 
     def _build_centre(self) -> QWidget:
         centre = _named(QWidget(), "prepareCentre")
         centre.setMinimumWidth(CENTRE_MIN_WIDTH)
         column = QVBoxLayout(centre)
-        column.setContentsMargins(SPACING["xs"], 0, SPACING["xs"], 0)
+        column.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], 0)
         column.setSpacing(SPACING["s"])
         head = QHBoxLayout()
-        self._preview_title = _label("", "previewTitle", "heading")
+        self._preview_title = _label("", "previewTitle", "panel")
         head.addWidget(self._preview_title, 1)
         self._changed_only = _named(QCheckBox("Changed only"), "changedOnlyCheck", "Changed only")
         self._changed_only.toggled.connect(self._changed_only_toggled)
@@ -319,14 +396,24 @@ class PreparePage(QWidget):
         self._preview.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._preview.horizontalHeader().setStretchLastSection(True)
         components.style_table(self._preview)
+        self._preview.setItemDelegate(TintDelegate(self._preview))
         self._preview_empty = components.attach_empty_state(
             self._preview, "No preview yet", "Add a step or pick one to see what it changes."
         )
         column.addWidget(self._preview, 3)
         self._groups_panel = _panel("groupsPanel", "Duplicate groups")
         groups = _card_layout(self._groups_panel)
-        self._groups_title = _label("", "groupsTitle", "heading")
-        groups.addWidget(self._groups_title)
+        head = QHBoxLayout()
+        head.setSpacing(SPACING["s"])
+        icon = _named(QLabel(), "groupsIcon")
+        icon.setProperty(components.ICON_PROPERTY, "triangle-alert")
+        icon.setProperty("inlineIcon", True)
+        icon.setFixedSize(20, 20)
+        head.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+        self._groups_title = _label("", "groupsTitle", "panel")
+        self._groups_title.setWordWrap(True)
+        head.addWidget(self._groups_title, 1)
+        groups.addLayout(head)
         self._groups_form = QFormLayout()
         groups.addLayout(self._groups_form)
         self._groups_note = _label("", "groupsNote", "muted")
@@ -336,9 +423,11 @@ class PreparePage(QWidget):
         return centre
 
     def _build_editor(self) -> QFrame:
-        panel = _panel("editorPanel", "Step editor")
-        column = _card_layout(panel)
-        self._editor_title = _label("", "editorTitle", "heading")
+        panel = _pane("editorPanel", "Step editor", "right")
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACING["l"], SPACING["s"], 0, 0)
+        column.setSpacing(SPACING["s"])
+        self._editor_title = _label("", "editorTitle", "panel")
         self._editor_title.setWordWrap(True)
         column.addWidget(self._editor_title)
         scroll = _named(QScrollArea(), "editorScroll")
@@ -346,6 +435,8 @@ class PreparePage(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._form_host = _named(QWidget(), "editorForm")
         self._form = QFormLayout(self._form_host)
+        self._form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        self._form.setContentsMargins(0, 0, SPACING["xs"], 0)
         scroll.setWidget(self._form_host)
         column.addWidget(scroll, 1)
         self._editor_error = _label("", "editorError", "warning")
@@ -357,10 +448,12 @@ class PreparePage(QWidget):
         self._apply.clicked.connect(self._apply_clicked)
         self._cancel = _button("Cancel", "cancelButton")
         self._cancel.clicked.connect(lambda: self._act(self._presenter.cancel, editor=True))
-        self._delete = _button("Delete step", "deleteButton")
+        self._delete = components.button("Delete step", "deleteButton", flat=True, icon="trash-2")
         self._delete.clicked.connect(lambda: self._act(self._presenter.delete_step, editor=True))
-        for button in (self._apply, self._cancel, self._delete):
+        for button in (self._apply, self._cancel):
             buttons.addWidget(button)
+        buttons.addStretch(1)
+        buttons.addWidget(self._delete)
         column.addLayout(buttons)
         return panel
 
@@ -402,10 +495,18 @@ class PreparePage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         mapping = spec.kind is FieldKind.MAP
         headers = ["From", "To"] if mapping else ["Column", "Test", "Value"]
-        table = _named(QTableWidget(0, len(headers)), f"field_{spec.name}", spec.label)
-        table.setHorizontalHeaderLabels(headers)
+        table = _named(QTableWidget(0, len(headers) + 1), f"field_{spec.name}", spec.label)
+        table.setProperty("dataColumns", len(headers))
+        table.setHorizontalHeaderLabels([*headers, ""])
         table.setTabKeyNavigation(False)
-        table.horizontalHeader().setStretchLastSection(True)
+        table.setShowGrid(False)
+        table.verticalHeader().setVisible(False)
+        header = table.horizontalHeader()
+        for index in range(len(headers)):
+            header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(len(headers), QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(len(headers), _TRASH_WIDTH)
+        table.verticalHeader().setDefaultSectionSize(components.ROW_HEIGHT)
         table.setMinimumHeight(120)
         for row in spec.value or []:
             self._add_table_row(table, [str(cell) for cell in row])
@@ -414,9 +515,13 @@ class PreparePage(QWidget):
         add = _button(text, "addMappingButton" if mapping else "addConditionButton")
         add.setAccessibleName(text.removeprefix("+ ").capitalize())
         blank = ["", ""] if mapping else ["", "equals", ""]
-        add.clicked.connect(lambda: self._add_table_row(table, blank))
+        add.clicked.connect(lambda: self._add_blank_row(table, blank))
         column.addWidget(add)
         return host
+
+    def _add_blank_row(self, table: QTableWidget, blank: list[str]) -> None:
+        self._add_table_row(table, blank)
+        qt_theme.recolor(table, self._skin)
 
     @staticmethod
     def _add_table_row(table: QTableWidget, cells: list[str]) -> None:
@@ -424,6 +529,19 @@ class PreparePage(QWidget):
         table.insertRow(row)
         for index, text in enumerate(cells):
             table.setItem(row, index, QTableWidgetItem(text))
+        trash = components.icon_button("trash-2", "removeRowButton", "Remove this row")
+        trash.setProperty("flat", True)
+        trash.setFixedSize(_TRASH_WIDTH - 8, components.ROW_HEIGHT - 8)
+        trash.clicked.connect(lambda: PreparePage._remove_table_row(table, trash))
+        table.setCellWidget(row, len(cells), trash)
+
+    @staticmethod
+    def _remove_table_row(table: QTableWidget, trash: QWidget) -> None:
+        trash_column = table.columnCount() - 1
+        for row in range(table.rowCount()):
+            if table.cellWidget(row, trash_column) is trash:
+                table.removeRow(row)
+                return
 
     def _read(self, spec: FieldSpec) -> Any:
         widget = self._field_widgets[spec.name]
@@ -434,10 +552,11 @@ class PreparePage(QWidget):
                 return widget.currentData()
             return widget.currentText().strip()
         if isinstance(widget, QTableWidget):
+            columns = int(widget.property("dataColumns") or widget.columnCount())
             return [
                 tuple(
                     "" if (item := widget.item(r, c)) is None else item.text()
-                    for c in range(widget.columnCount())
+                    for c in range(columns)
                 )
                 for r in range(widget.rowCount())
             ]
@@ -471,8 +590,18 @@ class PreparePage(QWidget):
         for button in (self._apply, self._cancel):
             button.setEnabled(p.editing())
         self._delete.setEnabled(p.editing() and p.selected is not None and p.form() != [])
+        # The fields are new widgets: paint their icons (the rows' trash buttons) in the skin.
+        qt_theme.recolor(self._form_host, self._skin)
 
     # Showing
+
+    def set_skin(self, skin: Skin) -> None:
+        """Take the window's skin for what the page paints itself (INT-059): the step cards
+        and the tinted preview cells."""
+        self._skin = skin
+        self._cards.set_skin(skin)
+        self._steps.viewport().update()
+        self._show_preview()
 
     def show_workspace(self, workspace_id: str | None, active_client: str | None) -> None:
         """Show ``workspace_id``'s tables; nothing changes when it is already shown."""
@@ -526,6 +655,12 @@ class PreparePage(QWidget):
             item = self._steps.item(index)
             text = row.text if not row.warning else f"{row.text}\n{row.warning}"
             item.setText(text)
+            item.setData(SUMMARY_ROLE, row.summary)
+            item.setData(NUMBER_ROLE, row.number)
+            item.setData(WARNING_ROLE, row.warning)
+            state = "On" if row.enabled else "Off"
+            hint = f"{state}. Click the mark at the right, or press Space, to switch the step."
+            item.setToolTip(f"{row.warning}\n{hint}" if row.warning else hint)
             item.setCheckState(Qt.CheckState.Checked if row.enabled else Qt.CheckState.Unchecked)
         selected = self._presenter.selected
         self._steps.setCurrentRow(-1 if selected is None else selected)
@@ -542,7 +677,13 @@ class PreparePage(QWidget):
         self._sample.setText(p.sample_note())
         self._preview_error.setText(p.preview_error())
         self._preview_error.setVisible(bool(p.preview_error()))
-        self._model.set_rows(p.preview_columns(), [row.cells for row in p.preview_rows()])
+        rows = p.preview_rows()
+        changed, flagged = changed_cell_color(self._skin), warning_card_color(self._skin)
+        tints: dict[tuple[int, int], str] = {}
+        for number, row in enumerate(rows):
+            tints.update({(number, cell): changed for cell in row.changed_cells})
+            tints.update({(number, cell): flagged for cell in row.flagged_cells})
+        self._model.set_rows(p.preview_columns(), [row.cells for row in rows], tints)
 
     def _show_groups(self) -> None:
         p = self._presenter

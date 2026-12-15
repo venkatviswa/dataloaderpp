@@ -182,6 +182,8 @@ class StepRow:
     text: str
     enabled: bool
     warning: str
+    #: The step's summary without its number or "(off)", for the step card (INT-059).
+    summary: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +191,10 @@ class PreviewRow:
     cells: tuple[str, ...]
     changed: bool
     flagged: bool
+    #: The positions in ``cells`` of the "after" cells that changed or are flagged, so the
+    #: page can tint them (INT-059); the ▲ and ⚠ marks stay in the words.
+    changed_cells: tuple[int, ...] = ()
+    flagged_cells: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -495,6 +501,7 @@ class PreparePresenter:
                     text=f"{index + 1} {summary(step)}{off}",
                     enabled=step.enabled,
                     warning=self._warning(step),
+                    summary=summary(step),
                 )
             )
         return rows
@@ -889,17 +896,25 @@ class PreparePresenter:
             if self._changed_only and row.kept and not (changed or flagged):
                 continue
             cells = [str(row.row)]
+            changed_cells: list[int] = []
+            flagged_cells: list[int] = []
             for index, before in enumerate(row.before):
                 cells.append(_cell(before))
                 if not row.kept:
                     cells.append("(removed or set aside)")
                 elif row.changed[index]:
+                    changed_cells.append(len(cells))
                     cells.append(f"{CHANGED} {_cell(row.after[index])}")
                 elif row.flagged[index]:
+                    flagged_cells.append(len(cells))
                     cells.append(f"{FLAGGED} {_cell(before)} (no map)")
                 else:
                     cells.append(_cell(row.after[index]))
-            rows.append(PreviewRow(tuple(cells), changed, flagged))
+            rows.append(
+                PreviewRow(
+                    tuple(cells), changed, flagged, tuple(changed_cells), tuple(flagged_cells)
+                )
+            )
         return rows
 
     # Duplicate groups.

@@ -25,7 +25,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QTableView, QTableWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QTableView,
+    QTableWidget,
+    QTableWidgetItem,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -361,6 +369,103 @@ def render(out: Path, skins: tuple[str, ...]) -> list[Path]:
     return written
 
 
+_PREPARE_STATES = ("Virginia", "va", "Md.", "Pennsylvania", "Maryland", "New York", "Georgia", "md")
+
+
+def _prepare_csv() -> bytes:
+    rows = [
+        f"ACC-{i:04d}, Account {i} ,{_PREPARE_STATES[i % len(_PREPARE_STATES)]},2024-0{i % 9 + 1}-1{i % 9}"
+        for i in range(1, 241)
+    ]
+    rows += rows[:6]  # a few exact copies, so the dedupe step has groups to show
+    return ("Legacy_Id,Name,BillingState,Created\n" + "\n".join(rows) + "\n").encode()
+
+
+def _prepare_step(page: PreparePage, op: str, fields: dict[str, str]) -> None:
+    page.add_step(op)
+    for name, value in fields.items():
+        edit = page.findChild(QLineEdit, f"field_{name}")
+        assert edit is not None, name  # noqa: S101 - a script, not a check
+        edit.setText(value)
+    apply = page.findChild(QPushButton, "applyButton")
+    assert apply is not None  # noqa: S101
+    apply.click()
+
+
+def render_prepare(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``prepare-<skin>-<width>x<height>.png`` for each skin and size (INT-059): a
+    synthetic recipe of five steps with the map step open in the editor."""
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        open_fake_services(Path(tmp) / "data", FakeTransport()) as services,
+    ):
+        client = services.registry.create_client("Acme Synthetic")
+        workspace = services.workspaces.create(client.id, "Q4 migration").workspace
+        source = Path(tmp) / "accounts.csv"
+        source.write_bytes(_prepare_csv())
+        services.imports.import_csv(workspace.id, source, CsvOptions(), active_client=client.id)
+        for skin in skins:
+            shell = ShellPresenter(
+                services.registry,
+                services.workspaces,
+                services.preferences,
+                loaded=services.preferences.load().preferences,
+                environ={},
+            )
+            shell.select_client(client.id)
+            shell.open_workspace(workspace.id)
+            shell.set_theme(Theme(skin))
+            window = MainWindow(
+                shell,
+                data=DataPresenter(services.previews, services.profiles),
+                prepare=PreparePresenter(services.previews, services.recipes),
+            )
+            window.show()
+            window.go("prepare")
+            page = window.findChild(PreparePage)
+            assert page is not None  # noqa: S101
+            _prepare_step(page, "trim", {"columns": "Name"})
+            _prepare_step(page, "blank_to_null", {"columns": "BillingState"})
+            page.add_step("map_values")
+            columns = page.findChild(QLineEdit, "field_columns")
+            add = page.findChild(QPushButton, "addMappingButton")
+            table = page.findChild(QTableWidget, "field_mapping")
+            assert columns is not None  # noqa: S101
+            assert add is not None  # noqa: S101
+            assert table is not None  # noqa: S101
+            columns.setText("BillingState")
+            for row, (old, new) in enumerate(
+                (("va", "Virginia"), ("Md.", "Maryland"), ("md", "Maryland"))
+            ):
+                add.click()
+                table.setItem(row, 0, QTableWidgetItem(old))
+                table.setItem(row, 1, QTableWidgetItem(new))
+            apply = page.findChild(QPushButton, "applyButton")
+            assert apply is not None  # noqa: S101
+            apply.click()
+            _prepare_step(page, "parse_date", {"columns": "Created"})
+            _prepare_step(page, "deduplicate_exact", {"keys": "Legacy_Id"})
+            steps = page.findChild(QListWidget, "stepsList")
+            assert steps is not None  # noqa: S101
+            steps.setCurrentRow(2)
+            for width, height in sizes:
+                for _ in range(2):
+                    window.resize(width, height)
+                    for _ in range(8):
+                        app.processEvents()
+                target = out / f"prepare-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+            window.close()
+            shell.shutdown()
+    return written
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="Folder for the PNG files.")
@@ -374,10 +479,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Only the Environment Manager page, at each size.",
     )
+    parser.add_argument("--prepare", action="store_true", help="Only Prepare, at each size.")
     parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
-        help="Comma-separated WIDTHxHEIGHT sizes for --explorer, --home and --environments.",
+        help="Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments and --prepare.",
     )
     args = parser.parse_args(argv)
     skins = tuple(name for name in args.skins.split(",") if name)
@@ -390,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
         written = render_home(args.out, skins, sizes)
     elif args.environments:
         written = render_environments(args.out, skins, sizes)
+    elif args.prepare:
+        written = render_prepare(args.out, skins, sizes)
     else:
         written = render(args.out, skins)
     for path in written:

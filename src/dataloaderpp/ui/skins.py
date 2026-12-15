@@ -315,6 +315,32 @@ def chip_colors(skin: Skin, tone: str) -> tuple[str, str]:
     return t.text, background
 
 
+def _wash(skin: Skin, color: str) -> str:
+    """``color`` washed over the panel at the chip strength, darkened or lightened only as
+    far as the skin's text keeps its contrast on it."""
+    t = skin.tokens
+    panel = blend(t.panel, t.panel_alpha, t.window)
+    need = minimum_ratio(skin)
+    for alpha in range(CHIP_TINT_ALPHA, 0, -4):
+        wash = blend(color, alpha, panel)
+        if contrast_ratio(t.text, wash) >= need:
+            return wash
+    return panel
+
+
+def warning_card_color(skin: Skin) -> str:
+    """The background of a card that needs attention (INT-059: Prepare's duplicate groups)
+    and of a flagged preview cell. High contrast draws its warnings in black on yellow,
+    so its wash starts from the yellow."""
+    t = skin.tokens
+    return _wash(skin, t.warning_bg if t.warning == t.panel else t.warning)
+
+
+def changed_cell_color(skin: Skin) -> str:
+    """The background of a preview cell a step changed (INT-059)."""
+    return _wash(skin, skin.tokens.success)
+
+
 def backgrounds(skin: Skin) -> tuple[str, ...]:
     """Every background text can sit on: both ends of the window, and the panel over each."""
     t = skin.tokens
@@ -344,6 +370,8 @@ def text_pairs(skin: Skin) -> list[tuple[str, str, str]]:
     pairs.append(("accent text on accent", t.accent_text, t.accent))
     pairs.append(("accent text on accent hover", t.accent_text, t.accent_hover))
     pairs.append(("warning", t.warning, t.warning_bg))
+    pairs.append(("text on the warning card", t.text, warning_card_color(skin)))
+    pairs.append(("text on a changed cell", t.text, changed_cell_color(skin)))
     pairs.append(("text on hover", t.text, t.hover))
     pairs.append(("text on selected", t.text, t.selected))
     pairs.append(("accent on selected", t.accent, t.selected))
@@ -394,6 +422,7 @@ def stylesheet(skin: Skin, *, base_pt: float = 10.0, check_image: str | None = N
     control = f"{width} solid {t.control_border}"
     tick = f" image: url({check_image});" if check_image else ""
     tint, tint_muted = card_tint(skin), card_muted(skin)
+    warning_card = warning_card_color(skin)
     chips = "".join(
         f'QLabel[chip="{tone}"] {{ color: {fg}; background: {bg}; border-radius: 6px; '
         f"padding: 2px {s['s']}px; font-weight: 600; }}\n"
@@ -428,6 +457,15 @@ QLabel[role="productMark"] {{
 }}
 QFrame#continueCard[panel="true"], QFrame#envNote[panel="true"] {{
     background: {tint}; border-color: {tint};
+}}
+QFrame#groupsPanel[panel="true"] {{
+    background: {warning_card}; border-color: {warning_card};
+}}
+QFrame[pane="left"] {{
+    background: transparent; border: none; border-right: {width} solid {t.border};
+}}
+QFrame[pane="right"] {{
+    background: transparent; border: none; border-left: {width} solid {t.border};
 }}
 QFrame#continueCard QLabel[role="supporting"], QFrame#continueCard QLabel[role="overline"] {{
     color: {tint_muted};

@@ -513,6 +513,8 @@ class MainWindow(QMainWindow):
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
         page = PreparePage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
         self._prepare_page = page
         holder = QWidget()
         column = QVBoxLayout(holder)
@@ -1175,6 +1177,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_recent"):
             self._paint_states()
         self._env_dock.set_icon_color(self.skin.tokens.muted)
+        if self._prepare_page is not None:
+            self._prepare_page.set_skin(self.skin)
         if self._node is not None:
             qt_theme.recolor(self._node_details, self.skin)
 
