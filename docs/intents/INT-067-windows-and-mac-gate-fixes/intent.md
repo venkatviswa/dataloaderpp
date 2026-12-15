@@ -92,4 +92,4 @@ The repository went public on Dec 15, so GitHub Actions runs again. The Gate run
 - [x] The Connect view's drag test and the 1,440 fit test hold on a smaller screen
 - [x] Full gate green apart from the offline dependency audit (`bash scripts/check.sh`)
 - [x] Red run saved in `evidence/`; the first CI run's Windows failures are listed in `evidence/gates.md`
-- [ ] Gate green on Windows x64 and macOS arm64 in CI (needs a push, then a dispatched run)
+- [x] Gate green on Windows x64 and macOS arm64 in CI (needs a push, then a dispatched run): Gate run 49629079689 on 19b96a9, Dec 15, every job green on Linux, Windows and macOS
