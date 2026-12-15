@@ -144,6 +144,14 @@ class PlanService:
             raise PlanNotFoundError
         return plan
 
+    def check_target(
+        self, workspace_id: str, environment_id: str, *, active_client: str | None
+    ) -> Environment:
+        """The same target checks as ``create``, before there is a plan, so a guided path
+        can refuse at its first step (Quick Load, INT-044)."""
+        workspace = self._active_workspace(workspace_id, active_client)
+        return self._target(workspace, environment_id)
+
     # Commands
 
     def create(

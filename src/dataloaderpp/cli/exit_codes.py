@@ -201,6 +201,11 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "field_not_dependent": ExitCode.REFUSED,
     "environment_not_bound": ExitCode.REFUSED,
     "xref_out_exists": ExitCode.REFUSED,
+    # Quick Load (INT-044)
+    "quick_load_needs_workbench": ExitCode.REFUSED,
+    "quick_load_strict_privacy": ExitCode.PRIVACY_GATE_BLOCKED,
+    "quick_load_not_ready": ExitCode.VALIDATION_BLOCKED,
+    "quick_load_upsert_key": ExitCode.REFUSED,
 }
 
 
