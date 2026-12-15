@@ -109,7 +109,7 @@ _DATA_KEYS: Final = ("data", "profile")
 #: Pages that give their columns the window: the Context dock steps aside while they show
 #: (INT-056 Data Explorer, INT-058 Environment Manager, INT-060 Query and Prepare, INT-062
 #: Map, INT-063 Validate).
-_FOCUSED_KEYS: Final = (*_DATA_KEYS, "environments", "query", "prepare", "map", "validate")
+_FOCUSED_KEYS: Final = (*_DATA_KEYS, "environments", "query", "prepare", "map", "validate", "jobs")
 _COMING: Final = {
     "query": "0.3.0",
     "prepare": "0.2.0",
@@ -579,6 +579,8 @@ class MainWindow(QMainWindow):
         page = JobsPage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         page.liveChanged.connect(self._show_activity)
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
         self._jobs_page = page
         holder = QWidget()
         column = _page_layout(holder)
@@ -1196,6 +1198,8 @@ class MainWindow(QMainWindow):
             self._mapping_page.set_skin(self.skin)
         if self._validation_page is not None:
             self._validation_page.set_skin(self.skin)
+        if self._jobs_page is not None:
+            self._jobs_page.set_skin(self.skin)
         if self._node is not None:
             qt_theme.recolor(self._node_details, self.skin)
 

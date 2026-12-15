@@ -9,6 +9,13 @@ never a plan or a job; Reveal shows failed rows' values on this computer after a
 
 When a workspace opens, jobs left Submitting by a closed app become Unknown (interrupted),
 once per workspace per window, and are never sent again. Nothing here talks to Salesforce.
+
+INT-064 turns the page into an operations console. Each row carries an icon (a Lucide shape
+already in the app), a chip tone, its state and API in words and the text a search
+matches. The detail leads with the outcome and its counts, and carries the quality bar's
+segments, the stages the job reached with their times, the journal as timeline lines, the
+stored result files and the reconciled rows: row, outcome, Salesforce ID and error codes,
+never a field value.
 """
 
 from __future__ import annotations
@@ -21,9 +28,15 @@ from typing import Final, Protocol
 from dataloaderpp.application.jobs import RetryTable, RevealedRows
 from dataloaderpp.application.plans import PlanView
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.journal import JobApi, JobReason, JobRecord
+from dataloaderpp.core.journal import JobApi, JobEvent, JobReason, JobRecord, ResultKind
 from dataloaderpp.core.models import ApprovalMethod, JobState
-from dataloaderpp.core.reconcile import ErrorGroup, Reconciliation, RowOutcome, group_errors
+from dataloaderpp.core.reconcile import (
+    ErrorGroup,
+    Reconciliation,
+    RowOutcome,
+    RowResult,
+    group_errors,
+)
 from dataloaderpp.core.registry import Client, Environment, ExpectedType, OrgFamily
 
 S = JobState
@@ -131,6 +144,68 @@ _API_WORDS: Final = {
 }
 
 
+#: Each state's icon (INT-064), from the Lucide shapes the app already ships.
+STATE_ICONS: Final[dict[JobState, str]] = {
+    S.APPROVED: "circle-dashed",
+    S.SUBMITTING: "refresh-cw",
+    S.RUNNING: "refresh-cw",
+    S.CANCEL_REQUESTED: "x",
+    S.UNKNOWN: "circle-help",
+    S.COLLECTING: "download",
+    S.SUCCEEDED: "circle-check",
+    S.PARTIAL: "triangle-alert",
+    S.FAILED: "x",
+}
+#: Each state's chip tone (INT-064): live jobs in the accent, an ended job by its outcome.
+_CHIPS: Final[dict[JobState, str]] = {
+    S.SUBMITTING: "info",
+    S.RUNNING: "info",
+    S.COLLECTING: "info",
+    S.CANCEL_REQUESTED: "warning",
+    S.UNKNOWN: "warning",
+    S.SUCCEEDED: "success",
+    S.PARTIAL: "warning",
+    S.FAILED: "danger",
+}
+_API_SHORT: Final = {JobApi.REST_COLLECTIONS: "REST", JobApi.BULK_INGEST: "Bulk"}
+#: The stages a job goes through and the states that reach each one (INT-064).
+_STAGES: Final[tuple[tuple[str, frozenset[JobState]], ...]] = (
+    ("Approved", frozenset({S.APPROVED})),
+    ("Sending", frozenset({S.SUBMITTING})),
+    ("Running", frozenset({S.RUNNING, S.CANCEL_REQUESTED})),
+    ("Collecting results", frozenset({S.COLLECTING})),
+)
+_OUTCOME_STAGE: Final = "Outcome"
+_REASON_WORDS: Final[dict[JobReason, str]] = {
+    JobReason.APPROVED: "The plan was approved.",
+    JobReason.SUBMIT_STARTED: "DataLoader++ started sending the rows.",
+    JobReason.REMOTE_HANDLE_SAVED: "Salesforce took the job; its ID was saved.",
+    JobReason.RESPONSE_LOST: "Salesforce gave no answer; nothing is sent again.",
+    JobReason.SUBMIT_REFUSED: "Salesforce refused the job before taking it.",
+    JobReason.INTERRUPTED: "The app closed while sending; nothing is sent again.",
+    JobReason.CANCEL_REQUESTED: "You asked Salesforce to stop the job.",
+    JobReason.CANCEL_UNCERTAIN: "Salesforce didn't confirm the cancel.",
+    JobReason.REMOTE_FINISHED: "Salesforce finished; results are being collected.",
+    JobReason.RECONCILE_STARTED: "Matching the results to the plan's rows.",
+    JobReason.COUNTS_RECORDED: "The outcome of every row was recorded.",
+}
+_RESULT_WORDS: Final = {
+    ResultKind.SUCCESS: "Success results",
+    ResultKind.FAILURE: "Failure results",
+    ResultKind.UNPROCESSED: "Unprocessed rows",
+}
+#: A reconciled row's outcome in words and its chip tone (INT-064).
+RECORD_OUTCOMES: Final[dict[RowOutcome, tuple[str, str]]] = {
+    RowOutcome.COMMITTED: ("Committed", "success"),
+    RowOutcome.FAILED: ("Failed", "danger"),
+    RowOutcome.ROLLED_BACK: ("Rolled back", "danger"),
+    RowOutcome.UNPROCESSED: ("Not sent", "warning"),
+    RowOutcome.UNKNOWN: ("Unknown", "neutral"),
+}
+RECORDS_LIVE: Final = "Each row's outcome shows here when Salesforce finishes the job."
+_STAMP: Final = "%d %b %H:%M:%S"
+
+
 def code_meaning(code: str | None) -> str:
     """What an error code usually means, or where to read about it."""
     if code is None:
@@ -185,6 +260,69 @@ class JobRow:
     tone: str
     live: bool
     created: str
+    state_word: str = ""
+    icon: str = ""
+    chip: str = "neutral"
+    api: str = ""
+
+    @property
+    def search_text(self) -> str:
+        """What a search matches (INT-064): title, environment, state, API and start time."""
+        parts = (self.title, self.environment, self.state_word, self.api, self.created)
+        return " ".join(parts).casefold()
+
+
+def matches(row: JobRow, text: str) -> bool:
+    """Whether every word of ``text`` is in the row's search text; an empty search keeps all."""
+    haystack = row.search_text
+    return all(word in haystack for word in text.casefold().split())
+
+
+@dataclass(frozen=True, slots=True)
+class Stage:
+    """One step of a job's way (INT-064): reached or not, the current one, and when."""
+
+    name: str
+    reached: bool
+    current: bool
+    tone: str
+    at: str
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineLine:
+    """One journal event in words (INT-064)."""
+
+    at: str
+    state: str
+    what: str
+    counts: str
+    tone: str
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactLine:
+    """One result file the job stored in the workspace (INT-064)."""
+
+    kind: str
+    rows: int
+    stored_as: str
+
+    @property
+    def rows_text(self) -> str:
+        return f"{self.rows:,} {'row' if self.rows == 1 else 'rows'}"
+
+
+@dataclass(frozen=True, slots=True)
+class RecordLine:
+    """One reconciled row (INT-064): its number, outcome, Salesforce ID and error codes.
+    Never a field value; those need Reveal."""
+
+    row: int
+    outcome: str
+    tone: str
+    record_id: str
+    errors: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +376,17 @@ class JobDetail:
     live: bool
     retention_note: str
     values_hidden: bool = True
+    outcome: str = ""
+    outcome_line: str = ""
+    chip: str = "neutral"
+    icon: str = ""
+    error_rows: int = 0
+    distribution: tuple[tuple[str, float], ...] = ()
+    stages: tuple[Stage, ...] = ()
+    timeline: tuple[TimelineLine, ...] = ()
+    artifacts: tuple[ArtifactLine, ...] = ()
+    records: tuple[RecordLine, ...] = ()
+    records_note: str = ""
 
 
 def _state_text(record: JobRecord) -> str:
@@ -250,6 +399,131 @@ def _state_text(record: JobRecord) -> str:
         if why:
             words = f"{words}, {why}"
     return f"{_SYMBOLS[state]} {words}"
+
+
+def _state_word(record: JobRecord) -> str:
+    """The state in words, without its symbol (INT-064)."""
+    return _state_text(record).split(" ", 1)[1]
+
+
+def _stamp(event: JobEvent) -> str:
+    return event.at.astimezone().strftime(_STAMP)
+
+
+def _counts_line(counts: Counts) -> str:
+    line = (
+        f"{counts.committed:,} committed · {counts.failed:,} failed · {counts.not_sent:,} not sent"
+    )
+    return f"{line} · {counts.unknown:,} unknown" if counts.unknown else line
+
+
+def _outcome(title: str, state: JobState) -> str:
+    """The outcome headline for the selected job (INT-064)."""
+    words = {
+        S.APPROVED: f"{title} is approved and not sent yet",
+        S.SUBMITTING: f"{title} is being sent",
+        S.RUNNING: f"{title} is running",
+        S.CANCEL_REQUESTED: f"Cancel requested for {title}",
+        S.COLLECTING: f"{title} is collecting its results",
+        S.SUCCEEDED: f"{title} completed",
+        S.PARTIAL: f"{title} completed with errors",
+        S.FAILED: f"{title} failed",
+        S.UNKNOWN: f"{title} has an unknown outcome",
+    }
+    return words.get(state, title)
+
+
+def _distribution(counts: Counts, live: bool) -> tuple[tuple[str, float], ...]:
+    if live or counts.planned <= 0:
+        return ()
+    total = counts.planned
+    return (
+        ("success", counts.committed / total),
+        ("danger", counts.failed / total),
+        ("warning", counts.not_sent / total),
+        ("neutral", counts.unknown / total),
+    )
+
+
+def _stages(record: JobRecord) -> tuple[Stage, ...]:
+    """Approved, Sending, Running, Collecting results and the outcome, each with the time of
+    the first event that reached it (INT-064)."""
+    state = record.last.state
+    ended = state in _ENDED
+    made: list[Stage] = []
+    for name, states in _STAGES:
+        first = next((e for e in record.events if e.state in states), None)
+        current = not ended and state in states
+        tone = "info" if current else "success"
+        made.append(Stage(name, first is not None, current, tone, _stamp(first) if first else ""))
+    if ended:
+        made.append(
+            Stage(_WORDS[state], True, True, _CHIPS.get(state, "neutral"), _stamp(record.last))
+        )
+    else:
+        made.append(Stage(_OUTCOME_STAGE, False, False, "neutral", ""))
+    if state is S.APPROVED:
+        made[0] = Stage(made[0].name, True, True, "info", made[0].at)
+    return tuple(made)
+
+
+def _event_counts(event: JobEvent) -> str:
+    if event.state in _ENDED and (event.succeeded or event.failed or event.unprocessed):
+        return (
+            f"{event.succeeded:,} committed · {event.failed:,} failed · "
+            f"{event.unprocessed:,} not sent"
+        )
+    if event.submitted:
+        return f"{event.submitted:,} {'row' if event.submitted == 1 else 'rows'} sent"
+    return ""
+
+
+def _timeline(record: JobRecord) -> tuple[TimelineLine, ...]:
+    return tuple(
+        TimelineLine(
+            at=_stamp(event),
+            state=_WORDS.get(event.state, event.state.value),
+            what=_REASON_WORDS.get(event.reason, event.reason.value.replace("_", " ")),
+            counts=_event_counts(event),
+            tone=_CHIPS.get(event.state, "neutral"),
+        )
+        for event in record.events
+    )
+
+
+def _artifacts(record: JobRecord) -> tuple[ArtifactLine, ...]:
+    return tuple(
+        ArtifactLine(
+            kind=_RESULT_WORDS[result.kind], rows=result.rows, stored_as=result.artifact_id
+        )
+        for result in record.results
+    )
+
+
+def _errors_text(result: RowResult) -> str:
+    parts: list[str] = []
+    for error in result.errors:
+        code = error.code or "No code"
+        parts.append(f"{code} ({', '.join(error.fields)})" if error.fields else code)
+    return "; ".join(parts)
+
+
+def _records(reconciliation: Reconciliation | None) -> tuple[RecordLine, ...]:
+    if reconciliation is None:
+        return ()
+    lines: list[RecordLine] = []
+    for result in reconciliation.rows:
+        words, tone = RECORD_OUTCOMES[result.outcome]
+        lines.append(
+            RecordLine(
+                row=result.row,
+                outcome=words,
+                tone=tone,
+                record_id=result.record_id or "",
+                errors=_errors_text(result),
+            )
+        )
+    return tuple(lines)
 
 
 def _rows_of(reconciliation: Reconciliation, group: ErrorGroup) -> tuple[int, ...]:
@@ -379,6 +653,10 @@ class JobsPresenter:
             tone=_TONES.get(state, "neutral"),
             live=state in LIVE,
             created=record.header.created_at.astimezone().strftime("%d %b %H:%M"),
+            state_word=_state_word(record),
+            icon=STATE_ICONS.get(state, "circle-dashed"),
+            chip=_CHIPS.get(state, "neutral"),
+            api=_API_SHORT[record.header.api],
         )
 
     # Detail
@@ -419,9 +697,16 @@ class JobsPresenter:
         retention = (
             RETENTION_NOTE if record.header.api is JobApi.BULK_INGEST and record.results else ""
         )
+        title = self._title(view)
+        if reconciliation is not None:
+            records_note = ""
+        elif live:
+            records_note = RECORDS_LIVE
+        else:
+            records_note = note or RECORDS_LIVE
         self.detail = JobDetail(
             job_id=job_id,
-            title=self._title(view),
+            title=title,
             state_text=_state_text(record),
             tone=_TONES.get(state, "neutral"),
             api_text=_API_WORDS[record.header.api],
@@ -440,6 +725,17 @@ class JobsPresenter:
             live=live,
             retention_note=retention,
             values_hidden=job_id not in self._revealed,
+            outcome=_outcome(title, state),
+            outcome_line="" if live or state is S.APPROVED else _counts_line(counts),
+            chip=_CHIPS.get(state, "neutral"),
+            icon=STATE_ICONS.get(state, "circle-dashed"),
+            error_rows=counts.failed if reconciliation is not None else 0,
+            distribution=_distribution(counts, live),
+            stages=_stages(record),
+            timeline=_timeline(record),
+            artifacts=_artifacts(record),
+            records=_records(reconciliation),
+            records_note=records_note,
         )
         return self.detail
 
@@ -548,13 +844,21 @@ __all__ = [
     "BULK_ERRORS",
     "CANCEL_CONFIRM",
     "CLOSING_NOTE",
+    "RECORDS_LIVE",
+    "RECORD_OUTCOMES",
     "REVEAL_CONFIRM",
     "REVEAL_TEXT",
+    "STATE_ICONS",
     "VALUES_NOTE",
+    "ArtifactLine",
     "Counts",
     "GroupView",
     "JobDetail",
     "JobRow",
     "JobsPresenter",
+    "RecordLine",
+    "Stage",
+    "TimelineLine",
     "code_meaning",
+    "matches",
 ]

@@ -28,7 +28,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QTimer
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -799,6 +799,94 @@ def render_validate(
     return written
 
 
+def render_jobs(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``jobs-<skin>-<width>x<height>.png`` for each skin and size, and
+    ``jobs-errors-<skin>`` and ``jobs-timeline-<skin>`` at the first size (INT-064): three
+    synthetic jobs on a five-row plan (one partial, one clean, one Bulk job still running),
+    with the partial one picked. Nothing reaches Salesforce."""
+    import tests.plan_setup as plan_setup
+    from dataloaderpp.core.journal import JobApi
+    from dataloaderpp.infrastructure.preferences import PreferencesStore
+    from dataloaderpp.ui.jobs_page import JobsPage
+    from dataloaderpp.ui.jobs_view import JobsPresenter
+    from tests.unit.test_collections_run import committed, failed, rolled_back
+    from tests.unit.test_reconcile_service import FIVE, Setup
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    plan_setup.CSV = FIVE
+    with tempfile.TemporaryDirectory() as tmp:
+        setup = Setup(Path(tmp))
+        try:
+            setup.collections_job(
+                (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
+            )
+            running = setup.start(JobApi.BULK_INGEST)
+            setup.jobs.begin_submit(setup.workspace.id, running, active_client=setup.client.id)
+            setup.jobs.submitted(
+                setup.workspace.id, running, "7505g00000ABCDEAAA", active_client=setup.client.id
+            )
+            partial = setup.collections_job(
+                (committed(1), committed(2)), (failed(3), rolled_back(4)), (committed(5),)
+            )
+            for skin in skins:
+                store = PreferencesStore(Path(tmp) / f"prefs-{skin}" / "preferences.toml")
+                shell = ShellPresenter(
+                    setup.registry,
+                    setup.workspaces,
+                    store,
+                    loaded=store.load().preferences,
+                    environ={},
+                )
+                shell.select_client(setup.client.id)
+                shell.open_workspace(setup.workspace.id)
+                shell.set_theme(Theme(skin))
+                presenter = JobsPresenter(setup.jobs, setup.plans, setup.reconciler, setup.registry)
+                window = MainWindow(shell, jobs=presenter)
+                window.show()
+                window.go("jobs")
+                page = window.findChild(JobsPage)
+                assert page is not None  # noqa: S101
+                page.show_workspace(setup.workspace.id, setup.client.id)
+                jobs = page.findChild(QTableWidget, "jobsList")
+                assert jobs is not None  # noqa: S101
+                for row in range(jobs.rowCount()):
+                    item = jobs.item(row, 0)
+                    if item is not None and item.data(Qt.ItemDataRole.UserRole) == partial:
+                        jobs.setCurrentCell(row, 0)
+                tabs = page.findChild(QTabBar, "jobTabs")
+                assert tabs is not None  # noqa: S101
+
+                def settle(width: int, height: int, window: MainWindow = window) -> None:
+                    for _ in range(2):
+                        window.resize(width, height)
+                        for _ in range(8):
+                            app.processEvents()
+
+                for width, height in sizes:
+                    tabs.setCurrentIndex(0)
+                    settle(width, height)
+                    target = out / f"jobs-{skin}-{width}x{height}.png"
+                    window.grab().save(str(target))
+                    written.append(target)
+                width, height = sizes[0]
+                for index, name in ((1, "errors"), (3, "timeline")):
+                    tabs.setCurrentIndex(index)
+                    settle(width, height)
+                    target = out / f"jobs-{name}-{skin}-{width}x{height}.png"
+                    window.grab().save(str(target))
+                    written.append(target)
+                page.shutdown()
+                window.close()
+                shell.shutdown()
+        finally:
+            setup.close()
+    return written
+
+
 def _until(app: QCoreApplication, done: Callable[[], bool], seconds: float = 10.0) -> None:
     stop = time.monotonic() + seconds
     while not done() and time.monotonic() < stop:
@@ -945,12 +1033,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--validate", action="store_true", help="Only the Validate page, at each size."
     )
+    parser.add_argument("--jobs", action="store_true", help="Only the Jobs page, at each size.")
     parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query, --map and --validate."
+            "--prepare, --query, --map, --validate and --jobs."
         ),
     )
     args = parser.parse_args(argv)
@@ -958,20 +1047,19 @@ def main(argv: list[str] | None = None) -> int:
     sizes = tuple(
         (int(w), int(h)) for w, h in (size.split("x") for size in args.sizes.split(",") if size)
     )
-    if args.explorer:
-        written = render_explorer(args.out, skins, sizes)
-    elif args.home:
-        written = render_home(args.out, skins, sizes)
-    elif args.environments:
-        written = render_environments(args.out, skins, sizes)
-    elif args.prepare:
-        written = render_prepare(args.out, skins, sizes)
-    elif args.query:
-        written = render_query(args.out, skins, sizes)
-    elif args.map:
-        written = render_map(args.out, skins, sizes)
-    elif args.validate:
-        written = render_validate(args.out, skins, sizes)
+    pages = {
+        "explorer": render_explorer,
+        "home": render_home,
+        "environments": render_environments,
+        "prepare": render_prepare,
+        "query": render_query,
+        "map": render_map,
+        "validate": render_validate,
+        "jobs": render_jobs,
+    }
+    chosen = next((name for name in pages if getattr(args, name)), None)
+    if chosen is not None:
+        written = pages[chosen](args.out, skins, sizes)
     elif args.connect:
         written = render_connect(args.out, skins)
     else:
