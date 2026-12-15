@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 63 of 67
+- **MVP intents done:** 63 of 75
 - **Done on Linux, Windows and macOS run owed:** INT-003, INT-067, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-020, INT-021, INT-054, INT-055, INT-056, INT-057, INT-058, INT-059, INT-060, INT-061, INT-062, INT-063, INT-064, INT-065, INT-024, INT-026, INT-027, INT-028, INT-030, INT-032, INT-029, INT-022, INT-025, INT-023, INT-031, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039, INT-042, INT-043, INT-044
 - **Closed on local checks, CI run owed:** INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-024, INT-026, INT-027, INT-028, INT-029, INT-033, INT-034, INT-035, INT-041, INT-039, INT-036, INT-037, INT-038, INT-040, INT-045, INT-012, INT-030, INT-003, INT-013, INT-014, INT-018, INT-052, INT-053
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (13 of 16 done)
+## 0.4.0 MVP loader (13 of 24 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -95,3 +95,11 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 14 | INT-044 Quick Load | Done |  | fba5c45, bc343a9 |  |
 | 15 | INT-049 Packaged smoke and headless CLI journey | Not started |  |  | Windows and Mac display runs |
 | 16 | INT-046 MVP acceptance and preview builds | Not started |  |  | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
+| 17 | INT-068 Pin the mapping version through Quick Load and plan create | Not started |  |  |  |
+| 18 | INT-069 Unknown validation results and the full warning count at approval | Not started |  |  | Venkat decides the unknown policy |
+| 19 | INT-070 Final checks just before sending | Not started |  |  |  |
+| 20 | INT-071 Bulk errors and retry on the Jobs page | Not started |  |  |  |
+| 21 | INT-072 Quick Load follows workspace changes made while it is busy | Not started |  |  |  |
+| 22 | INT-073 Windows layout checks at supported sizes | Not started |  |  |  |
+| 23 | INT-074 Visual refinements before the MVP design freeze | Not started |  |  |  |
+| 24 | INT-075 Grid density preference | Not started |  |  |  |

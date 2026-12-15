@@ -120,6 +120,14 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 47 | INT-044 Quick Load (+ GUI-04 strict refusal) | U | Part 1 (service, every gate) and part 2 (the page in the Dec 15 visual standard) done Dec 15 on local checks; Run sends nothing until INT-066 gives the window its runner | Mockup 10 |
 | 48 | INT-049 **new** Packaged smoke, screenshot baselines, headless CLI journey (GUI-06, GUI-07, AC-39) | S | | Windows and Mac display runs |
 | 49 | INT-046 MVP acceptance and preview builds (both executables) | S | | Venkat's synthetic end-to-end run on a Developer Edition or scratch org |
+| 50 | INT-068 Pin the mapping version through Quick Load and plan create | C | P0: validation and plan must use the same mapping version. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 51 | INT-069 Unknown validation results and the full warning count at approval | C | P0: unknown results reach approval today. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | Venkat decides the unknown policy |
+| 52 | INT-070 Final checks just before sending | C | P0: repeat the checks and bind the exact payload before the first request. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 53 | INT-071 Bulk errors and retry on the Jobs page | U | P1: Bulk jobs have no errors or retry in the window. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 54 | INT-072 Quick Load follows workspace changes made while it is busy | U | P1: changes during a step are dropped. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 55 | INT-073 Windows layout checks at supported sizes | U | P2: the ignored geometry warning must not hide clipping. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 56 | INT-074 Visual refinements before the MVP design freeze | U | P2: titles, numbers, secondary text, Quick Load approval layout. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 57 | INT-075 Grid density preference | U | P2: compact or comfortable grids. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
 
 ## 4. Blockers and open decisions, by when they bite
 
