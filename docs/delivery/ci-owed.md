@@ -55,3 +55,4 @@ without a run as owing CI.
 | INT-043 | 2026-12-15 | ee557ec | The Advisor page's spin boxes, operation boxes and worker draw and run differently under Fusion on Windows and macOS; describes and limits are fakes |
 | INT-056 | 2026-12-15 | 555eba0 | Inter, the grid header painting and the dock hiding draw and run differently under Fusion on Windows and macOS |
 | INT-057 | 2026-12-15 | ddf9389 | The step tracker's painting, the file dialog and the quiet header buttons draw differently under Fusion on Windows and macOS; Quick offline import reads real CSV, XLSX and Parquet files on each OS |
+| INT-058 | 2026-12-15 | 33b582f | The page's tabs, chips, "…" menu and tree icons draw differently under Fusion on Windows and macOS; sign-in runs through the fake Salesforce CLI only |
