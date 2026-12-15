@@ -21,7 +21,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 6 | INT-006 Registry persistence | Done | 2026-12-13 | 07d7a2e |  |
 | 7 | INT-007 Client-scoped workspace and artifact store | Done | 2026-12-13 | a696e56 |  |
 | 8 | INT-004 Spike: encryption and volume detection | In progress |  |  |  |
-| 9 | INT-067 Windows and macOS gate fixes | Done | 2026-12-15 | 238497e |  |
+| 9 | INT-067 Windows and macOS gate fixes | Done |  | 238497e, 56e04e8 |  |
 
 ## 0.2.0 Offline studio (17 of 17 done)
 
