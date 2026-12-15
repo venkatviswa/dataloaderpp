@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-06, QL-03, QL-08, AC-32
 - **ADRs touched:** none
 - **Size:** about half a day part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** one new card on the Check step of the Quick Load page (mockup 10) and one new safeguard chip at approval; pictures in `evidence/screenshots/`
 

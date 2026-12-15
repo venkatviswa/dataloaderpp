@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-01, QL-03, §11.2, AC-06
 - **ADRs touched:** none
 - **Size:** about half a day part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 
 ## Why

@@ -4,7 +4,7 @@ Code in one commit: 0b1b7ff. Cloud workspace, Linux x86_64, CPython 3.14.6, Dec 
 
 Scope check: 24 files changed, 0 out of scope. Secret scan from 43accfa: 0 findings.
 
-GitHub Actions: not run yet (each push needs Venkat's yes). Listed on docs/delivery/ci-owed.md.
+GitHub Actions: Gate run 49658335134 on 7814b49 (pushed on Venkat's "Sure let's do it", Dec 15) green on all five jobs: full gate on Linux, Windows and macOS, headless CLI on Linux and Windows.
 
 No new library. No Salesforce call.
 

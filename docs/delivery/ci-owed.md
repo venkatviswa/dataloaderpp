@@ -66,6 +66,7 @@ without a run as owing CI.
 | INT-044 | 2026-12-15 | bc343a9 | Run 49629079689 on 19b96a9, green on Linux, Windows and macOS. Owed for: The stepper chips, tiles, banners and the Approve card draw with the platform font metrics; the worker's import and check timing and the scroll areas behave differently under Fusion on Windows and macOS |
 | INT-067 | 2026-12-15 | 56e04e8 | Run 49629079689 on 19b96a9, green on Linux, Windows and macOS. Owed for: The whole point of this intent: the Gate on Windows x64 (wide Parquet, mypy, any test the crash hid) and macOS arm64 (Tab to drop-downs, mapping drags, the 1,440 fit). Run 49622937534 on eadb0f1: Linux and macOS green; Windows fixes in 56e04e8 await the next run |
 | INT-066 | 2026-12-15 | bf7fdcd | Run 49642813667 on ac8dbea, green on Linux, Windows and macOS |
-| INT-068 | 2026-12-15 | 31ac0a7 |  |
-| INT-069 | 2026-12-15 | 0b1b7ff |  |
+| INT-068 | 2026-12-15 | 31ac0a7 | Run 49658335134 on 7814b49, green on Linux, Windows and macOS |
+| INT-069 | 2026-12-15 | 0b1b7ff | Run 49658335134 on 7814b49, green on Linux, Windows and macOS |
 | INT-076 | 2026-12-15 | 812abac |  |
+| INT-077 | 2026-12-15 | 5430774 |  |

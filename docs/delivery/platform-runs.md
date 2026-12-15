@@ -13,3 +13,4 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | 2026-12-13 | 78d5fb0 | INT-016 (Gate run 49134306424, all three platforms) |
 | 2026-12-15 | 19b96a9 | INT-003, INT-067, INT-017, INT-019, INT-050, INT-010, INT-051, INT-048, INT-012, INT-013, INT-014, INT-018, INT-052, INT-053, INT-020, INT-021, INT-054, INT-055, INT-056, INT-057, INT-058, INT-059, INT-060, INT-061, INT-062, INT-063, INT-064, INT-065, INT-024, INT-026, INT-027, INT-028, INT-030, INT-032, INT-029, INT-022, INT-025, INT-023, INT-031, INT-033, INT-034, INT-035, INT-036, INT-037, INT-038, INT-040, INT-045, INT-041, INT-039, INT-042, INT-043, INT-044 (Gate run 49629079689, all three platforms, after the INT-067 Windows fixes) |
 | 2026-12-15 | ac8dbea | INT-066 (Gate run 49642813667, all three platforms; the run lock on fcntl and msvcrt) |
+| 2026-12-15 | 7814b49 | INT-068, INT-069 (Gate run 49658335134, all three platforms) |
