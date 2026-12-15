@@ -12,6 +12,7 @@ import contextlib
 import os
 import sqlite3
 import sys
+import threading
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -84,12 +85,15 @@ class SqliteRegistry:
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._db = connection
+        # One connection shared by the window's thread and a background job (INT-031:
+        # validation runs off the window's thread); every use holds this lock.
+        self._lock = threading.RLock()
 
     @classmethod
     def open(cls, path: Path) -> Self:
         """Open or create the file and bring it to the current schema version."""
         _create_owner_only(path)
-        connection = sqlite3.connect(path, isolation_level=None)
+        connection = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             store = cls(connection)
@@ -100,7 +104,8 @@ class SqliteRegistry:
         return store
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
 
     def __enter__(self) -> Self:
         return self
@@ -109,7 +114,8 @@ class SqliteRegistry:
         self.close()
 
     def schema_version(self) -> int:
-        return int(self._db.execute("PRAGMA user_version").fetchone()[0])
+        with self._lock:
+            return int(self._db.execute("PRAGMA user_version").fetchone()[0])
 
     def _migrate(self) -> None:
         found = self.schema_version()
@@ -123,13 +129,14 @@ class SqliteRegistry:
 
     @contextlib.contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
-        self._db.execute("BEGIN IMMEDIATE")
-        try:
-            yield self._db
-        except BaseException:
-            self._db.execute("ROLLBACK")
-            raise
-        self._db.execute("COMMIT")
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._db
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
 
     def _write(self, kind: str, sql: str, params: Mapping[str, Any]) -> int:
         try:
@@ -141,9 +148,10 @@ class SqliteRegistry:
             raise RegistryConflictError(_conflict_message(error)) from None
 
     def _rows(self, sql: str, params: Mapping[str, Any]) -> list[dict[str, Any]]:
-        cursor = self._db.execute(sql, params)
-        names = [column[0] for column in cursor.description]
-        return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+        with self._lock:
+            cursor = self._db.execute(sql, params)
+            names = [column[0] for column in cursor.description]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
     def _one(self, kind: str, sql: str, params: Mapping[str, Any]) -> dict[str, Any]:
         rows = self._rows(sql, params)
@@ -491,7 +499,10 @@ class SqliteRegistry:
             return db.execute("DELETE FROM recents").rowcount
 
     def remember_recents(self) -> bool:
-        row = self._db.execute("SELECT remember_recents FROM app_settings WHERE id = 1").fetchone()
+        with self._lock:
+            row = self._db.execute(
+                "SELECT remember_recents FROM app_settings WHERE id = 1"
+            ).fetchone()
         return bool(row[0])
 
     def set_remember_recents(self, *, enabled: bool) -> None:
@@ -504,7 +515,8 @@ class SqliteRegistry:
     # Environment Manager tree state (INT-013, ENV-03)
 
     def expanded_nodes(self) -> frozenset[str]:
-        rows = self._db.execute("SELECT node_id FROM tree_state").fetchall()
+        with self._lock:
+            rows = self._db.execute("SELECT node_id FROM tree_state").fetchall()
         return frozenset(str(row[0]) for row in rows)
 
     def set_expanded_nodes(self, node_ids: Iterable[str]) -> None:

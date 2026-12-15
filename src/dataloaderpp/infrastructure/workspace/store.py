@@ -8,6 +8,8 @@ Layout under the data folder (STO-09)::
         data.duckdb    working tables, joins and staging (STO-07)
         artifacts/     one file per artifact, named by its ID, read-only once written
         recipes/       one JSON file per recipe, named by its slug (§5.3)
+        mappings/      one folder per mapping, one file per saved version (INT-031)
+        validation/    one manifest per validated table: rows left out and why (INT-031)
         tmp/           spill files; emptied when the workspace opens (STO-07)
 
 Folders are owner-only (0700) and files 0600 on macOS and Linux; on Windows the user
@@ -44,7 +46,11 @@ from dataloaderpp.core.journal import (
     JobRecordInvalidError,
     JobResult,
 )
-from dataloaderpp.core.models import Approval, Artifact, ExecutionPlan, sha256_file
+from dataloaderpp.core.mapping_versions import (
+    MappingVersionExistsError,
+    MappingVersionNotFoundError,
+)
+from dataloaderpp.core.models import ID_PATTERN, Approval, Artifact, ExecutionPlan, sha256_file
 from dataloaderpp.core.plans import PlanIntegrityError, PlanNotFoundError
 from dataloaderpp.core.recipes import SLUG_PATTERN, RecipeNotFoundError, RecipeRunRecord
 from dataloaderpp.core.transforms import TransformRecord
@@ -65,8 +71,13 @@ STATE_FILE: Final = "state.sqlite"
 STATE_SCHEMA_VERSION: Final = SCHEMA_VERSION
 ARTIFACTS: Final = "artifacts"
 RECIPES: Final = "recipes"
+MAPPINGS: Final = "mappings"
+VALIDATION: Final = "validation"
 _RECIPE_SUFFIX: Final = ".json"
+_VERSION_FILE: Final = re.compile(r"^v(\d{4})\.json$")
+_MANIFEST_SUFFIX: Final = ".manifest.json"
 _SLUG: Final = re.compile(SLUG_PATTERN)
+_ENTITY: Final = re.compile(ID_PATTERN)
 TMP: Final = "tmp"
 
 _POSIX: Final = sys.platform != "win32"
@@ -447,6 +458,86 @@ class FileWorkspaceStore:
             for path in recipes.iterdir()
             if path.suffix == _RECIPE_SUFFIX and path.is_file() and _SLUG.fullmatch(path.stem)
         )
+
+    # Mapping versions (INT-031): written once, never replaced.
+
+    def _mapping_folder(self, folder: str, mapping_id: str) -> Path:
+        self._state_path(folder)
+        if not _SLUG.fullmatch(mapping_id):
+            raise MappingVersionNotFoundError
+        return Path(folder) / MAPPINGS / mapping_id
+
+    def save_mapping_version(self, folder: str, mapping_id: str, version: int, text: str) -> None:
+        """Write ``mappings/<mapping_id>/v<NNNN>.json`` once; an existing version is
+        refused, never replaced."""
+        target = self._mapping_folder(folder, mapping_id) / f"v{version:04d}.json"
+        _owner_only_dir(target.parent.parent)
+        _owner_only_dir(target.parent)
+        self._write_new(target, text, MappingVersionExistsError)
+
+    def load_mapping_version(self, folder: str, mapping_id: str, version: int) -> str:
+        path = self._mapping_folder(folder, mapping_id) / f"v{version:04d}.json"
+        if not path.is_file():
+            raise MappingVersionNotFoundError
+        return path.read_text(encoding="utf-8")
+
+    def list_mapping_versions(self, folder: str, mapping_id: str) -> list[int]:
+        versions = self._mapping_folder(folder, mapping_id)
+        if not versions.is_dir():
+            return []
+        found = (_VERSION_FILE.fullmatch(path.name) for path in versions.iterdir())
+        return sorted(int(match.group(1)) for match in found if match)
+
+    def list_mappings(self, folder: str) -> list[str]:
+        self._state_path(folder)
+        root = Path(folder) / MAPPINGS
+        if not root.is_dir():
+            return []
+        return sorted(
+            path.name
+            for path in root.iterdir()
+            if path.is_dir()
+            and _SLUG.fullmatch(path.name)
+            and self.list_mapping_versions(folder, path.name)
+        )
+
+    def save_manifest(self, folder: str, artifact_id: str, text: str) -> None:
+        """Write ``validation/<artifact_id>.manifest.json`` once (INT-031): the rows a
+        validated table left out and why."""
+        self._state_path(folder)
+        if not _ENTITY.fullmatch(artifact_id):
+            raise ArtifactNotFoundError
+        target = Path(folder) / VALIDATION / f"{artifact_id}{_MANIFEST_SUFFIX}"
+        _owner_only_dir(target.parent)
+        self._write_new(target, text, ArtifactExistsError)
+
+    def load_manifest(self, folder: str, artifact_id: str) -> str | None:
+        self._state_path(folder)
+        path = Path(folder) / VALIDATION / f"{artifact_id}{_MANIFEST_SUFFIX}"
+        if not _ENTITY.fullmatch(artifact_id) or not path.is_file():
+            return None
+        return path.read_text(encoding="utf-8")
+
+    @staticmethod
+    def _write_new(target: Path, text: str, exists: type[Exception]) -> None:
+        """Write ``target`` through a temporary file and link it in place, so a file that is
+        already there is never replaced."""
+        if target.exists():
+            raise exists()
+        partial = target.with_name(f".{target.name}.{uuid.uuid4().hex}.partial")
+        handle = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+                stream.write(text)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(partial, target)
+            except FileExistsError:
+                raise exists() from None
+        finally:
+            partial.unlink(missing_ok=True)
+        _sync_dir(target.parent)
 
     _RECIPE_RUN_COLUMNS: Final = (
         "output_artifact_id, input_artifact_id, recipe_sha256, step_count, rows_in, rows_out, "

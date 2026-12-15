@@ -22,10 +22,12 @@ from dataloaderpp.core.imports import CsvOptions
 from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui import components
 from dataloaderpp.ui.data_view import DataPresenter
+from dataloaderpp.ui.mapping_view import MappingPresenter
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import NAV_PAGES, MainWindow
+from dataloaderpp.ui.validation_view import ValidationPresenter
 from tests.gui.harness.services import FakeServices
 
 CSV = b"Legacy_Id,Name,BillingState\n" + b"".join(
@@ -54,11 +56,19 @@ def shell(fake_services: FakeServices, tmp_path: Path) -> Iterator[ShellPresente
     presenter.shutdown()
 
 
+def _no_target(_environment_id: str, _sign_in: bool) -> None:
+    return None
+
+
 def _window(qtbot: QtBot, shell: ShellPresenter, services: FakeServices) -> MainWindow:
     win = MainWindow(
         shell,
         data=DataPresenter(services.previews, services.profiles),
         prepare=PreparePresenter(services.previews, services.recipes),
+        mapping=MappingPresenter(services.mappings, services.previews, _no_target),
+        validation=ValidationPresenter(
+            services.validation, services.mappings, services.previews, _no_target, services.exports
+        ),
     )
     qtbot.addWidget(win)
     win.resize(WIDTH, 900)
@@ -105,12 +115,12 @@ def test_empty_views_say_so(window: MainWindow) -> None:
 
 
 @pytest.mark.parametrize("theme", [Theme.STANDARD, Theme.DARK, Theme.HIGH_CONTRAST, Theme.GLASS])
-def test_home_data_and_prepare_fit_1440_with_both_panes_open(
+def test_the_work_pages_fit_1440_with_both_panes_open(
     qtbot: QtBot, shell: ShellPresenter, fake_services: FakeServices, theme: Theme
 ) -> None:
     shell.set_theme(theme)
     win = _window(qtbot, shell, fake_services)
-    for key in ("home", "data", "prepare"):
+    for key in ("home", "data", "prepare", "map", "validate"):
         win.go(key)
         if key == "prepare":
             page = win.findChild(PreparePage, "preparePage")

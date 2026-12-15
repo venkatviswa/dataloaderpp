@@ -96,6 +96,17 @@ class FieldNotDependentError(DataLoaderError):
     code: ClassVar[str] = "field_not_dependent"
 
 
+class SchemaNotCachedError(DataLoaderError):
+    """Offline, and this metadata was never fetched (INT-031)."""
+
+    code: ClassVar[str] = "schema_not_cached"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This object's metadata isn't cached yet. Sign in to the environment to fetch it."
+        )
+
+
 @total_ordering
 class ApiVersion:
     """A Salesforce REST API version such as ``62.0``, ordered by number."""

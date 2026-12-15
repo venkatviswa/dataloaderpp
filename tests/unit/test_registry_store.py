@@ -464,3 +464,30 @@ def test_assign_keeps_names_unique(store: SqliteRegistry) -> None:
         store.assign_workspace(workspace.model_copy(update={"client_id": client.id}))
     with pytest.raises(RegistryNotFoundError):
         store.assign_workspace(workspace.model_copy(update={"client_id": new_client_id()}))
+
+
+def test_a_background_job_can_read_and_write_while_the_window_does(
+    store: SqliteRegistry,
+) -> None:
+    """INT-031: a validation run reads the registry off the window's thread."""
+    import threading
+
+    clients = [_client(f"Client {n}") for n in range(40)]
+    errors: list[BaseException] = []
+
+    def job() -> None:
+        try:
+            for client in clients[:20]:
+                store.add_client(client)
+                assert store.get_client(client.id) == client
+        except BaseException as error:  # noqa: BLE001 - reported below
+            errors.append(error)
+
+    worker = threading.Thread(target=job)
+    worker.start()
+    for client in clients[20:]:
+        store.add_client(client)
+        store.list_clients(include_archived=False)
+    worker.join(30)
+    assert not errors
+    assert len(store.list_clients(include_archived=False)) == 40

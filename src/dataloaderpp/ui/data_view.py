@@ -52,6 +52,8 @@ _KIND_LABELS: Final = {
     TableKind.TRANSFORMED: "Transformed table",
     TableKind.RECIPE: "Recipe output",
     TableKind.RETRY: "Retry table",
+    TableKind.CLEAN: "Validated clean rows",
+    TableKind.ISSUES: "Validated issue rows",
 }
 _OP_WORDS: Final = {
     FilterOp.CONTAINS: "contains",

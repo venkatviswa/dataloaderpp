@@ -20,6 +20,7 @@ from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.preview import ColumnFormats, GridPage, GridQuery, TableChoice, TableKind
 from dataloaderpp.core.profiling import DatasetProfile, ProfileNotATableError
 from dataloaderpp.core.redaction import log_event
+from dataloaderpp.core.validation_runs import CLEAN_STEP, ISSUES_STEP
 from dataloaderpp.engines.preview import TableFrame, column_formats, load_table, page
 
 _LOGGER = logging.getLogger("dataloaderpp.preview")
@@ -34,6 +35,10 @@ def _kind(step: str) -> TableKind:
         return TableKind.RETRY
     if step.startswith(STEP_PREFIX):
         return TableKind.TRANSFORMED
+    if step == CLEAN_STEP:
+        return TableKind.CLEAN
+    if step == ISSUES_STEP:
+        return TableKind.ISSUES
     raise ProfileNotATableError
 
 

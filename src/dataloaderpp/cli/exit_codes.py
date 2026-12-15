@@ -191,6 +191,12 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "schema_access_denied": ExitCode.REFUSED,
     "schema_fetch_failed": ExitCode.REFUSED,
     "schema_response_invalid": ExitCode.REFUSED,
+    # INT-031: offline, metadata never fetched; the person signs in first.
+    "schema_not_cached": ExitCode.REFUSED,
+    "mapping_version_not_found": ExitCode.REFUSED,
+    "validation_not_a_table": ExitCode.REFUSED,
+    "validation_nothing_to_keep": ExitCode.REFUSED,
+    "validation_run_unknown": ExitCode.REFUSED,
     "record_type_not_found": ExitCode.REFUSED,
     "field_not_dependent": ExitCode.REFUSED,
     "environment_not_bound": ExitCode.REFUSED,

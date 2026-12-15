@@ -24,6 +24,7 @@ from dataloaderpp.application.soql import SoqlWorkbench
 from dataloaderpp.bootstrap import (
     OfflineServices,
     build_cli_services,
+    cached_schema,
     load_services,
     offline_services,
     open_connected_reads,
@@ -35,10 +36,12 @@ from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environments import EnvironmentPresenter
+from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.query_view import QueryPresenter, QuerySession
 from dataloaderpp.ui.shell import MainWindow
+from dataloaderpp.ui.validation_view import ValidationPresenter
 
 #: The notice from the last start, if the preferences file had to be set aside.
 LAST_NOTICE: str | None = None
@@ -71,6 +74,24 @@ def query_connector(
         return QuerySession(workbench=bench, schema=reads.schema, org_id=org_id)
 
     return connect
+
+
+def target_connector(environ: Mapping[str, str]) -> Callable[[str, bool], TargetSession | None]:
+    """The Mapping and Validate pages' port (INT-031). Offline it reads the environment's
+    cached metadata with no request; with ``sign_in`` it opens the environment's saved
+    sign-in (checked against its binding) for the parent lookups, read-only. None when the
+    environment was never bound."""
+
+    def target(environment_id: str, sign_in: bool) -> TargetSession | None:
+        if sign_in:
+            reads = open_connected_reads(environ, environment_id)
+            return TargetSession(
+                schema=reads.schema, finder=reads.records, org_id=reads.identity.org_id
+            )
+        schema = cached_schema(environ, environment_id)
+        return None if schema is None else TargetSession(schema=schema)
+
+    return target
 
 
 class SavedConnections:
@@ -171,12 +192,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         clients = presenter.clients()
         presenter.select_client(clients[0].client_id)
         connections = connection_controller(environ, services)
+        target = target_connector(environ)
         window = MainWindow(
             presenter,
             EnvironmentPresenter(registry, connections.presenter.book),
             data=DataPresenter(services.previews, services.profiles),
             prepare=PreparePresenter(services.previews, services.recipes),
             query=QueryPresenter(query_connector(environ, services)),
+            mapping=MappingPresenter(services.mappings, services.previews, target),
+            validation=ValidationPresenter(
+                services.validation, services.mappings, services.previews, target, services.exports
+            ),
             connections=connections,
         )
         window.refresh()

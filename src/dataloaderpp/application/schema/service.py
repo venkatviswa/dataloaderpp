@@ -31,6 +31,7 @@ from dataloaderpp.core.schema import (
     RecordTypePicklists,
     SchemaCache,
     SchemaKey,
+    SchemaNotCachedError,
     SchemaSource,
     SchemaWarning,
     TimedSchemaCache,
@@ -68,6 +69,20 @@ class PulledObject:
     @property
     def fields(self) -> int:
         return len(self.describe.fields)
+
+
+class CachedOnlySource:
+    """A source for working offline (INT-031): every request that the cache can't answer
+    is refused, and nothing is asked of any org."""
+
+    def global_describe(self) -> GlobalDescribe:
+        raise SchemaNotCachedError
+
+    def object_describe(self, object_name: str) -> ObjectDescribe:
+        raise SchemaNotCachedError
+
+    def record_type_picklists(self, object_name: str, record_type_id: str) -> RecordTypePicklists:
+        raise SchemaNotCachedError
 
 
 class SchemaService:

@@ -135,6 +135,9 @@ class TableKind(StrEnum):
     TRANSFORMED = "transformed"
     RECIPE = "recipe"
     RETRY = "retry"
+    #: Tables kept from a validation run (INT-031): its clean rows and its issue rows.
+    CLEAN = "clean"
+    ISSUES = "issues"
 
 
 class TableChoice(_Contract):

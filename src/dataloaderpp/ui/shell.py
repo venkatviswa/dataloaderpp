@@ -50,12 +50,16 @@ from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, EnvironmentRegistryPort, NodeKind
+from dataloaderpp.ui.mapping_page import MappingPage
+from dataloaderpp.ui.mapping_view import MappingPresenter
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow, disk_text
 from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
+from dataloaderpp.ui.validation_page import ValidationPage
+from dataloaderpp.ui.validation_view import ValidationPresenter
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
 NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
@@ -156,6 +160,8 @@ class MainWindow(QMainWindow):
         data: DataPresenter | None = None,
         prepare: PreparePresenter | None = None,
         query: QueryPresenter | None = None,
+        mapping: MappingPresenter | None = None,
+        validation: ValidationPresenter | None = None,
         connections: ConnectionController | None = None,
     ) -> None:
         super().__init__()
@@ -168,6 +174,10 @@ class MainWindow(QMainWindow):
         self._prepare_page: PreparePage | None = None
         self._query = query
         self._query_page: QueryPage | None = None
+        self._mapping = mapping
+        self._mapping_page: MappingPage | None = None
+        self._validation = validation
+        self._validation_page: ValidationPage | None = None
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
@@ -312,7 +322,7 @@ class MainWindow(QMainWindow):
             button.setEnabled(False)
         else:
             button.setAccessibleName(text)
-            coming = None if key == "query" and self._query is not None else _COMING.get(key)
+            coming = None if self._has_page(key) else _COMING.get(key)
             button.setToolTip(f"{text} (arrives in {coming})" if coming else text)
             button.clicked.connect(lambda _checked=False, k=key: self.go(k))
         self._nav.addButton(button)
@@ -421,10 +431,8 @@ class MainWindow(QMainWindow):
                 page = self._build_data_page()
             elif key == "prepare" and self._prepare is not None:
                 page = self._build_prepare_page(self._prepare)
-            elif key == "query" and self._query is not None:
-                page = self._build_query_page(self._query)
             else:
-                page = self._placeholder(key, text)
+                page = self._release_page(key) or self._placeholder(key, text)
             page.setObjectName(f"page_{key}")
             self._page_index[key] = self._pages.addWidget(page)
         row.addWidget(self._pages, 1)
@@ -464,6 +472,62 @@ class MainWindow(QMainWindow):
         column = _page_layout(holder)
         column.addWidget(page)
         return holder
+
+    def _has_page(self, key: str) -> bool:
+        """True when this window was given the services for a 0.3.0 screen."""
+        built = {"query": self._query, "map": self._mapping, "validate": self._validation}
+        return built.get(key) is not None
+
+    def _release_page(self, key: str) -> QWidget | None:
+        """The 0.3.0 screens this window has the services for; None means a placeholder."""
+        if key == "query" and self._query is not None:
+            return self._build_query_page(self._query)
+        if key == "map" and self._mapping is not None:
+            return self._build_mapping_page(self._mapping)
+        if key == "validate" and self._validation is not None:
+            return self._build_validation_page(self._validation)
+        return None
+
+    def _build_mapping_page(self, presenter: MappingPresenter) -> QWidget:
+        page = MappingPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.saved.connect(self._mapping_saved)
+        self._mapping_page = page
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
+
+    def _build_validation_page(self, presenter: ValidationPresenter) -> QWidget:
+        page = ValidationPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.fixRequested.connect(
+            lambda table, column: self._prepare_requested("fix", table, column)
+        )
+        page.tableKept.connect(self._validation_table_kept)
+        self._validation_page = page
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
+
+    def _mapping_saved(self, _mapping_id: str) -> None:
+        if self._validation_page is not None:
+            self._validation_page.refresh()
+
+    def _validation_table_kept(self) -> None:
+        p = self._presenter
+        if self._data_page is not None:
+            self._data_page.reload(p.open_workspace_id, p.open_workspace_scope)
+
+    def _sync_targets(self) -> None:
+        """Mapping and Validate read the environment picked in the tree (cached fields only;
+        neither signs in until the person asks)."""
+        environment_id, label, _production = self._query_target
+        if self._mapping_page is not None:
+            self._mapping_page.set_environment(environment_id, label)
+        if self._validation_page is not None:
+            self._validation_page.set_environment(environment_id, label)
 
     def _query_dataset_opened(self, _artifact_id: str) -> None:
         p = self._presenter
@@ -677,6 +741,8 @@ class MainWindow(QMainWindow):
             self._data_page.focus_profile()
         if key == "query":
             self._sync_query()
+        if key in ("map", "validate"):
+            self._sync_targets()
 
     def refresh(self) -> None:
         """Show what the presenter holds now."""
@@ -696,6 +762,10 @@ class MainWindow(QMainWindow):
             self._prepare_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._query_page is not None:
             self._query_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._mapping_page is not None:
+            self._mapping_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._validation_page is not None:
+            self._validation_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -810,6 +880,7 @@ class MainWindow(QMainWindow):
             self._query_target = (None, "", False)
         if self._current == "query":
             self._sync_query()
+        self._sync_targets()
         self._show_node()
         self.refresh()
 
@@ -949,6 +1020,8 @@ class MainWindow(QMainWindow):
         )
         if self._query_page is not None:
             self._query_page.shutdown()
+        if self._validation_page is not None:
+            self._validation_page.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
         self._presenter.shutdown()

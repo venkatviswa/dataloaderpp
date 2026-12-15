@@ -18,18 +18,21 @@ from dataloaderpp.application.environments import (
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import JobService, ReconcileService
+from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.routing import RoutingService
-from dataloaderpp.application.schema import SchemaService
+from dataloaderpp.application.schema import CachedOnlySource, SchemaService
 from dataloaderpp.application.transforms import TransformService
+from dataloaderpp.application.validation import ValidationService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.connectors.salesforce.auth.pkce import BrowserFlow
 from dataloaderpp.connectors.salesforce.auth.pkce_session import PkceSessionOpener
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
+from dataloaderpp.connectors.salesforce.lookups import SoqlRecordFinder
 from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
 from dataloaderpp.connectors.salesforce.soql import RestSoqlReader
 from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
@@ -41,6 +44,7 @@ from dataloaderpp.core.bindings import (
     SessionOpener,
     SignInMethodNotBuiltError,
 )
+from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.redaction import Redactor
 from dataloaderpp.core.schema import SchemaKey
 from dataloaderpp.core.soql import SoqlReader
@@ -235,6 +239,8 @@ class OfflineServices:
     recipes: RecipeService
     exports: ExportService
     diffs: DiffService
+    mappings: MappingService
+    validation: ValidationService
 
 
 @contextmanager
@@ -245,6 +251,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
         registry = RegistryService(store)
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
+        mappings = MappingService(workspaces, files)
         yield OfflineServices(
             registry=registry,
             workspaces=workspaces,
@@ -254,6 +261,8 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             recipes=RecipeService(workspaces, files, resources=OsResourceProbe()),
             exports=ExportService(workspaces, files),
             diffs=DiffService(workspaces, files),
+            mappings=mappings,
+            validation=ValidationService(workspaces, files, mappings),
         )
 
 
@@ -305,6 +314,8 @@ class ConnectedReads:
     identity: OrgIdentity
     binding: EnvironmentBinding
     soql: SoqlReader
+    #: Finds target records by ID or key for the lookup checks (INT-031).
+    records: RecordFinder
 
 
 def open_connected_reads(
@@ -342,7 +353,24 @@ def open_connected_reads(
         identity=identity,
         binding=binding,
         soql=RestSoqlReader(http, version),
+        records=SoqlRecordFinder(http, version),
     )
+
+
+def cached_schema(environ: Mapping[str, str] | None, environment_id: str) -> SchemaService | None:
+    """The environment's cached metadata, read with no sign-in and no request (INT-031):
+    what isn't cached yet is refused. None when the environment was never bound."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        binding = _signin(store, env, None, None).binding(environment_id)
+    if binding is None:
+        return None
+    key = SchemaKey(
+        environment_id=binding.environment_id,
+        org_id=binding.org_id,
+        api_version=binding.api_version,
+    )
+    return SchemaService(CachedOnlySource(), FileSchemaCache(schema_cache_dir(env)), key)
 
 
 @contextmanager
