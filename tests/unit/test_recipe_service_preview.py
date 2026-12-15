@@ -183,3 +183,28 @@ def test_logs_hold_ids_and_counts_only(tmp_path: Path) -> None:
     assert "recipe.previewed" in text
     for value in ("Ann", "Virginia", "Delware", "NW-1", "State", "Legacy_Id"):
         assert value not in text
+
+
+def test_a_sample_shows_the_first_rows_numbered_and_stores_nothing(setup: Setup) -> None:
+    """INT-076: the Prepare preview before any step."""
+    before = setup.artifacts()
+    sample = setup.recipes.sample_table(
+        setup.workspace.id, setup.imported.table.id, active_client=setup.client.id, rows=3
+    )
+    assert sample.columns == ("Legacy_Id", "Name", "State")
+    assert [(r.row, r.cells) for r in sample.rows] == [
+        (1, ("NW-1", "Ann", "va")),
+        (2, ("NW-1", "Ann Co", "va")),
+        (3, ("NW-2", "Bo", "Virginia")),
+    ]
+    assert (sample.sample_rows, sample.sample_limit) == (3, 3)
+    assert setup.artifacts() == before
+    scratch = setup.files.scratch(setup.workspace.folder)
+    assert not scratch.exists() or not any(scratch.iterdir())
+
+
+def test_a_sample_keeps_to_the_clients_scope(setup: Setup) -> None:
+    with pytest.raises(WorkspaceScopeError):
+        setup.recipes.sample_table(
+            setup.workspace.id, setup.imported.table.id, active_client=setup.other.id
+        )

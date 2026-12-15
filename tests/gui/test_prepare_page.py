@@ -294,3 +294,29 @@ def test_open_in_prepare_from_the_data_page(
         assert window.findChild(QLabel, "editorTitle").text() == "Add step: trim spaces"
     finally:
         shell.shutdown()
+
+
+def test_with_no_steps_the_preview_shows_the_tables_rows(page: PreparePage) -> None:
+    """INT-076 (Venkat's hand check of 0.2.0)."""
+    assert find(page, QLabel, "previewTitle").text() == "Preview: the table before any step"
+    preview = find(page, QTableView, "previewTable").model()
+    assert preview.rowCount() == 5
+    assert preview.headerData(1, Qt.Orientation.Horizontal) == "Legacy_Id"
+    assert preview.data(preview.index(0, 2)) == " Ann"
+    changed_only = find(page, QCheckBox, "changedOnlyCheck")
+    assert not changed_only.isEnabled()
+    assert not find(page, QLabel, "spacesNote").isVisible()
+
+
+def test_a_trim_marks_the_spaces_it_removed(page: PreparePage) -> None:
+    page.add_step("trim")
+    find(page, QLineEdit, "field_columns").setText("Name")
+    find(page, QPushButton, "applyButton").click()
+    assert find(page, QCheckBox, "changedOnlyCheck").isEnabled()
+    preview = find(page, QTableView, "previewTable").model()
+    assert preview.rowCount() == 2
+    assert preview.data(preview.index(0, 1)) == "·Ann"
+    assert preview.data(preview.index(1, 1)) == "Bo·"
+    note = find(page, QLabel, "spacesNote")
+    assert note.isVisible()
+    assert note.text().startswith("· marks a space")

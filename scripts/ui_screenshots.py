@@ -410,11 +410,33 @@ def _prepare_step(page: PreparePage, op: str, fields: dict[str, str]) -> None:
     apply.click()
 
 
+def _prepare_shots(
+    app: QApplication,
+    window: MainWindow,
+    out: Path,
+    stem: str,
+    sizes: tuple[tuple[int, int], ...],
+) -> list[Path]:
+    """The Prepare window as it stands, at each size (INT-076: before any step, after a
+    trim)."""
+    written = []
+    for width, height in sizes:
+        for _ in range(2):
+            window.resize(width, height)
+            for _ in range(8):
+                app.processEvents()
+        target = out / f"{stem}-{width}x{height}.png"
+        window.grab().save(str(target))
+        written.append(target)
+    return written
+
+
 def render_prepare(
     out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
 ) -> list[Path]:
     """Write ``prepare-<skin>-<width>x<height>.png`` for each skin and size (INT-059): a
-    synthetic recipe of five steps with the map step open in the editor."""
+    synthetic recipe of five steps with the map step open in the editor; and, at the first
+    size, ``prepare-nosteps-`` and ``prepare-trim-`` (INT-076)."""
     app = QApplication.instance() or QApplication(["ui-screenshots"])
     written: list[Path] = []
     out.mkdir(parents=True, exist_ok=True)
@@ -447,7 +469,9 @@ def render_prepare(
             window.go("prepare")
             page = window.findChild(PreparePage)
             assert page is not None  # noqa: S101
+            written += _prepare_shots(app, window, out, f"prepare-nosteps-{skin}", sizes[:1])
             _prepare_step(page, "trim", {"columns": "Name"})
+            written += _prepare_shots(app, window, out, f"prepare-trim-{skin}", sizes[:1])
             _prepare_step(page, "blank_to_null", {"columns": "BillingState"})
             page.add_step("map_values")
             columns = page.findChild(QLineEdit, "field_columns")

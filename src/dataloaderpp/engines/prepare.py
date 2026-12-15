@@ -8,11 +8,12 @@ alone. Values are compared as text, as the grid shows them. Nothing here is logg
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import polars as pl
 
-from dataloaderpp.core.prepare import MAX_DIFF_ROWS, DiffRow, StepDiff
+from dataloaderpp.core.prepare import MAX_DIFF_ROWS, DiffRow, SampleRow, StepDiff, TableSample
 from dataloaderpp.core.transforms import MapValues, Operation, Rename
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 
@@ -118,4 +119,24 @@ def step_diff(
         rows_flagged=flagged_count,
         rows_removed=max(before.height - after.height - quarantined, 0),
         rows_quarantined=quarantined,
+    )
+
+
+def table_sample(source: Path, *, rows: int) -> TableSample:
+    """The first ``rows`` rows of the table at ``source`` as text, numbered by lineage row,
+    for the Prepare preview before any step (INT-076). Nothing is written or logged."""
+    frame = pl.scan_parquet(source, glob=False).head(min(rows, MAX_DIFF_ROWS)).collect()
+    names = [name for name in frame.columns if name != LINEAGE_COLUMN]
+    numbers = (
+        frame.get_column(LINEAGE_COLUMN).to_list()
+        if LINEAGE_COLUMN in frame.columns
+        else list(range(1, frame.height + 1))
+    )
+    text = frame.select(pl.col(name).cast(pl.String) for name in names)
+    sample = tuple(
+        SampleRow(row=int(number), cells=tuple(_text(value) for value in values))
+        for number, values in zip(numbers, text.iter_rows(), strict=True)
+    )
+    return TableSample(
+        columns=tuple(names), rows=sample, sample_rows=frame.height, sample_limit=rows
     )

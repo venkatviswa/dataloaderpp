@@ -1,7 +1,8 @@
 """Contracts for the Prepare screen (INT-018, PREP-04, PREP-06): what one step changes on
-the preview sample, and the duplicate groups that need a survivor.
+the preview sample, the duplicate groups that need a survivor, and the sample itself as
+it stands before any step (INT-076).
 
-Both hold record values only to show them on screen; neither is ever logged, stored or
+All three hold record values only to show them on screen; neither is ever logged, stored or
 written to state. Rows are lineage row numbers, so a survivor pick names no value.
 """
 
@@ -89,5 +90,28 @@ class StepDiff(_Contract):
     def _check(self) -> Self:
         width = len(self.columns)
         if any(len(row.before) != width for row in self.rows):
+            raise ValueError("every row needs one cell per column")
+        return self
+
+
+class SampleRow(_Contract):
+    """One row of the table as it is, by lineage row number (INT-076)."""
+
+    row: RowNumber
+    cells: tuple[str | None, ...]
+
+
+class TableSample(_Contract):
+    """The first rows of a table before any step, for the Prepare preview (INT-076)."""
+
+    columns: tuple[str, ...]
+    rows: Annotated[tuple[SampleRow, ...], Field(max_length=MAX_DIFF_ROWS)]
+    sample_rows: Count
+    sample_limit: Count
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        width = len(self.columns)
+        if any(len(row.cells) != width for row in self.rows):
             raise ValueError("every row needs one cell per column")
         return self

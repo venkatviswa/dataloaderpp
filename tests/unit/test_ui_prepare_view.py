@@ -13,11 +13,12 @@ import polars as pl
 import pytest
 
 from dataloaderpp.application.preview import TablePreview, preview_table
-from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff
+from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff, TableSample
 from dataloaderpp.core.preview import TableChoice, TableKind
 from dataloaderpp.core.recipes import MAX_RECIPE_BYTES, Recipe, parse_recipe, step_operation
 from dataloaderpp.core.transforms import OPERATION_NAMES
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.prepare import table_sample
 from dataloaderpp.engines.recipes import apply_recipe, preview_step
 from dataloaderpp.engines.transforms import conflict_groups
 from dataloaderpp.ui.prepare_view import (
@@ -25,9 +26,11 @@ from dataloaderpp.ui.prepare_view import (
     CHANGED,
     FLAGGED,
     NO_TABLE,
+    SPACES_NOTE,
     FieldKind,
     PreparePresenter,
     group_label,
+    visible_spaces,
 )
 
 CREATED = datetime(2026, 12, 14, 15, 0, tzinfo=UTC)
@@ -95,6 +98,11 @@ class FakeRecipes:
         active_client: str | None,
     ) -> StepDiff:
         return preview_step(self._source(), self.tmp / "w", recipe, step_id, rows=1000)
+
+    def sample_table(
+        self, workspace_id: str, table_id: str, *, active_client: str | None
+    ) -> TableSample:
+        return table_sample(self._source(), rows=1000)
 
     def conflict_groups(
         self,
@@ -428,3 +436,51 @@ def test_a_different_recipe_with_the_same_name_is_kept_beside_it(
     assert presenter.import_recipe(
         _file({**other, "steps": [{"id": "t", "op": "trim", "columns": ["Phone"]}]})
     ).startswith("Imported the recipe Shared cleanup (imported 2): 1 step.")
+
+
+def test_with_no_steps_the_preview_shows_the_tables_rows(presenter: PreparePresenter) -> None:
+    """INT-076 (Venkat's hand check): no empty box before the first step."""
+    assert presenter.preview_title() == "Preview: the table before any step"
+    assert presenter.preview_columns() == ("Row", "Legacy_Id", "Name", "BillingState")
+    rows = presenter.preview_rows()
+    assert len(rows) == 6
+    assert rows[0].cells == ("1", "NW-1", " Ann", "va")
+    assert not rows[0].changed
+    assert rows[0].changed_cells == ()
+    assert presenter.preview_counts() == ("", "", "")
+    assert presenter.sample_note() == "The first 6 rows of the table (the preview sample)"
+    assert not presenter.changed_only_available()
+    assert presenter.changed_only_text() == ""
+    assert presenter.spaces_note() == ""
+    assert _add(presenter, "trim", columns=["Name"]) is None
+    assert presenter.preview_title() == "Preview: step 1"
+    assert presenter.changed_only_available()
+    assert presenter.changed_only_text() == "Showing changed rows only"
+
+
+def test_a_trim_shows_the_spaces_it_removed(presenter: PreparePresenter) -> None:
+    """INT-076 (Venkat's hand check): 'east ' and 'east' must not look the same."""
+    assert _add(presenter, "trim", columns=["Name"]) is None
+    assert presenter.preview_counts()[0] == "2 rows changed"
+    assert [r.cells for r in presenter.preview_rows()] == [
+        ("1", "·Ann", f"{CHANGED} Ann"),
+        ("3", "Bo·", f"{CHANGED} Bo"),
+    ]
+    assert presenter.spaces_note() == SPACES_NOTE
+    presenter.set_changed_only(False)
+    assert presenter.preview_rows()[1].cells == ("2", "Ann Co", "Ann Co")
+
+
+def test_a_change_that_is_more_than_spaces_is_not_marked(presenter: PreparePresenter) -> None:
+    assert _add(presenter, "change_case", columns=["Name"], case="upper") is None
+    rows = presenter.preview_rows()
+    assert rows[0].cells == ("1", " Ann", f"{CHANGED}  ANN")
+    assert rows[1].cells == ("2", "Ann Co", f"{CHANGED} ANN CO")
+    assert presenter.spaces_note() == ""
+
+
+def test_visible_spaces_marks_spaces_and_tabs() -> None:
+    assert visible_spaces(" a\tb  c ") == "·a→b··c·"
+    assert visible_spaces("plain") == "plain"
+    assert visible_spaces(" Account 1 ") == "·Account 1·"
+    assert visible_spaces("   ") == "···"

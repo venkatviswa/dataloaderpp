@@ -72,3 +72,25 @@ def test_a_conflict_group_offers_at_most_the_choice_limit_and_counts_the_rest() 
     too_many = tuple(range(1, MAX_GROUP_CHOICES + 3))
     with pytest.raises(ValidationError):
         ConflictGroup(group_row=1, rows=too_many, columns=("A",), size=500, versions=500)
+
+
+def test_a_table_sample_needs_one_cell_per_column() -> None:
+    """INT-076: the preview before any step shows the table's rows as they are."""
+    from dataloaderpp.core.prepare import SampleRow, TableSample
+
+    sample = TableSample(
+        columns=("Name", "Region"),
+        rows=(SampleRow(row=1, cells=("Ann", None)),),
+        sample_rows=1,
+        sample_limit=1000,
+    )
+    assert sample.rows[0].cells == ("Ann", None)
+    with pytest.raises(ValidationError):
+        TableSample(
+            columns=("Name", "Region"),
+            rows=(SampleRow(row=1, cells=("Ann",)),),
+            sample_rows=1,
+            sample_limit=1000,
+        )
+    with pytest.raises(ValidationError):
+        SampleRow(row=0, cells=())

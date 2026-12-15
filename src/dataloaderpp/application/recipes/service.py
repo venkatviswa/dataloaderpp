@@ -26,7 +26,7 @@ from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
-from dataloaderpp.core.prepare import ConflictGroup, StepDiff
+from dataloaderpp.core.prepare import ConflictGroup, StepDiff, TableSample
 from dataloaderpp.core.recipes import (
     Recipe,
     RecipeRunRecord,
@@ -46,6 +46,7 @@ from dataloaderpp.core.transforms import (
     TransformSkipNotAuthorizedError,
 )
 from dataloaderpp.core.workspace import StagedArtifact, Workspace
+from dataloaderpp.engines.prepare import table_sample
 from dataloaderpp.engines.recipes import (
     RecipeOutcome,
     StepOutcome,
@@ -319,6 +320,33 @@ class RecipeService:
                 return work_on(source, work / "steps")
             finally:
                 shutil.rmtree(work, ignore_errors=True)
+
+    def sample_table(
+        self,
+        workspace_id: str,
+        table_id: str,
+        *,
+        active_client: str | None,
+        rows: int = DRY_RUN_ROWS,
+    ) -> TableSample:
+        """The table's first ``rows`` rows as they are, for the Prepare preview before any
+        step (INT-076); nothing is stored and only the row count is logged."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        table = self._table(workspace, table_id, active_client)
+        with self._store.database(workspace.folder):
+            source = self._workspaces.artifact_path(
+                workspace.id, table.id, active_client=active_client
+            )
+            sample = table_sample(source, rows=max(rows, 1))
+        log_event(
+            self._logger,
+            logging.INFO,
+            "recipe.sampled",
+            workspace_id=workspace.id,
+            input_artifact_id=table.id,
+            sample_rows=sample.sample_rows,
+        )
+        return sample
 
     def preview_step(
         self,

@@ -22,7 +22,7 @@ from typing import Any, Final, Literal, Protocol, Union, get_args, get_origin
 from pydantic_core import PydanticUndefined
 
 from dataloaderpp.core.errors import ContractError, DataLoaderError, parse_contract
-from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff
+from dataloaderpp.core.prepare import MAX_GROUP_CHOICES, ConflictGroup, StepDiff, TableSample
 from dataloaderpp.core.preview import TableChoice
 from dataloaderpp.core.recipes import (
     MAX_HISTORY,
@@ -48,6 +48,11 @@ NEW_RECIPE: Final = "New recipe"
 LAST_ON: Final = "At least one step has to stay on."
 CHANGED: Final = "▲"
 FLAGGED: Final = "⚠"
+SPACES_NOTE: Final = "· marks a space and → a tab where a step changed only the spaces"
+#: How the preview shows a space and a tab in a value whose only change is spaces (INT-076).
+SPACE_MARK: Final = "·"
+TAB_MARK: Final = "→"
+_SPACE_RUN: Final = re.compile(r"\s+")
 CHOOSE: Final = "Choose…"
 #: Fields every step has that the form never shows.
 HIDDEN_FIELDS: Final = frozenset({"id", "op", "version", "enabled", "keep_rows"})
@@ -228,6 +233,9 @@ class TablesPort(Protocol):
 class RecipesPort(Protocol):
     def list(self, workspace_id: str, *, active_client: str | None) -> list[Recipe]: ...
     def save(self, workspace_id: str, recipe: Recipe, *, active_client: str | None) -> str: ...
+    def sample_table(
+        self, workspace_id: str, table_id: str, *, active_client: str | None
+    ) -> TableSample: ...
     def preview_step(
         self,
         workspace_id: str,
@@ -395,6 +403,8 @@ class PreparePresenter:
         self._waiting: set[str] = set()
         self._conflicts: dict[str, tuple[ConflictGroup, ...]] = {}
         self._diff: StepDiff | None = None
+        self._sample: TableSample | None = None
+        self._spaces_marked = False
         self._preview_error = ""
         self._changed_only = True
         self._message = ""
@@ -811,10 +821,22 @@ class PreparePresenter:
             raise ValueError("the recipe has no step that is on")
         return recipe
 
+    def _refresh_sample(self, workspace_id: str, table_id: str) -> None:
+        """With no steps yet, the preview shows the table as it is (INT-076)."""
+        try:
+            self._sample = self._recipes.sample_table(
+                workspace_id, table_id, active_client=self._scope
+            )
+        except DataLoaderError as error:
+            self._preview_error = str(error)
+
     def _refresh(self) -> None:
         self._conflicts = {}
-        self._diff, self._preview_error = None, ""
-        if self._workspace is None or self.table_id is None or not self._steps:
+        self._diff, self._sample, self._preview_error = None, None, ""
+        if self._workspace is None or self.table_id is None:
+            return
+        if not self._steps:
+            self._refresh_sample(self._workspace, self.table_id)
             return
         for index, step in enumerate(self._steps):
             if isinstance(step, DeduplicateExact):
@@ -844,6 +866,8 @@ class PreparePresenter:
             self._preview_error = str(error)
 
     def preview_title(self) -> str:
+        if self._sample is not None:
+            return "Preview: the table before any step"
         if self._selected is None:
             return "Preview"
         return f"Preview: step {self._selected + 1}"
@@ -866,6 +890,8 @@ class PreparePresenter:
         return _plural(self._diff.rows_removed, "row") + " removed"
 
     def sample_note(self) -> str:
+        if self._sample is not None:
+            return f"The first {self._sample.sample_rows:,} rows of the table (the preview sample)"
         if self._diff is None:
             return ""
         return f"On the first {self._diff.sample_rows:,} rows of the table (the preview sample)"
@@ -876,10 +902,23 @@ class PreparePresenter:
     def set_changed_only(self, value: bool) -> None:
         self._changed_only = value
 
+    def changed_only_available(self) -> bool:
+        """Whether "Changed only" has anything to filter: only once a step is previewed."""
+        return self._diff is not None
+
+    def spaces_note(self) -> str:
+        """The key to the space marks, when the preview shows any (INT-076)."""
+        self.preview_rows()
+        return SPACES_NOTE if self._spaces_marked else ""
+
     def changed_only_text(self) -> str:
+        if not self.changed_only_available():
+            return ""
         return "Showing changed rows only" if self._changed_only else "Showing every sample row"
 
     def preview_columns(self) -> tuple[str, ...]:
+        if self._sample is not None:
+            return ("Row", *self._sample.columns)
         if self._diff is None:
             return ()
         headers = ["Row"]
@@ -888,6 +927,14 @@ class PreparePresenter:
         return tuple(headers)
 
     def preview_rows(self) -> list[PreviewRow]:
+        self._spaces_marked = False
+        if self._sample is not None:
+            return [
+                PreviewRow(
+                    (str(row.row), *(_cell(v) for v in row.cells)), changed=False, flagged=False
+                )
+                for row in self._sample.rows
+            ]
         if self._diff is None:
             return []
         rows = []
@@ -899,12 +946,15 @@ class PreparePresenter:
             changed_cells: list[int] = []
             flagged_cells: list[int] = []
             for index, before in enumerate(row.before):
-                cells.append(_cell(before))
+                after = row.after[index]
+                marked = row.kept and row.changed[index] and _only_spaces(before, after)
+                self._spaces_marked |= marked
+                cells.append(_shown(before, marked))
                 if not row.kept:
                     cells.append("(removed or set aside)")
                 elif row.changed[index]:
                     changed_cells.append(len(cells))
-                    cells.append(f"{CHANGED} {_cell(row.after[index])}")
+                    cells.append(f"{CHANGED} {_shown(after, marked)}")
                 elif row.flagged[index]:
                     flagged_cells.append(len(cells))
                     cells.append(f"{FLAGGED} {_cell(before)} (no map)")
@@ -1077,3 +1127,27 @@ def _cell(value: str | None) -> str:
     if value is None:
         return NULL_TEXT
     return BLANK_TEXT if value == "" else value
+
+
+def visible_spaces(text: str) -> str:
+    """``text`` with its leading and trailing spaces, runs of two or more spaces and
+    every tab drawn as marks (``SPACE_MARK``, ``TAB_MARK``), so "east " and "east" no
+    longer look the same (INT-076). A single space between words stays as it is."""
+
+    def mark(match: re.Match[str]) -> str:
+        run = match.group(0)
+        edge = match.start() == 0 or match.end() == len(text)
+        if not edge and run == " ":
+            return run
+        return "".join(TAB_MARK if c == "\t" else SPACE_MARK for c in run)
+
+    return _SPACE_RUN.sub(mark, text)
+
+
+def _only_spaces(before: str | None, after: str | None) -> bool:
+    """True when ``before`` and ``after`` differ only in spaces: same words, same order."""
+    return before is not None and after is not None and before.split() == after.split()
+
+
+def _shown(value: str | None, marked: bool) -> str:
+    return visible_spaces(value) if marked and value else _cell(value)
