@@ -5,8 +5,7 @@
 - **ADRs touched:** none
 - **Size:** about an hour
 - **Status:** done (CI run owed)
-- **Mockup:** none needed; the screen looks the same
-- **Screen:** Home's recent workspaces and unassigned lists
+- **Mockup:** none
 
 ## Why
 
@@ -16,7 +15,7 @@ The recent list already opened on double-click (INT-012), but nothing said so an
 
 ## Scope
 
-- `ui/shell.py`: both lists on Home open the workspace when you double-click a row or press Enter on it (Qt's "activated", so a double-click opens once). Both lists carry the tooltip "Double-click a workspace or press Enter to open it." Opening shows "Opened <name>" in the status bar. The Open buttons stay as they were.
+- `ui/shell.py`: both lists on Home open the workspace when you double-click a row or press Enter on it (Qt's "activated", so a double-click opens once). Both lists carry the tooltip "Double-click a workspace or press Enter to open it." Opening shows "Opened" and the workspace name in the status bar. The Open buttons stay as they were.
 
 ## Out of scope
 
