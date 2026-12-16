@@ -15,6 +15,7 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QApplication,
     QPushButton,
     QTabBar,
     QTableWidget,
@@ -75,9 +76,22 @@ def pressed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return names
 
 
+def _focus_in(widget: QWidget) -> bool:
+    focused = QApplication.focusWidget()
+    return focused is not None and (focused is widget or widget.isAncestorOf(focused))
+
+
 def _active(qtbot: QtBot, widget: QWidget) -> None:
+    """The window is active and the focus is inside it, as when someone uses the app. On
+    Windows a key reaches a window's shortcuts only through a focused widget (CI run
+    49800282813), so a page with nothing focused gets the focus itself."""
     widget.activateWindow()
     qtbot.waitUntil(widget.isActiveWindow)
+    if not _focus_in(widget):
+        if widget.focusPolicy() == Qt.FocusPolicy.NoFocus:
+            widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        widget.setFocus()
+        qtbot.waitUntil(lambda: _focus_in(widget))
 
 
 def _in(win: QWidget, page: str, name: str) -> QAbstractButton:
@@ -102,7 +116,9 @@ def _native(key: str) -> str:
 def _press(qtbot: QtBot, widget: QWidget, key: str) -> None:
     sequence = QKeySequence(key)
     combo = sequence[0]
-    qtbot.keyClick(widget, combo.key(), combo.keyboardModifiers())
+    focused = QApplication.focusWidget()
+    target = focused if focused is not None and _focus_in(widget) else widget
+    qtbot.keyClick(target, combo.key(), combo.keyboardModifiers())
 
 
 # The helper every page uses.
