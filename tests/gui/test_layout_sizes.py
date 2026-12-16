@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QWidget
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.preferences import Theme
@@ -155,4 +155,30 @@ def test_the_check_names_a_squeezed_button_and_one_past_the_edge(qtbot: QtBot) -
     found = clipped(win)
     assert any(item.startswith("squeezed:") and "needs" in item for item in found)
     assert "outside: past the window edge" in found
+    host.close()
+
+
+def test_the_window_needs_room_only_for_the_page_shown(
+    qtbot: QtBot,
+    shell: ShellPresenter,  # noqa: F811 - the fixture imported above
+    fake_services: FakeServices,
+) -> None:
+    """Home with its context pane needn't fit Prepare's width (CI on Linux and macOS)."""
+    win = MainWindow(
+        shell,
+        EnvironmentPresenter(fake_services.registry),
+        prepare=PreparePresenter(fake_services.previews, fake_services.recipes),
+    )
+    host = hosted(qtbot, win, SUPPORTED_SIZES[0])
+    pages = win.findChild(QStackedWidget, "pages")
+    assert pages is not None
+    for key in ("home", "prepare", "settings"):
+        win.go(key)
+        QApplication.processEvents()
+        shown = pages.currentWidget()
+        assert pages.minimumSizeHint() == shown.minimumSizeHint(), key
+    win.go("prepare")
+    wide = pages.minimumSizeHint().width()
+    win.go("home")
+    assert pages.minimumSizeHint().width() < wide
     host.close()

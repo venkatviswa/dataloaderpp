@@ -176,6 +176,27 @@ def _card_layout(card: QFrame) -> QVBoxLayout:
     return column
 
 
+class _PageStack(QStackedWidget):
+    """The rail's pages, sized by the page shown (INT-073, GUI-02).
+
+    A plain stack asks for room for its widest page, even one that isn't open, so Home
+    with its context pane would need the width of Prepare. Each page has to fit on its
+    own, and tests/gui/test_layout_sizes.py checks every one.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.currentChanged.connect(lambda _index: self.updateGeometry())
+
+    def sizeHint(self) -> QSize:
+        shown = self.currentWidget()
+        return super().sizeHint() if shown is None else shown.sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        shown = self.currentWidget()
+        return super().minimumSizeHint() if shown is None else shown.minimumSizeHint()
+
+
 class _RailButton(QToolButton):
     """A rail button that asks for exactly its square, so the style's button margin never
     makes it look clipped (INT-025)."""
@@ -491,7 +512,7 @@ class MainWindow(QMainWindow):
         row.setContentsMargins(0, 0, 0, 0)
         outer.addLayout(row, 1)
         row.addWidget(self._rail_scroll(self._build_rail()))
-        self._pages = _named(QStackedWidget(), "pages")
+        self._pages = _named(_PageStack(), "pages")
         self._page_index: dict[str, int] = {}
         for key, text in NAV_PAGES:
             if key == "privacy":
