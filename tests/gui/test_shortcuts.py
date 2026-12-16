@@ -420,7 +420,7 @@ def test_f5_refreshes_the_load_page(
 
 def test_no_key_sends_rows_or_approves(window: MainWindow) -> None:  # noqa: F811 - the fixture imported above
     """Sending and approving stay a deliberate click and a typed phrase (§11.4)."""
-    guarded = ("qlRun", "qlNext", "valLoad", "advDraft", "jobRetry", "jobCancel")
+    guarded = ("qlRun", "qlNext", "stepContinue", "advDraft", "jobRetry", "jobCancel")
     for name in guarded:
         for button in window.findChildren(QAbstractButton, name):
             assert _keys(button) == [], name

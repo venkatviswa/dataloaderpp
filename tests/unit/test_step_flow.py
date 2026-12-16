@@ -1,0 +1,131 @@
+"""INT-086: how each step page leads on, and the note on a step opened early (GUI-01)."""
+
+from __future__ import annotations
+
+import pytest
+
+from dataloaderpp.ui.home_view import STEPS, Progress, Step, StepState, progress
+from dataloaderpp.ui.step_flow import NEXT, Gap, PageFacts, gap, lead
+
+IMPORTED = "csv_import/1"
+
+
+def _progress(*done: Step) -> Progress:
+    states = tuple(StepState.DONE if s in done else StepState.TODO for s in STEPS)
+    return Progress(states=states)
+
+
+def test_each_step_leads_to_the_next_and_load_is_last() -> None:
+    assert [NEXT[s] for s in STEPS[:-1]] == list(STEPS[1:])
+    assert Step.LOAD not in NEXT
+    assert lead(Step.LOAD, _progress(*STEPS)) is None
+
+
+@pytest.mark.parametrize("step", STEPS[:-1])
+def test_continue_names_the_next_step(step: Step) -> None:
+    found = lead(step, _progress(), PageFacts())
+    assert found is not None
+    assert found.label == f"Continue to {NEXT[step].value}"
+    assert found.target is NEXT[step]
+
+
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        (Step.IMPORT, "Import a table first."),
+        (Step.PROFILE, "Run Profile now first."),
+        (Step.PREPARE, "Replay all first, so Map gets the prepared rows."),
+        (Step.MAP, "Save the mapping first."),
+        (Step.VALIDATE, "Run checks first."),
+    ],
+)
+def test_continue_is_off_with_one_line_until_the_step_is_done(step: Step, reason: str) -> None:
+    found = lead(step, _progress())
+    assert found is not None
+    assert not found.enabled
+    assert found.reason == reason
+
+
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        (Step.IMPORT, "Opens Profile for the imported table."),
+        (Step.PROFILE, "Opens Prepare."),
+        (Step.PREPARE, "Opens Map with the prepared table."),
+        (Step.MAP, "Opens Validate with the saved mapping."),
+    ],
+)
+def test_continue_is_on_once_the_step_is_done(step: Step, reason: str) -> None:
+    found = lead(step, _progress(step))
+    assert found is not None
+    assert found.enabled
+    assert found.reason == reason
+
+
+def test_the_import_step_is_done_once_a_table_is_stored() -> None:
+    found = lead(Step.IMPORT, progress([IMPORTED], mappings=0))
+    assert found is not None
+    assert found.enabled
+
+
+def test_map_stays_off_while_the_mapping_has_unsaved_changes() -> None:
+    found = lead(Step.MAP, _progress(Step.MAP), PageFacts(unsaved=True))
+    assert found is not None
+    assert not found.enabled
+    assert found.reason == "Save the mapping first."
+
+
+def test_map_says_how_many_columns_still_need_review() -> None:
+    found = lead(Step.MAP, _progress(), PageFacts(unsaved=True, to_review=2))
+    assert found is not None
+    assert found.reason == "Save the mapping first. 2 columns still need review."
+    one = lead(Step.MAP, _progress(Step.MAP), PageFacts(to_review=1))
+    assert one is not None
+    assert not one.enabled
+    assert one.reason == "1 column still needs review."
+
+
+def test_validate_leads_on_only_when_no_row_is_blocked() -> None:
+    blocked = lead(Step.VALIDATE, _progress(Step.MAP), PageFacts(blocked=45))
+    assert blocked is not None
+    assert not blocked.enabled
+    assert blocked.reason == "45 rows are blocked. Fix them in Prepare or exclude them first."
+    one = lead(Step.VALIDATE, _progress(Step.MAP), PageFacts(blocked=1))
+    assert one is not None
+    assert one.reason.startswith("1 row is blocked.")
+    clear = lead(Step.VALIDATE, _progress(Step.MAP), PageFacts(blocked=0))
+    assert clear is not None
+    assert clear.enabled
+    assert clear.label == "Continue to Load"
+    assert clear.reason == "Opens Load to plan the load."
+
+
+@pytest.mark.parametrize("step", [Step.PROFILE, Step.PREPARE, Step.MAP])
+def test_a_step_opened_before_any_import_names_it(step: Step) -> None:
+    found = gap(step, _progress())
+    assert found == Gap(needs=Step.IMPORT, text=f"{step.value} needs an imported table.")
+    assert found.button == "Go to Import"
+    assert gap(step, _progress(Step.IMPORT)) is None
+
+
+def test_validate_opened_before_a_saved_mapping_names_map() -> None:
+    found = gap(Step.VALIDATE, _progress(Step.IMPORT))
+    assert found is not None
+    assert found.text == "Validate needs a saved mapping."
+    assert found.button == "Go to Map"
+    assert gap(Step.VALIDATE, _progress(Step.IMPORT, Step.MAP)) is None
+
+
+@pytest.mark.parametrize("step", [Step.IMPORT, Step.LOAD])
+def test_import_and_load_have_no_note(step: Step) -> None:
+    assert gap(step, _progress()) is None
+
+
+def test_a_step_skipped_on_the_way_still_leads_on() -> None:
+    skipped = progress([IMPORTED], mappings=1)
+    found = lead(Step.PROFILE, skipped)
+    assert found is not None
+    assert found.enabled
+    prepare = lead(Step.PREPARE, skipped)
+    assert prepare is not None
+    assert prepare.enabled

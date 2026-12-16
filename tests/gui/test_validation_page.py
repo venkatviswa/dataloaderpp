@@ -11,7 +11,7 @@ from pytestqt.qtbot import QtBot
 
 from dataloaderpp.ui.mapping_view import TargetSession
 from dataloaderpp.ui.validation_page import ValidationPage
-from dataloaderpp.ui.validation_view import FOOTER, LOAD_LATER, ValidationPresenter
+from dataloaderpp.ui.validation_view import FOOTER, ValidationPresenter
 from tests.unit._workbench import Workbench, upsert_mapping
 from tests.unit.test_mapping_view import Schema, Tables
 
@@ -55,8 +55,7 @@ def test_before_a_run_the_page_says_what_to_do(qtbot: QtBot, bench: Workbench) -
     assert page._run.isEnabled(), page._run.toolTip()
     assert page._run.text() == "Run checks"
     assert not page._export_clean.isEnabled()
-    assert not page._load.isEnabled()
-    assert page._load.toolTip() == LOAD_LATER
+    assert not hasattr(page, "_load")  # INT-086: the window's step footer leads on to Load
     assert page.findChild(type(page._checked), "valFooterNote").text() == FOOTER
 
 
@@ -70,8 +69,8 @@ def test_a_run_fills_the_tiles_issues_and_rows(qtbot: QtBot, bench: Workbench) -
     assert page._issues.count() >= 3
     assert page._issues.currentRow() == 0
     assert page._rows.rowCount() >= 1
-    assert page._load.text() == "Go to load (4 blocked)"
-    assert not page._load.isEnabled()
+    assert page.presenter.run_result is not None
+    assert page.presenter.run_result.summary.rows_blocked == 4
 
 
 def test_fix_in_prepare_names_the_table_and_column(qtbot: QtBot, bench: Workbench) -> None:

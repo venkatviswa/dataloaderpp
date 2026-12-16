@@ -96,7 +96,9 @@ def test_an_offline_run_fills_the_tiles_and_issues(bench: Workbench) -> None:
     issues = presenter.issues()
     assert issues[0].readiness is Readiness.BLOCKED
     assert {i.code for i in issues} >= {"too_long", "duplicate_key", "not_a_number"}
-    assert presenter.load_button() == "Go to load (4 blocked)"
+    run = presenter.run_result
+    assert run is not None
+    assert run.summary.rows_blocked == 4  # what the step footer reads (INT-086)
 
 
 def test_an_issue_shows_its_rows(bench: Workbench) -> None:

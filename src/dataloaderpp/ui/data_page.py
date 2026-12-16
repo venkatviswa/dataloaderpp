@@ -173,6 +173,8 @@ class DataPage(QWidget):
     """The grid and profile view of the open workspace's tables."""
 
     message = Signal(str)
+    #: The page showed new state; the window recomputes the step footer (INT-086).
+    changed = Signal()
     #: Open in Prepare, Add fix step or Exclude column: the action ("open", "fix" or
     #: "exclude"), the table's artifact ID and the selected column ("" when none).
     prepareRequested = Signal(str, str, str)
@@ -488,6 +490,12 @@ class DataPage(QWidget):
         self._issues.setFocus() if self._presenter.has_profile() else self._profile_now.setFocus()
 
     def refresh(self) -> None:
+        """Show what the presenter holds now, then tell the window so the step footer can
+        follow (INT-086)."""
+        self._show_now()
+        self.changed.emit()
+
+    def _show_now(self) -> None:
         p = self._presenter
         self._syncing = True
         try:

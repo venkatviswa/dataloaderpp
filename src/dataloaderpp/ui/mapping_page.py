@@ -211,6 +211,8 @@ class MappingPage(QWidget):
 
     #: A short message for the status bar.
     message = Signal(str)
+    #: The page showed new state; the window recomputes the step footer (INT-086).
+    changed = Signal()
     #: A mapping version was saved: its ID (the Validate page lists it).
     saved = Signal(str)
 
@@ -521,6 +523,12 @@ class MappingPage(QWidget):
             self._table_chosen(index)
 
     def refresh(self) -> None:
+        """Show what the presenter holds now, then tell the window so the step footer can
+        follow (INT-086)."""
+        self._show_now()
+        self.changed.emit()
+
+    def _show_now(self) -> None:
         """Show what the presenter holds now."""
         p = self._presenter
         self._filling = True

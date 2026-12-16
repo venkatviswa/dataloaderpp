@@ -1092,19 +1092,11 @@ class PreparePresenter:
         )
 
     def map_table_id(self) -> str | None:
-        """The table Continue to Map opens: the one the last Replay all made while the table
+        """The table the step footer's Continue to Map opens (INT-079, INT-086): the one the last Replay all made while the table
         and the steps on screen are still the ones it ran, otherwise the table shown."""
         if self._replay_matches() and self._replayed is not None:
             return self._replayed[2]
         return self.table_id
-
-    def map_note(self) -> str:
-        """Continue to Map's tooltip: which table it takes, or why it is off."""
-        if self.table_id is None:
-            return NO_TABLE
-        if self._replay_matches():
-            return "Opens Map with the table Replay all just made."
-        return "Opens Map with the table shown. Replay all first to map the prepared rows."
 
     def export_name(self) -> str:
         return f"{self.recipe().recipe_id}.json"

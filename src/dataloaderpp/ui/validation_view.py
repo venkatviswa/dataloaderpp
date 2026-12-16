@@ -37,7 +37,6 @@ FOOTER: Final = (
     "These checks run on your computer against cached metadata. They are not a Salesforce "
     "dry run: triggers, flows and validation rules can still reject rows."
 )
-LOAD_LATER: Final = "Loading arrives in release 0.4.0."
 SHOWN_ROWS: Final = 200
 LINEAGE: Final = "__dlpp_row"
 
@@ -616,11 +615,6 @@ class ValidationPresenter:
         what = "clean rows" if which == "clean" else "issue rows"
         return f"Kept {rows:,} {what} as a new table and exported them."
 
-    def load_button(self) -> str:
-        run = self._state.run
-        blocked = run.summary.rows_blocked if run else 0
-        return f"Go to load ({blocked:,} blocked)" if blocked else "Go to load"
-
     def banner(self) -> str:
         state = self._state
         if state.workspace_id is None:
@@ -656,7 +650,6 @@ def _cell(value: object) -> str:
 __all__ = [
     "CHECK_WORDS",
     "FOOTER",
-    "LOAD_LATER",
     "TONE_CHIPS",
     "ExportPort",
     "IssueDetail",

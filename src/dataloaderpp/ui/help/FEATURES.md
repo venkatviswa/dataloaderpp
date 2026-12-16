@@ -78,7 +78,7 @@ These checks run locally against the cached schema and, for lookups, a query of 
 | Final checks right before the first request | Yes | Yes |
 | Quick Load: file to approved plan in one guided flow | Quick Load | – |
 
-In the app, Quick Load is the way to send rows today. The Validate page's Go to load button is not connected yet; for a full mapped and validated load, create and approve the plan with `dlpp`.
+In the app, Quick Load is the way to send rows today. Validate's Continue to Load opens the Load page once no row is blocked; planning and approving a mapped, validated load there comes next (INT-088), so for now create and approve that plan with `dlpp`.
 
 ## Jobs, results and retry
 
@@ -106,6 +106,7 @@ The advisor is rule-based and works offline. It only reads and recommends.
 - Four skins: Standard, Dark, High contrast and Glass.
 - Settings page for preferences, Lucide icons and the bundled Inter font.
 - Every page is usable at 1,280 by 800 and up.
+- Each step page ends with one Continue button in the same place, bottom right, naming the next step: Import to Profile, Profile to Prepare, Prepare to Map (with the prepared table picked), Map to Validate and Validate to Load. It stays off until the step is done, with the reason beside it. Every step still opens from the rail or the step strip, and a step opened before the work it needs says what is missing, with a button to that step.
 - Keyboard shortcuts on every screen (Cmd in place of Ctrl on a Mac), each named in its button's tooltip:
 
   | Where | Keys |

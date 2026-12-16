@@ -200,8 +200,9 @@ class PreparePage(QWidget):
     """Build, preview and save a recipe on the open workspace's tables."""
 
     message = Signal(str)
+    #: The page showed new state; the window recomputes the step footer (INT-086).
+    changed = Signal()
     #: Continue to Map (INT-079): the table Map should open with.
-    continue_to_map = Signal(str)
 
     def __init__(self, presenter: PreparePresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -359,9 +360,6 @@ class PreparePage(QWidget):
         self._replay = _button("Replay all", "replayButton", "play")
         self._replay.clicked.connect(lambda: self._act(self._presenter.replay, show=True))
         actions.addWidget(self._replay)
-        self._to_map = _button("Continue to Map", "continueToMapButton", "arrow-right")
-        self._to_map.clicked.connect(self._continue_to_map)
-        actions.addWidget(self._to_map)
         actions.addStretch(1)
         column.addLayout(actions)
         return panel
@@ -623,6 +621,12 @@ class PreparePage(QWidget):
         self._act(lambda: self._presenter.set_workspace(workspace_id, active_client), editor=True)
 
     def refresh(self) -> None:
+        """Show what the presenter holds now, then tell the window so the step footer can
+        follow (INT-086)."""
+        self._show_now()
+        self.changed.emit()
+
+    def _show_now(self) -> None:
         p = self._presenter
         self._syncing = True
         try:
@@ -650,8 +654,6 @@ class PreparePage(QWidget):
         self._up.setEnabled(has_steps)
         self._down.setEnabled(has_steps)
         self._replay.setEnabled(p.can_save() and p.table_id is not None)
-        self._to_map.setEnabled(p.map_table_id() is not None)
-        self._to_map.setToolTip(p.map_note())
         self._save.setEnabled(p.can_save())
         self._export.setEnabled(p.can_save())
         self._import.setEnabled(p.can_import())
@@ -744,15 +746,6 @@ class PreparePage(QWidget):
     @property
     def presenter(self) -> PreparePresenter:
         return self._presenter
-
-    def show_continue_to_map(self, shown: bool) -> None:
-        """The window hides Continue to Map when it has no Map page (INT-079)."""
-        self._to_map.setVisible(shown)
-
-    def _continue_to_map(self) -> None:
-        table_id = self._presenter.map_table_id()
-        if table_id is not None:
-            self.continue_to_map.emit(table_id)
 
     def _act(
         self, action: Callable[[], object], *, editor: bool = False, show: bool = False

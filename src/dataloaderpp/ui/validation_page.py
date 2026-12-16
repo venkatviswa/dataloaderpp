@@ -47,7 +47,7 @@ from dataloaderpp.ui.connect_view import failure_text
 from dataloaderpp.ui.grid.bars import DistributionBar
 from dataloaderpp.ui.grid.colors import GridColors
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
-from dataloaderpp.ui.validation_view import FOOTER, LOAD_LATER, IssueDetail, ValidationPresenter
+from dataloaderpp.ui.validation_view import FOOTER, IssueDetail, ValidationPresenter
 
 _JOIN_SECONDS: Final = 5.0
 _TILE_NAMES: Final = ("ready", "warning", "blocked", "unknown")
@@ -206,6 +206,8 @@ class ValidationPage(QWidget):
     """Local checks of a table against a saved mapping, over a ``ValidationPresenter``."""
 
     message = Signal(str)
+    #: The page showed new state; the window recomputes the step footer (INT-086).
+    changed = Signal()
     #: Fix in Prepare: (table ID, source column), for the Prepare page's fix step.
     fixRequested = Signal(str, str)
     #: A clean or issue table was kept; the Data page lists it.
@@ -406,12 +408,7 @@ class ValidationPage(QWidget):
             "Export clean rows", "valExportClean", icon="download"
         )
         self._export_clean.clicked.connect(lambda: self._export("clean"))
-        # Not the primary while loading waits for 0.4.0: Run checks is the page's one.
-        self._load = components.button("Go to load", "valLoad", icon="arrow-right")
-        self._load.setEnabled(False)
-        self._load.setToolTip(LOAD_LATER)
         layout.addWidget(self._export_clean)
-        layout.addWidget(self._load)
         return footer
 
     def set_skin(self, skin: Skin) -> None:
@@ -455,6 +452,12 @@ class ValidationPage(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
+        """Show what the presenter holds now, then tell the window so the step footer can
+        follow (INT-086)."""
+        self._show_now()
+        self.changed.emit()
+
+    def _show_now(self) -> None:
         p = self._presenter
         self._filling = True
         try:
@@ -525,7 +528,6 @@ class ValidationPage(QWidget):
         for button in (self._export_clean, self._export_issues):
             button.setEnabled(exported is None and not self.busy)
             button.setToolTip(exported or "Keeps the rows as a new table, then exports it.")
-        self._load.setText(p.load_button())
         index = p.selected_index()
         self._filling = True
         try:

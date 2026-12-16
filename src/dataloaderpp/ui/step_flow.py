@@ -1,0 +1,145 @@
+"""How each step page leads on to the next, worked out without Qt (INT-086, GUI-01).
+
+Every step page carries one Continue button in the same place, naming the next step. It
+stays off until the step is done and its tooltip says, in one line, what is left. Every
+step stays open, like the rail: a step opened before the work it needs shows one line
+naming what is missing, with a button to that step.
+
+What counts as done comes from the workspace's progress (its stored artifacts and saved
+mappings, ``home_view.progress``) and, for Map and Validate, from what the page holds now:
+a mapping with unsaved changes or columns to review, and the blocked rows of the last run.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final
+
+from dataloaderpp.ui.home_view import STEPS, Progress, Step, StepState
+
+#: The step each Continue leads to. Load is the last step: it has Run in that place
+#: (INT-088), not Continue.
+NEXT: Final = {step: STEPS[i + 1] for i, step in enumerate(STEPS[:-1])}
+
+#: What the next step does with this one's work, when Continue is on.
+_ON: Final = {
+    Step.IMPORT: "Opens Profile for the imported table.",
+    Step.PROFILE: "Opens Prepare.",
+    Step.PREPARE: "Opens Map with the prepared table.",
+    Step.MAP: "Opens Validate with the saved mapping.",
+    Step.VALIDATE: "Opens Load to plan the load.",
+}
+
+#: What is left, when Continue is off for a reason the stored progress shows.
+_OFF: Final = {
+    Step.IMPORT: "Import a table first.",
+    Step.PROFILE: "Run Profile now first.",
+    Step.PREPARE: "Replay all first, so Map gets the prepared rows.",
+    Step.MAP: "Save the mapping first.",
+    Step.VALIDATE: "Run checks first.",
+}
+
+#: The earlier step each step needs, and how the note names the missing work.
+_NEEDS: Final = {
+    Step.PROFILE: (Step.IMPORT, "an imported table"),
+    Step.PREPARE: (Step.IMPORT, "an imported table"),
+    Step.MAP: (Step.IMPORT, "an imported table"),
+    Step.VALIDATE: (Step.MAP, "a saved mapping"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class PageFacts:
+    """What the open step page knows that the stored progress doesn't.
+
+    ``unsaved`` and ``to_review`` are Map's; ``blocked`` is Validate's blocked rows in the
+    last run, None before a run."""
+
+    unsaved: bool = False
+    to_review: int = 0
+    blocked: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Lead:
+    """A step page's Continue button: its words, the step it opens, and whether it is on."""
+
+    target: Step
+    enabled: bool
+    reason: str
+
+    @property
+    def label(self) -> str:
+        return f"Continue to {self.target.value}"
+
+
+@dataclass(frozen=True, slots=True)
+class Gap:
+    """The one-line note on a step opened before the work it needs."""
+
+    needs: Step
+    text: str
+
+    @property
+    def button(self) -> str:
+        return f"Go to {self.needs.value}"
+
+
+def _plural(count: int, one: str, many: str) -> str:
+    return f"{count:,} {one if count == 1 else many}"
+
+
+def _done(progress: Progress, step: Step) -> bool:
+    return progress.states[STEPS.index(step)] is StepState.DONE
+
+
+def _past(progress: Progress, step: Step) -> bool:
+    """Done, or skipped because a later step is done: either way Continue can lead on."""
+    return progress.states[STEPS.index(step)] in {StepState.DONE, StepState.SKIPPED}
+
+
+def _map_reason(progress: Progress, facts: PageFacts) -> str | None:
+    parts: list[str] = []
+    if facts.unsaved or not _done(progress, Step.MAP):
+        parts.append(_OFF[Step.MAP])
+    if facts.to_review:
+        need = "needs" if facts.to_review == 1 else "need"
+        parts.append(f"{_plural(facts.to_review, 'column', 'columns')} still {need} review.")
+    return " ".join(parts) or None
+
+
+def _validate_reason(facts: PageFacts) -> str | None:
+    if facts.blocked is None:
+        return _OFF[Step.VALIDATE]
+    if facts.blocked:
+        rows = _plural(facts.blocked, "row is", "rows are")
+        return f"{rows} blocked. Fix them in Prepare or exclude them first."
+    return None
+
+
+def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead | None:
+    """The Continue button for ``step``'s page; None on Load, the last step."""
+    target = NEXT.get(step)
+    if target is None:
+        return None
+    facts = facts or PageFacts()
+    if step is Step.MAP:
+        reason = _map_reason(progress, facts)
+    elif step is Step.VALIDATE:
+        reason = _validate_reason(facts)
+    else:
+        reason = None if _past(progress, step) else _OFF[step]
+    if reason is None:
+        return Lead(target=target, enabled=True, reason=_ON[step])
+    return Lead(target=target, enabled=False, reason=reason)
+
+
+def gap(step: Step, progress: Progress) -> Gap | None:
+    """The note for a step opened before the work it needs; None when nothing is missing."""
+    found = _NEEDS.get(step)
+    if found is None:
+        return None
+    needs, what = found
+    if _done(progress, needs):
+        return None
+    return Gap(needs=needs, text=f"{step.value} needs {what}.")

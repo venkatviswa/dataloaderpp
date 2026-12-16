@@ -161,6 +161,7 @@ def render_explorer(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -312,6 +313,7 @@ def render_environments(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(port.client.id)
             shell.set_theme(Theme(skin))
@@ -362,6 +364,7 @@ def render(out: Path, skins: tuple[str, ...]) -> list[Path]:
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -458,6 +461,7 @@ def render_prepare(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -553,6 +557,7 @@ def render_query(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -649,6 +654,7 @@ def render_map(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -785,6 +791,7 @@ def render_validate(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.open_workspace(workspace.id)
@@ -1311,6 +1318,7 @@ def render_settings(
                 services.preferences,
                 loaded=services.preferences.load().preferences,
                 environ={},
+                tables=services.mappings,
             )
             shell.select_client(client.id)
             shell.set_theme(Theme(skin))

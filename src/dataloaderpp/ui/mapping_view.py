@@ -489,6 +489,15 @@ class MappingPresenter:
     def rows(self) -> tuple[MapRow, ...]:
         return tuple(self._state.rows)
 
+    @property
+    def unsaved(self) -> bool:
+        """True while the mapping on screen has changes no saved version holds (INT-086)."""
+        return self._state.dirty
+
+    def to_review(self) -> int:
+        """How many columns still carry a suggestion to review, as the summary counts them."""
+        return sum(self._status_of(r) is MapStatus.REVIEW for r in self._state.rows)
+
     def chips(self) -> str:
         """The counts line above the grid."""
         rows = self._state.rows

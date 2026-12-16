@@ -1,5 +1,5 @@
 """INT-079: Continue to Map takes the prepared table from Prepare to Map (PREP-01 to PREP-06,
-VAL-01, GUI-01)."""
+VAL-01, GUI-01). Since INT-086 it is the step footer's Continue, not a button beside Replay all."""
 
 from __future__ import annotations
 
@@ -74,8 +74,8 @@ def _prepare(window: MainWindow) -> PreparePage:
     return page
 
 
-def _button(page: PreparePage) -> QPushButton:
-    button = page.findChild(QPushButton, "continueToMapButton")
+def _button(window: MainWindow) -> QPushButton:
+    button = window.findChild(QPushButton, "stepContinue")
     assert button is not None
     return button
 
@@ -89,54 +89,36 @@ def _map_table(window: MainWindow) -> str | None:
     return None if data is None else str(data)
 
 
-def test_continue_to_map_sits_beside_replay_all(window: MainWindow) -> None:
-    page = _prepare(window)
-    button = _button(page)
-    assert button.text() == "Continue to Map"
-    replay = page.findChild(QPushButton, "replayButton")
-    assert replay is not None
-    assert button.parentWidget() is replay.parentWidget()
-    assert button.isVisible()
-    assert button.isEnabled()
-    assert button.accessibleName() == "Continue to Map"
-
-
-def test_before_a_replay_it_takes_the_table_shown(window: MainWindow) -> None:
-    page = _prepare(window)
-    shown = page.presenter.table_id
-    assert shown is not None
-    assert _button(page).toolTip() == (
-        "Opens Map with the table shown. Replay all first to map the prepared rows."
-    )
-    _button(page).click()
-    assert window.current_page() == "map"
-    assert _map_table(window) == shown
-
-
-def test_after_replay_all_it_takes_the_new_table(window: MainWindow) -> None:
-    page = _prepare(window)
-    shown = page.presenter.table_id
+def _replay(page: PreparePage, column: str) -> None:
     page.add_step("trim")
     field = page.findChild(QLineEdit, "field_columns")
     assert field is not None
-    field.setText("Company")
+    field.setText(column)
     apply = page.findChild(QPushButton, "applyButton")
     assert apply is not None
     apply.click()
     replay = page.findChild(QPushButton, "replayButton")
     assert replay is not None
     replay.click()
+
+
+def test_continue_to_map_is_the_footer_button_on_prepare(window: MainWindow) -> None:
+    page = _prepare(window)
+    assert page.findChild(QPushButton, "continueToMapButton") is None
+    button = _button(window)
+    assert button.text() == "Continue to Map"
+    assert button.isVisible()
+    assert button.accessibleName() == "Continue to Map"
+
+
+def test_after_replay_all_it_takes_the_new_table(window: MainWindow) -> None:
+    page = _prepare(window)
+    shown = page.presenter.table_id
+    _replay(page, "Company")
     made = page.presenter.map_table_id()
     assert made is not None
     assert made != shown
-    assert _button(page).toolTip() == "Opens Map with the table Replay all just made."
-    _button(page).click()
+    assert _button(window).isEnabled(), _button(window).toolTip()
+    _button(window).click()
     assert window.current_page() == "map"
     assert _map_table(window) == made
-
-
-def test_without_a_map_page_the_button_is_hidden(
-    qtbot: QtBot, shell: ShellPresenter, fake_services: FakeServices
-) -> None:
-    window = _window(qtbot, shell, fake_services, mapping=False)
-    assert not _button(_prepare(window)).isVisible()

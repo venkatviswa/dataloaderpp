@@ -86,7 +86,7 @@ from dataloaderpp.ui.environments import (
 from dataloaderpp.ui.environments_page import EnvironmentsPage
 from dataloaderpp.ui.help_dialogs import AboutDialog, ShortcutSheet, UserGuide
 from dataloaderpp.ui.help_view import ISSUES_URL, about_facts
-from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES, STEP_PAGES, STEPS, Step
+from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES, STEP_PAGES, STEPS, Progress, Step
 from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
@@ -102,6 +102,7 @@ from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
 from dataloaderpp.ui.settings_page import SettingsPage
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
+from dataloaderpp.ui.step_flow import PageFacts, gap, lead
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
@@ -612,8 +613,43 @@ class MainWindow(QMainWindow):
         bar.addWidget(self._strip)
         self._strip_bar.setHidden(True)
         column.addWidget(self._strip_bar)
+        column.addWidget(self._build_step_gap())
         column.addWidget(pages, 1)
+        column.addWidget(self._build_step_footer())
         return column
+
+    def _build_step_gap(self) -> QFrame:
+        """INT-086: a step opened before the work it needs says what is missing, in one
+        line, with a button to that step. The step itself stays open."""
+        self._gap_bar = _named(QFrame(), "stepGap")
+        row = QHBoxLayout(self._gap_bar)
+        row.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], SPACING["s"])
+        self._gap_note = _label("", "stepGapNote", "warning")
+        self._gap_button = components.button("", "stepGapButton", icon="arrow-right")
+        self._gap_button.clicked.connect(self._gap_clicked)
+        row.addWidget(self._gap_note, 1)
+        row.addWidget(self._gap_button)
+        self._gap_bar.setHidden(True)
+        self._gap_target: Step | None = None
+        return self._gap_bar
+
+    def _build_step_footer(self) -> QFrame:
+        """INT-086: one Continue in the same place under every step page, naming the next
+        step, with the one-line reason beside it while it is off."""
+        self._footer = _named(QFrame(), "stepFooter")
+        row = QHBoxLayout(self._footer)
+        row.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], SPACING["s"])
+        self._footer_note = _label("", "stepFooterNote", "muted")
+        self._footer_note.setWordWrap(True)
+        self._continue_step = components.button(
+            "Continue", "stepContinue", primary=True, icon="arrow-right"
+        )
+        self._continue_step.clicked.connect(self._continue_clicked)
+        row.addWidget(self._footer_note, 1)
+        row.addWidget(self._continue_step)
+        self._footer.setHidden(True)
+        self._lead_target: Step | None = None
+        return self._footer
 
     def _step_chosen(self, step: Step) -> None:
         self.go(STEP_PAGES[step])
@@ -629,9 +665,65 @@ class MainWindow(QMainWindow):
                 card = None
         self._strip_bar.setHidden(card is None)
         if card is None or step is None:
+            self._show_step_footer(None, None)
             return
         self._strip.show_progress(card.progress)
         self._strip.set_here(step)
+        self._show_step_footer(step, card.progress)
+
+    def _page_facts(self, step: Step) -> PageFacts:
+        """What Map and Validate hold on screen now that the stored progress doesn't."""
+        if step is Step.MAP and self._mapping_page is not None:
+            mapping = self._mapping_page.presenter
+            return PageFacts(unsaved=mapping.unsaved, to_review=mapping.to_review())
+        if step is Step.VALIDATE and self._validation_page is not None:
+            run = self._validation_page.presenter.run_result
+            return PageFacts(blocked=None if run is None else run.summary.rows_blocked)
+        return PageFacts()
+
+    def _show_step_footer(self, step: Step | None, progress: Progress | None) -> None:
+        """INT-086: the footer's Continue and the gap note for the step page shown."""
+        found = (
+            None
+            if step is None or progress is None
+            else lead(step, progress, self._page_facts(step))
+        )
+        missing = None if step is None or progress is None else gap(step, progress)
+        self._footer.setHidden(found is None)
+        self._lead_target = None if found is None else found.target
+        if found is not None:
+            self._continue_step.setText(found.label)
+            self._continue_step.setAccessibleName(found.label)
+            self._continue_step.setEnabled(found.enabled)
+            self._continue_step.setToolTip(found.reason)
+            self._footer_note.setText("" if found.enabled else found.reason)
+        self._gap_bar.setHidden(missing is None)
+        self._gap_target = None if missing is None else missing.needs
+        if missing is not None:
+            self._gap_note.setText(missing.text)
+            self._gap_button.setText(missing.button)
+            self._gap_button.setAccessibleName(missing.button)
+
+    def _step_changed(self) -> None:
+        """A step page showed new state: follow it in the strip and the footer."""
+        current = getattr(self, "_current", None)
+        if current in _STEP_OF and hasattr(self, "_footer"):
+            self._show_step_strip(current)
+
+    def _continue_clicked(self) -> None:
+        target = self._lead_target
+        if target is None or not self._continue_step.isEnabled():
+            return
+        if target is Step.MAP and self._prepare_page is not None:
+            table_id = self._prepare_page.presenter.map_table_id()
+            if table_id is not None:
+                self._continue_to_map(table_id)
+                return
+        self.go(STEP_PAGES[target])
+
+    def _gap_clicked(self) -> None:
+        if self._gap_target is not None:
+            self.go(STEP_PAGES[self._gap_target])
 
     def _build_data_page(self) -> QWidget:
         if self._data is None:
@@ -645,14 +737,14 @@ class MainWindow(QMainWindow):
             return page
         self._data_page = DataPage(self._data)
         self._data_page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self._data_page.changed.connect(self._step_changed)
         self._data_page.prepareRequested.connect(self._prepare_requested)
         return self._data_page
 
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
         page = PreparePage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
-        page.continue_to_map.connect(self._continue_to_map)
-        page.show_continue_to_map(self._mapping is not None)
+        page.changed.connect(self._step_changed)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._prepare_page = page
@@ -760,6 +852,7 @@ class MainWindow(QMainWindow):
         page = MappingPage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         page.saved.connect(self._mapping_saved)
+        page.changed.connect(self._step_changed)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._mapping_page = page
@@ -775,6 +868,7 @@ class MainWindow(QMainWindow):
             lambda table, column: self._prepare_requested("fix", table, column)
         )
         page.tableKept.connect(self._validation_table_kept)
+        page.changed.connect(self._step_changed)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._validation_page = page
@@ -784,8 +878,8 @@ class MainWindow(QMainWindow):
         return holder
 
     def _continue_to_map(self, table_id: str) -> None:
-        """Prepare's Continue to Map (INT-079): open Map with that table picked; the
-        environment stays the one in the header."""
+        """Continue to Map from Prepare (INT-079, INT-086): open Map with the prepared table
+        picked; the environment stays the one in the header."""
         if self._mapping_page is None:
             return
         self.go("map")

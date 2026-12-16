@@ -4,8 +4,8 @@
 - **SPEC IDs:** §3.2, GUI-01, GUI-04
 - **ADRs touched:** none
 - **Size:** about half a day
-- **Status:** planned
-- **Mockup:** step-flow page of the mockup canvas (drawn Dec 16; the build waits for Venkat's OK)
+- **Status:** done
+- **Mockup:** Step flow (Dec 16) page of the mockup canvas, boards 11 to 14; approved Dec 16
 
 ## Why
 
@@ -37,10 +37,59 @@ Venkat, Dec 16 (15:29Z): "So once mapping is done there is no continuity to vali
 
 ## Open questions
 
-- [ ] Venkat's OK on the step-flow mockups.
+- [x] Venkat's OK on the step-flow mockups: "Looks good, build it" (Dec 16, 16:48Z).
 
 ## Done when
 
-- [ ] Each of the five step pages leads to the next with one Continue button in the same place.
-- [ ] Continue is off with a reason until its step is done.
-- [ ] A step opened early shows what is missing and a button to it.
+- [x] Each of the five step pages leads to the next with one Continue button in the same place.
+- [x] Continue is off with a reason until its step is done.
+- [x] A step opened early shows what is missing and a button to it.
+
+## Files that change
+
+- CHANGELOG.md
+- docs/ARCHITECTURE.md
+- docs/FEATURES.md
+- docs/TEST_PLAN.md
+- docs/delivery/intent-ledger.md
+- docs/intents/INT-086-steps-lead-on/evidence/README.md
+- docs/intents/INT-086-steps-lead-on/evidence/red-run.md
+- docs/intents/INT-086-steps-lead-on/evidence/screenshots/map-footer-standard-1440x900.png
+- docs/intents/INT-086-steps-lead-on/evidence/screenshots/prepare-footer-standard-1440x900.png
+- docs/intents/INT-086-steps-lead-on/evidence/screenshots/validate-footer-standard-1440x900.png
+- docs/intents/INT-086-steps-lead-on/intent.md
+- scripts/ui_screenshots.py
+- src/dataloaderpp/ui/data_page.py
+- src/dataloaderpp/ui/help/FEATURES.md
+- src/dataloaderpp/ui/mapping_page.py
+- src/dataloaderpp/ui/mapping_view.py
+- src/dataloaderpp/ui/prepare_page.py
+- src/dataloaderpp/ui/prepare_view.py
+- src/dataloaderpp/ui/shell.py
+- src/dataloaderpp/ui/step_flow.py
+- src/dataloaderpp/ui/validation_page.py
+- src/dataloaderpp/ui/validation_view.py
+- tests/gui/test_continue_to_map.py
+- tests/gui/test_shortcuts.py
+- tests/gui/test_steps_lead_on.py
+- tests/gui/test_validation_page.py
+- tests/unit/test_step_flow.py
+- tests/unit/test_ui_prepare_view.py
+- tests/unit/test_validation_view.py
+- docs/intents/INT-086-steps-lead-on/evidence/gates.md
+
+## What changes in each file
+
+- `src/dataloaderpp/ui/step_flow.py` (new, Qt-free): `lead()` and `gap()`, the footer's words and rules.
+- `src/dataloaderpp/ui/shell.py`: the step footer (`stepFooter`, `stepFooterNote`, `stepContinue`) under the pages and the gap bar (`stepGap`, `stepGapNote`, `stepGapButton`) under the strip; both follow every page change.
+- `src/dataloaderpp/ui/data_page.py`, `prepare_page.py`, `mapping_page.py`, `validation_page.py`: a `changed` signal after each refresh. Prepare's own Continue to Map and Validate's Go to load are removed.
+- `src/dataloaderpp/ui/mapping_view.py`: `unsaved` and `to_review()` for the footer.
+- `src/dataloaderpp/ui/prepare_view.py` and `validation_view.py`: `map_note()`, `load_button()` and `LOAD_LATER` removed.
+- `scripts/ui_screenshots.py`: every window counts saved mappings, as the app does, so the strip and the footer show Map as done.
+- Tests: `tests/unit/test_step_flow.py`, `tests/gui/test_steps_lead_on.py` (new); `test_continue_to_map.py`, `test_validation_page.py`, `test_shortcuts.py`, `test_validation_view.py`, `test_ui_prepare_view.py` updated.
+
+## What changed from the plan
+
+- Prepare's Continue is on once Prepare has stored a prepared table (Replay all) or was skipped on the way; before that it is off, where INT-079 let it open Map with the raw table. A table that needs no recipe still opens Map from the rail or the strip.
+- A step skipped on the way (a later step is done) leads on like a done one, so an old workspace isn't stuck.
+- Validate's Continue to Load opens the Load page as it stands; planning the load there is INT-088.
