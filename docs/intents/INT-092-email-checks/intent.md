@@ -75,7 +75,7 @@ Venkat, Dec 16 (18:23Z): "add email validation as well here". Asked whether Vali
 ## Done when
 
 - [x] Check emails cleans and finds bad addresses in Prepare; Validate blocks them
-- [ ] Full gate green (`bash scripts/check.sh`)
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
