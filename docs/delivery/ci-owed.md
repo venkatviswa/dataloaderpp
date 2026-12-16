@@ -81,3 +81,4 @@ without a run as owing CI.
 | INT-080 | 2026-12-16 | 55dbf2d | Run 49791382967 on ff58990, green on Linux, Windows and macOS |
 | INT-082 | 2026-12-16 | 7225f49 |  |
 | INT-083 | 2026-12-16 | 0c17e43 |  |
+| INT-084 | 2026-12-16 | 5b958e6 |  |
