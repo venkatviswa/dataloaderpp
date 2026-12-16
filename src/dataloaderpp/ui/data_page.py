@@ -344,12 +344,9 @@ class DataPage(QWidget):
         self._grid.setModel(self._model)
         self._grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self._grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        components.style_table(self._grid, row_numbers=True)
+        components.style_table(self._grid, row_numbers=True, row=SIZE.row_comfortable)
         self._cells = GridDelegate(self._grid)
         self._grid.setItemDelegate(self._cells)
-        rows = self._grid.verticalHeader()
-        rows.setDefaultSectionSize(SIZE.row_comfortable)
-        rows.setMinimumSectionSize(SIZE.row_compact)
         # Tab leaves the grid; the arrow keys move between cells (GUI-05).
         self._grid.setTabKeyNavigation(False)
         self._header.setDefaultSectionSize(160)

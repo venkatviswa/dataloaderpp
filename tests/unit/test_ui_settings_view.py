@@ -133,3 +133,13 @@ def test_a_variable_wins_over_the_saved_value() -> None:
     resolved = shell.setting("cli.output")
     assert resolved.value is OutputFormat.JSON
     assert resolved.source is SettingSource.ENVIRONMENT
+
+
+def test_grid_rows_offer_comfortable_then_compact() -> None:
+    # INT-075: the Grid rows choice on the Appearance card.
+    from dataloaderpp.core.preferences import GridDensity
+    from dataloaderpp.ui.settings_view import DENSITY_NOTE, density_choices, density_label
+
+    assert density_choices() == (GridDensity.COMFORTABLE, GridDensity.COMPACT)
+    assert [density_label(choice) for choice in density_choices()] == ["Comfortable", "Compact"]
+    assert DENSITY_NOTE == "Applies to every grid at once"

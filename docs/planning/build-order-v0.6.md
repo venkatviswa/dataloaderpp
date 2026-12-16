@@ -129,7 +129,7 @@ Lanes: **C** = critical path, built in the cloud. **S** = spike with a part only
 | 54 | INT-072 Quick Load follows workspace changes made while it is busy | U | P1: changes during a step are dropped. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked. Done Dec 16 on local checks | — |
 | 55 | INT-073 Windows layout checks at supported sizes | U | P2: the ignored geometry warning must not hide clipping. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked. Done Dec 16 on local checks | — |
 | 56 | INT-074 Visual refinements before the MVP design freeze | U | P2: titles, numbers, secondary text, Quick Load approval layout. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked. Done Dec 16 on local checks | — |
-| 57 | INT-075 Grid density preference | U | P2: compact or comfortable grids. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked | — |
+| 57 | INT-075 Grid density preference | U | P2: compact or comfortable grids. From the Dec 15 outside review of 19b96a9 (docs/delivery/review-2026-12-15-execution.md); after the existing set, as Venkat asked. Done Dec 16 on local checks | — |
 
 ## 4. Blockers and open decisions, by when they bite
 

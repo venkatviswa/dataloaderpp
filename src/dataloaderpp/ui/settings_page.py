@@ -3,7 +3,8 @@
 The title row carries the page mark, Settings and one line on where settings are kept.
 Under it the cards sit in two columns, and in one when the page is narrow:
 
-- Appearance: the skin, and the text size, which takes effect at the next start.
+- Appearance: the skin, the text size, which takes effect at the next start, and grid rows,
+  comfortable or compact, which every grid takes at once (INT-075).
 - Workspaces: remember recents, the two clear buttons, and what new workspaces keep.
 - Loading: the rules the loader works by, read-only.
 - Command line: the output format ``dlpp`` uses when a command does not say.
@@ -35,13 +36,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dataloaderpp.core.preferences import OutputFormat, SettingSource
+from dataloaderpp.core.preferences import GridDensity, OutputFormat, SettingSource
 from dataloaderpp.ui import components
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.settings_view import (
+    DENSITY_NOTE,
     TEXT_SIZE_NOTE,
     Fact,
     InstallInfo,
+    density_choices,
+    density_label,
     install_facts,
     loading_facts,
     output_choices,
@@ -59,10 +63,11 @@ WHAT_LINE: Final = (
     "Saved in preferences.toml on this computer. A DLPP_ variable wins for its session."
 )
 RESET_NOTE: Final = (
-    "Resets the skin, text size, output format and window layout. "
+    "Resets the skin, text size, grid rows, output format and window layout. "
     "Workspaces, recents and connections are not touched."
 )
 _TEXT_SIZE: Final = "appearance.font_scale"
+_DENSITY: Final = "grid.density"
 _OUTPUT: Final = "cli.output"
 _MARK: Final = 32
 
@@ -197,6 +202,8 @@ class SettingsPage(QWidget):
         self.skin_note.setWordWrap(True)
         self.text_size = components.named(QComboBox(), "settingsTextSize", "Text size")
         self.text_size_source = components.label("", "settingsTextSizeSource", "small")
+        self.grid_rows = components.named(QComboBox(), "settingsGridRows", "Grid rows")
+        self.grid_rows_source = components.label("", "settingsGridRowsSource", "small")
         self.output = components.named(QComboBox(), "settingsOutput", "Output format")
         self.output_source = components.label("", "settingsOutputSource", "small")
         self.remember = components.named(QCheckBox("Remember recent workspaces"), "rememberRecents")
@@ -220,10 +227,13 @@ class SettingsPage(QWidget):
         scroll.setWidget(inner)
         outer.addWidget(scroll)
 
+        for density in density_choices():
+            self.grid_rows.addItem(density_label(density), density.value)
         self.output.addItems([output_label(choice) for choice in output_choices()])
         for index, choice in enumerate(output_choices()):
             self.output.setItemData(index, choice.value)
         self.text_size.currentIndexChanged.connect(self._text_size_picked)
+        self.grid_rows.currentIndexChanged.connect(self._grid_rows_picked)
         self.output.currentIndexChanged.connect(self._output_picked)
         self._arrange(two_columns=True)
         self.sync()
@@ -252,6 +262,8 @@ class SettingsPage(QWidget):
         card.control("Text size", self.text_size, self.text_size_source)
         note = components.label(TEXT_SIZE_NOTE, "settingsTextSizeNote", "small")
         card.under(note)
+        card.control("Grid rows", self.grid_rows, self.grid_rows_source)
+        card.under(components.label(DENSITY_NOTE, "settingsGridRowsNote", "small"))
         return card.frame
 
     def _workspaces(self) -> QFrame:
@@ -357,7 +369,8 @@ class SettingsPage(QWidget):
     # Values
 
     def sync(self) -> None:
-        """Show the saved values and where they came from, as after a reset."""
+        """Show the saved values and where they came from, as after a reset. The grid
+        density is applied here too, so the window opens, and resets, at the saved one."""
         self._syncing = True
         try:
             size = self._presenter.setting(_TEXT_SIZE)
@@ -367,6 +380,11 @@ class SettingsPage(QWidget):
             self.text_size.setCurrentIndex(self.text_size.findData(float(size.value)))
             self.text_size.setEnabled(size.source is not SettingSource.ENVIRONMENT)
             self.text_size_source.setText(source_text(_TEXT_SIZE, size))
+            density = self._presenter.setting(_DENSITY)
+            self.grid_rows.setCurrentIndex(self.grid_rows.findData(GridDensity(density.value)))
+            self.grid_rows.setEnabled(density.source is not SettingSource.ENVIRONMENT)
+            self.grid_rows_source.setText(source_text(_DENSITY, density))
+            components.apply_density(GridDensity(density.value))
             output = self._presenter.setting(_OUTPUT)
             self.output.setCurrentIndex(self.output.findData(OutputFormat(output.value).value))
             self.output.setEnabled(output.source is not SettingSource.ENVIRONMENT)
@@ -379,6 +397,15 @@ class SettingsPage(QWidget):
             return
         resolved = self._presenter.set_setting(_TEXT_SIZE, float(self.text_size.itemData(index)))
         self.text_size_source.setText(source_text(_TEXT_SIZE, resolved))
+
+    def _grid_rows_picked(self, index: int) -> None:
+        if self._syncing or index < 0:
+            return
+        resolved = self._presenter.set_setting(
+            _DENSITY, GridDensity(self.grid_rows.itemData(index))
+        )
+        self.grid_rows_source.setText(source_text(_DENSITY, resolved))
+        components.apply_density(GridDensity(resolved.value))
 
     def _output_picked(self, index: int) -> None:
         if self._syncing or index < 0:

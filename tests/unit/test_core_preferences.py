@@ -259,3 +259,31 @@ def test_utf8_sig_from_the_environment_reads_as_utf8() -> None:
         preferences=Preferences(),
     )
     assert resolved.value is Encoding.UTF8
+
+
+# INT-075: grid density (the Dec 15 outside review, finding 7).
+
+
+def test_grid_density_is_comfortable_by_default_and_takes_compact() -> None:
+    from dataloaderpp.core.preferences import GridDensity
+
+    assert Preferences().grid.density is GridDensity.COMFORTABLE
+    compact = Preferences().with_setting("grid.density", "compact")
+    assert compact.grid.density is GridDensity.COMPACT
+    assert "grid.density" in SETTING_KEYS
+
+
+@pytest.mark.parametrize("value", ["dense", "", 1, True])
+def test_grid_density_refuses_anything_else(value: object) -> None:
+    with pytest.raises(InvalidSettingError):
+        Preferences().with_setting("grid.density", value)
+
+
+def test_a_variable_sets_the_grid_density_for_a_session() -> None:
+    got = resolve_setting(
+        "grid.density",
+        option=None,
+        environ={"DLPP_GRID_DENSITY": "compact"},
+        preferences=Preferences(),
+    )
+    assert (got.value, got.source) == ("compact", SettingSource.ENVIRONMENT)

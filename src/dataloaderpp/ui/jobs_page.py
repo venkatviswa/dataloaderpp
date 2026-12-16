@@ -469,7 +469,7 @@ class JobsPage(QWidget):
         self._list.horizontalHeader().setVisible(False)
         self._list.setShowGrid(False)
         self._list.setFrameShape(QFrame.Shape.NoFrame)
-        self._list.verticalHeader().setDefaultSectionSize(_JOB_ROW)
+        components.set_row_height(self._list, _JOB_ROW)
         self._row_delegate = JobRowDelegate(self._list)
         self._list.setItemDelegate(self._row_delegate)
         self._list.currentCellChanged.connect(lambda *_: self._picked())

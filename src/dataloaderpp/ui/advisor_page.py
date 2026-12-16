@@ -335,7 +335,8 @@ class AdvisorPage(QWidget):
         for column, width in ((1, _RECORDS_WIDTH), (2, _OPERATION_WIDTH)):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self._rows.setColumnWidth(column, width)
-        self._rows.verticalHeader().setDefaultSectionSize(_ROW_HEIGHT)
+        # The rows hold a number box and a picker, so they keep their height (INT-075).
+        components.set_row_height(self._rows, _ROW_HEIGHT, follows_density=False)
         layout.addWidget(self._rows, 1)
         self._counts = _label("", "advCounts", "small")
         layout.addWidget(self._counts)

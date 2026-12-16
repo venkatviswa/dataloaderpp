@@ -1,6 +1,6 @@
 """What the Settings page says (INT-077), kept apart from Qt so it can be tested plainly.
 
-The page shows each saved preference with where its value came from (STO-04), and the
+The page shows each saved preference, grid density included (INT-075), with where its value came from (STO-04), and the
 rules the loader works by as read-only facts taken from the same constants it uses.
 """
 
@@ -12,6 +12,7 @@ from typing import Final
 
 from dataloaderpp.core.load_settings import LoadSettings
 from dataloaderpp.core.preferences import (
+    GridDensity,
     OutputFormat,
     ResolvedSetting,
     SettingSource,
@@ -25,6 +26,8 @@ NOT_KNOWN: Final = "Not known"
 TEXT_SIZES: Final[tuple[float, ...]] = (0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
 TEXT_SIZE_NOTE: Final = "Takes effect the next time DataLoader++ starts"
 _OUTPUTS: Final = {OutputFormat.TEXT: "Text", OutputFormat.JSON: "JSON"}
+DENSITY_NOTE: Final = "Applies to every grid at once"
+_DENSITIES: Final = {GridDensity.COMFORTABLE: "Comfortable", GridDensity.COMPACT: "Compact"}
 _RETENTION: Final = {
     Retention.KEEP: "Keep their files",
     Retention.DELETE_ON_CLOSE: "Delete on close",
@@ -69,6 +72,15 @@ def text_size_label(scale: float) -> str:
 def text_size_choices(current: float) -> list[float]:
     """The sizes to offer, keeping a saved value that is not one of them."""
     return sorted({*TEXT_SIZES, current})
+
+
+def density_label(density: GridDensity) -> str:
+    return _DENSITIES[density]
+
+
+def density_choices() -> tuple[GridDensity, ...]:
+    """Grid rows on the Appearance card (INT-075): comfortable first, the default."""
+    return tuple(_DENSITIES)
 
 
 def output_label(output: OutputFormat) -> str:

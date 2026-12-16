@@ -272,7 +272,8 @@ class QuickLoadPage(QWidget):
         self._map.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         components.style_table(self._map)
         self._map.verticalHeader().setVisible(False)
-        self._map.verticalHeader().setDefaultSectionSize(_ROW_HEIGHT)
+        # The rows hold field pickers, so they keep their height (INT-075).
+        components.set_row_height(self._map, _ROW_HEIGHT, follows_density=False)
         header = self._map.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)

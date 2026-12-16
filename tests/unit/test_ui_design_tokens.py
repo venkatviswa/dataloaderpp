@@ -53,3 +53,11 @@ def test_point_sizes_follow_the_window_font(body_pt: float, title_pt: float) -> 
 def test_text_roles_are_the_stylesheet_names() -> None:
     assert TextRole.PAGE_TITLE.value == "pageTitle"
     assert {role.value for role in TextRole} >= {"pageTitle", "metric", "section", "supporting"}
+
+
+def test_compact_is_eight_pixels_under_a_grids_own_height() -> None:
+    # INT-075: a grid keeps its own comfortable height; compact takes the tokens' gap off it.
+    assert row_height(Density.COMFORTABLE, 40) == 40
+    assert row_height(Density.COMPACT, 40) == 32
+    assert row_height(Density.COMPACT, 58) == 50
+    assert SIZE.row_comfortable - SIZE.row_compact == 8

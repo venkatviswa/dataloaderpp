@@ -21,9 +21,10 @@ from PySide6.QtCore import (
     Qt,
     SignalInstance,
 )
-from PySide6.QtGui import QHelpEvent, QPainter
+from PySide6.QtGui import QFontMetrics, QHelpEvent, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFrame,
     QLabel,
     QPushButton,
@@ -36,10 +37,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dataloaderpp.core.preferences import GridDensity
+from dataloaderpp.ui.design.tokens import row_height
+
 #: The dynamic property naming a widget's Lucide icon; the theme recolors it.
 ICON_PROPERTY: Final = "iconName"
-#: Row height for every table, in pixels: room for the text and the 4 px padding.
+#: Row height for every table, in pixels: room for the text and the 4 px padding. This is
+#: the comfortable height; compact takes 8 px off it (INT-075).
 ROW_HEIGHT: Final = 32
+#: The property that keeps a grid's comfortable row height, so a density change finds it.
+COMFORTABLE_ROW: Final = "comfortableRow"
+#: The application property that holds the grid density for every window.
+DENSITY_PROPERTY: Final = "gridDensity"
+#: Compact rows keep at least this much room around one line of text.
+_TEXT_ROOM: Final = 8
 #: The selected row's bar at the left edge, in pixels.
 BAR_WIDTH: Final = 3
 #: Icon size on buttons, in pixels.
@@ -255,9 +266,59 @@ class RowDelegate(QStyledItemDelegate):
         return super().helpEvent(event, view, option, index)
 
 
-def style_table(view: QTableView, *, row_numbers: bool = False) -> RowDelegate:
-    """The shared table look: no grid, rows of `ROW_HEIGHT`, one clamped line per cell,
-    hover and the selected-row bar. Row numbers stay only where the screen uses them."""
+def density() -> GridDensity:
+    """The grid density the windows use now (INT-075); comfortable until one is applied."""
+    app = QApplication.instance()
+    value = app.property(DENSITY_PROPERTY) if app is not None else None
+    return GridDensity(value) if value in set(GridDensity) else GridDensity.COMFORTABLE
+
+
+def _fit_rows(view: QTableView) -> None:
+    comfortable = view.property(COMFORTABLE_ROW)
+    if not isinstance(comfortable, int):
+        return
+    height = row_height(density(), comfortable)
+    if height < comfortable:
+        # Compact never cuts a line of the grid's own text, at any text size.
+        height = min(comfortable, max(height, QFontMetrics(view.font()).height() + _TEXT_ROOM))
+    rows = view.verticalHeader()
+    rows.setMinimumSectionSize(min(height, rows.minimumSectionSize()))
+    rows.setDefaultSectionSize(height)
+    rows.setMinimumSectionSize(height)
+
+
+def set_row_height(view: QTableView, comfortable: int, *, follows_density: bool = True) -> None:
+    """Give ``view`` rows of ``comfortable`` pixels, or the compact height when the window
+    is compact (INT-075). A table whose rows hold controls passes ``follows_density=False``
+    and keeps its height, so a 36 px control is never cut."""
+    if follows_density:
+        view.setProperty(COMFORTABLE_ROW, comfortable)
+        _fit_rows(view)
+        return
+    view.setProperty(COMFORTABLE_ROW, None)
+    rows = view.verticalHeader()
+    rows.setMinimumSectionSize(min(comfortable, rows.minimumSectionSize()))
+    rows.setDefaultSectionSize(comfortable)
+    rows.setMinimumSectionSize(comfortable)
+
+
+def apply_density(chosen: GridDensity) -> None:
+    """Use ``chosen`` for every grid at once, and for every grid made after (INT-075)."""
+    app = QApplication.instance()
+    if app is None:
+        return
+    app.setProperty(DENSITY_PROPERTY, chosen.value)
+    for widget in QApplication.allWidgets():
+        if isinstance(widget, QTableView):
+            _fit_rows(widget)
+
+
+def style_table(
+    view: QTableView, *, row_numbers: bool = False, row: int = ROW_HEIGHT
+) -> RowDelegate:
+    """The shared table look: no grid, rows of ``row`` pixels at the window's density, one
+    clamped line per cell, hover and the selected-row bar. Row numbers stay only where the
+    screen uses them."""
     delegate = RowDelegate(view)
     view.setItemDelegate(delegate)
     view.setShowGrid(False)
@@ -265,9 +326,8 @@ def style_table(view: QTableView, *, row_numbers: bool = False) -> RowDelegate:
     view.setTextElideMode(Qt.TextElideMode.ElideRight)
     view.setMouseTracking(True)
     view.setAlternatingRowColors(True)
+    set_row_height(view, row)
     rows = view.verticalHeader()
-    rows.setDefaultSectionSize(ROW_HEIGHT)
-    rows.setMinimumSectionSize(ROW_HEIGHT)
     rows.setVisible(row_numbers)
     view.horizontalHeader().setHighlightSections(False)
     view.horizontalHeader().setDefaultAlignment(

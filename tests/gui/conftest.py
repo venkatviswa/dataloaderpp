@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from dataloaderpp.core.preferences import GridDensity
+from dataloaderpp.ui import components
 from tests.gui.harness.services import FakeServices, open_fake_services
 from tests.gui.harness.transport import FakeTransport
 
@@ -51,3 +53,11 @@ def fake_transport() -> Iterator[FakeTransport]:
 def fake_services(tmp_path: Path, fake_transport: FakeTransport) -> Iterator[FakeServices]:
     with open_fake_services(tmp_path / "data", fake_transport) as services:
         yield services
+
+
+@pytest.fixture(autouse=True)
+def comfortable_grids() -> Iterator[None]:
+    """INT-075: the grid density is the application's, so each test starts and ends with
+    the default, comfortable rows."""
+    yield
+    components.apply_density(GridDensity.COMFORTABLE)

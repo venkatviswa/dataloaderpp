@@ -90,6 +90,13 @@ def _old_encoding(value: object) -> object:
 ImportEncoding = Annotated[Encoding, BeforeValidator(_old_encoding)]
 
 
+class GridDensity(StrEnum):
+    """How tall a grid's rows are (INT-075): comfortable, or compact, 8 px tighter."""
+
+    COMFORTABLE = "comfortable"
+    COMPACT = "compact"
+
+
 class OutputFormat(StrEnum):
     TEXT = "text"
     JSON = "json"
@@ -113,6 +120,7 @@ class Appearance(_Table):
 
 class Grid(_Table):
     page_size: Annotated[StrictInt, Field(ge=50, le=10_000)] = 500
+    density: GridDensity = GridDensity.COMFORTABLE
 
 
 class ImportDefaults(_Table):

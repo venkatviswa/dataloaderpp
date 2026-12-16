@@ -1,5 +1,6 @@
 """Design tokens (INT-056): sizes, spacing, corner radii and the type scale, in logical
-pixels. No Qt here, so the values are tested without a display.
+pixels. No Qt here, so the values are tested without a display. Grid density is the saved
+preference's enum (INT-075).
 
 Values follow the approved visual standard (the Dec 15, 2026 concept and review in
 ``reviews/2026-12-15-visual-redesign``): 8, 16 and 24 px spacing, 8 px corners, 36 px
@@ -12,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
+
+from dataloaderpp.core.preferences import GridDensity
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,9 +48,8 @@ class Sizes:
     icon: int = 16
 
 
-class Density(StrEnum):
-    COMFORTABLE = "comfortable"
-    COMPACT = "compact"
+#: Grid density (INT-075) is the saved preference, so the tokens use its enum.
+Density = GridDensity
 
 
 class TextRole(StrEnum):
@@ -89,8 +91,12 @@ SPACE: Final = Spacing()
 SIZE: Final = Sizes()
 
 
-def row_height(density: Density) -> int:
-    return SIZE.row_comfortable if density is Density.COMFORTABLE else SIZE.row_compact
+def row_height(density: Density, comfortable: int = SIZE.row_comfortable) -> int:
+    """A grid's row height: its own ``comfortable`` height, or compact, which takes the
+    tokens' gap (36 to 28 px) off it (INT-075)."""
+    if density is Density.COMFORTABLE:
+        return comfortable
+    return comfortable - (SIZE.row_comfortable - SIZE.row_compact)
 
 
 def point_size(role: TextRole, body_pt: float) -> float:
