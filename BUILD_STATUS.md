@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 73 of 77
-- **Done on Linux, Windows and macOS run owed:** INT-073, INT-074, INT-075
-- **Closed on local checks, CI run owed:** INT-073, INT-074, INT-075
+- **MVP intents done:** 74 of 79
+- **Done on Linux, Windows and macOS run owed:** INT-073, INT-074, INT-075, INT-078
+- **Closed on local checks, CI run owed:** INT-073, INT-074, INT-075, INT-078
 
 ## 0.1.0 Foundation (8 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (23 of 26 done)
+## 0.4.0 MVP loader (24 of 28 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -105,3 +105,5 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-073 Windows layout checks at supported sizes | Done | 2026-12-16 | 97f2b0b |  |
 | 25 | INT-074 Visual refinements before the MVP design freeze | Done | 2026-12-16 | 8ba8e86 |  |
 | 26 | INT-075 Grid density preference | Done | 2026-12-16 | 5b1c6da |  |
+| 27 | INT-078 Map loads an object's fields itself | Done | 2026-12-16 | 457fdfd |  |
+| 28 | INT-079 Continue to Map from Prepare | Not started |  |  |  |
