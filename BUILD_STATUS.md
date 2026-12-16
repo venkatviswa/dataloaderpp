@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 80 of 83
-- **Done on Linux, Windows and macOS run owed:** INT-082, INT-083
-- **Closed on local checks, CI run owed:** INT-082, INT-083
+- **MVP intents done:** 81 of 84
+- **Done on Linux, Windows and macOS run owed:** INT-082, INT-083, INT-084
+- **Closed on local checks, CI run owed:** INT-082, INT-083, INT-084
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (29 of 32 done)
+## 0.4.0 MVP loader (30 of 33 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -111,3 +111,4 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 30 | INT-081 README and user docs clean-up | Done | 2026-12-16 | f0ca858 |  |
 | 31 | INT-082 Open a workspace by double-click or Enter | Done | 2026-12-16 | 7225f49 |  |
 | 32 | INT-083 Keyboard and mouse shortcuts on every screen | Done | 2026-12-16 | 0c17e43 |  |
+| 33 | INT-084 Help menu and About | Done | 2026-12-16 | 5b958e6 |  |
