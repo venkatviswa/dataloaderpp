@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QPushButton
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.preferences import OutputFormat
 from dataloaderpp.ui.presenter import ShellPresenter
+from dataloaderpp.ui.settings_page import TWO_COLUMNS_FROM, SettingsPage
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.services import FakeServices
@@ -54,6 +55,19 @@ def _window(
 
 
 @pytest.fixture
+def presenter_for_page(fake_services: FakeServices) -> Iterator[ShellPresenter]:
+    shell = ShellPresenter(
+        fake_services.registry,
+        fake_services.workspaces,
+        fake_services.preferences,
+        loaded=fake_services.preferences.load().preferences,
+        environ={},
+    )
+    yield shell
+    shell.shutdown()
+
+
+@pytest.fixture
 def window(qtbot: QtBot, fake_services: FakeServices, tmp_path: Path) -> Iterator[MainWindow]:
     yield from _window(qtbot, fake_services, tmp_path, {})
 
@@ -64,25 +78,37 @@ def find[T](window: MainWindow, kind: type[T], name: str) -> T:
     return widget
 
 
-def _left(window: MainWindow, name: str) -> int:
-    card = find(window, QFrame, name)
-    return card.mapTo(window, card.rect().topLeft()).x()
+def _left(root: QWidget, name: str) -> int:
+    card = root.findChild(QFrame, name)
+    assert card is not None, name
+    return card.mapTo(root, card.rect().topLeft()).x()
+
+
+def test_every_card_is_shown(window: MainWindow) -> None:
+    for name in CARDS:
+        assert find(window, QFrame, name).isVisible(), name
 
 
 def test_the_cards_sit_in_two_columns_and_fold_to_one_when_narrow(
-    qtbot: QtBot, window: MainWindow
+    qtbot: QtBot, presenter_for_page: ShellPresenter
 ) -> None:
-    for name in CARDS:
-        assert find(window, QFrame, name).isVisible(), name
-    assert _left(window, "settingsAppearanceCard") < _left(window, "settingsLoadingCard")
-    window.resize(900, 800)
-    qtbot.waitUntil(
-        lambda: _left(window, "settingsAppearanceCard") == _left(window, "settingsLoadingCard")
-    )
-    window.resize(1280, 800)
-    qtbot.waitUntil(
-        lambda: _left(window, "settingsAppearanceCard") < _left(window, "settingsLoadingCard")
-    )
+    # The page alone, so the runner's screen size (1024 wide on some CI machines) does
+    # not decide the width.
+    page = SettingsPage(presenter_for_page, QComboBox(), None, lambda _folder: None)
+    page.setObjectName("settingsPage")
+    qtbot.addWidget(page)
+    page.resize(TWO_COLUMNS_FROM + 200, 700)
+    page.show()
+    qtbot.waitExposed(page)
+
+    def two_columns() -> bool:
+        return _left(page, "settingsAppearanceCard") < _left(page, "settingsLoadingCard")
+
+    qtbot.waitUntil(two_columns)
+    page.resize(TWO_COLUMNS_FROM - 200, 700)
+    qtbot.waitUntil(lambda: not two_columns())
+    page.resize(TWO_COLUMNS_FROM + 200, 700)
+    qtbot.waitUntil(two_columns)
 
 
 def test_the_text_size_saves_and_says_where_it_came_from(
