@@ -316,6 +316,7 @@
     },
     "Condition": {
       "additionalProperties": false,
+      "description": "One test on one column (INT-091). Blank means null or only spaces; contains, starts\nwith and ends with compare plain text, not a pattern.",
       "properties": {
         "column": {
           "maxLength": 255,
@@ -327,8 +328,15 @@
           "enum": [
             "is_null",
             "not_null",
+            "is_blank",
+            "not_blank",
             "equals",
             "not_equals",
+            "contains",
+            "not_contains",
+            "starts_with",
+            "ends_with",
+            "is_one_of",
             "matches",
             "not_matches"
           ],
@@ -733,6 +741,11 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "title": "Id",
           "type": "string"
+        },
+        "ignore_case": {
+          "default": false,
+          "title": "Ignore Case",
+          "type": "boolean"
         },
         "join": {
           "default": "all",

@@ -246,29 +246,58 @@ class FillNull(_Operation):
     value: str = Field(max_length=10_000)
 
 
+ConditionTest = Literal[
+    "is_null",
+    "not_null",
+    "is_blank",
+    "not_blank",
+    "equals",
+    "not_equals",
+    "contains",
+    "not_contains",
+    "starts_with",
+    "ends_with",
+    "is_one_of",
+    "matches",
+    "not_matches",
+]
+NO_VALUE_TESTS = frozenset({"is_null", "not_null", "is_blank", "not_blank"})
+
+
+def one_of_items(value: str) -> tuple[str, ...]:
+    """The values of an "is one of" test: split on commas, trimmed, empty items dropped."""
+    return tuple(item for item in (part.strip() for part in value.split(",")) if item)
+
+
 class Condition(_Contract):
+    """One test on one column (INT-091). Blank means null or only spaces; contains, starts
+    with and ends with compare plain text, not a pattern."""
+
     column: ColumnName
-    test: Literal["is_null", "not_null", "equals", "not_equals", "matches", "not_matches"]
+    test: ConditionTest
     value: str | None = Field(default=None, max_length=10_000)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        needs_value = self.test not in ("is_null", "not_null")
+        needs_value = self.test not in NO_VALUE_TESTS
         if needs_value != (self.value is not None):
-            raise ValueError("equals and matches need a value; null tests take none")
+            raise ValueError("this test needs a value; the null and blank tests take none")
         if self.test in ("matches", "not_matches") and self.value is not None:
             _pattern(self.value)
+        if self.test == "is_one_of" and not one_of_items(self.value or ""):
+            raise ValueError("is one of needs at least one value")
         return self
 
 
 class FilterRows(_Operation):
-    """Keep (or drop) rows where all (or any) conditions hold. A null never equals or
-    matches anything."""
+    """Keep (or drop) rows where all (or any) conditions hold. A null never equals, contains
+    or matches anything. With ``ignore_case`` upper and lower case count as the same."""
 
     op: Literal["filter_rows"] = "filter_rows"
     conditions: Annotated[list[Condition], Field(min_length=1, max_length=50)]
     join: Literal["all", "any"] = "all"
     keep: bool = True
+    ignore_case: bool = False
 
 
 # PREP-05 dates, zones, decimals, maps

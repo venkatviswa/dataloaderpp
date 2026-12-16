@@ -85,6 +85,8 @@ class StepDiff(_Contract):
     rows_flagged: Count
     rows_removed: Count
     rows_quarantined: Count
+    #: For a filter step, how many sample rows each condition matches (INT-091).
+    condition_counts: tuple[Count, ...] = ()
 
     @model_validator(mode="after")
     def _check(self) -> Self:

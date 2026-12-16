@@ -46,6 +46,7 @@ from dataloaderpp.core.transforms import (
     ChangeCase,
     CollapseWhitespace,
     Concatenate,
+    Condition,
     ConvertTimeZone,
     DeduplicateExact,
     DeriveCopy,
@@ -74,6 +75,7 @@ from dataloaderpp.core.transforms import (
     TransformFillTypeError,
     TransformResult,
     Trim,
+    one_of_items,
 )
 from dataloaderpp.engines import dedup
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
@@ -467,27 +469,45 @@ def _fill(schema: pl.Schema, operation: FillNull) -> _Plan:
     return _Plan(schema.names(), values=values, changed=list(operation.columns))
 
 
+_VALUE_TESTS: dict[str, Callable[[pl.Expr, str], pl.Expr]] = {
+    "equals": lambda text, value: text == value,
+    "not_equals": lambda text, value: text != value,
+    "contains": lambda text, value: text.str.contains(value, literal=True),
+    "not_contains": lambda text, value: ~text.str.contains(value, literal=True),
+    "starts_with": lambda text, value: text.str.starts_with(value),
+    "ends_with": lambda text, value: text.str.ends_with(value),
+    "is_one_of": lambda text, value: text.is_in(list(one_of_items(value))),
+}
+
+
+def condition_test(condition: Condition, *, ignore_case: bool = False) -> pl.Expr:
+    """True where the row passes ``condition`` (INT-091). A null passes only the null and
+    blank tests."""
+    column = pl.col(condition.column)
+    text = column.cast(pl.String)
+    value = condition.value or ""
+    match condition.test:
+        case "is_null":
+            return column.is_null()
+        case "not_null":
+            return column.is_not_null()
+        case "is_blank":
+            return column.is_null() | (text.str.strip_chars() == "")
+        case "not_blank":
+            return column.is_not_null() & (text.str.strip_chars() != "")
+        case "matches" | "not_matches":
+            found = text.str.contains(f"(?i){value}" if ignore_case else value)
+            test = found if condition.test == "matches" else ~found
+        case _:
+            if ignore_case:
+                text, value = text.str.to_lowercase(), value.lower()
+            test = _VALUE_TESTS[condition.test](text, value)
+    return test.fill_null(value=False)
+
+
 def _filter(schema: pl.Schema, operation: FilterRows) -> _Plan:
     _require(schema, [c.column for c in operation.conditions])
-    tests = []
-    for condition in operation.conditions:
-        column = pl.col(condition.column)
-        text = column.cast(pl.String)
-        value = condition.value or ""
-        match condition.test:
-            case "is_null":
-                test = column.is_null()
-            case "not_null":
-                test = column.is_not_null()
-            case "equals":
-                test = (text == value).fill_null(value=False)
-            case "not_equals":
-                test = (text != value).fill_null(value=False)
-            case "matches":
-                test = text.str.contains(value).fill_null(value=False)
-            case _:
-                test = (~text.str.contains(value)).fill_null(value=False)
-        tests.append(test)
+    tests = [condition_test(c, ignore_case=operation.ignore_case) for c in operation.conditions]
     joined = pl.all_horizontal(tests) if operation.join == "all" else pl.any_horizontal(tests)
     if not operation.keep:
         joined = ~joined

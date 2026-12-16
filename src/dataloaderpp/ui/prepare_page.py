@@ -63,6 +63,7 @@ from dataloaderpp.ui.prepare_view import (
     FieldKind,
     FieldSpec,
     PreparePresenter,
+    condition_rows,
 )
 from dataloaderpp.ui.prepare_widgets import (
     NUMBER_ROLE,
@@ -70,6 +71,7 @@ from dataloaderpp.ui.prepare_widgets import (
     WARNING_ROLE,
     ChoiceButtons,
     ColumnList,
+    ConditionCards,
     StepCardDelegate,
     TintDelegate,
 )
@@ -83,8 +85,6 @@ from dataloaderpp.ui.skins import (
 )
 
 type AnyIndex = QModelIndex | QPersistentModelIndex
-
-_TESTS: Final = ("is_null", "not_null", "equals", "not_equals", "matches", "not_matches")
 
 
 def _named[W: QWidget](widget: W, name: str, accessible: str | None = None) -> W:
@@ -575,7 +575,9 @@ class PreparePage(QWidget):
             return combo
         if spec.kind is FieldKind.COLUMNS:
             return self._columns_field(spec)
-        if spec.kind in {FieldKind.MAP, FieldKind.CONDITIONS}:
+        if spec.kind is FieldKind.CONDITIONS:
+            return self._conditions_field(spec)
+        if spec.kind is FieldKind.MAP:
             return self._table_field(spec)
         edit = _named(QLineEdit(), name, spec.label)
         if spec.kind is FieldKind.LIST:
@@ -609,12 +611,35 @@ class PreparePage(QWidget):
         listing.picked_changed.connect(self._draft_edited)
         return host
 
+    def _conditions_field(self, spec: FieldSpec) -> QWidget:
+        """The filter's condition cards and, under them, what the filter does to the
+        sample (INT-091)."""
+        host = _named(QWidget(), f"host_{spec.name}")
+        column = QVBoxLayout(host)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACING["xs"])
+        conditions = [tuple(str(cell) for cell in row) for row in spec.value or []]
+        cards = _named(
+            ConditionCards(
+                self._presenter.step_columns(),
+                condition_rows(conditions),  # type: ignore[arg-type]
+                conditions,  # type: ignore[arg-type]
+            ),
+            f"field_{spec.name}",
+            spec.label,
+        )
+        cards.edited.connect(self._draft_edited)
+        column.addWidget(cards)
+        total = _label("", "filterTotal", "muted")
+        total.setWordWrap(True)
+        column.addWidget(total)
+        return host
+
     def _table_field(self, spec: FieldSpec) -> QWidget:
         host = _named(QWidget(), f"host_{spec.name}")
         column = QVBoxLayout(host)
         column.setContentsMargins(0, 0, 0, 0)
-        mapping = spec.kind is FieldKind.MAP
-        headers = ["From", "To"] if mapping else ["Column", "Test", "Value"]
+        headers = ["From", "To"]
         table = _named(QTableWidget(0, len(headers) + 1), f"field_{spec.name}", spec.label)
         table.setProperty("dataColumns", len(headers))
         table.setHorizontalHeaderLabels([*headers, ""])
@@ -633,11 +658,9 @@ class PreparePage(QWidget):
         table.itemChanged.connect(self._draft_edited)
         table.model().rowsRemoved.connect(self._draft_edited)
         column.addWidget(table)
-        text = "+ Add mapping" if mapping else "+ Add condition"
-        add = _button(text, "addMappingButton" if mapping else "addConditionButton")
-        add.setAccessibleName(text.removeprefix("+ ").capitalize())
-        blank = ["", ""] if mapping else ["", "equals", ""]
-        add.clicked.connect(lambda: self._add_blank_row(table, blank))
+        add = _button("+ Add mapping", "addMappingButton")
+        add.setAccessibleName("Add mapping")
+        add.clicked.connect(lambda: self._add_blank_row(table, ["", ""]))
         column.addWidget(add)
         return host
 
@@ -671,6 +694,8 @@ class PreparePage(QWidget):
             return widget.picked()
         if isinstance(widget, ChoiceButtons):
             return widget.value()
+        if isinstance(widget, ConditionCards):
+            return widget.conditions()
         if isinstance(widget, QCheckBox):
             return widget.isChecked()
         if isinstance(widget, QComboBox):
@@ -708,6 +733,7 @@ class PreparePage(QWidget):
             self._field_widgets[spec.name] = (
                 widget.findChild(QTableWidget, f"field_{spec.name}")
                 or widget.findChild(ColumnList, f"field_{spec.name}")
+                or widget.findChild(ConditionCards, f"field_{spec.name}")
                 or widget
             )
             if spec.kind is FieldKind.CHECK:
@@ -829,6 +855,12 @@ class PreparePage(QWidget):
             tints.update({(number, cell): changed for cell in row.changed_cells})
             tints.update({(number, cell): flagged for cell in row.flagged_cells})
         self._model.set_rows(p.preview_columns(), [row.cells for row in rows], tints)
+        cards = self._field_widgets.get("conditions")
+        if isinstance(cards, ConditionCards):
+            cards.set_counts(p.condition_counts())
+            total = self.findChild(QLabel, "filterTotal")
+            if total is not None:
+                total.setText(p.filter_total())
 
     def _show_groups(self) -> None:
         p = self._presenter

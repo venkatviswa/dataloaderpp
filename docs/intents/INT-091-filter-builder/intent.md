@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-03, PREP-06, GUI-01
 - **ADRs touched:** none
 - **Size:** about a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** Prepare review (Dec 16) page of the mockup canvas, board 17; approved Dec 16
 
 ## Why
@@ -58,6 +58,13 @@ Venkat, Dec 16 (18:23Z): "make the filters/ transforms more intuitive". At 18:42
 
 - None.
 
+## What changed from the plan
+
+- `core/recipes.py` needed no change: the recipe's steps take the filter as it now is.
+- Keep or Remove is two radio buttons with a note each, as the other choices with notes are.
+- The value box shows a hint for the tests that need one ("Values separated by commas" for is one of).
+- The older null tests read "is empty (null only)" and "is not empty (null only)" when a loaded step uses one.
+
 ## Tests first
 
 | Test file | Case | Expected failure before the change |
@@ -70,7 +77,8 @@ Venkat, Dec 16 (18:23Z): "make the filters/ transforms more intuitive". At 18:42
 
 ## Done when
 
-- [ ] Filter rows is built from condition cards in words, with counts per condition
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Filter rows is built from condition cards in words, with counts per condition
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- Each card's Remove button sits under the card, beside its count, so two dropdowns fit side by side in the editor at 1440 px; the first screenshot showed the cards running past the panel's edge.

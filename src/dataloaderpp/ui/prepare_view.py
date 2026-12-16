@@ -34,7 +34,7 @@ from dataloaderpp.core.recipes import (
     parse_step,
     skips,
 )
-from dataloaderpp.core.transforms import DeduplicateExact
+from dataloaderpp.core.transforms import NO_VALUE_TESTS, DeduplicateExact, FilterRows
 from dataloaderpp.ui.data_view import BLANK_TEXT, NULL_TEXT, table_label
 
 NO_TABLE: Final = "Open a workspace with a table to build a recipe."
@@ -164,7 +164,7 @@ _LABELS: Final = {
     "value": "Fill with",
     "conditions": "Conditions",
     "join": "Rows must meet",
-    "keep": "Keep the rows that match",
+    "keep": "Rows that match",
     "formats": "Date formats",
     "source_zone": "Time zone of the values",
     "to_zone": "Convert to time zone",
@@ -191,6 +191,8 @@ _CHOICE_WORDS: Final = {
     ("to", "integer"): "Whole number",
     ("to", "decimal"): "Decimal number",
     ("to", "boolean"): "True or false",
+    ("keep", "True"): "Keep",
+    ("keep", "False"): "Remove",
     ("join", "all"): "All of the conditions",
     ("join", "any"): "Any of the conditions",
     ("nulls", "skip"): "Leave blanks out",
@@ -219,7 +221,54 @@ _CHOICE_NOTES: Final = {
         "quarantine": "Those rows go to a separate table you can fix and load later.",
         "skip": "Those rows are left out of the new table; Replay all asks first.",
     },
+    "keep": {
+        "True": "Only the rows that match stay in the table.",
+        "False": "The rows that match are taken out of the table.",
+    },
 }
+
+#: Fields in the order the editor shows them, where it differs from the step's own
+#: (INT-091: what the filter does first, then its conditions).
+_FIELD_ORDER: Final = {"filter_rows": ("keep", "join", "conditions", "ignore_case")}
+
+#: The filter tests in words, in the order the condition card offers them, and whether
+#: each takes a value (INT-091).
+CONDITION_TESTS: Final = (
+    ("equals", "is", True),
+    ("not_equals", "is not", True),
+    ("contains", "contains", True),
+    ("not_contains", "doesn't contain", True),
+    ("starts_with", "starts with", True),
+    ("ends_with", "ends with", True),
+    ("is_one_of", "is one of", True),
+    ("is_blank", "is blank", False),
+    ("not_blank", "is not blank", False),
+    ("matches", "matches a pattern", True),
+    ("not_matches", "doesn't match the pattern", True),
+)
+#: Older tests, offered only when a loaded step already uses one.
+_OLD_TESTS: Final = (
+    ("is_null", "is empty (null only)"),
+    ("not_null", "is not empty (null only)"),
+)
+VALUE_HINTS: Final = {
+    "is_one_of": "Values separated by commas",
+    "matches": "A pattern, like ^NW-",
+    "not_matches": "A pattern, like ^NW-",
+}
+
+
+def condition_rows(conditions: Iterable[tuple[str, str, str]]) -> list[tuple[str, str]]:
+    """The tests a condition card offers: the tests in words, then an older test only
+    when one of ``conditions`` uses it."""
+    used = {test for _, test, _ in conditions}
+    rows = [(test, words) for test, words, _ in CONDITION_TESTS]
+    return rows + [(test, words) for test, words in _OLD_TESTS if test in used]
+
+
+def takes_value(test: str) -> bool:
+    return test not in NO_VALUE_TESTS
+
 
 #: Settings shown only when another setting makes them apply: field, then the setting
 #: and the values it has to hold (INT-090).
@@ -447,17 +496,23 @@ def _base(annotation: Any) -> Any:
     return annotation
 
 
+_NAMED_KINDS: Final = {
+    "columns": FieldKind.COLUMNS,
+    "keys": FieldKind.COLUMNS,
+    "column": FieldKind.COLUMN,
+    "order_by": FieldKind.COLUMN,
+    "mapping": FieldKind.MAP,
+    "conditions": FieldKind.CONDITIONS,
+}
+
+
 def _kind(op: str, name: str, annotation: Any) -> tuple[FieldKind, tuple[str, ...]]:
     inner, _ = _strip_none(_base(annotation))
     inner = _base(inner)
-    if name in {"columns", "keys"}:
-        return FieldKind.COLUMNS, ()
-    if name in {"column", "order_by"}:
-        return FieldKind.COLUMN, ()
-    if name == "mapping":
-        return FieldKind.MAP, ()
-    if name == "conditions":
-        return FieldKind.CONDITIONS, ()
+    if name in _NAMED_KINDS:
+        return _NAMED_KINDS[name], ()
+    if op == "filter_rows" and name == "keep":
+        return FieldKind.CHOICE, ("True", "False")
     if get_origin(inner) is Literal:
         return FieldKind.CHOICE, tuple(str(a) for a in get_args(inner))
     if isinstance(inner, type) and issubclass(inner, Enum):
@@ -487,6 +542,8 @@ def _form_value(kind: FieldKind, value: Any) -> Any:
     """A step's stored value as the form holds it."""
     if isinstance(value, Enum):
         return str(value.value)
+    if kind is FieldKind.CHOICE and isinstance(value, bool):
+        return str(value)
     if kind is FieldKind.MAP:
         return [(str(k), "" if v is None else str(v)) for k, v in dict(value or {}).items()]
     if kind is FieldKind.CONDITIONS:
@@ -801,7 +858,14 @@ class PreparePresenter:
         kind = STEP_TYPES[self._draft_op]
         specs = []
         # The error choice comes last, after what the step does (the approved mockup).
-        fields = sorted(kind.model_fields.items(), key=lambda item: item[0] == "on_error")
+        order = _FIELD_ORDER.get(self._draft_op, ())
+        fields = sorted(
+            kind.model_fields.items(),
+            key=lambda item: (
+                item[0] == "on_error",
+                order.index(item[0]) if item[0] in order else len(order),
+            ),
+        )
         for name, info in fields:
             if name in HIDDEN_FIELDS:
                 continue
@@ -864,10 +928,16 @@ class PreparePresenter:
             return {str(a): str(b) for a, b in value if str(a) != ""}
         if spec.kind is FieldKind.CONDITIONS:
             return [
-                {"column": c, "test": t, **({"value": v} if v not in ("", None) else {})}
+                {
+                    "column": c,
+                    "test": t,
+                    **({"value": v} if v not in ("", None) and takes_value(t) else {}),
+                }
                 for c, t, v in value
                 if c
             ]
+        if spec.kind is FieldKind.CHOICE and spec.choices == ("True", "False"):
+            return value in (True, "True")
         if spec.kind in {FieldKind.COLUMNS, FieldKind.LIST}:
             items = [str(item) for item in value if str(item).strip()]
             return None if not items and optional else items
@@ -1156,6 +1226,28 @@ class PreparePresenter:
         errors = _plural(diff.rows_quarantined, "error")
         alone = f"{diff.rows_flagged:,} left alone"
         return (changed, errors, alone)
+
+    def condition_counts(self) -> tuple[str, ...]:
+        """How many sample rows each condition of the filter matches (INT-091)."""
+        diff = self._diff
+        if diff is None:
+            return ()
+        return tuple(f"{n:,} of {diff.sample_rows:,} sample rows" for n in diff.condition_counts)
+
+    def filter_total(self) -> str:
+        """What the filter does to the sample, under its conditions (INT-091)."""
+        diff = self._diff
+        if diff is None or not diff.condition_counts:
+            return ""
+        if self._draft_op == "filter_rows":
+            keep = self._draft.get("keep", True) in (True, "True")
+        else:
+            step = self._steps[self._selected] if self._selected is not None else None
+            keep = not isinstance(step, FilterRows) or step.keep
+        if keep:
+            kept = diff.sample_rows - diff.rows_removed
+            return f"Keeps {kept:,} of {diff.sample_rows:,} sample rows"
+        return f"Removes {diff.rows_removed:,} of {diff.sample_rows:,} sample rows"
 
     def removed_text(self) -> str:
         if self._diff is None or not self._diff.rows_removed:

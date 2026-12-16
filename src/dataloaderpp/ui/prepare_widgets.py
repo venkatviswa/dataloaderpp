@@ -1,5 +1,6 @@
-"""Prepare's painted step cards (INT-059), drawn as the Dec 15 concept draws them, and the
-step editor's column list and choice buttons (INT-090).
+"""Prepare's painted step cards (INT-059), drawn as the Dec 15 concept draws them, the
+step editor's column list and choice buttons (INT-090) and the filter's condition cards
+(INT-091).
 
 Each applied step is a card: a number badge, the step's summary, a second line when the
 step waits for a survivor, and a status mark at the right: a tick in a circle when the step
@@ -26,9 +27,14 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
+    QFrame,
+    QGridLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QRadioButton,
     QStyle,
     QStyledItemDelegate,
@@ -37,8 +43,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dataloaderpp.core.transforms import NO_VALUE_TESTS
 from dataloaderpp.ui import icons
 from dataloaderpp.ui.components import RowDelegate
+from dataloaderpp.ui.prepare_view import VALUE_HINTS
 from dataloaderpp.ui.skins import SKINS, Skin, SkinId, blend
 
 type _Index = QModelIndex | QPersistentModelIndex
@@ -289,3 +297,135 @@ class ChoiceButtons(QWidget):
 
     def choose(self, value: str) -> None:
         self._group.button(self._values.index(value)).setChecked(True)
+
+
+_NO_VALUE: Final = NO_VALUE_TESTS
+_HINTS: Final = VALUE_HINTS
+
+
+class ConditionCards(QWidget):
+    """The filter's conditions, one card each: a column, a test in words, a value that
+    shows only when the test takes one, a count of the sample rows it matches and a
+    remove button; "+ Add condition" under the cards (INT-091)."""
+
+    edited = Signal()
+
+    def __init__(
+        self,
+        columns: tuple[str, ...],
+        tests: list[tuple[str, str]],
+        conditions: list[tuple[str, str, str]],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._columns = columns
+        self._tests = tests
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(6)
+        self._cards: list[QFrame] = []
+        self._add = QPushButton("+ Add condition")
+        self._add.setObjectName("addConditionButton")
+        self._add.setAccessibleName("Add condition")
+        self._add.clicked.connect(self._add_clicked)
+        self._layout.addWidget(self._add)
+        for condition in conditions or [("", "equals", "")]:
+            self._add_card(condition)
+
+    def _add_clicked(self) -> None:
+        self._add_card(("", "equals", ""))
+        self.edited.emit()
+
+    def _add_card(self, condition: tuple[str, str, str]) -> None:
+        column_name, test, value = condition
+        card = QFrame()
+        card.setProperty("conditionCard", True)
+        card.setFrameShape(QFrame.Shape.StyledPanel)
+        grid = QGridLayout(card)
+        grid.setContentsMargins(8, 6, 8, 6)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(4)
+        columns = QComboBox()
+        columns.addItems(list(self._columns))
+        columns.setPlaceholderText("Choose a column")
+        columns.setCurrentIndex(columns.findText(column_name))
+        tests = QComboBox()
+        for code, words in self._tests:
+            tests.addItem(words, code)
+        tests.setCurrentIndex(max(tests.findData(test), 0))
+        for box in (columns, tests):
+            # Long column names or test words must not widen the editor past its panel.
+            box.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            box.setMinimumContentsLength(6)
+        text = QLineEdit(value)
+        count = QLabel("")
+        count.setProperty("role", "muted")
+        remove = QPushButton("Remove")
+        remove.setProperty("flat", True)
+        grid.addWidget(columns, 0, 0)
+        grid.addWidget(tests, 0, 1)
+        grid.addWidget(text, 1, 0, 1, 2)
+        grid.addWidget(count, 2, 0)
+        grid.addWidget(remove, 2, 1, Qt.AlignmentFlag.AlignRight)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self._layout.insertWidget(len(self._cards), card)
+        self._cards.append(card)
+        columns.currentIndexChanged.connect(self.edited)
+        tests.currentIndexChanged.connect(lambda _i: self._test_changed())
+        text.textChanged.connect(self.edited)
+        remove.clicked.connect(lambda: self._remove(card))
+        self._renumber()
+
+    def _test_changed(self) -> None:
+        self._renumber()
+        self.edited.emit()
+
+    def _remove(self, card: QFrame) -> None:
+        self._cards.remove(card)
+        card.hide()
+        card.deleteLater()
+        self._renumber()
+        self.edited.emit()
+
+    @staticmethod
+    def _parts(card: QFrame) -> tuple[QComboBox, QComboBox, QLineEdit, QLabel, QPushButton]:
+        combos = card.findChildren(QComboBox)
+        text = card.findChild(QLineEdit)
+        count = card.findChild(QLabel)
+        remove = card.findChild(QPushButton)
+        if len(combos) != 2 or text is None or count is None or remove is None:
+            raise LookupError(card.objectName())
+        return combos[0], combos[1], text, count, remove
+
+    def _renumber(self) -> None:
+        for number, card in enumerate(self._cards, start=1):
+            columns, tests, text, count, remove = self._parts(card)
+            card.setObjectName(f"conditionCard_{number}")
+            columns.setObjectName(f"conditionColumn_{number}")
+            columns.setAccessibleName(f"Condition {number} column")
+            tests.setObjectName(f"conditionTest_{number}")
+            tests.setAccessibleName(f"Condition {number} test")
+            text.setObjectName(f"conditionValue_{number}")
+            text.setAccessibleName(f"Condition {number} value")
+            count.setObjectName(f"conditionCount_{number}")
+            remove.setObjectName(f"removeCondition_{number}")
+            remove.setAccessibleName(f"Remove condition {number}")
+            remove.setVisible(len(self._cards) > 1)
+            code = str(tests.currentData() or "")
+            text.setVisible(code not in _NO_VALUE)
+            text.setPlaceholderText(_HINTS.get(code, "Value"))
+
+    def conditions(self) -> list[tuple[str, str, str]]:
+        found = []
+        for card in self._cards:
+            columns, tests, text, _count, _remove = self._parts(card)
+            code = str(tests.currentData() or "")
+            found.append((columns.currentText(), code, "" if code in _NO_VALUE else text.text()))
+        return found
+
+    def set_counts(self, counts: tuple[str, ...]) -> None:
+        for index, card in enumerate(self._cards):
+            self._parts(card)[3].setText(counts[index] if index < len(counts) else "")

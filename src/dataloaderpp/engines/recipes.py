@@ -27,9 +27,9 @@ from dataloaderpp.core.recipes import (
     RecipeStepNotFoundError,
     step_operation,
 )
-from dataloaderpp.core.transforms import TransformBlockedError, TransformResult
+from dataloaderpp.core.transforms import FilterRows, TransformBlockedError, TransformResult
 from dataloaderpp.engines.prepare import step_diff
-from dataloaderpp.engines.transforms import apply_operation, copy_rows
+from dataloaderpp.engines.transforms import apply_operation, condition_test, copy_rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,15 +159,23 @@ def preview_step(
             )
         except DataLoaderError as error:
             raise _blocked(index + 1, error) from error
-        return step_diff(
+        before = pl.read_parquet(current)
+        diff = step_diff(
             step.id,
             operation,
-            pl.read_parquet(current),
+            before,
             pl.read_parquet(after),
             quarantined=result.rows_quarantined,
             sample_rows=sample_rows,
             sample_limit=rows,
         )
+        if isinstance(operation, FilterRows):
+            counts = before.select(
+                condition_test(c, ignore_case=operation.ignore_case).sum().alias(str(n))
+                for n, c in enumerate(operation.conditions)
+            ).row(0)
+            diff = diff.model_copy(update={"condition_counts": tuple(int(c) for c in counts)})
+        return diff
     finally:
         if workdir.exists():
             for path in workdir.iterdir():

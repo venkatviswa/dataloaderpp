@@ -428,7 +428,8 @@ def _prepare_editor_shots(
     skin: str,
     size: tuple[int, int],
 ) -> list[Path]:
-    """The step editor open on a new cast step, with its error choice (INT-090)."""
+    """The step editor open on a new cast step, with its error choice (INT-090), and on a
+    filter with two condition cards and their counts (INT-091)."""
     written: list[Path] = []
     window.resize(*size)
     page.add_step("cast")
@@ -444,6 +445,28 @@ def _prepare_editor_shots(
     target = out / f"prepare-editor-{skin}-{size[0]}x{size[1]}.png"
     window.grab().save(str(target))
     written.append(target)
+    page.add_step("filter_rows", "BillingState")
+    value = page.findChild(QLineEdit, "conditionValue_1")
+    if value is not None:
+        value.setText("Maryland")
+        add = page.findChild(QPushButton, "addConditionButton")
+        assert add is not None  # noqa: S101
+        add.click()
+        column = page.findChild(QComboBox, "conditionColumn_2")
+        test = page.findChild(QComboBox, "conditionTest_2")
+        assert column is not None  # noqa: S101
+        assert test is not None  # noqa: S101
+        column.setCurrentIndex(column.findText("Name"))
+        test.setCurrentIndex(test.findData("is_blank"))
+        join = page.findChild(QComboBox, "field_join")
+        assert join is not None  # noqa: S101
+        join.setCurrentIndex(join.findData("any"))
+        page.flush_draft()
+        for _ in range(8):
+            app.processEvents()
+        target = out / f"prepare-filter-{skin}-{size[0]}x{size[1]}.png"
+        window.grab().save(str(target))
+        written.append(target)
     return written
 
 
