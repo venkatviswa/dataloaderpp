@@ -8,13 +8,18 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 
 from __future__ import annotations
 
+import platform
+import sys
 from collections.abc import Callable
 from functools import partial
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Final, cast, override
 
-from PySide6.QtCore import QByteArray, QSize, Qt, QUrl
+import PySide6
+from PySide6.QtCore import QByteArray, QSize, Qt, QUrl, qVersion
 from PySide6.QtGui import (
+    QAction,
     QCloseEvent,
     QColor,
     QDesktopServices,
@@ -25,7 +30,6 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPalette,
-    QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -44,6 +48,8 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
+    QMenuBar,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -76,6 +82,8 @@ from dataloaderpp.ui.environments import (
     NodeKind,
 )
 from dataloaderpp.ui.environments_page import EnvironmentsPage
+from dataloaderpp.ui.help_dialogs import AboutDialog, ShortcutSheet, UserGuide
+from dataloaderpp.ui.help_view import ISSUES_URL, about_facts
 from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES, STEP_PAGES, STEPS, Step
 from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
@@ -360,7 +368,6 @@ class MainWindow(QMainWindow):
         components.set_icon(help_button, "circle-help")
         help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         help_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        help_button.clicked.connect(self.show_help)
         self._environment_toggle = _named(QToolButton(), "environmentToggle")
         components.set_icon(self._environment_toggle, "layers")
         self._environment_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -1113,26 +1120,130 @@ class MainWindow(QMainWindow):
     def current_page(self) -> str:
         return self._current
 
+    def _key_action(
+        self, name: str, text: str, keys: tuple[str, ...], run: Callable[[], object]
+    ) -> QAction:
+        """A window-wide action (INT-083, INT-084). It lives on the window so its keys work
+        on every page; a Mac's menu bar shows the same action, so a key has one owner."""
+        action = QAction(text, self)
+        action.setObjectName(name)
+        action.setShortcuts([QKeySequence(key) for key in keys])
+        action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        action.triggered.connect(lambda _checked=False: run())
+        self.addAction(action)
+        self._actions[name] = action
+        return action
+
     def _add_shortcuts(self) -> None:
-        """Keys that work on every page (INT-083). Ctrl is Cmd on a Mac; Qt does that."""
-        keys: dict[str, Callable[[], None]] = {
-            "Ctrl+0": lambda: self.go("home"),
-            "Ctrl+]": lambda: self._step_by(1),
-            "Ctrl+[": lambda: self._step_by(-1),
-            "Ctrl+,": lambda: self.go("settings"),
-            "Ctrl+N": self._new_workspace,
-            "Ctrl+I": self._quick_import_by_key,
-        }
+        """Keys that work on every page (INT-083), as window actions (INT-084). Ctrl is Cmd
+        on a Mac; Qt does that. help_view.KEY_SHEET lists each one."""
+        self._actions: dict[str, QAction] = {}
+        self._key_action("keyHome", "Home", ("Ctrl+0",), lambda: self.go("home"))
         for number, step in enumerate(STEPS, start=1):
-            keys[f"Ctrl+{number}"] = partial(self.go, STEP_PAGES[step])
-        for key, action in keys.items():
-            QShortcut(QKeySequence(key), self).activated.connect(action)
+            self._key_action(
+                f"keyStep{number}",
+                str(step.value),
+                (f"Ctrl+{number}",),
+                partial(self.go, STEP_PAGES[step]),
+            )
+        self._key_action("keyNextStep", "Next step", ("Ctrl+]",), lambda: self._step_by(1))
+        self._key_action("keyPreviousStep", "Previous step", ("Ctrl+[",), lambda: self._step_by(-1))
+        settings = self._key_action(
+            "keySettings", "Settings", ("Ctrl+,",), lambda: self.go("settings")
+        )
+        settings.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self._key_action("keyNewWorkspace", "New workspace", ("Ctrl+N",), self._new_workspace)
+        self._key_action("keyQuickImport", "Import a file", ("Ctrl+I",), self._quick_import_by_key)
+        quit_app = self._key_action("keyQuit", "Quit DataLoader++", ("Ctrl+Q",), self.close)
+        quit_app.setMenuRole(QAction.MenuRole.QuitRole)
+        self._add_help()
         named = {"home": "Ctrl+0", "settings": "Ctrl+,"}
         named |= {STEP_PAGES[step]: f"Ctrl+{n}" for n, step in enumerate(STEPS, start=1)}
         for page, key in named.items():
             button = self.findChild(QToolButton, f"nav_{page}")
             if button is not None:
                 components.name_key(button, key)
+
+    def _add_help(self) -> None:
+        """The Help menu (INT-084): the header's Help button opens it on every platform; a
+        Mac also shows it in the menu bar. Nothing in it makes a network call."""
+        self._sheet: ShortcutSheet | None = None
+        self._guide: UserGuide | None = None
+        self._about: AboutDialog | None = None
+        sheet = self._key_action(
+            "keyShortcuts", "Keyboard shortcuts", ("F1", "Ctrl+/"), self.show_shortcuts
+        )
+        guide = self._key_action("keyGuide", "User guide", (), self.show_help)
+        report = self._key_action("keyReport", "Report a problem", (), self._report_problem)
+        about = self._key_action("keyAbout", "About DataLoader++", (), self.show_about)
+        about.setMenuRole(QAction.MenuRole.AboutRole)
+        menu = QMenu("Help", self)
+        menu.setObjectName("helpMenu")
+        menu.addActions([sheet, guide])
+        menu.addSeparator()
+        menu.addAction(report)
+        menu.addSeparator()
+        menu.addAction(about)
+        self._help_menu = menu
+        button = self.findChild(QToolButton, "helpButton")
+        if button is not None:
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            button.setToolTip("Help: keyboard shortcuts, the user guide and About")
+        if sys.platform == "darwin":
+            self.setMenuBar(self.build_menu_bar())
+
+    def build_menu_bar(self) -> QMenuBar:
+        """A Mac's menu bar: File, Go and Help, made of the window's own actions. Windows and
+        Linux get none, so the window keeps its height; Help opens from the header there."""
+        bar = QMenuBar()
+        bar.setObjectName("menuBar")
+        actions = self._actions
+        file_menu = bar.addMenu("File")
+        file_menu.addActions([actions["keyNewWorkspace"], actions["keyQuickImport"]])
+        file_menu.addSeparator()
+        file_menu.addActions([actions["keySettings"], actions["keyQuit"]])
+        go = bar.addMenu("Go")
+        go.addAction(actions["keyHome"])
+        go.addActions([actions[f"keyStep{n}"] for n in range(1, len(STEPS) + 1)])
+        go.addSeparator()
+        go.addActions([actions["keyNextStep"], actions["keyPreviousStep"]])
+        bar.addMenu(self._help_menu)
+        return bar
+
+    def show_shortcuts(self) -> None:
+        if self._sheet is None:
+            self._sheet = ShortcutSheet(self)
+        self._raise(self._sheet)
+
+    def show_help(self) -> None:
+        """The user guide, offline (INT-084). It took the place of a one-paragraph note."""
+        if self._guide is None:
+            self._guide = UserGuide(self)
+        self._raise(self._guide)
+
+    def show_about(self) -> None:
+        if self._about is None:
+            version = self._install.version if self._install is not None else _package_version()
+            facts = about_facts(
+                version,
+                platform.python_version(),
+                f"{qVersion()} (PySide6 {PySide6.__version__})",
+                f"{platform.system()} {platform.release()}",
+            )
+            self._about = AboutDialog(facts, self)
+        self._raise(self._about)
+
+    @staticmethod
+    def _raise(dialog: QDialog) -> None:
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    @staticmethod
+    def _report_problem() -> None:
+        """Opens the issues page in the browser. Only a click on Report a problem does."""
+        QDesktopServices.openUrl(QUrl(ISSUES_URL))
 
     def _step_by(self, offset: int) -> None:
         """Ctrl+] and Ctrl+[: the next or previous step; from Home, the first step, and back
@@ -1632,16 +1743,6 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(self, "DataLoader++", text)
         return answer == QMessageBox.StandardButton.Yes
 
-    def show_help(self) -> None:
-        QMessageBox.information(
-            self,
-            "DataLoader++ help",
-            "Environments in the header opens the Environment Manager: pick a client, org "
-            "family or environment there, then open or create a workspace. Right-click a "
-            "node in the tree for what you can do with it. "
-            "Settings holds the skin, recents and Reset preferences.",
-        )
-
     # Window state
 
     def _restore_window(self) -> None:
@@ -1676,3 +1777,10 @@ class MainWindow(QMainWindow):
             self._connections.shutdown()
         self._presenter.shutdown()
         super().closeEvent(event)
+
+
+def _package_version() -> str:
+    try:
+        return version("dataloaderpp")
+    except PackageNotFoundError:
+        return "not known"

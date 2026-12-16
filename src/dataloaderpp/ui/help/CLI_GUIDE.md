@@ -1,0 +1,81 @@
+# CLI guide
+
+`dlpp` is the command line for DataLoader++. It covers most of what the desktop app does, for scripted and repeatable work, and runs on Windows, macOS and Linux. Install it as in [Getting started](GETTING_STARTED.md); from the repository folder, run it as `uv run dlpp`.
+
+`dlpp` on its own prints the version and the first few commands. `dlpp --help` lists every command, and `dlpp <command> --help` explains one.
+
+## Output and exit codes
+
+Each command prints text by default. Put `--json` before the command (`dlpp --json import ...`) to get one JSON document: `{"ok": true, "exit_code": 0, "result": {...}}`, or `ok: false` with an `error` code and a `message`. The default can also come from the `DLPP_CLI_OUTPUT` variable or `preferences.toml`.
+
+| Code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | It ran and found problems |
+| 2 | Usage error: an unknown option or a bad argument |
+| 3 | Refused: a precondition failed and nothing was changed |
+| 4 | Internal error; the message shows no detail, see the log |
+| 10 | Validation blocked the load |
+| 12 | The org or user is not the one expected |
+| 13 | The API budget check blocked the load |
+| 14 | The plan needs an approval |
+| 20 | The job ended partly done |
+| 21 | The job's outcome is unknown and needs reconciling |
+
+Code 11 is kept for the privacy studio. Changing any code is a breaking change.
+
+`dlpp` never takes a secret on the command line: an argument that looks like a token or password is refused before anything runs. A consumer key can be read from a file with `--consumer-key-file`.
+
+## Scope options
+
+Most commands work inside one workspace. They take `--workspace` (an ID or the exact name of an active workspace) and either `--client` (an ID or exact name) or `--unassigned` for workspaces that belong to no client.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `client create`, `list`, `show`, `rename`, `archive` | The clients at the top of the registry |
+| `env create`, `list`, `show`, `archive` | Org families and environments under a client; production is read-only unless you say otherwise |
+| `workspace create`, `list`, `show`, `archive`, `assign` | Workspaces of a client, or Unassigned |
+| `login` | Sign in with `--method sf-cli` or `--method pkce`, confirm the org and user, and save a connection profile |
+| `verify` | Sign in again with a saved profile and check the org and user |
+| `import` | Import a CSV, one sheet of a workbook or a Parquet file as a table |
+| `sheets` | List a workbook's sheets |
+| `profile` | Profile a table and keep the profile |
+| `validate` | Check a recipe, mapping or translation overrides file against its contract |
+| `recipe run` | Run a recipe on a table, as a new table; `--dry-run` tries the first 1,000 rows |
+| `diff` | Compare two tables row by row |
+| `export` | Export a table to CSV or Parquet, with a manifest |
+| `schema pull` | Fetch the org's object list, or bring named objects' fields up to date |
+| `mapping import` | Turn a Data Loader `.sdl` file or an Excel mapping sheet into a mapping file |
+| `mapping check` | Check a mapping against the org's fields and a table's columns |
+| `xref build` | Build the translation tables a table's reference columns need |
+| `budget estimate` | Estimate a load's API cost and check it against the org's limits |
+| `advise` | Offline advice on a load: order, parent links, API, cost, what wasn't checked |
+| `plan create` | Check a load against the org and freeze its plan |
+| `plan list`, `show` | The workspace's plans and their approvals |
+| `plan approve` | Approve a plan by typing its phrase at the terminal |
+| `run` | Send an approved plan's rows to Salesforce, once |
+| `job list`, `show` | Jobs with their state, counts, steps and result files |
+| `job errors` | Group an ended job's failed rows by field and cause (REST Collections jobs) |
+| `job retry` | Make a new table of the rows certainly not in Salesforce (REST Collections jobs); nothing is sent |
+
+## A load from the command line
+
+```bash
+dlpp client create "Example Co"
+dlpp env create "Example Co" Main UAT --type sandbox
+dlpp login "Example Co" Main UAT --method sf-cli --alias SF_ALIAS
+dlpp workspace create "Accounts load" --client "Example Co"
+dlpp import accounts.csv --workspace "Accounts load" --client "Example Co"
+dlpp schema pull "Example Co" Main UAT --object Account
+dlpp mapping import accounts.sdl --object Account --operation insert --out accounts-mapping.json
+dlpp plan create "Example Co" Main UAT --table TABLE_ID --mapping accounts-mapping.json --workspace "Accounts load" --client "Example Co"
+dlpp plan approve PLAN_ID --workspace "Accounts load" --client "Example Co"
+dlpp run PLAN_ID --workspace "Accounts load" --client "Example Co"
+dlpp job show JOB_ID --workspace "Accounts load" --client "Example Co"
+```
+
+Replace `SF_ALIAS` with your Salesforce CLI alias, and `TABLE_ID`, `PLAN_ID` and `JOB_ID` with the IDs that the earlier commands print.
+
+`plan create` refuses a load whose checks are blocked. If some results could not be checked, it asks for `--accept-unknown`. Approving is always a separate step that a person takes at the terminal.

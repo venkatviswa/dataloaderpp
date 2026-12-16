@@ -36,10 +36,8 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QHideEvent,
-    QKeySequence,
     QPainter,
     QPen,
-    QShortcut,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
@@ -423,7 +421,7 @@ class JobsPage(QWidget):
         self._timer.timeout.connect(self._tick)
         self._build()
         # F5 reads the jobs again (INT-083); only while this page shows.
-        QShortcut(QKeySequence("F5"), self).activated.connect(lambda: self.refresh())
+        components.add_key(self, "F5", lambda: self.refresh())
         self._paint_tile_icons()
         self._show_list()
         self._show_detail()

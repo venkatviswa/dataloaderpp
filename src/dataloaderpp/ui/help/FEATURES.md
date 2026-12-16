@@ -1,0 +1,128 @@
+# Features
+
+What DataLoader++ does today, and whether you reach it from the desktop app, the `dlpp` command line or both. Everything here is built and covered by automated tests. What is not built yet is in [Roadmap](ROADMAP.md) and the README's current limitations.
+
+## Clients, environments and sign-in
+
+| Feature | App | CLI |
+|---|---|---|
+| Registry of clients, org families and environments (production, sandboxes) | Environment Manager | `dlpp client`, `dlpp env` |
+| Workspaces kept apart per client, or Unassigned | Home | `dlpp workspace` |
+| Sign in through the Salesforce CLI (`sf`) | Yes | `dlpp login --method sf-cli` |
+| Browser sign-in (OAuth PKCE) with an External Client App | Yes | `dlpp login --method pkce` |
+| Org ID and user confirmed at every connect, switch and rebind | Yes | `dlpp login`, `dlpp verify` |
+| Production read-only by default | Yes | Yes |
+
+There is no username and password sign-in. How tokens are kept is in [Security and privacy](SECURITY_AND_PRIVACY.md).
+
+## Import
+
+| Feature | App | CLI |
+|---|---|---|
+| CSV with delimiter guessing; UTF-8 (default), UTF-16, cp1252 and Latin-1 | Yes | `dlpp import` |
+| Excel `.xlsx`, one sheet at a time | Yes | `dlpp sheets`, `dlpp import --sheet` |
+| Parquet | Yes | `dlpp import` |
+
+Multi-character delimiters and old `.xls` workbooks are not supported.
+
+## Explore and prepare
+
+| Feature | App | CLI |
+|---|---|---|
+| Column profile: nulls, blanks, distinct and repeated values, lengths, number and date summaries, top values, flags | Profile | `dlpp profile` |
+| Data Explorer: a fast grid for large tables, with filter and sort | Data | – |
+| Prepare with a live before-and-after preview, undo and redo | Prepare | – |
+| Recipes: run the same steps again, export and import them | Prepare | `dlpp recipe run`, `dlpp validate` |
+| Recipe runs stream with a memory guard | Yes | Yes |
+| Compare two tables row by row | – | `dlpp diff` |
+| Export to CSV or Parquet with a manifest | Yes | `dlpp export` |
+
+Recipe steps: trim, collapse whitespace, change case, replace, regex replace, split, concatenate, rename, reorder, exclude, derive a copy, cast, blank to null, fill nulls, set columns to null, filter rows, parse dates, parse date-times, convert time zones, parse decimals, map values, exact de-duplication with survivor rules, and leave out of the load. A step that can't convert a value can block the run, set the row aside, or skip it.
+
+## Org metadata and queries
+
+| Feature | App | CLI |
+|---|---|---|
+| Local cache of the org's objects and fields, per environment | Yes | `dlpp schema pull` |
+| SOQL workbench, with Bulk API 2.0 for large results; keep a result as a table | Query | – |
+| API budget check against the org's limits | Quick Load, Advisor | `dlpp budget` |
+
+## Mapping
+
+| Feature | App | CLI |
+|---|---|---|
+| Map columns to fields by drag and drop, with saved versions | Map | – |
+| Import a Data Loader `.sdl` file or an Excel mapping sheet | Map | `dlpp mapping import` |
+| Check a mapping against the org's fields | Map | `dlpp mapping check` |
+| Translation tables to carry record IDs between orgs | – | `dlpp xref build` |
+
+## Validation
+
+| Feature | App | CLI |
+|---|---|---|
+| Required fields, data types, picklist values by record type, dates, lookups against records in the org | Validate | `dlpp plan create` runs the same checks |
+| Fix in Prepare, set rows aside, export issue rows or clean rows | Validate | – |
+
+These checks run locally against the cached schema and, for lookups, a query of the org. They are not a Salesforce dry run.
+
+## Plans, approval and loading
+
+| Feature | App | CLI |
+|---|---|---|
+| Frozen, hashed plan of one load | Quick Load | `dlpp plan create` |
+| Approval by typing the plan's phrase | Quick Load | `dlpp plan approve` |
+| Insert, update and upsert | Quick Load | `dlpp run` |
+| REST Collections for up to and including 2,000 records, Bulk API 2.0 above | Yes | Yes, or `--api` to choose |
+| Final checks right before the first request | Yes | Yes |
+| Quick Load: file to approved plan in one guided flow | Quick Load | – |
+
+In the app, Quick Load is the way to send rows today. The Validate page's Go to load button is not connected yet; for a full mapped and validated load, create and approve the plan with `dlpp`.
+
+## Jobs, results and retry
+
+| Feature | App | CLI |
+|---|---|---|
+| Job journal that survives a crash or a closed window | Jobs | `dlpp job list`, `dlpp job show` |
+| Cancel a running Bulk API 2.0 job | Jobs | – |
+| Results matched back to source rows by key | Jobs | – |
+| Errors grouped by field and cause | Jobs | `dlpp job errors` (REST Collections jobs) |
+| Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` (REST Collections jobs) |
+| See a failed row's values locally, after you confirm | Jobs | – |
+
+A retry table goes through a new plan and a new approval. Logs never hold record values.
+
+## Load Advisor
+
+| Feature | App | CLI |
+|---|---|---|
+| Object order, parent links, which API, API cost, what wasn't checked | Advisor | `dlpp advise` |
+
+The advisor is rule-based and works offline. It only reads and recommends.
+
+## Desktop app
+
+- Four skins: Standard, Dark, High contrast and Glass.
+- Settings page for preferences, Lucide icons and the bundled Inter font.
+- Every page is usable at 1,280 by 800 and up.
+- Keyboard shortcuts on every screen (Cmd in place of Ctrl on a Mac), each named in its button's tooltip:
+
+  | Where | Keys |
+  |---|---|
+  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+6 the six steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import, F1 or Ctrl+/ the list of keys, Ctrl+Q quit |
+  | Home | Double-click a workspace or press Enter to open it; drop a CSV, XLSX or Parquet file on the window to import it |
+  | Import | Ctrl+F add a filter, Esc clear filters, Ctrl+PgDown and Ctrl+PgUp next and previous page |
+  | Prepare | Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+Enter apply, Esc cancel, Ctrl+S save the recipe |
+  | Map | Ctrl+S save, Enter on a source row keeps the suggestion |
+  | Validate | F5 run the checks again |
+  | Load | Enter or double-click on a job shows its errors, F5 refresh |
+  | Query | Ctrl+Enter run, Esc cancel, Ctrl+C copy the selected result rows |
+  | Advisor | Ctrl+Enter ask |
+
+  No key sends rows or approves a plan.
+- A Help menu on the Help button at the top right, and in the menu bar on a Mac: Keyboard shortcuts lists every key above; User guide opens this page, Getting started, the CLI guide and Security and privacy inside the app, with no network needed; Report a problem opens the project's GitHub issues page in your browser, and only when you click it; About shows the version, Python, Qt, your operating system, the Apache 2.0 license and the notices for the libraries, font and icons that ship with the app.
+
+## Command line
+
+- Every command prints text or, with `--json` before the command, one JSON document.
+- Exit codes are stable: see the [CLI guide](CLI_GUIDE.md).
+- Arguments that look like secrets are refused before anything runs.

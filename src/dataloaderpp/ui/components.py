@@ -9,6 +9,7 @@ from the stylesheet (`ui.skins`); icons are recolored when the skin changes
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Final, override
 
 from PySide6.QtCore import (
@@ -145,6 +146,19 @@ def name_key(widget: QWidget, key: str) -> None:
 def _press(button: QAbstractButton) -> None:
     """What a shortcut does: the same as a click. Tests replace this to watch it."""
     button.click()
+
+
+def add_key(
+    owner: QWidget, key: str, action: Callable[[], object], *, focused: bool = False
+) -> QShortcut:
+    """A key that runs ``action`` while ``owner`` shows (INT-083, INT-084). With
+    ``focused`` it works only while the focus is in ``owner``. Every key the app binds goes
+    through here, ``add_shortcut`` or a window action, so the shortcut sheet can list it."""
+    shortcut = QShortcut(QKeySequence(key), owner)
+    if focused:
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut.activated.connect(action)
+    return shortcut
 
 
 def add_shortcut(button: QAbstractButton, *keys: str, scope: QWidget | None = None) -> None:

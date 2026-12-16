@@ -108,17 +108,18 @@ The advisor is rule-based and works offline. It only reads and recommends.
 
   | Where | Keys |
   |---|---|
-  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+6 the six steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import |
+  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+6 the six steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import, F1 or Ctrl+/ the list of keys, Ctrl+Q quit |
   | Home | Double-click a workspace or press Enter to open it; drop a CSV, XLSX or Parquet file on the window to import it |
   | Import | Ctrl+F add a filter, Esc clear filters, Ctrl+PgDown and Ctrl+PgUp next and previous page |
   | Prepare | Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+Enter apply, Esc cancel, Ctrl+S save the recipe |
   | Map | Ctrl+S save, Enter on a source row keeps the suggestion |
   | Validate | F5 run the checks again |
   | Load | Enter or double-click on a job shows its errors, F5 refresh |
-  | Query | Ctrl+Enter run, Esc cancel |
+  | Query | Ctrl+Enter run, Esc cancel, Ctrl+C copy the selected result rows |
   | Advisor | Ctrl+Enter ask |
 
   No key sends rows or approves a plan.
+- A Help menu on the Help button at the top right, and in the menu bar on a Mac: Keyboard shortcuts lists every key above; User guide opens this page, Getting started, the CLI guide and Security and privacy inside the app, with no network needed; Report a problem opens the project's GitHub issues page in your browser, and only when you click it; About shows the version, Python, Qt, your operating system, the Apache 2.0 license and the notices for the libraries, font and icons that ship with the app.
 
 ## Command line
 

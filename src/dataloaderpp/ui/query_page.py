@@ -17,7 +17,7 @@ import threading
 from typing import Final
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -291,9 +291,8 @@ class QueryPage(QWidget):
         components.attach_empty_state(
             self._grid, "No results yet", "Run a SELECT query to see its rows here."
         )
-        copy = QShortcut(QKeySequence.StandardKey.Copy, self._grid)
-        copy.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        copy.activated.connect(self._copy_rows)
+        # Ctrl+C (Cmd+C on a Mac) copies the selected cells; listed in the key sheet.
+        components.add_key(self._grid, "Ctrl+C", self._copy_rows, focused=True)
         layout.addWidget(self._grid, 1)
         paging = QHBoxLayout()
         self._status = _label("", "queryStatus", "muted")
