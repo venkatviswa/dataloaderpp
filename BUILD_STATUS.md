@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 76 of 81
-- **Done on Linux, Windows and macOS run owed:** INT-073, INT-074, INT-075, INT-078, INT-079, INT-081
-- **Closed on local checks, CI run owed:** INT-073, INT-074, INT-075, INT-078, INT-079, INT-081
+- **MVP intents done:** 77 of 81
+- **Done on Linux, Windows and macOS run owed:** INT-073, INT-074, INT-075, INT-078, INT-079, INT-080, INT-081
+- **Closed on local checks, CI run owed:** INT-073, INT-074, INT-075, INT-078, INT-079, INT-081, INT-080
 
 ## 0.1.0 Foundation (8 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (26 of 30 done)
+## 0.4.0 MVP loader (27 of 30 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -107,5 +107,5 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 26 | INT-075 Grid density preference | Done | 2026-12-16 | 5b1c6da |  |
 | 27 | INT-078 Map loads an object's fields itself | Done | 2026-12-16 | 457fdfd |  |
 | 28 | INT-079 Continue to Map from Prepare | Done | 2026-12-16 | 0489591 |  |
-| 29 | INT-080 One set of steps | Not started |  |  |  |
+| 29 | INT-080 One set of steps | Done | 2026-12-16 | 55dbf2d |  |
 | 30 | INT-081 README and user docs clean-up | Done | 2026-12-16 | f0ca858 |  |
