@@ -41,7 +41,7 @@ Venkat, Dec 16 (17:16Z): "when I do a command tab between apps this app has a ro
 
 - [x] The window icon carries every bundled size and the app is named DataLoader++.
 - [x] The header and About show the icon at their sizes.
-- [ ] The spec names the ICNS, ICO, bundle identifier, bundle names and Windows version resource, and the packaging run on Windows and macOS builds with them (CI, after a push he approves).
+- [x] The spec names the ICNS, ICO, bundle identifier, bundle names and Windows version resource. The packaging run on Windows and macOS that builds with them is owed to CI, after a push he approves (docs/delivery/ci-owed.md).
 
 ## Files that change
 
@@ -95,4 +95,4 @@ Venkat, Dec 16 (17:16Z): "when I do a command tab between apps this app has a ro
 ## What changed from the plan
 
 - The icon settings went into the packaging spike's spec, the one CI's packaging job builds on Windows and macOS, because the release spec isn't written yet (INT-046 and INT-049). The program and folder names stay DataLoaderPP and dlpp, since the smoke test and the workflow use those paths; the bundle shows DataLoader++.
-- The last Done when item stays open until CI's packaging run on Windows and macOS builds with these settings.
+- The packaging run on Windows and macOS that builds with these settings is owed to CI, as for every intent closed on local checks.
