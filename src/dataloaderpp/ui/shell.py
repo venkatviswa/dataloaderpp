@@ -64,7 +64,8 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.preferences import Theme
+from dataloaderpp.core.imports import CsvEncodingError
+from dataloaderpp.core.preferences import Encoding, Theme
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.advisor_page import AdvisorPage
@@ -74,6 +75,7 @@ from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.design import typography
 from dataloaderpp.ui.design.tokens import SPACE
+from dataloaderpp.ui.encoding_dialog import EncodingDialog
 from dataloaderpp.ui.environment_dock import UNASSIGNED_KEY, EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import (
     ConnectionState,
@@ -1649,16 +1651,25 @@ class MainWindow(QMainWindow):
         path = dropped or self.ask_file()
         if path is None:
             return
-        results: list[QuickImportResult] = []
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            done = self._guard(lambda: results.append(self._presenter.quick_import(path)))
-        finally:
-            QApplication.restoreOverrideCursor()
-        if not done:
-            self.refresh()
-            return
-        result = results[0]
+        encoding: Encoding | None = None
+        while True:
+            try:
+                result = self._import_with_wait(path, encoding)
+            except CsvEncodingError as error:
+                # INT-085: a CSV that isn't in the encoding tried asks for one, then tries
+                # again; the reason stays in the status bar while the picker is open.
+                self.statusBar().showMessage(str(error), 8000)
+                encoding = self.ask_encoding(path)
+                if encoding is None:
+                    self.statusBar().showMessage("Import cancelled. Nothing was imported.", 8000)
+                    self.refresh()
+                    return
+                continue
+            except DataLoaderError as error:
+                self.statusBar().showMessage(str(error), 8000)
+                self.refresh()
+                return
+            break
         self._selected = result.row.workspace_id
         self._context.setCurrentIndex(0)
         self.refresh()
@@ -1667,6 +1678,13 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Imported {rows} into the new workspace {result.row.name}.", 8000
         )
+
+    def _import_with_wait(self, path: Path, encoding: Encoding | None) -> QuickImportResult:
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return self._presenter.quick_import(path, encoding=encoding)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _assign_selected(self) -> None:
         item = self._unassigned.currentItem()
@@ -1721,6 +1739,13 @@ class MainWindow(QMainWindow):
             self, "Quick offline import", "", _FILE_FILTER
         )
         return Path(chosen) if chosen else None
+
+    def ask_encoding(self, path: Path) -> Encoding | None:
+        """Ask which encoding a CSV that isn't UTF-8 was saved in (INT-085)."""
+        dialog = EncodingDialog(path, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.encoding()
 
     def ask_client(self) -> str | None:
         choices = [c for c in self._presenter.clients() if c.client_id is not None]

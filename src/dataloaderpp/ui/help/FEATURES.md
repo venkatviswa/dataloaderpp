@@ -19,9 +19,11 @@ There is no username and password sign-in. How tokens are kept is in [Security a
 
 | Feature | App | CLI |
 |---|---|---|
-| CSV with delimiter guessing; UTF-8 (default), UTF-16, cp1252 and Latin-1 | Yes | `dlpp import` |
+| CSV with delimiter guessing; UTF-8 (default), UTF-16, cp1252 and Latin-1 | Yes | `dlpp import --encoding` |
 | Excel `.xlsx`, one sheet at a time | Yes | `dlpp sheets`, `dlpp import --sheet` |
 | Parquet | Yes | `dlpp import` |
+
+In the app, a CSV is read as UTF-8. When it isn't UTF-8, the app asks which encoding it was saved in, shows the first lines as each choice reads them, and imports with the one you pick. Files saved as CSV by Excel on Windows are often Windows (cp1252).
 
 Multi-character delimiters and old `.xls` workbooks are not supported.
 

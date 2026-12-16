@@ -22,6 +22,7 @@ from dataloaderpp.application.workspaces import CreatedWorkspace, OpenedWorkspac
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.imports import CsvOptions, DelimiterGuess, Encoding, XlsxOptions
 from dataloaderpp.core.models import Artifact
+from dataloaderpp.core.preferences import Encoding as FileEncoding
 from dataloaderpp.core.preferences import Preferences, ResolvedSetting, Theme, resolve_setting
 from dataloaderpp.core.registry import Client, RecentEntry, RecentKind
 from dataloaderpp.core.workspace import (
@@ -400,24 +401,36 @@ class ShellPresenter:
     def can_quick_import(self) -> bool:
         return self._imports is not None
 
-    def quick_import(self, path: Path) -> QuickImportResult:
+    def quick_import(
+        self, path: Path, *, encoding: FileEncoding | None = None
+    ) -> QuickImportResult:
         """Make a workspace named after the file in the active client (Unassigned when
         none), import the file into it the way `dlpp import` does, and open it. A refused
-        file leaves no workspace behind: the new one is archived."""
+        file leaves no workspace behind: the new one is archived.
+
+        A CSV is read as UTF-8 unless ``encoding`` says otherwise (INT-085). A CSV that
+        isn't UTF-8 is refused with ``CsvEncodingError`` before any workspace is made, so
+        the window can ask for its encoding and try again."""
         imports = self._imports
         suffix = path.suffix.lower()
         if imports is None or suffix not in QUICK_IMPORT_SUFFIXES:
             raise QuickImportFileError
+        options: CsvOptions | None = None
+        if suffix == ".csv":
+            # The contract checks the encoding, as `dlpp import --encoding` does.
+            read_as = CsvOptions.model_validate({"encoding": (encoding or FileEncoding.UTF8).value})
+            try:
+                guess = imports.guess_delimiter(
+                    path, encoding=read_as.encoding, quote=read_as.quote
+                )
+            except (OSError, ValueError) as error:
+                raise QuickImportReadError from error
+            options = CsvOptions(encoding=read_as.encoding, delimiter=guess.delimiter)
         created = self._workspaces.create(self._active, path.stem.strip() or "Imported file")
         workspace_id = created.workspace.id
         scope = self._active
         try:
-            if suffix == ".csv":
-                defaults = CsvOptions()
-                guess = imports.guess_delimiter(
-                    path, encoding=defaults.encoding, quote=defaults.quote
-                )
-                options = CsvOptions(delimiter=guess.delimiter)
+            if options is not None:
                 imported = imports.import_csv(workspace_id, path, options, active_client=scope)
             elif suffix == ".xlsx":
                 imported = imports.import_xlsx(
