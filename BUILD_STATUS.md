@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 83 of 88
-- **Done on Linux, Windows and macOS run owed:** INT-086
-- **Closed on local checks, CI run owed:** INT-086
+- **MVP intents done:** 86 of 89
+- **Done on Linux, Windows and macOS run owed:** INT-086, INT-087, INT-088, INT-089
+- **Closed on local checks, CI run owed:** INT-086, INT-087, INT-088, INT-089
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (32 of 37 done)
+## 0.4.0 MVP loader (35 of 38 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -114,5 +114,6 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 33 | INT-084 Help menu and About | Done | 2026-12-16 | 5b958e6 |  |
 | 34 | INT-085 Pick a CSV's encoding in the app | Done | 2026-12-16 | 041bc21 |  |
 | 35 | INT-086 Steps lead on | Done | 2026-12-16 | 53adc8c |  |
-| 36 | INT-087 One look for the steps | Not started |  |  |  |
-| 37 | INT-088 Plan this load | Not started |  |  |  |
+| 36 | INT-087 One look for the steps | Done | 2026-12-16 | 045d357 |  |
+| 37 | INT-088 Plan this load | Done | 2026-12-16 | 90dbc97 |  |
+| 38 | INT-089 App icon and name | Done | 2026-12-16 | 2565674 |  |
