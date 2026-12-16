@@ -24,6 +24,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.exports import ExportFormat
 from dataloaderpp.core.mapping import Mapping, Readiness
 from dataloaderpp.core.mapping_versions import MappingVersion
+from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.preflight import PreflightOptions
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.validation_runs import LookupMode
@@ -284,6 +285,17 @@ class IssueDetail:
     flagged: tuple[int, ...] = ()
     #: The chip tone the offending cells are washed in.
     tone: str = "danger"
+
+
+@dataclass(frozen=True, slots=True)
+class HandOff:
+    """What Validate hands the Load step (INT-088): the clean rows kept as a new table, the
+    mapping version the checks ran against, and how many rows the table left out."""
+
+    table: Artifact
+    mapping: Mapping
+    version: int
+    excluded: int
 
 
 @dataclass(slots=True)
@@ -614,6 +626,29 @@ class ValidationPresenter:
         rows = kept.manifest.rows
         what = "clean rows" if which == "clean" else "issue rows"
         return f"Kept {rows:,} {what} as a new table and exported them."
+
+    def hand_off(self) -> HandOff:
+        """Keep the clean rows as a new table for the Load step, with the mapping version the
+        checks ran against. Only once the checks ran and no row is blocked."""
+        state = self._state
+        run = state.run
+        if run is None or state.workspace_id is None:
+            raise DataLoaderError("Run the checks first.")
+        blocked = run.summary.rows_blocked
+        if blocked:
+            raise DataLoaderError(
+                f"{blocked:,} row{'s are' if blocked != 1 else ' is'} blocked. "
+                "Fix them in Prepare or set them aside first."
+            )
+        summary = run.summary
+        _record, mapping = self._mappings.load(
+            state.workspace_id,
+            summary.mapping_id,
+            summary.mapping_version,
+            active_client=state.client_id,
+        )
+        kept = self._validation.keep_clean(run, active_client=state.client_id)
+        return HandOff(kept.table, mapping, summary.mapping_version, kept.manifest.rows_left_out)
 
     def banner(self) -> str:
         state = self._state

@@ -92,6 +92,8 @@ The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Ma
 |---|---|---|
 | ![Home with a workspace's six steps](docs/assets/screenshots/home.png) | ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
 | Home: pick up a workspace where you left it. | Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
+| ![Validate with the checks' results and the rows they found](docs/assets/screenshots/validate.png) | ![Load with Plan this load checked and the approval code typed](docs/assets/screenshots/load.png) | ![Quick Load at its approve and run step](docs/assets/screenshots/quick-load.png) |
+| Validate: local checks before anything is sent. | Load: plan the validated table, type the code, then Run. | Quick Load: one simple file, start to finish. |
 
 More pictures, and how they're made, are in [docs/assets/screenshots](docs/assets/screenshots/README.md).
 
@@ -130,7 +132,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 - Runs from source only; no signed installers yet.
 - No masking or anonymization until the privacy studio (0.5.0). Exports hold real values.
 - No delete or hard delete.
-- In the app, Quick Load is the way to send rows. The Validate page doesn't lead into a load yet; for a mapped and validated load, create and approve the plan with `dlpp plan create` and `dlpp plan approve`.
+- In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
 - A Bulk job that was running when the app closed can't yet be reopened and watched from the app.
 - The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only. `dlpp job errors` and `dlpp job retry` handle REST Collections jobs; for Bulk jobs, use the app.
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Full encryption comes before 1.0.

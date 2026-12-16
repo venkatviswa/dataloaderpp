@@ -433,6 +433,7 @@ class JobsPage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACING["m"])
         column.addWidget(self._build_title())
+        self._column = column
         splitter = components.named(QSplitter(Qt.Orientation.Horizontal), "jobsSplitter")
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._build_list())
@@ -757,6 +758,10 @@ class JobsPage(QWidget):
             label.setPixmap(icons.pixmap(name, chip_colors(self._skin, tone)[0], _TILE_ICON_SIZE))
 
     # -- presenter to widgets -----------------------------------------------------------
+
+    def set_plan_panel(self, panel: QWidget) -> None:
+        """INT-088: Plan this load sits under the title, above the job history."""
+        self._column.insertWidget(1, panel)
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
         self.presenter.show_workspace(workspace_id, client_id)

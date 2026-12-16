@@ -393,6 +393,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 services.previews, services.mappings, advisor_connector(environ)
             ),
             quick_load=quick_load(environ, services, loads),
+            # INT-088: Plan this load on the Load step has its own load, over the same
+            # services, approval and runner as Quick Load.
+            plan_load=quick_load(environ, services, loads),
             connections=connections,
             install=InstallInfo(
                 version=_version(),

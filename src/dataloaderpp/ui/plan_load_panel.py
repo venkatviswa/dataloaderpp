@@ -1,0 +1,370 @@
+"""Plan this load (INT-088): the Load step's panel for a table Validate handed on.
+
+Validate's Continue to Load keeps the clean rows as a new table and opens this panel with
+it and the mapping version the checks ran against. The panel runs Quick Load's own check
+(signed in, read-only, on a worker), shows the plan, its safeguards and settings, and asks
+for the typed approval. The step footer's Run, where Continue sits on the other steps,
+approves by that code and hands the job to the same runner as `dlpp run`. Nothing is sent
+before the typed approval, production stays read-only, and the rows left out stay out.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from PySide6.QtCore import QCoreApplication, Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.ui import components
+from dataloaderpp.ui.connect_view import failure_text
+from dataloaderpp.ui.quick_load_view import (
+    APPROVAL_NOTE,
+    SENT_NOTE,
+    TONE_NAMES,
+    UNKNOWN_ACCEPT,
+    UNKNOWN_CONTINUE,
+    ApprovalView,
+    QuickLoadPresenter,
+    StepIndex,
+)
+from dataloaderpp.ui.skins import SPACING
+from dataloaderpp.ui.validation_view import HandOff
+from dataloaderpp.ui.workers import Worker
+
+#: The footer's note while the plan waits on the typed approval (the mockup's words).
+NOTHING_SENT: Final = "Nothing is sent until you type the approval and press Run."
+TO_CHECK: Final = (
+    "Check signs in to the target, read-only, and checks the rows, the API budget and the "
+    "load settings. Then the plan is frozen for your approval."
+)
+
+
+def _label(text: str, name: str, role: str | None = None) -> QLabel:
+    made = components.label(text, name, role)
+    made.setWordWrap(True)
+    made.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return made
+
+
+def _clear(layout: QVBoxLayout | QGridLayout) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget() if item is not None else None
+        if widget is not None:
+            widget.setParent(None)
+            widget.deleteLater()
+
+
+class PlanLoadPanel(QFrame):
+    """The plan for a validated table, over a Quick Load presenter of its own."""
+
+    message = Signal(str)
+    #: The plan's state moved: the step footer's Run follows it.
+    changed = Signal()
+
+    def __init__(self, presenter: QuickLoadPresenter, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("planLoad")
+        self.setAccessibleName("Plan this load")
+        self.setProperty("panel", True)
+        self._presenter = presenter
+        self._open = False
+        self._pending = ""
+        self._queued: tuple[str | None, str | None] | None = None
+        self._worker = Worker("plan_load", self)
+        self._worker.done.connect(self._job_done)
+        self._worker.failed.connect(self._job_failed)
+        self._build()
+        self.refresh()
+
+    # -- layout ---------------------------------------------------------------------------
+
+    def _build(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        outer.setSpacing(SPACING["s"])
+        outer.addWidget(components.label("Plan this load", "planLoadTitle", "panel"))
+        columns = QHBoxLayout()
+        columns.setSpacing(SPACING["l"])
+        left = QVBoxLayout()
+        left.setSpacing(SPACING["s"])
+        self._summary = QGridLayout()
+        self._summary.setHorizontalSpacing(SPACING["m"])
+        self._summary.setVerticalSpacing(SPACING["xs"])
+        left.addLayout(self._summary)
+        self._settings_title = components.label("Load settings", "planLoadSettingsTitle", "muted")
+        left.addWidget(self._settings_title)
+        self._settings = QVBoxLayout()
+        self._settings.setSpacing(2)
+        left.addLayout(self._settings)
+        left.addStretch(1)
+        right = QVBoxLayout()
+        right.setSpacing(SPACING["s"])
+        self._state = _label("", "planLoadState")
+        right.addWidget(self._state)
+        self._check = components.button("Check and plan", "planLoadCheck", primary=True)
+        self._check.clicked.connect(self._run_check)
+        right.addWidget(self._check, 0, Qt.AlignmentFlag.AlignLeft)
+        self._reasons = QVBoxLayout()
+        self._reasons.setSpacing(SPACING["xs"])
+        right.addLayout(self._reasons)
+        self._unknown = QVBoxLayout()
+        self._unknown.setSpacing(SPACING["xs"])
+        right.addLayout(self._unknown)
+        self._accept = components.named(QCheckBox(UNKNOWN_ACCEPT), "planLoadAcceptBox")
+        self._accept.toggled.connect(self._accept_toggled)
+        right.addWidget(self._accept)
+        self._accept_button = components.button(UNKNOWN_CONTINUE, "planLoadAccept")
+        self._accept_button.clicked.connect(self._accept_unknown)
+        right.addWidget(self._accept_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self._guards = QVBoxLayout()
+        self._guards.setSpacing(SPACING["xs"])
+        right.addLayout(self._guards)
+        self._approve = components.named(QWidget(), "planLoadApprove")
+        approve = QVBoxLayout(self._approve)
+        approve.setContentsMargins(0, 0, 0, 0)
+        approve.setSpacing(SPACING["xs"])
+        approve.addWidget(_label(APPROVAL_NOTE, "planLoadApprovalNote", "small"))
+        self._type_line = _label("", "planLoadTypeLine")
+        approve.addWidget(self._type_line)
+        self._typed = components.named(QLineEdit(), "planLoadTyped", "Confirmation code")
+        self._typed.setPlaceholderText("Type the code shown above")
+        self._typed.textChanged.connect(lambda _text: self.changed.emit())
+        approve.addWidget(self._typed)
+        approve.addWidget(_label(SENT_NOTE, "planLoadSentNote", "small"))
+        right.addWidget(self._approve)
+        self._outcome = _label("", "planLoadOutcome")
+        right.addWidget(self._outcome)
+        right.addStretch(1)
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        outer.addLayout(columns)
+
+    # -- what the shell asks --------------------------------------------------------------
+
+    @property
+    def presenter(self) -> QuickLoadPresenter:
+        return self._presenter
+
+    @property
+    def busy(self) -> bool:
+        return self._worker.busy
+
+    @property
+    def is_open(self) -> bool:
+        """A validated table is planned here; the footer shows Run."""
+        return self._open and self._presenter.from_validate
+
+    def open_hand_off(self, handed: HandOff) -> None:
+        """Validate's clean rows and mapping version, planned here."""
+        self._typed.clear()
+        self._open = True
+        try:
+            reached = self._presenter.plan_validated(
+                handed.table, handed.mapping, handed.version, excluded=handed.excluded
+            )
+        except DataLoaderError as error:
+            self._open = False
+            self.message.emit(str(error))
+            reached = False
+        if reached:
+            self.message.emit("The validated rows are ready to plan. Check signs in, read-only.")
+        self.refresh()
+
+    def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
+        if self.busy:
+            self._queued = (workspace_id, client_id)
+            return
+        if workspace_id != self._presenter.workspace_id:
+            self._open = False
+            self._typed.clear()
+        self._presenter.set_workspace(workspace_id, client_id)
+        self.refresh()
+
+    def set_environment(self, environment_id: str | None, label: str) -> None:
+        self._presenter.set_environment(environment_id, label)
+        self.refresh()
+
+    def run_label(self) -> str:
+        return self._presenter.run_label()
+
+    def can_run(self) -> bool:
+        """Run is on only with a plan, a runner, the typed code and no job yet."""
+        approval = self._presenter.approval()
+        return (
+            self.is_open
+            and approval is not None
+            and approval.can_run
+            and not self.busy
+            and self._presenter.job is None
+            and self._presenter.typed_matches(self._typed.text())
+        )
+
+    def footer_note(self) -> str:
+        p = self._presenter
+        if p.job is not None:
+            return SENT_NOTE
+        approval = p.approval()
+        if approval is not None and approval.reason:
+            return approval.reason
+        if approval is None:
+            return "Check and plan first, then type the approval."
+        return NOTHING_SENT
+
+    def run(self) -> None:
+        """Approve by the typed code, then hand the job to the runner on a worker."""
+        if not self.can_run():
+            return
+        try:
+            job = self._presenter.approve_and_start(self._typed.text())
+            work = self._presenter.run_job()
+        except DataLoaderError as error:
+            self.message.emit(str(error))
+            self.refresh()
+            return
+        self.message.emit(f"Approved. Job {job.header.id} is sending…")
+        if self._worker.start(work):
+            self._pending = "run"
+        self.refresh()
+
+    def wait(self) -> None:
+        """Wait for a running check or run, and its result (tests)."""
+        self._worker.finish()
+        QCoreApplication.processEvents()
+
+    def shutdown(self) -> None:
+        self._worker.shutdown()
+
+    # -- the worker -----------------------------------------------------------------------
+
+    def _run_check(self) -> None:
+        try:
+            job = self._presenter.check_job()
+        except DataLoaderError as error:
+            self.message.emit(str(error))
+            return
+        if self._worker.start(job):
+            self._pending = "check"
+            self.message.emit("Signing in to check the validated rows against the org…")
+            self.refresh()
+
+    def _job_done(self, outcome: object) -> None:
+        self._worker.finish()
+        pending, self._pending = self._pending, ""
+        said = ""
+        try:
+            if pending == "check":
+                drafted = self._presenter.checked(outcome)  # type: ignore[arg-type]
+                if drafted:
+                    said = "The check passed and the plan is frozen. Type the code to approve."
+                elif self._presenter.awaiting_unknown:
+                    said = "The check left results unknown. Read them and confirm to go on."
+                else:
+                    said = "The check found what blocks this load."
+            elif pending == "run" and isinstance(outcome, str):
+                self._presenter.ran(outcome)
+                said = outcome
+        except DataLoaderError as error:
+            said = str(error)
+        self._settle(said)
+
+    def _job_failed(self, error: object) -> None:
+        self._worker.finish()
+        self._pending = ""
+        said = failure_text(error) if isinstance(error, BaseException) else "The step failed."
+        self._settle(said)
+
+    def _settle(self, said: str) -> None:
+        if said:
+            self.message.emit(said)
+        queued, self._queued = self._queued, None
+        if queued is not None:
+            self.show_workspace(*queued)
+        self.refresh()
+
+    def _accept_toggled(self) -> None:
+        self.refresh()
+
+    def _accept_unknown(self) -> None:
+        if not self._accept.isChecked():
+            return
+        try:
+            self._presenter.accept_unknown()
+        except DataLoaderError as error:
+            self.message.emit(str(error))
+        self.refresh()
+
+    # -- painting -------------------------------------------------------------------------
+
+    def _state_text(self, approval: ApprovalView | None) -> str:
+        blocked = self._presenter.blocked
+        if blocked is not None:
+            return f"{blocked.title}. {blocked.text}"
+        if self.busy and self._pending == "check":
+            return "Checking…"
+        return TO_CHECK if approval is None else approval.execution
+
+    def refresh(self) -> None:
+        p = self._presenter
+        self.setVisible(self.is_open)
+        if not self.is_open:
+            self.changed.emit()
+            return
+        approval = p.approval()
+        lines = approval.summary if approval is not None else p.plan_lines()
+        _clear(self._summary)
+        for row, line in enumerate(lines):
+            self._summary.addWidget(
+                components.label(line.caption, f"planLoadCaption_{row}", "muted"), row, 0
+            )
+            self._summary.addWidget(_label(line.value, f"planLoadValue_{row}"), row, 1)
+        self._summary.setColumnStretch(1, 1)
+        _clear(self._settings)
+        settings = approval.settings if approval is not None else ()
+        for index, text in enumerate(settings):
+            self._settings.addWidget(_label(text, f"planLoadSetting_{index}", "small"))
+        self._settings_title.setVisible(bool(settings))
+        at_check = p.step is StepIndex.CHECK and p.blocked is None
+        self._check.setVisible(at_check and not p.awaiting_unknown)
+        self._check.setEnabled(not self.busy)
+        self._state.setText(self._state_text(approval))
+        _clear(self._reasons)
+        reasons = p.reasons() if approval is None and p.check is not None else ()
+        for index, reason in enumerate(reasons):
+            self._reasons.addWidget(_label(reason, f"planLoadReason_{index}"))
+        _clear(self._unknown)
+        awaiting = p.awaiting_unknown
+        for index, text in enumerate(p.unknowns() if awaiting else ()):
+            self._unknown.addWidget(_label(text, f"planLoadUnknown_{index}"))
+        self._accept.setVisible(awaiting)
+        self._accept_button.setVisible(awaiting)
+        self._accept_button.setEnabled(awaiting and self._accept.isChecked())
+        _clear(self._guards)
+        for index, guard in enumerate(approval.safeguards if approval is not None else ()):
+            chip = components.label(guard.text, f"planLoadGuard_{index}")
+            chip.setProperty("chip", TONE_NAMES[guard.tone])
+            self._guards.addWidget(chip, 0, Qt.AlignmentFlag.AlignLeft)
+        self._approve.setVisible(approval is not None)
+        if approval is not None:
+            self._type_line.setText(f"Type {approval.phrase} to approve")
+            self._typed.setEnabled(p.job is None and approval.can_run)
+        job = p.job
+        outcome = p.outcome or (
+            f"Job {job.header.id} started. Past jobs below show the outcome." if job else ""
+        )
+        self._outcome.setText(outcome)
+        self._outcome.setVisible(bool(outcome))
+        self.changed.emit()
+
+
+__all__ = ["NOTHING_SENT", "PlanLoadPanel"]

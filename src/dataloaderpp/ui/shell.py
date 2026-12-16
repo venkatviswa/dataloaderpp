@@ -101,6 +101,7 @@ from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter
+from dataloaderpp.ui.plan_load_panel import PlanLoadPanel
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import QuickImportResult, ShellPresenter, WorkspaceRow, disk_text
@@ -306,6 +307,7 @@ class MainWindow(QMainWindow):
         jobs: JobsPresenter | None = None,
         advisor: AdvisorPresenter | None = None,
         quick_load: QuickLoadPresenter | None = None,
+        plan_load: QuickLoadPresenter | None = None,
         connections: ConnectionController | None = None,
         install: InstallInfo | None = None,
     ) -> None:
@@ -330,6 +332,11 @@ class MainWindow(QMainWindow):
         self._advisor_page: AdvisorPage | None = None
         self._quick_load = quick_load
         self._quick_load_page: QuickLoadPage | None = None
+        #: INT-088: the Load step's own Quick Load presenter, for Validate's hand-off.
+        self._plan_load = plan_load
+        self._plan_panel: PlanLoadPanel | None = None
+        #: The footer runs the planned load on Load (INT-088), where it leads on elsewhere.
+        self._footer_runs = False
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
@@ -729,8 +736,19 @@ class MainWindow(QMainWindow):
             else lead(step, progress, self._page_facts(step))
         )
         missing = None if step is None or progress is None else gap(step, progress)
-        self._footer.setHidden(found is None)
+        panel = self._plan_panel
+        self._footer_runs = step is Step.LOAD and panel is not None and panel.is_open
+        self._footer.setHidden(found is None and not self._footer_runs)
         self._lead_target = None if found is None else found.target
+        if self._footer_runs and panel is not None:
+            # INT-088: Run sits where Continue sits on the other steps.
+            label = panel.run_label()
+            self._continue_step.setText(label)
+            self._continue_step.setAccessibleName(label)
+            self._continue_step.setEnabled(panel.can_run())
+            note = panel.footer_note()
+            self._continue_step.setToolTip(note)
+            self._footer_note.setText(note)
         if found is not None:
             self._continue_step.setText(found.label)
             self._continue_step.setAccessibleName(found.label)
@@ -751,8 +769,13 @@ class MainWindow(QMainWindow):
             self._show_step_strip(current)
 
     def _continue_clicked(self) -> None:
+        if self._footer_runs and self._plan_panel is not None:
+            self._plan_panel.run()
+            return
         target = self._lead_target
         if target is None or not self._continue_step.isEnabled():
+            return
+        if target is Step.LOAD and self._hand_off_to_load():
             return
         if target is Step.MAP and self._prepare_page is not None:
             table_id = self._prepare_page.presenter.map_table_id()
@@ -760,6 +783,21 @@ class MainWindow(QMainWindow):
                 self._continue_to_map(table_id)
                 return
         self.go(STEP_PAGES[target])
+
+    def _hand_off_to_load(self) -> bool:
+        """INT-088: Validate's clean rows and mapping version open in Plan this load. False
+        leaves the Load page to open as it stands (no plan panel or no Validate page)."""
+        panel, validation = self._plan_panel, self._validation_page
+        if panel is None or validation is None:
+            return False
+        try:
+            handed = validation.presenter.hand_off()
+        except DataLoaderError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            return True
+        panel.open_hand_off(handed)
+        self.go("jobs")
+        return True
 
     def _gap_clicked(self) -> None:
         if self._gap_target is not None:
@@ -873,9 +911,30 @@ class MainWindow(QMainWindow):
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._jobs_page = page
+        if self._plan_load is not None:
+            panel = PlanLoadPanel(self._plan_load)
+            panel.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+            panel.changed.connect(self._step_changed)
+            p = self._presenter
+            environment_id, label, _production = self._query_target
+            panel.set_environment(environment_id, label)
+            panel.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+            page.set_plan_panel(panel)
+            self._plan_panel = panel
         holder = QWidget()
         column = _page_layout(holder)
-        column.addWidget(page)
+        if self._plan_panel is None:
+            column.addWidget(page)
+            return holder
+        # INT-088: with Plan this load open, the page scrolls rather than growing the
+        # window past 900 px; Run stays in the step footer, outside the scroll.
+        scroll = QScrollArea()
+        scroll.setObjectName("loadScroll")
+        scroll.setWidget(page)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        column.addWidget(scroll)
         return holder
 
     def _show_activity(self, live: int) -> None:
@@ -946,6 +1005,8 @@ class MainWindow(QMainWindow):
             self._advisor_page.set_environment(environment_id, label)
         if self._quick_load_page is not None:
             self._quick_load_page.set_environment(environment_id, label)
+        if self._plan_panel is not None:
+            self._plan_panel.set_environment(environment_id, label)
 
     def _query_dataset_opened(self, _artifact_id: str) -> None:
         p = self._presenter
@@ -1496,6 +1557,8 @@ class MainWindow(QMainWindow):
             self._advisor_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         if self._quick_load_page is not None:
             self._quick_load_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        if self._plan_panel is not None:
+            self._plan_panel.show_workspace(p.open_workspace_id, p.open_workspace_scope)
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
@@ -1937,6 +2000,8 @@ class MainWindow(QMainWindow):
             self._advisor_page.shutdown()
         if self._quick_load_page is not None:
             self._quick_load_page.shutdown()
+        if self._plan_panel is not None:
+            self._plan_panel.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
         self._presenter.shutdown()

@@ -1045,6 +1045,92 @@ def render_quick_load(
     return written
 
 
+def render_plan_load(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``plan_load-<skin>-<width>x<height>.png`` for each skin and size: the Load step
+    with Plan this load open on a table Validate handed on (INT-088), before the check; and
+    at the first size ``plan_load-ready``, after the check with a fake runner and the code
+    typed, so Run in the step footer is on. A synthetic sandbox and file; the check reads
+    cached metadata only, so no request is made and nothing reaches Salesforce."""
+    from dataloaderpp.application.jobs import ReconcileService
+    from dataloaderpp.infrastructure.preferences import PreferencesStore
+    from dataloaderpp.ui.jobs_view import JobsPresenter
+    from dataloaderpp.ui.plan_load_panel import PlanLoadPanel
+    from dataloaderpp.ui.validation_view import HandOff
+    from tests.unit._workbench import ACCOUNT
+    from tests.unit.test_ui_quick_load_view import Setup
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    for skin in skins:
+        with tempfile.TemporaryDirectory() as tmp:
+            setup = Setup(Path(tmp))
+            try:
+                store = PreferencesStore(Path(tmp) / "prefs" / "preferences.toml")
+                shell = ShellPresenter(
+                    setup.registry,
+                    setup.workspaces,
+                    store,
+                    loaded=store.load().preferences,
+                    environ={},
+                )
+                shell.select_client(setup.client.id)
+                shell.open_workspace(setup.workspace.id)
+                shell.set_theme(Theme(skin))
+                reconciler = ReconcileService(
+                    setup.jobs, setup.plans, setup.workspaces, setup.files
+                )
+                jobs = JobsPresenter(setup.jobs, setup.plans, reconciler, setup.registry)
+                window = MainWindow(shell, jobs=jobs, plan_load=setup.presenter())
+                window.show()
+                panel = window.findChild(PlanLoadPanel)
+                assert panel is not None  # noqa: S101
+                panel.set_environment(setup.sandbox.id, "Northwind / Northwind Corp / NW UAT")
+                target = setup.target()
+                table = setup.quick.import_file(setup.ws, setup.clean, active_client=setup.cid)
+                mapping = setup.quick.suggest(
+                    setup.ws, table.id, target, ACCOUNT, active_client=setup.cid
+                )
+                saved = setup.quick.save_mapping(setup.ws, mapping, active_client=setup.cid)
+                panel.open_hand_off(HandOff(table, mapping, saved.version, 1))
+                window.go("jobs")
+
+                def shot(
+                    name: str,
+                    width: int,
+                    height: int,
+                    window: MainWindow = window,
+                    skin: str = skin,
+                ) -> None:
+                    for _ in range(2):
+                        window.resize(width, height)
+                        for _ in range(8):
+                            app.processEvents()
+                    path = out / f"{name}-{skin}-{width}x{height}.png"
+                    window.grab().save(str(path))
+                    written.append(path)
+
+                for size in sizes:
+                    shot("plan_load", *size)
+                check = panel.findChild(QPushButton, "planLoadCheck")
+                assert check is not None  # noqa: S101
+                check.click()
+                panel.wait()
+                approval = panel.presenter.approval()
+                typed = panel.findChild(QLineEdit, "planLoadTyped")
+                if approval is not None and typed is not None:
+                    typed.setText(approval.phrase)
+                shot("plan_load-ready", *sizes[0])
+                panel.shutdown()
+                window.close()
+                shell.shutdown()
+            finally:
+                setup.close()
+    return written
+
+
 def _quick_load_shots(  # noqa: C901 - one skin's six scenes
     app: QCoreApplication,
     out: Path,
@@ -1370,6 +1456,9 @@ def main(argv: list[str] | None = None) -> int:
         "--quick_load", action="store_true", help="Only the Quick Load page, at each size."
     )
     parser.add_argument(
+        "--plan_load", action="store_true", help="Only Load with Plan this load, at each size."
+    )
+    parser.add_argument(
         "--settings", action="store_true", help="Only the Settings page, at each size."
     )
     parser.add_argument(
@@ -1377,7 +1466,8 @@ def main(argv: list[str] | None = None) -> int:
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
         help=(
             "Comma-separated WIDTHxHEIGHT sizes for --explorer, --home, --environments, "
-            "--prepare, --query, --map, --validate, --jobs, --advisor, --quick_load and --settings."
+            "--prepare, --query, --map, --validate, --jobs, --advisor, --quick_load, --plan_load "
+            "and --settings."
         ),
     )
     args = parser.parse_args(argv)
@@ -1396,6 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
         "jobs": render_jobs,
         "advisor": render_advisor,
         "quick_load": render_quick_load,
+        "plan_load": render_plan_load,
         "settings": render_settings,
     }
     chosen = next((name for name in pages if getattr(args, name)), None)

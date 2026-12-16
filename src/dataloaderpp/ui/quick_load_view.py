@@ -104,6 +104,8 @@ SET_ASIDE_ENVIRONMENT: Final = (
     "The tree's environment changed while the check ran, so its result was set aside. "
     "Run the check again before you approve."
 )
+#: What the Load step calls the table Validate hands on (INT-088).
+VALIDATED_SOURCE: Final = "Validated clean rows"
 RUN_MOVED: Final = (
     "Quick Load now shows the workspace you picked. That job stays on the Jobs page of "
     "the workspace it ran in."
@@ -285,6 +287,9 @@ class _State:
     job: JobRecord | None = None
     outcome: str = ""
     blocked: Blocked | None = None
+    #: INT-088: the load came from Validate, and how many rows the clean table left out.
+    from_validate: bool = False
+    excluded: int = 0
 
 
 class QuickLoadPresenter:
@@ -477,6 +482,67 @@ class QuickLoadPresenter:
     @property
     def target(self) -> QuickTarget | None:
         return self._s.target
+
+    # -- INT-088: plan a validated table -----------------------------------------------
+
+    def plan_validated(
+        self, table: Artifact, mapping: Mapping, version: int, *, excluded: int = 0
+    ) -> bool:
+        """Start a load from Validate's clean rows and the mapping version the checks ran
+        against. The target comes from the mapping, and the load waits at the check, where
+        Quick Load's check, typed approval and runner take over. True when it reaches the
+        check; a production target or strict privacy become blocked states, as in Quick Load.
+        """
+        if self._workspace_id is None:
+            raise QuickLoadUiError("Open a workspace first.")
+        self.start_over()
+        # A mapping names its operation with the mapping file's own enum; the load takes
+        # the loader's, by value.
+        operation = Operation(mapping.operation.value)
+        if not self.choose_target(mapping.object, operation, mapping.external_id_field):
+            return False
+        s = self._s
+        s.table, s.file_name = table, VALIDATED_SOURCE
+        s.columns = self._service.columns(self._workspace_id, table.id, active_client=self._client)
+        s.mapping, s.mapping_version = mapping, version
+        s.from_validate, s.excluded = True, excluded
+        s.step = StepIndex.CHECK
+        return True
+
+    @property
+    def from_validate(self) -> bool:
+        return self._s.from_validate
+
+    def plan_lines(self) -> tuple[SummaryLine, ...]:
+        """What a validated load will send, before and after the check (INT-088)."""
+        s = self._s
+        if s.target is None or s.table is None or s.mapping_version is None:
+            return ()
+        operation = s.target.operation.value.capitalize()
+        on_key = f" on {s.target.external_id_field}" if s.target.external_id_field else ""
+        rows = f"{s.table.row_count:,} to send"
+        if s.excluded:
+            rows += f" · {s.excluded:,} left out, listed in the manifest"
+        lines = [
+            SummaryLine("Table", f"{s.file_name} · {_plural(s.table.row_count, 'row')}"),
+            SummaryLine("Mapping", f"v{s.mapping_version}, pinned to this plan"),
+            SummaryLine("Object", f"{s.target.object_name} · {operation}{on_key}"),
+            SummaryLine("Rows", rows),
+            SummaryLine("Target", _short(s.environment_label) or s.environment_label),
+        ]
+        if s.check is not None:
+            estimate = estimate_cost(s.check.route, self._settings)
+            lines.append(
+                SummaryLine(
+                    "API",
+                    f"{API_WORDS[s.check.route.adapter]}, about "
+                    f"{_plural(estimate.api_requests, 'request')}",
+                )
+            )
+        if s.plan is not None:
+            plan_hash = s.plan.plan.plan_hash
+            lines.append(SummaryLine("Plan hash", f"{plan_hash[:4]}…{plan_hash[-4:]}"))
+        return tuple(lines)
 
     # -- step 2: file --------------------------------------------------------------------
 
@@ -810,15 +876,19 @@ class QuickLoadPresenter:
         operation = s.target.operation.value.capitalize()
         on_key = f" on {s.target.external_id_field}" if s.target.external_id_field else ""
         summary = (
-            SummaryLine("Object", f"{s.target.object_name} · {operation}{on_key}"),
-            SummaryLine("Rows", f"{s.table.row_count:,} to send"),
-            SummaryLine(
-                "API",
-                f"{API_WORDS[check.route.adapter]}, about "
-                f"{_plural(estimate.api_requests, 'request')}",
-            ),
-            SummaryLine("File", f"{s.file_name} · mapping v{s.mapping_version}"),
-            SummaryLine("Plan hash", f"{plan.plan_hash[:4]}…{plan.plan_hash[-4:]}"),
+            self.plan_lines()
+            if s.from_validate
+            else (
+                SummaryLine("Object", f"{s.target.object_name} · {operation}{on_key}"),
+                SummaryLine("Rows", f"{s.table.row_count:,} to send"),
+                SummaryLine(
+                    "API",
+                    f"{API_WORDS[check.route.adapter]}, about "
+                    f"{_plural(estimate.api_requests, 'request')}",
+                ),
+                SummaryLine("File", f"{s.file_name} · mapping v{s.mapping_version}"),
+                SummaryLine("Plan hash", f"{plan.plan_hash[:4]}…{plan.plan_hash[-4:]}"),
+            )
         )
         rows = s.table.row_count
         execution = (

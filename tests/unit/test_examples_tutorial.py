@@ -106,6 +106,6 @@ def test_every_picture_the_readme_shows_is_in_the_repo() -> None:
     root = EXAMPLES.parent
     readme = (root / "README.md").read_text(encoding="utf-8")
     pictures = re.findall(r"!\[[^\]]+\]\(([^)]+\.png)\)", readme)
-    assert len(pictures) == 4
+    assert len(pictures) == 7
     for picture in pictures:
         assert (root / picture).is_file(), picture

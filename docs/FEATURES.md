@@ -71,14 +71,15 @@ These checks run locally against the cached schema and, for lookups, a query of 
 
 | Feature | App | CLI |
 |---|---|---|
-| Frozen, hashed plan of one load | Quick Load | `dlpp plan create` |
-| Approval by typing the plan's phrase | Quick Load | `dlpp plan approve` |
-| Insert, update and upsert | Quick Load | `dlpp run` |
+| Frozen, hashed plan of one load | Quick Load, Load | `dlpp plan create` |
+| Approval by typing the plan's phrase | Quick Load, Load | `dlpp plan approve` |
+| Insert, update and upsert | Quick Load, Load | `dlpp run` |
 | REST Collections for up to and including 2,000 records, Bulk API 2.0 above | Yes | Yes, or `--api` to choose |
 | Final checks right before the first request | Yes | Yes |
 | Quick Load: file to approved plan in one guided flow | Quick Load | – |
+| Plan this load: Validate's clean rows and mapping version to an approved plan | Load | – |
 
-In the app, Quick Load is the way to send rows today. Validate's Continue to Load opens the Load page once no row is blocked; planning and approving a mapped, validated load there comes next (INT-088), so for now create and approve that plan with `dlpp`.
+In the app there are two ways to send rows. Quick Load takes one simple file through its own guided flow. For a table you mapped and validated, Validate's Continue to Load (on once no row is blocked) keeps the clean rows as a new table and opens Plan this load on the Load page, with the mapping version the checks ran against pinned to the plan (INT-088). Check and plan runs Quick Load's own check, read-only; you type the code it shows, and Run, bottom right where Continue sits on the other steps, sends the load through the same runner as `dlpp run`. Rows set aside in Validate are not sent and stay listed in the kept table's manifest, and nothing is sent before the typed approval.
 
 ## Jobs, results and retry
 
