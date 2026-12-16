@@ -236,6 +236,8 @@ class ApprovalView:
     """Step 5: what will run, what guards it, and what to type."""
 
     summary: tuple[SummaryLine, ...]
+    #: One plain sentence on what Run does (INT-074).
+    execution: str
     safeguards: tuple[Safeguard, ...]
     settings: tuple[str, ...]
     warnings: tuple[str, ...]
@@ -818,6 +820,13 @@ class QuickLoadPresenter:
             SummaryLine("File", f"{s.file_name} · mapping v{s.mapping_version}"),
             SummaryLine("Plan hash", f"{plan.plan_hash[:4]}…{plan.plan_hash[-4:]}"),
         )
+        rows = s.table.row_count
+        execution = (
+            f"{operation} {rows:,} {s.target.object_name} "
+            f"{'row' if rows == 1 else 'rows'}{on_key} into {_short(s.environment_label)} with "
+            f"{API_WORDS[check.route.adapter]}, in about "
+            f"{_plural(estimate.api_requests, 'request')}."
+        )
         verified = s.context is not None and s.context.verified
         warnings = check.warnings
         unknowns = check.unknowns
@@ -852,6 +861,7 @@ class QuickLoadPresenter:
         )
         return ApprovalView(
             summary=summary,
+            execution=execution,
             safeguards=safeguards,
             settings=check.settings_lines,
             warnings=(*unknowns, *warnings),

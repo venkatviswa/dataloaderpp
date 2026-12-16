@@ -505,10 +505,11 @@ QDockWidget::title {{
 }}
 QLabel {{ background: transparent; }}
 QLabel[role="muted"] {{ color: {t.muted}; }}
-QLabel[role="small"] {{ color: {t.muted}; font-size: {size["small"]}pt; }}
+QLabel[role="small"] {{ color: {t.muted}; font-size: {role[TextRole.SUPPORTING]}pt; }}
 QLabel[role="heading"] {{ font-weight: 600; font-size: {size["heading"]}pt; }}
 QLabel[role="title"] {{ font-weight: 600; font-size: {size["title"]}pt; }}
 QLabel[role="pageTitle"] {{ font-weight: 600; font-size: {role[TextRole.PAGE_TITLE]}pt; }}
+QLabel[role="metric"] {{ font-weight: 600; font-size: {role[TextRole.METRIC]}pt; }}
 QLabel[role="productMark"] {{
     font-weight: 700; font-size: {role[TextRole.PANEL]}pt; padding: 0 {s["xs"]}px;
 }}

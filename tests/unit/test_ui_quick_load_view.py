@@ -195,6 +195,10 @@ def test_the_approval_screen_shows_the_load_and_its_safeguards(setup: Setup) -> 
     assert words["API budget not checked"] is Tone.WARNING
     assert approval.settings
     assert "✓ Verified" in made.context_text()
+    # INT-074: one plain sentence says what Run does.
+    assert approval.execution == (
+        "Insert 2 Account rows into NW UAT with REST Collections, in about 1 request."
+    )
 
 
 def test_an_upsert_offers_the_objects_external_id_fields(setup: Setup) -> None:

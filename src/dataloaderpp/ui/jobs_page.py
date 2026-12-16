@@ -608,7 +608,7 @@ class JobsPage(QWidget):
             top.addWidget(icon)
             top.addWidget(caption, 1)
             layout.addLayout(top)
-            count = components.label("-", f"jobTileCount_{name}", "title")
+            count = components.label("-", f"jobTileCount_{name}", "metric")
             layout.addWidget(count)
             self.tiles.append((count, caption))
             self._tile_icons.append(icon)

@@ -323,7 +323,7 @@ class ValidationPage(QWidget):
             top.addWidget(icon)
             top.addWidget(caption, 1)
             layout.addLayout(top)
-            count = components.label("-", f"valTileCount_{name}", "title")
+            count = components.label("-", f"valTileCount_{name}", "metric")
             share = components.label("", f"valTileShare_{name}", "small")
             layout.addWidget(count)
             layout.addWidget(share)

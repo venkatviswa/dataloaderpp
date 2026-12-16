@@ -37,12 +37,14 @@ def test_sizes_match_the_standard() -> None:
 
 def test_the_type_scale_steps_down_from_the_page_title() -> None:
     pixels = [TYPE[role].pixels for role in TextRole]
-    assert pixels == [24, 18, 16, 14, 13, 12, 12]
+    # INT-074: bigger page titles and key numbers, and 13 px supporting text.
+    assert pixels == [28, 28, 18, 16, 14, 13, 13, 12]
+    assert pixels == sorted(pixels, reverse=True)
     assert TYPE[TextRole.BODY].pixels == BODY_PIXELS
     assert TYPE[TextRole.PAGE_TITLE].weight > TYPE[TextRole.BODY].weight
 
 
-@pytest.mark.parametrize(("body_pt", "title_pt"), [(10.5, 18.0), (14.0, 24.0)])
+@pytest.mark.parametrize(("body_pt", "title_pt"), [(10.5, 21.0), (14.0, 28.0)])
 def test_point_sizes_follow_the_window_font(body_pt: float, title_pt: float) -> None:
     assert point_size(TextRole.BODY, body_pt) == body_pt
     assert point_size(TextRole.PAGE_TITLE, body_pt) == title_pt
@@ -50,4 +52,4 @@ def test_point_sizes_follow_the_window_font(body_pt: float, title_pt: float) -> 
 
 def test_text_roles_are_the_stylesheet_names() -> None:
     assert TextRole.PAGE_TITLE.value == "pageTitle"
-    assert {role.value for role in TextRole} >= {"pageTitle", "section", "supporting"}
+    assert {role.value for role in TextRole} >= {"pageTitle", "metric", "section", "supporting"}

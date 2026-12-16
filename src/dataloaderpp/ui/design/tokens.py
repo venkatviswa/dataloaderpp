@@ -54,6 +54,8 @@ class TextRole(StrEnum):
     """A label's role; the stylesheet sizes and weights each one."""
 
     PAGE_TITLE = "pageTitle"
+    #: A key number on a tile (INT-074).
+    METRIC = "metric"
     SECTION = "section"
     PANEL = "panel"
     BODY = "body"
@@ -69,14 +71,16 @@ class TypeStep:
 
 
 #: The type scale in pixels at the standard 14 px body; screens scale it from the window
-#: font, so the user's font size still applies.
+#: font, so the user's font size still applies. INT-074 (the Dec 15 outside review): page
+#: titles and key numbers at 28 px, supporting text at 13 px so it reads more easily.
 TYPE: Final[dict[TextRole, TypeStep]] = {
-    TextRole.PAGE_TITLE: TypeStep(24, 600),
+    TextRole.PAGE_TITLE: TypeStep(28, 600),
+    TextRole.METRIC: TypeStep(28, 600),
     TextRole.SECTION: TypeStep(18, 600),
     TextRole.PANEL: TypeStep(16, 600),
     TextRole.BODY: TypeStep(14, 400),
     TextRole.GRID: TypeStep(13, 400),
-    TextRole.SUPPORTING: TypeStep(12, 400),
+    TextRole.SUPPORTING: TypeStep(13, 400),
     TextRole.OVERLINE: TypeStep(12, 600),
 }
 BODY_PIXELS: Final = TYPE[TextRole.BODY].pixels
