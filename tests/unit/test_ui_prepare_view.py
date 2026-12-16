@@ -64,9 +64,16 @@ class FakePreviews:
 
 
 @dataclass
+class FakeTable:
+    id: str
+
+
+@dataclass
 class FakeRun:
     rows_out: int
     rows_quarantined: int
+    #: The table the run made (INT-079).
+    table: FakeTable = field(default_factory=lambda: FakeTable("art_prepared"))
 
 
 @dataclass
@@ -484,3 +491,35 @@ def test_visible_spaces_marks_spaces_and_tabs() -> None:
     assert visible_spaces("plain") == "plain"
     assert visible_spaces(" Account 1 ") == "·Account 1·"
     assert visible_spaces("   ") == "···"
+
+
+def test_continue_to_map_takes_the_table_shown_before_a_replay(
+    presenter: PreparePresenter,
+) -> None:
+    """INT-079: Continue to Map carries the table shown until Replay all makes a new one."""
+    assert presenter.map_table_id() == "art_t"
+    assert presenter.map_note() == (
+        "Opens Map with the table shown. Replay all first to map the prepared rows."
+    )
+
+
+def test_continue_to_map_takes_the_table_replay_all_made(presenter: PreparePresenter) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    presenter.replay()
+    assert presenter.map_table_id() == "art_prepared"
+    assert presenter.map_note() == "Opens Map with the table Replay all just made."
+
+
+def test_a_step_changed_after_the_replay_goes_back_to_the_table_shown(
+    presenter: PreparePresenter,
+) -> None:
+    _add(presenter, "trim", columns=["Name"])
+    presenter.replay()
+    _add(presenter, "trim", columns=["BillingState"])
+    assert presenter.map_table_id() == "art_t"
+
+
+def test_continue_to_map_needs_a_table(recipes: FakeRecipes) -> None:
+    presenter = PreparePresenter(FakePreviews(_content()), recipes)
+    assert presenter.map_table_id() is None
+    assert presenter.map_note() == NO_TABLE

@@ -535,6 +535,8 @@ class MainWindow(QMainWindow):
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
         page = PreparePage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.continue_to_map.connect(self._continue_to_map)
+        page.show_continue_to_map(self._mapping is not None)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._prepare_page = page
@@ -661,6 +663,14 @@ class MainWindow(QMainWindow):
         column = _page_layout(holder)
         column.addWidget(page)
         return holder
+
+    def _continue_to_map(self, table_id: str) -> None:
+        """Prepare's Continue to Map (INT-079): open Map with that table picked; the
+        environment stays the one in the header."""
+        if self._mapping_page is None:
+            return
+        self.go("map")
+        self._mapping_page.show_table(table_id)
 
     def _mapping_saved(self, _mapping_id: str) -> None:
         if self._validation_page is not None:

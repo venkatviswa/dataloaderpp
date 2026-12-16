@@ -503,6 +503,14 @@ class MappingPage(QWidget):
         button.setEnabled(reason is None)
         button.setToolTip(reason or "Fetches the object list and this object's fields, read-only.")
 
+    def show_table(self, artifact_id: str) -> None:
+        """Pick a table by ID after listing the tables again, so one made a moment ago
+        is there (INT-079)."""
+        if self.busy:
+            return
+        self.refresh()
+        self.choose_table(artifact_id)
+
     def choose_table(self, artifact_id: str) -> None:
         index = self._table.findData(artifact_id)
         if index >= 0:

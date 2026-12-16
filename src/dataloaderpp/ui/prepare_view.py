@@ -398,6 +398,9 @@ class PreparePresenter:
         self._redo: list[tuple[Step, ...]] = []
         self._selected: int | None = None
         self._draft_op: str | None = None
+        #: The last Replay all: (the table it ran on, the recipe as text, the table it made),
+        #: so Continue to Map knows whether that table still matches the screen (INT-079).
+        self._replayed: tuple[str, str, str] | None = None
         self._draft: dict[str, Any] = {}
         self._draft_index: int | None = None
         self._waiting: set[str] = set()
@@ -1064,6 +1067,7 @@ class PreparePresenter:
             self._message = str(error)
             return self._message
         current = self.table_id
+        self._replayed = (self.table_id, dump_recipe(recipe), str(run.table.id))
         self._tables = self._tables_port.tables(self._workspace, active_client=self._scope)
         ids = [table.artifact_id for table in self._tables]
         self._table_index = ids.index(current) if current in ids else self._table_index
@@ -1075,6 +1079,32 @@ class PreparePresenter:
 
     def export_text(self) -> str:
         return dump_recipe(self.recipe())
+
+    # -- Continue to Map (INT-079) --------------------------------------------------------
+
+    def _replay_matches(self) -> bool:
+        replayed, recipe = self._replayed, self._recipe()
+        return (
+            replayed is not None
+            and recipe is not None
+            and replayed[0] == self.table_id
+            and replayed[1] == dump_recipe(recipe)
+        )
+
+    def map_table_id(self) -> str | None:
+        """The table Continue to Map opens: the one the last Replay all made while the table
+        and the steps on screen are still the ones it ran, otherwise the table shown."""
+        if self._replay_matches() and self._replayed is not None:
+            return self._replayed[2]
+        return self.table_id
+
+    def map_note(self) -> str:
+        """Continue to Map's tooltip: which table it takes, or why it is off."""
+        if self.table_id is None:
+            return NO_TABLE
+        if self._replay_matches():
+            return "Opens Map with the table Replay all just made."
+        return "Opens Map with the table shown. Replay all first to map the prepared rows."
 
     def export_name(self) -> str:
         return f"{self.recipe().recipe_id}.json"
