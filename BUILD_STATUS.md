@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 81 of 84
-- **Done on Linux, Windows and macOS run owed:** none
-- **Closed on local checks, CI run owed:** none
+- **MVP intents done:** 82 of 85
+- **Done on Linux, Windows and macOS run owed:** INT-085
+- **Closed on local checks, CI run owed:** INT-085
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (30 of 33 done)
+## 0.4.0 MVP loader (31 of 34 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -112,3 +112,4 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 31 | INT-082 Open a workspace by double-click or Enter | Done | 2026-12-16 | 7225f49 |  |
 | 32 | INT-083 Keyboard and mouse shortcuts on every screen | Done | 2026-12-16 | 0c17e43 |  |
 | 33 | INT-084 Help menu and About | Done | 2026-12-16 | 5b958e6 |  |
+| 34 | INT-085 Pick a CSV's encoding in the app | Done | 2026-12-16 | 041bc21 |  |
