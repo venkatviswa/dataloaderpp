@@ -37,7 +37,7 @@ Venkat, Dec 16 04:40Z: "Clean up of read me and other pages. Here's some feedbac
 
 ## Out of scope
 
-- Screenshots and a walkthrough GIF: after INT-080, rendered with `scripts/ui_screenshots.py` from made-up data.
+- A walkthrough GIF. Screenshots followed on Dec 16 once INT-080 was in: four pictures from made-up data, rendered with `scripts/ui_screenshots.py`.
 - A logo or video: Venkat's call.
 - The default branch: `main` is untouched by the build; a note on `main` or a merge is Venkat's call.
 - Wiring Validate's Go to load button.
@@ -73,6 +73,10 @@ Venkat, Dec 16 04:40Z: "Clean up of read me and other pages. Here's some feedbac
 - docs/BENCHMARKS.md
 - docs/ROADMAP.md
 - docs/assets/screenshots/README.md
+- docs/assets/screenshots/home.png
+- docs/assets/screenshots/import-and-profile.png
+- docs/assets/screenshots/prepare.png
+- docs/assets/screenshots/map.png
 - examples/accounts.csv
 - examples/tidy-accounts.recipe.json
 - examples/load-scenario.json

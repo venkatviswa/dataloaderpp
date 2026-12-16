@@ -2,6 +2,7 @@
 numbers it quotes, on the made-up files in examples/."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -99,3 +100,12 @@ def test_the_repo_carries_the_apache_license_the_readme_names() -> None:
     assert "Apache License" in text
     assert "Version 2.0, January 2004" in text
     assert "END OF TERMS AND CONDITIONS" in text
+
+
+def test_every_picture_the_readme_shows_is_in_the_repo() -> None:
+    root = EXAMPLES.parent
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    pictures = re.findall(r"!\[[^\]]+\]\(([^)]+\.png)\)", readme)
+    assert len(pictures) == 4
+    for picture in pictures:
+        assert (root / picture).is_file(), picture

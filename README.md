@@ -68,7 +68,16 @@ The full list, with what is in the app, the CLI or both, is in [Features](docs/F
 
 ## Screenshots
 
-Screenshots of the app will be added to [docs/assets/screenshots](docs/assets/screenshots/README.md) once the new navigation lands.
+The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Map, Validate, Load), then Quick Load, Query and Advisor. All data shown is made up.
+
+| | |
+|---|---|
+| ![Home with a workspace's six steps](docs/assets/screenshots/home.png) | ![An imported table with its column profile](docs/assets/screenshots/import-and-profile.png) |
+| Home: pick up a workspace where you left it. | Import and Profile: the table and what each column holds. |
+| ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
+| Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
+
+More pictures, and how they're made, are in [docs/assets/screenshots](docs/assets/screenshots/README.md).
 
 ## How it compares
 
