@@ -9,7 +9,7 @@ import pytest
 
 from tests.unit._spike import load_spike
 
-NOT_BUILT = "DataLoader++ is not built yet: this is the 0.1.0 repository skeleton (INT-001)."
+WELCOME = "DataLoader++ 0.1.0, an open-source Salesforce data migration workbench."
 
 
 def _smoke() -> ModuleType:
@@ -73,10 +73,10 @@ def test_missing_console_executable_is_named(tmp_path: Path) -> None:
         _smoke().find_executables(tmp_path, "Windows")
 
 
-def test_console_output_must_carry_the_not_built_line() -> None:
+def test_console_output_must_carry_the_welcome() -> None:
     smoke = _smoke()
-    smoke.check_console_output(NOT_BUILT + "\n")
-    with pytest.raises(smoke.SmokeError, match="not-built line"):
+    smoke.check_console_output(WELCOME + "\n")
+    with pytest.raises(smoke.SmokeError, match="welcome"):
         smoke.check_console_output("")
 
 
@@ -102,11 +102,11 @@ def test_run_smoke_reports_both_runs_with_a_fake_runner(tmp_path: Path) -> None:
             assert env["QT_QPA_PLATFORM"] == "offscreen"
             Path(cmd[cmd.index("--marker") + 1]).write_text("hello-window ok Qt 6.12.1\n", "utf-8")
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        return subprocess.CompletedProcess(cmd, 0, NOT_BUILT + "\n", "")
+        return subprocess.CompletedProcess(cmd, 0, WELCOME + "\n", "")
 
     report = smoke.run_smoke(tmp_path, "Darwin", runner=runner, work=tmp_path)
     assert report["ok"] is True
-    assert report["console"]["stdout"].startswith("DataLoader++ is not built yet")
+    assert report["console"]["stdout"].startswith("DataLoader++ 0.1.0, an open-source")
     assert report["window"]["marker"] == "hello-window ok Qt 6.12.1"
     assert report["folder_bytes"] == 2
     assert report["pe_subsystem"] is None
@@ -119,7 +119,7 @@ def test_run_smoke_fails_when_window_writes_no_marker(tmp_path: Path) -> None:
     _touch(tmp_path / "DataLoaderPP" / "dlpp")
 
     def runner(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        out = "" if "--smoke" in cmd else NOT_BUILT
+        out = "" if "--smoke" in cmd else WELCOME
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
     report = smoke.run_smoke(tmp_path, "Linux", runner=runner, work=tmp_path)

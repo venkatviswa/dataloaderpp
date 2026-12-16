@@ -52,7 +52,14 @@ from dataloaderpp.core.preferences import (
 )
 from dataloaderpp.core.redaction import Redactor, configure_logging
 
-NOT_BUILT = "DataLoader++ is not built yet: this is the 0.1.0 repository skeleton (INT-001)."
+WELCOME_TITLE = "an open-source Salesforce data migration workbench."
+FIRST_COMMANDS = (
+    ("dlpp workspace create demo --unassigned", "make a workspace"),
+    ("dlpp import examples/accounts.csv --workspace demo --unassigned", "import a file"),
+    ("dlpp profile <table ID> --workspace demo --unassigned", "profile the table"),
+    ("dlpp --help", "every command"),
+)
+WINDOW_COMMAND = ("dataloaderpp-gui", "open the window (needs the gui extra)")
 INTERNAL_MESSAGE = "An internal error occurred. Nothing more is shown here; see the log."
 REFUSED_ARGUMENT_MESSAGE = (
     "An argument looks like a secret. DataLoader++ never takes secrets on the command "
@@ -69,11 +76,20 @@ def _version() -> str:
         return "0+unknown"
 
 
+def _welcome(current: str) -> str:
+    """What `dlpp` alone prints: the version and the first few commands (INT-081)."""
+    rows = (*FIRST_COMMANDS, WINDOW_COMMAND)
+    width = max(len(command) for command, _ in rows)
+    lines = [f"DataLoader++ {current}, {WELCOME_TITLE}", "", "Start here:"]
+    lines += [f"  {command.ljust(width)}  {note}" for command, note in rows]
+    return "\n".join(lines)
+
+
 def build_app() -> typer.Typer:
     """Return the Typer app. Tests add commands to a fresh one."""
     app = typer.Typer(
         name="dlpp",
-        help="DataLoader++: local-first Salesforce data prep, privacy masking and loading.",
+        help="DataLoader++: local-first Salesforce data prep, validation and loading.",
         add_completion=False,
         no_args_is_help=False,
         pretty_exceptions_enable=False,
@@ -105,7 +121,17 @@ def build_app() -> typer.Typer:
             write_result({"version": current}, text=f"dlpp {current}", json_output=json_output)
             raise typer.Exit(ExitCode.SUCCESS)
         if ctx.invoked_subcommand is None:
-            write_result({"built": False}, text=NOT_BUILT, json_output=json_output)
+            current = _version()
+            write_result(
+                {
+                    "version": current,
+                    "title": WELCOME_TITLE,
+                    "first_commands": [command for command, _ in FIRST_COMMANDS],
+                    "window_command": WINDOW_COMMAND[0],
+                },
+                text=_welcome(current),
+                json_output=json_output,
+            )
 
     app.add_typer(clients.app, name="client")
     app.add_typer(environments.app, name="env")

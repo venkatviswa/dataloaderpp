@@ -10,7 +10,7 @@ import pytest
 import typer
 
 from dataloaderpp.cli.exit_codes import ExitCode
-from dataloaderpp.cli.main import NOT_BUILT, build_app, main
+from dataloaderpp.cli.main import WELCOME_TITLE, build_app, main
 from dataloaderpp.core.errors import ApprovalMismatchError
 
 VERSION = version("dataloaderpp")
@@ -54,9 +54,23 @@ def test_version_json(capsys: pytest.CaptureFixture[str], argv: list[str]) -> No
     }
 
 
-def test_no_command_keeps_the_not_built_line(capsys: pytest.CaptureFixture[str]) -> None:
+def test_no_command_prints_the_welcome(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
-    assert NOT_BUILT in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.startswith(f"DataLoader++ {VERSION}, {WELCOME_TITLE}")
+    for command in ("dlpp workspace create", "dlpp import", "dlpp profile", "dlpp --help"):
+        assert command in out
+    assert "dataloaderpp-gui" in out
+
+
+def test_no_command_in_json_gives_the_version_and_first_commands(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["version"] == VERSION
+    assert result["title"] == WELCOME_TITLE
+    assert result["first_commands"][0].startswith("dlpp workspace create")
 
 
 def test_help_lists_global_options(capsys: pytest.CaptureFixture[str]) -> None:

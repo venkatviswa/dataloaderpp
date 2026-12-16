@@ -14,6 +14,9 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Added
 
+- README rewritten for people trying DataLoader++, with a quickstart that installs the window (`--extra gui`), a five-minute offline example on made-up data in `examples/`, current limitations, and a short comparison (INT-081, from an outside review Venkat passed on Dec 16). New user docs: Getting started, Features, CLI guide, Comparison, Security and privacy, Benchmarks and Roadmap under `docs/`.
+- `dlpp` on its own prints the version and the first commands, in place of the 0.1.0 skeleton line (INT-081).
+- The repository carries the Apache 2.0 `LICENSE` file that the README and the package metadata name (INT-081).
 - Settings is laid out as cards across the page (INT-077, from Venkat's Dec 15 hand check). Appearance holds the skin and a text size, Workspaces the recents controls, Command line the output format `dlpp` uses, Loading the rules every load follows and This install the version, data folder and preferences file with Show folder. Each setting says where its value came from, and one set by a DLPP_ variable is greyed with the variable's name. Rows per page and the import defaults stay off the page until something uses them.
 - Page titles and the key numbers on the Jobs and Validate tiles are bigger, and notes and captions read at 13 px, Load Advisor's included (INT-074, from the Dec 15 outside review). Quick Load's Approve and run step opens with one sentence on what Run will do, then shows what runs on the left and what guards it, with the code to type and Run, on the right.
 - Settings has Grid rows: Comfortable, the default, or Compact, 8 px tighter, which every grid takes at once (INT-075, from the Dec 15 outside review). Tables whose rows hold pickers keep their height, and compact rows never cut a line of text. `DLPP_GRID_DENSITY` sets it for a session.
@@ -112,6 +115,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- The unmasked-export warning named release 0.2.0; it now names the privacy studio's 0.5.0 (INT-081). The README's architecture link points at section 6 (INT-081).
 - A Parquet file with 1,000 columns or more imports (INT-067). The size check now counts each column on its own; it refused such files as unreadable everywhere and crashed on Windows.
 - On macOS, Tab now reaches every drop-down, not only text boxes (INT-067).
 - Column names starting `__dlpp_`, in any case, are now refused on import and in every transform step, not just `__dlpp_row`; DataLoader++ uses such names for its own working columns.

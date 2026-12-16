@@ -668,6 +668,8 @@ def test_export_parquet_by_option_and_text_warning(cli: Cli, tmp_path: Path) -> 
     assert target.read_bytes()[:4] == b"PAR1"
     assert "3 rows" in out
     assert "masked" in err.lower()
+    assert "0.2.0" not in err  # INT-081: the warning names the release that masks, not an old one
+    assert "0.5.0" in err
 
 
 def test_text_counts_read_naturally(cli: Cli, tmp_path: Path) -> None:

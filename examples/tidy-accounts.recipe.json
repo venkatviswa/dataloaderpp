@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "recipe_id": "tidy-accounts",
+  "name": "Tidy the example accounts",
+  "description": "Five-minute tutorial recipe for examples/accounts.csv. Made-up data only.",
+  "steps": [
+    {"id": "trim-names", "op": "trim", "columns": ["Name"]},
+    {"id": "drop-repeats", "op": "deduplicate_exact"},
+    {"id": "industry-case", "op": "change_case", "columns": ["Industry"], "case": "title"},
+    {
+      "id": "state-codes",
+      "op": "map_values",
+      "columns": ["BillingState"],
+      "mapping": {"va": "VA", "Virginia": "VA", "Maryland": "MD", "north carolina": "NC"},
+      "unmapped": "keep"
+    },
+    {
+      "id": "customer-since",
+      "op": "parse_date",
+      "columns": ["Customer_Since"],
+      "formats": ["%Y-%m-%d", "%m/%d/%Y", "%d.%m.%Y"],
+      "on_error": "quarantine"
+    },
+    {"id": "employees", "op": "cast", "columns": ["Employees"], "to": "integer", "on_error": "quarantine"}
+  ]
+}

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dataloaderpp.cli.main import NOT_BUILT
+from dataloaderpp.cli.main import WELCOME_TITLE
 
 APP = "DataLoaderPP"
 PE_CONSOLE = 3
@@ -69,8 +69,8 @@ def find_executables(dist: Path, system: str) -> Executables:
 
 
 def check_console_output(stdout: str) -> None:
-    if NOT_BUILT not in stdout:
-        raise SmokeError("dlpp output lacks the not-built line")
+    if WELCOME_TITLE not in stdout:
+        raise SmokeError("dlpp output lacks the welcome")
 
 
 def folder_size(path: Path) -> int:

@@ -1,0 +1,43 @@
+Legacy_Id,Name,Industry,BillingState,Phone,Customer_Since,Employees
+LEG-0001,Northwind Traders,Retail,va,301-555-0171,9/4/2016,150
+LEG-0002,Contoso Pharma,Technology,VA,301.555.0157,2016-07-14,12
+LEG-0003,Fabrikam Health,Insurance,Virginia,9195550175,08.02.2024,
+LEG-0004,Tailspin Clinics,,VA,(703) 555-0123,2015-04-02,2400
+LEG-0005,Wingtip Supply,Insurance,Maryland,919-555-0160,2016-10-10,2400
+LEG-0006,Adventure Works,,va,919.555.0123,2/18/2020,
+LEG-0007,Litware Labs,Healthcare,VA,5715550157,2024-02-30,150
+LEG-0008,Proseware Care,healthcare,north carolina,(202) 555-0118,25.12.2017,48
+LEG-0009,  Woodgrove Partners ,Healthcare,Maryland,571-555-0168,2022-05-20,12
+LEG-0010,Coho Medical,Healthcare,,571.555.0176,2017-08-14,12
+LEG-0011,Alpine Dental,,Virginia,3015550157,12/12/2020,2400
+LEG-0012,Lucerne Benefits,healthcare,north carolina,(919) 555-0183,2022-12-22,12
+LEG-0013,Margie Travel,Healthcare,Maryland,703-555-0179,13.12.2019,
+LEG-0014,Trey Research,Retail,VA,571.555.0167,2024-02-16,12
+LEG-0015,Bluebell Health,Insurance,Maryland,5715550107,2021-07-28,900
+LEG-0016,Graphic Design Institute,Healthcare,va,(571) 555-0124,7/28/2017,2400
+LEG-0017,Humongous Insurance,Retail,NC,703-555-0176,2018-03-03,48
+LEG-0018,  Wide World Imports ,Insurance,MD,,06.10.2022,150
+LEG-0019,Fourth Coffee,Retail,VA,5715550199,2020-10-19,150
+LEG-0020,School of Fine Art,Insurance,,(301) 555-0141,2022-11-26,2400
+LEG-0021,Northwind Traders West,healthcare,NC,301-555-0175,11/13/2022,12
+LEG-0022,Contoso Pharma North,Insurance,Virginia,703.555.0166,2016-06-20,12
+LEG-0023,Fabrikam Health South,Healthcare,VA,7035550181,2024-02-30,12
+LEG-0024,Tailspin Clinics East,Healthcare,MD,(202) 555-0163,2025-05-12,2400
+LEG-0025,Wingtip Supply West,Retail,north carolina,571-555-0184,2022-08-16,150
+LEG-0026,Adventure Works North,Healthcare,va,571.555.0158,8/27/2019,
+LEG-0027,  Litware Labs South ,Insurance,,2025550152,2020-03-23,2400
+LEG-0028,Proseware Care East,Healthcare,,(919) 555-0110,12.09.2019,48
+LEG-0029,Woodgrove Partners West,Retail,MD,202-555-0140,2020-11-08,2400
+LEG-0030,Coho Medical North,Insurance,MD,703.555.0165,2018-09-16,150
+LEG-0031,Alpine Dental South,,VA,2025550103,not known,2400
+LEG-0032,Lucerne Benefits East,Retail,north carolina,(571) 555-0172,2016-04-04,48
+LEG-0033,Margie Travel West,healthcare,MD,571-555-0151,27.10.2024,12
+LEG-0034,Trey Research North,healthcare,DC,571.555.0137,2021-12-25,48
+LEG-0035,Bluebell Health South,healthcare,va,3015550108,2016-12-13,900
+LEG-0036,  Graphic Design Institute East ,healthcare,Virginia,(571) 555-0187,1/5/2017,2400
+LEG-0037,Humongous Insurance West,healthcare,va,571-555-0127,2025-06-05,2400
+LEG-0038,Wide World Imports North,Technology,va,703.555.0106,05.12.2023,900
+LEG-0039,Fourth Coffee South,Insurance,MD,3015550148,2019-09-08,2400
+LEG-0040,School of Fine Art East,Retail,Maryland,(301) 555-0153,2015-12-12,900
+LEG-0005,Wingtip Supply,Insurance,Maryland,919-555-0160,2016-10-10,2400
+LEG-0013,Margie Travel,Healthcare,Maryland,703-555-0179,13.12.2019,

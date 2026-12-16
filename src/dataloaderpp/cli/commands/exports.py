@@ -17,8 +17,8 @@ from dataloaderpp.cli.output import emit_result, plural, state_of
 from dataloaderpp.core.exports import ExportFormat, ExportWarning, format_for
 
 UNMASKED_WARNING: Final = (
-    "Warning: this file holds the table's real values. DataLoader++ 0.2.0 does not mask "
-    "data; masked export comes with the privacy studio."
+    "Warning: this file holds the table's real values. This version does not mask data; "
+    "masked export comes with the privacy studio (0.5.0)."
 )
 
 
