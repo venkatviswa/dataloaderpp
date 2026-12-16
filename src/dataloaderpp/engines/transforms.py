@@ -56,6 +56,7 @@ from dataloaderpp.core.transforms import (
     FillNull,
     FilterRows,
     MapValues,
+    NormalizeEmail,
     NullColumns,
     Operation,
     ParseDate,
@@ -79,6 +80,7 @@ from dataloaderpp.core.transforms import (
 )
 from dataloaderpp.engines import dedup
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.emails import email_problem, tidy_email
 from dataloaderpp.engines.row_groups import row_group_rows
 
 FAILED_COLUMN: Final = "__dlpp_failed_column"
@@ -149,7 +151,9 @@ def apply_operation(
             cells_changed=0,
         )
     try:
-        if isinstance(operation, Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues):
+        if isinstance(
+            operation, Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues | NormalizeEmail
+        ):
             return _run_converted(scan, schema, operation, target, quarantine, marks)
         return _run_structural(scan, schema, operation, target, marks)
     except BaseException:
@@ -219,7 +223,7 @@ def _run_structural(
 def _run_converted(
     scan: pl.LazyFrame,
     schema: pl.Schema,
-    operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues,
+    operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues | NormalizeEmail,
     target: Path,
     quarantine: Path,
     marks: list[str],
@@ -518,7 +522,8 @@ def _filter(schema: pl.Schema, operation: FilterRows) -> _Plan:
 
 
 def _conversions(
-    schema: pl.Schema, operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues
+    schema: pl.Schema,
+    operation: Cast | ParseDate | ParseDatetime | ParseDecimal | MapValues | NormalizeEmail,
 ) -> list[_Conversion]:
     match operation:
         case Cast():
@@ -538,6 +543,9 @@ def _conversions(
         case MapValues():
             _require_text(schema, operation.columns)
             return [_map(name, operation) for name in operation.columns]
+        case NormalizeEmail():
+            _require_text(schema, operation.columns)
+            return [_email(name, operation) for name in operation.columns]
     raise AssertionError(operation)  # pragma: no cover
 
 
@@ -630,6 +638,25 @@ def _parse_decimal(name: str, operation: ParseDecimal) -> _Conversion:
     if operation.decimal_separator == ",":
         normal = normal.str.replace_all(",", ".", literal=True)
     return _failed(name, text, _to_decimal(normal, operation.scale), "parse_decimal")
+
+
+def _email(name: str, operation: NormalizeEmail) -> _Conversion:
+    """A tidied address; a bad one fails with its reason, or is cleared when the step
+    says so. A blank value is left as it is (INT-092)."""
+    text = _stripped(name)
+    problem = email_problem(text)
+    tidy = tidy_email(text, whole=operation.lowercase == "whole")
+    blank = _blank(text)
+    if operation.if_bad == "clear":
+        value = (
+            pl.when(blank)
+            .then(pl.col(name))
+            .when(problem.is_null())
+            .then(tidy)
+            .otherwise(pl.lit(None, dtype=pl.String))
+        )
+        return _Conversion(name, value, pl.lit(None, dtype=pl.String))
+    return _Conversion(name, pl.when(blank).then(pl.col(name)).otherwise(tidy), problem)
 
 
 def _map(name: str, operation: MapValues) -> _Conversion:

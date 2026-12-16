@@ -90,6 +90,7 @@ ADD_GROUPS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("Time zones", "convert_time_zone"),
         ("Decimals", "parse_decimal"),
         ("Value map", "map_values"),
+        ("Check emails", "normalize_email"),
     ),
 }
 
@@ -116,6 +117,7 @@ ADD_STEP_HELP: Final = {
     "convert_time_zone": "Move dates and times to another time zone",
     "parse_decimal": "Read numbers with your separators",
     "map_values": "Replace listed values with others",
+    "normalize_email": "Tidy addresses and find ones Salesforce rejects",
 }
 
 #: What each step is called in the editor's title.
@@ -140,6 +142,7 @@ _OP_WORDS: Final = {
     "convert_time_zone": "time zones",
     "parse_decimal": "decimals",
     "map_values": "value map",
+    "normalize_email": "check emails",
     "deduplicate_exact": "exact duplicates",
     "null_columns": "clear columns",
     "exclude_from_payload": "leave out of the load",
@@ -226,6 +229,33 @@ _CHOICE_NOTES: Final = {
         "False": "The rows that match are taken out of the table.",
     },
 }
+
+#: Labels, choices and notes that differ for one kind of step: Check emails folds its
+#: two bad-address settings into one choice of three (INT-092).
+_OP_LABELS: Final = {
+    ("normalize_email", "lowercase"): "Tidy",
+    ("normalize_email", "on_error"): "If an address is bad",
+}
+_OP_CHOICES: Final = {("normalize_email", "on_error"): ("block", "quarantine", "clear")}
+_OP_CHOICE_WORDS: Final = {
+    ("normalize_email", "on_error", "block"): "Stop and show me the rows",
+    ("normalize_email", "on_error", "clear"): "Clear the address, keep the row",
+    ("normalize_email", "lowercase", "domain"): "Lowercase the part after the @",
+    ("normalize_email", "lowercase", "whole"): "Lowercase the whole address",
+}
+_OP_CHOICE_NOTES: Final = {
+    ("normalize_email", "on_error"): {
+        "block": "Nothing runs until they're fixed. The default.",
+        "quarantine": "They go to a separate table with the reason, to fix later.",
+        "clear": "The row goes on with an empty address.",
+    },
+    ("normalize_email", "lowercase"): {
+        "domain": "Spaces are trimmed; the part before the @ stays as typed.",
+        "whole": "Some mail systems treat the part before the @ as case-sensitive.",
+    },
+}
+#: Settings a step keeps that the editor folds into another one's choices.
+_FOLDED: Final = {"normalize_email": frozenset({"if_bad"})}
 
 #: Fields in the order the editor shows them, where it differs from the step's own
 #: (INT-091: what the filter does first, then its conditions).
@@ -442,6 +472,7 @@ _SUMMARIES: Final[dict[str, Callable[[dict[str, Any], str], str]]] = {
     "convert_time_zone": lambda d, c: f"Time zones: {c} → {d['to_zone']}",
     "parse_decimal": lambda d, c: f"Decimals: {c}",
     "map_values": lambda d, c: f"Map values: {c} · {_plural(len(d['mapping']), 'value')}",
+    "normalize_email": lambda d, c: f"Check emails: {c}",
     "deduplicate_exact": lambda d, c: (
         f"Exact duplicates: {_names(d['keys']) if d.get('keys') else 'whole row'}"
     ),
@@ -827,6 +858,8 @@ class PreparePresenter:
                 continue
             field_kind, _ = _kind(step.op, name, info.annotation)
             self._draft[name] = _form_value(field_kind, data[name])
+        if step.op == "normalize_email" and data["if_bad"] == "clear":
+            self._draft["on_error"] = "clear"
 
     def editing(self) -> bool:
         return self._draft_op is not None
@@ -866,20 +899,26 @@ class PreparePresenter:
                 order.index(item[0]) if item[0] in order else len(order),
             ),
         )
+        op = self._draft_op
         for name, info in fields:
-            if name in HIDDEN_FIELDS:
+            if name in HIDDEN_FIELDS or name in _FOLDED.get(op, ()):
                 continue
-            field_kind, choices = _kind(self._draft_op, name, info.annotation)
+            field_kind, choices = _kind(op, name, info.annotation)
+            choices = _OP_CHOICES.get((op, name), choices)
             if field_kind in {FieldKind.COLUMN, FieldKind.COLUMNS}:
                 choices = self.step_columns()
                 labels = choices
             else:
-                labels = tuple(_CHOICE_WORDS.get((name, c), c) for c in choices)
-            notes = _CHOICE_NOTES.get(name, {})
+                labels = tuple(
+                    _OP_CHOICE_WORDS.get((op, name, c), _CHOICE_WORDS.get((name, c), c))
+                    for c in choices
+                )
+            notes = _OP_CHOICE_NOTES.get((op, name), _CHOICE_NOTES.get(name, {}))
+            label = _OP_LABELS.get((op, name), _LABELS.get(name))
             specs.append(
                 FieldSpec(
                     name=name,
-                    label=_LABELS.get(name, name.replace("_", " ").capitalize()),
+                    label=label or name.replace("_", " ").capitalize(),
                     kind=field_kind,
                     value=self._draft.get(name),
                     choices=choices,
@@ -954,8 +993,13 @@ class PreparePresenter:
         data = {
             name: self._stored(op, kinds[name], value)
             for name, value in self._draft.items()
-            if name not in hidden
+            if name not in hidden and name in kinds
         }
+        if op == "normalize_email":
+            clear = data.get("on_error") == "clear"
+            data["if_bad"] = "clear" if clear else "error"
+            if clear:
+                data["on_error"] = "block"
         if self._draft_index is None:
             data |= {"id": self._new_id(op), "enabled": True}
         else:
@@ -1195,8 +1239,10 @@ class PreparePresenter:
 
     @staticmethod
     def column_suggestions(column: str) -> tuple[tuple[str, str], ...]:
-        """The steps a column's right-click menu offers: (menu label, operation)."""
-        del column
+        """The steps a column's right-click menu offers: (menu label, operation); Check
+        emails comes first for a column whose name says it holds mail (INT-092)."""
+        if "mail" in column.lower():
+            return (("Check emails", "normalize_email"), *COLUMN_STEPS)
         return COLUMN_STEPS
 
     @staticmethod

@@ -39,6 +39,7 @@ from dataloaderpp.core.transforms import (
     FillNull,
     FilterRows,
     MapValues,
+    NormalizeEmail,
     NullColumns,
     Operation,
     ParseDate,
@@ -154,6 +155,10 @@ class MapValuesStep(_Identified, MapValues):
     pass
 
 
+class NormalizeEmailStep(_Identified, NormalizeEmail):
+    pass
+
+
 class DeduplicateExactStep(_Identified, DeduplicateExact):
     pass
 
@@ -187,6 +192,7 @@ Step = Annotated[
     | ConvertTimeZoneStep
     | ParseDecimalStep
     | MapValuesStep
+    | NormalizeEmailStep
     | DeduplicateExactStep
     | NullColumnsStep
     | ExcludeFromPayloadStep,

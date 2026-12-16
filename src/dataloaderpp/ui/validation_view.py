@@ -65,6 +65,11 @@ CHECK_WORDS: Final[dict[str, tuple[str, str]]] = {
         "This local time is skipped when clocks go forward.",
     ),
     "bad_boolean": ("Not true or false", "The field takes true or false."),
+    "bad_email": (
+        "Email is not a valid address",
+        "Salesforce rejects these on an email field. Add a Check emails step in Prepare to "
+        "tidy them, set them aside or clear the address.",
+    ),
     "picklist_value_invalid": (
         "Picklist value not active",
         "The value isn't active in the target.",

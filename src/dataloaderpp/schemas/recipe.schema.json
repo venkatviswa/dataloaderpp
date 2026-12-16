@@ -858,6 +858,73 @@
       "title": "MapValuesStep",
       "type": "object"
     },
+    "NormalizeEmailStep": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "if_bad": {
+          "default": "error",
+          "enum": [
+            "error",
+            "clear"
+          ],
+          "title": "If Bad",
+          "type": "string"
+        },
+        "lowercase": {
+          "default": "domain",
+          "enum": [
+            "domain",
+            "whole"
+          ],
+          "title": "Lowercase",
+          "type": "string"
+        },
+        "on_error": {
+          "$ref": "#/$defs/ErrorStrategy",
+          "default": "block"
+        },
+        "op": {
+          "const": "normalize_email",
+          "default": "normalize_email",
+          "title": "Op",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "id",
+        "op"
+      ],
+      "title": "NormalizeEmailStep",
+      "type": "object"
+    },
     "NullColumnsStep": {
       "additionalProperties": false,
       "properties": {
@@ -1482,6 +1549,7 @@
             "fill_null": "#/$defs/FillNullStep",
             "filter_rows": "#/$defs/FilterRowsStep",
             "map_values": "#/$defs/MapValuesStep",
+            "normalize_email": "#/$defs/NormalizeEmailStep",
             "null_columns": "#/$defs/NullColumnsStep",
             "parse_date": "#/$defs/ParseDateStep",
             "parse_datetime": "#/$defs/ParseDatetimeStep",
@@ -1555,6 +1623,9 @@
           },
           {
             "$ref": "#/$defs/MapValuesStep"
+          },
+          {
+            "$ref": "#/$defs/NormalizeEmailStep"
           },
           {
             "$ref": "#/$defs/DeduplicateExactStep"

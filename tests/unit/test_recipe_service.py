@@ -88,6 +88,7 @@ EVERY_OPERATION: list[dict[str, Any]] = [
     {"op": "map_values", "columns": ["Flag"], "mapping": {"yes": "true", "no": "false"}},
     {"op": "deduplicate_exact", "keys": ["FullName"]},
     {"op": "null_columns", "columns": ["SeenDate"]},
+    {"op": "normalize_email", "columns": ["SeenDate"]},
     {"op": "exclude_from_payload", "columns": ["Display"]},
 ]
 ADAPTER: TypeAdapter[Operation] = TypeAdapter(Operation)

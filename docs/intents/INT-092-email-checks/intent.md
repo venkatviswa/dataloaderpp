@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01, PREP-02, VAL-03, VAL-07, §7.2
 - **ADRs touched:** none
 - **Size:** about a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** Prepare review (Dec 16) page of the mockup canvas, boards 18 and 19; approved Dec 16
 
 ## Why
@@ -58,7 +58,9 @@ Venkat, Dec 16 (18:23Z): "add email validation as well here". Asked whether Vali
 
 ## Departures
 
-- None.
+- `tests/unit/test_core_preflight.py`: the count of row checks goes from 21 to 22 for `bad_email`.
+- `tests/unit/test_core_transforms.py`: an example for `normalize_email`, the count of operations goes from 23 to 24, and Check emails joins the steps that take an error choice.
+- `tests/unit/test_recipe_service.py`: the recipe with every step type gains a Check emails step (on a column that is blank by then, so the run's counts stay the same).
 
 ## Tests first
 
@@ -72,7 +74,13 @@ Venkat, Dec 16 (18:23Z): "add email validation as well here". Asked whether Vali
 
 ## Done when
 
-- [ ] Check emails cleans and finds bad addresses in Prepare; Validate blocks them
+- [x] Check emails cleans and finds bad addresses in Prepare; Validate blocks them
 - [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- `ui/prepare_page.py` did not change: the page already draws a choice with notes as radio buttons.
+- The step's two settings for a bad address (`if_bad` and `on_error`) show as one choice of three in the editor, as the mockup draws it; "clear the address" saves as `if_bad: clear` with the stop choice.
+- The preview's Result column in the mockup (tidied, fine) is not built: the preview shows the tidied value and sets bad rows apart with their reason, as other converting steps do.

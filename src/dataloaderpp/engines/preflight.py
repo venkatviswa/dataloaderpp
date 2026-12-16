@@ -36,6 +36,7 @@ from dataloaderpp.core.schema import (
     dependent_values,
 )
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.emails import email_problem
 from dataloaderpp.engines.load_values import as_text, check_time_zone, datetime_parts, parse_date
 from dataloaderpp.engines.mapping import check_mapping
 from dataloaderpp.engines.transforms import PAYLOAD_EXCLUDED_KEY, payload_excluded
@@ -139,6 +140,8 @@ def _value_checks(
         checks += _datetime_checks(column, options.source_time_zone)
     elif field.type == "boolean":
         checks.append(("bad_boolean", ~text.str.to_lowercase().is_in(_BOOLEAN_TEXT)))
+    elif field.type == "email":
+        checks.append(("bad_email", email_problem(text).is_not_null()))
     return checks
 
 

@@ -38,6 +38,7 @@ from dataloaderpp.core.load_settings import (
 from dataloaderpp.core.mapping import FieldEntry, Mapping, Operation
 from dataloaderpp.core.schema import FieldInfo, ObjectDescribe
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
+from dataloaderpp.engines.emails import email_problem
 from dataloaderpp.engines.load_values import (
     DATE_FORMAT,
     UTC_FORMAT,
@@ -177,6 +178,8 @@ class _Builder:
             self.check(name, "datetime_ambiguous", parts.ambiguous)
             self.check(name, "datetime_nonexistent", parts.nonexistent)
             return parts.utc.dt.to_string(UTC_FORMAT)
+        if field.type == "email":
+            self.check(name, "bad_email", email_problem(text).is_not_null())
         if field.type in _LENGTH_TYPES and field.length:
             self.check(name, "too_long", raw.str.len_chars() > field.length)
         return raw

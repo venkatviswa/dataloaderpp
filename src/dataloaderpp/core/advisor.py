@@ -398,6 +398,10 @@ _CHECKS: Final[dict[str, tuple[str, str]]] = {
     "datetime_ambiguous": ("have a local time that happens twice", "Give these an offset."),
     "datetime_nonexistent": ("have a local time that never happens", "Correct these times."),
     "bad_boolean": ("are not true or false", "Use true or false."),
+    "bad_email": (
+        "are not valid email addresses",
+        "Add a Check emails step in Prepare to tidy them, set them aside or clear them.",
+    ),
     "picklist_value_invalid": (
         "hold values not active in the target",
         "Translate them or activate the values.",

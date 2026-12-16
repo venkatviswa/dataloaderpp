@@ -62,6 +62,7 @@ EXAMPLES: dict[str, dict[str, object]] = {
     "convert_time_zone": {"columns": ["A"], "to_zone": "Europe/Paris"},
     "parse_decimal": {"columns": ["A"], "decimal_separator": ","},
     "map_values": {"columns": ["A"], "mapping": {"y": "Yes"}},
+    "normalize_email": {"columns": ["A"], "lowercase": "whole"},
     "deduplicate_exact": {"keys": ["A"]},
     "null_columns": {"columns": ["A"]},
     "exclude_from_payload": {"columns": ["A", "B"]},
@@ -70,7 +71,7 @@ EXAMPLES: dict[str, dict[str, object]] = {
 
 def test_every_operation_has_an_example() -> None:
     assert set(EXAMPLES) == set(OPERATION_NAMES)
-    assert len(OPERATION_NAMES) == 23
+    assert len(OPERATION_NAMES) == 24
 
 
 @pytest.mark.parametrize("name", sorted(EXAMPLES))
@@ -93,7 +94,14 @@ def test_unknown_op_and_extra_fields_refused() -> None:
 
 def test_only_failing_operations_take_an_error_strategy() -> None:
     failing = {name for name in OPERATION_NAMES if can_fail(name)}
-    assert failing == {"cast", "parse_date", "parse_datetime", "parse_decimal", "map_values"}
+    assert failing == {
+        "cast",
+        "parse_date",
+        "parse_datetime",
+        "parse_decimal",
+        "map_values",
+        "normalize_email",
+    }
     assert Cast(columns=["A"], to="integer").on_error is ErrorStrategy.BLOCK
     with pytest.raises(ValidationError):
         ADAPTER.validate_python({"op": "trim", "columns": ["A"], "on_error": "skip"})

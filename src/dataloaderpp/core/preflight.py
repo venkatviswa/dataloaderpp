@@ -35,6 +35,7 @@ ROW_CHECKS: Final[dict[str, Readiness]] = {
     "datetime_ambiguous": Readiness.BLOCKED,
     "datetime_nonexistent": Readiness.BLOCKED,
     "bad_boolean": Readiness.BLOCKED,
+    "bad_email": Readiness.BLOCKED,
     "picklist_value_invalid": Readiness.BLOCKED,
     "picklist_value_unlisted": Readiness.WARNING,
     "dependent_value_invalid": Readiness.BLOCKED,

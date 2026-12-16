@@ -373,6 +373,27 @@ class MapValues(_Failing):
         return self
 
 
+# SPEC §7.2 emails (INT-092)
+
+
+class NormalizeEmail(_Failing):
+    """Check emails (INT-092, SPEC §7.2): trim each address and lowercase the part after
+    the @, or the whole address when picked, and find bad ones. A bad address is a
+    failure (``if_bad`` "error", handled by ``on_error``) or is cleared and the row kept
+    (``if_bad`` "clear"). A blank value is left as it is."""
+
+    op: Literal["normalize_email"] = "normalize_email"
+    columns: Columns
+    lowercase: Literal["domain", "whole"] = "domain"
+    if_bad: Literal["error", "clear"] = "error"
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.if_bad == "clear" and self.on_error is not ErrorStrategy.BLOCK:
+            raise ValueError("clearing a bad address takes no error choice")
+        return self
+
+
 # PREP-04 exact duplicates
 
 
@@ -454,6 +475,7 @@ Operation = Annotated[
     | ConvertTimeZone
     | ParseDecimal
     | MapValues
+    | NormalizeEmail
     | DeduplicateExact
     | NullColumns
     | ExcludeFromPayload,
@@ -481,6 +503,7 @@ _CLASSES: Final[tuple[type[_Operation], ...]] = (
     ConvertTimeZone,
     ParseDecimal,
     MapValues,
+    NormalizeEmail,
     DeduplicateExact,
     NullColumns,
     ExcludeFromPayload,
