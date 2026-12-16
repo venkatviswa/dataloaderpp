@@ -95,6 +95,19 @@ UNKNOWN_NOTE: Final = (
 )
 UNKNOWN_ACCEPT: Final = "I've read these and want to plan the load with them"
 UNKNOWN_CONTINUE: Final = "Continue with unknown results"
+WAIT_WORKSPACE: Final = "Quick Load is busy. It opens the workspace you picked when this step ends."
+SET_ASIDE_WORKSPACE: Final = (
+    "The workspace changed while the {step} ran, so its result was set aside. "
+    "Quick Load now shows the workspace you picked."
+)
+SET_ASIDE_ENVIRONMENT: Final = (
+    "The tree's environment changed while the check ran, so its result was set aside. "
+    "Run the check again before you approve."
+)
+RUN_MOVED: Final = (
+    "Quick Load now shows the workspace you picked. That job stays on the Jobs page of "
+    "the workspace it ran in."
+)
 
 
 class StepIndex(IntEnum):
@@ -301,6 +314,10 @@ class QuickLoadPresenter:
         return self._workspace_id
 
     @property
+    def client_id(self) -> str | None:
+        return self._client
+
+    @property
     def has_runner(self) -> bool:
         return self._runner is not None
 
@@ -324,6 +341,11 @@ class QuickLoadPresenter:
     @property
     def environment_label(self) -> str:
         return self._s.environment_label
+
+    @property
+    def load_environment_id(self) -> str | None:
+        """The environment this load is on (the tree's until a target is chosen)."""
+        return self._s.environment_id
 
     @property
     def tree_note(self) -> str:
@@ -614,6 +636,13 @@ class QuickLoadPresenter:
         if not check.ready or check.unknowns:
             return False
         return self._plan_and_move_on(accept_unknown=False)
+
+    def drop_check(self) -> None:
+        """Set a check's result aside (its context moved while it ran, INT-072): the load
+        stays on the check step with no session, check or plan, so approval needs a fresh
+        check."""
+        s = self._s
+        s.session, s.check, s.request, s.plan = None, None, None, None
 
     @property
     def awaiting_unknown(self) -> bool:

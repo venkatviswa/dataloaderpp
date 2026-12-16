@@ -433,3 +433,32 @@ def test_the_approval_counts_every_warning(setup: Setup) -> None:
     words = {item.text: item.tone for item in approval.safeguards}
     count = len(warned.warnings)
     assert words[f"{count} warning{'' if count == 1 else 's'} to review"] is Tone.WARNING
+
+
+def test_the_open_workspace_and_the_loads_environment(setup: Setup) -> None:
+    """INT-072: the page compares a change that waited with these."""
+    made = setup.presenter()
+    assert made.workspace_id == setup.ws
+    assert made.client_id == setup.cid
+    assert made.load_environment_id == setup.sandbox.id
+    assert made.choose_target("Account", Operation.INSERT, None)
+    assert not made.set_environment(setup.other.id, "NW Dev")
+    assert made.load_environment_id == setup.sandbox.id
+
+
+def test_a_check_set_aside_leaves_no_plan_until_a_fresh_check(setup: Setup) -> None:
+    """INT-072: a check whose context moved is dropped; approval needs a fresh check."""
+    made = setup.presenter()
+    assert made.choose_target("Account", Operation.INSERT, None)
+    made.imported(made.import_job(setup.clean)())
+    made.save_mapping()
+    made.check_job()()
+    made.drop_check()
+    assert made.step is StepIndex.CHECK
+    assert made.check is None
+    assert made.plan is None
+    assert made.approval() is None
+    with pytest.raises(QuickLoadUiError):
+        made.approve_and_start("anything")
+    assert made.checked(made.check_job()())
+    assert made.plan is not None

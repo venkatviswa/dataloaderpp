@@ -18,6 +18,12 @@ One bottom row serves the first four steps: Back and the step's one primary butt
 approval the primary is Run itself, right under the typed code, with the note that closing
 the app won't stop a sent job. Run is on only when the typed phrase matches and the window
 can send batches; otherwise its reason shows under it. Widgets show only what the ``QuickLoadPresenter`` holds (GUI-01).
+
+A step that runs on the worker keeps the workspace and environment it started with
+(INT-072). A workspace or environment change that arrives meanwhile waits and is applied
+when the step ends. An import or check whose workspace moved is set aside, and so is a
+check when the tree moved off the load's environment, so approval needs a fresh check. A
+run's outcome is always shown before the change applies.
 """
 
 from __future__ import annotations
@@ -54,11 +60,15 @@ from dataloaderpp.ui.quick_load_view import (
     APPROVAL_NOTE,
     NOT_MAPPED,
     OPERATIONS,
+    RUN_MOVED,
     SENT_NOTE,
+    SET_ASIDE_ENVIRONMENT,
+    SET_ASIDE_WORKSPACE,
     TONE_NAMES,
     UNKNOWN_ACCEPT,
     UNKNOWN_CONTINUE,
     UNKNOWN_NOTE,
+    WAIT_WORKSPACE,
     ApprovalView,
     QuickLoadPresenter,
     StepIndex,
@@ -127,6 +137,8 @@ class QuickLoadPage(QWidget):
         self._presenter = presenter
         self._skin: Skin = SKINS[SkinId.STANDARD]
         self._pending = ""
+        self._queued_workspace: tuple[str | None, str | None] | None = None
+        self._queued_environment: tuple[str | None, str] | None = None
         self._worker = Worker("quick_load", self)
         self._worker.done.connect(self._job_done)
         self._worker.failed.connect(self._job_failed)
@@ -402,18 +414,48 @@ class QuickLoadPage(QWidget):
         return self._worker.busy or bool(self._pending)
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
+        """Open a workspace; while a step runs, it waits for the step to end (INT-072)."""
         if self.busy:
+            wanted = (workspace_id, client_id)
+            if wanted == self._open_workspace():
+                self._queued_workspace = None
+            elif wanted != self._queued_workspace:
+                self._queued_workspace = wanted
+                self.message.emit(WAIT_WORKSPACE)
             return
         self._presenter.set_workspace(workspace_id, client_id)
         self._fill_target()
         self.refresh()
 
     def set_environment(self, environment_id: str | None, label: str) -> None:
+        """Follow the tree's environment; while a step runs, it waits (INT-072)."""
         if self.busy:
+            self._queued_environment = (environment_id, label)
             return
         if self._presenter.set_environment(environment_id, label):
             self._fill_target()
         self.refresh()
+
+    def _open_workspace(self) -> tuple[str | None, str | None]:
+        return self._presenter.workspace_id, self._presenter.client_id
+
+    def _workspace_moved(self) -> bool:
+        queued = self._queued_workspace
+        return queued is not None and queued != self._open_workspace()
+
+    def _environment_moved(self) -> bool:
+        queued = self._queued_environment
+        return queued is not None and queued[0] != self._presenter.load_environment_id
+
+    def _apply_queued(self) -> None:
+        """The changes that arrived while the step ran, the environment first so a new
+        workspace starts on the tree's environment."""
+        environment, self._queued_environment = self._queued_environment, None
+        workspace, self._queued_workspace = self._queued_workspace, None
+        if environment is not None:
+            self.set_environment(*environment)
+        if workspace is not None:
+            self.show_workspace(*workspace)
 
     def start_over(self) -> None:
         if self.busy:
@@ -521,33 +563,50 @@ class QuickLoadPage(QWidget):
     def _job_done(self, outcome: object) -> None:
         self._worker.finish()
         pending, self._pending = self._pending, ""
+        if pending in ("import", "check") and self._workspace_moved():
+            said = SET_ASIDE_WORKSPACE.format(step=pending)
+        elif pending == "check" and self._environment_moved():
+            self._presenter.drop_check()
+            said = SET_ASIDE_ENVIRONMENT
+        else:
+            said = self._apply(pending, outcome)
+        self._settle(pending, said)
+
+    def _apply(self, pending: str, outcome: object) -> str:
+        """Take the step's result; what to say about it."""
         try:
             if pending == "import":
                 self._presenter.imported(outcome)  # type: ignore[arg-type]
-                self.message.emit(f"Imported {self._presenter.file_text}.")
-            elif pending == "check":
+                return f"Imported {self._presenter.file_text}."
+            if pending == "check":
                 drafted = self._presenter.checked(outcome)  # type: ignore[arg-type]
-                self.message.emit(
-                    "The check passed and the plan is drafted."
-                    if drafted
-                    else "The check left results unknown. Read them and confirm to go on."
-                    if self._presenter.awaiting_unknown
-                    else "The check found what blocks this load."
-                )
-            elif pending == "run" and isinstance(outcome, str):
+                if drafted:
+                    return "The check passed and the plan is drafted."
+                if self._presenter.awaiting_unknown:
+                    return "The check left results unknown. Read them and confirm to go on."
+                return "The check found what blocks this load."
+            if pending == "run" and isinstance(outcome, str):
                 self._presenter.ran(outcome)
-                self.message.emit(outcome)
+                return outcome
         except DataLoaderError as error:
-            self.message.emit(str(error))
+            return str(error)
+        return ""
+
+    def _settle(self, pending: str, said: str) -> None:
+        """Say how the step ended, show it, then apply what waited for it. A run's outcome
+        is said even when Quick Load then moves to another workspace."""
+        if pending == "run" and self._workspace_moved():
+            said = f"{said} {RUN_MOVED}".strip()
+        if said:
+            self.message.emit(said)
         self.refresh()
+        self._apply_queued()
 
     def _job_failed(self, error: object) -> None:
         self._worker.finish()
-        self._pending = ""
-        self.message.emit(
-            failure_text(error) if isinstance(error, BaseException) else "The step failed."
-        )
-        self.refresh()
+        pending, self._pending = self._pending, ""
+        said = failure_text(error) if isinstance(error, BaseException) else "The step failed."
+        self._settle(pending, said)
 
     def _field_chosen(self, source: str, box: QComboBox) -> None:
         value = box.currentText()
