@@ -10,8 +10,11 @@ from pathlib import Path
 import pytest
 
 import tests.plan_setup as plan_setup
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobApi, JobReason
 from dataloaderpp.core.models import JobState
+from dataloaderpp.core.reconcile import ReconcileUploadChangedError
 from dataloaderpp.core.registry import AccessPolicy, ExpectedType
 from dataloaderpp.ui.jobs_view import (
     BULK_ERRORS,
@@ -20,7 +23,7 @@ from dataloaderpp.ui.jobs_view import (
     code_meaning,
 )
 from tests.unit.test_collections_run import committed, failed, rolled_back
-from tests.unit.test_reconcile_service import FIVE, Setup
+from tests.unit.test_reconcile_service import BULK_TARGET, BULK_UPLOAD, FIVE, Setup
 
 
 class Page(Setup):
@@ -138,13 +141,93 @@ def test_unlisted_codes_point_at_the_failure_file() -> None:
     assert "safe to retry" in code_meaning("UNABLE_TO_LOCK_ROW")
 
 
-def test_a_bulk_job_says_its_errors_need_the_connected_schema(page: Page) -> None:
-    job_id = page.running_bulk()
+def test_with_no_way_to_rebuild_its_upload_a_bulk_job_says_so(page: Page) -> None:
+    job_id = page.bulk_job()
     detail = page.open().select(job_id)
     assert detail is not None
     assert detail.groups == ()
     assert detail.errors_note == BULK_ERRORS
+    assert not detail.can_retry
     assert detail.api_text == "Bulk API 2.0 · not all-or-nothing"
+
+
+# INT-071: Bulk errors and retry
+
+
+class Uploads:
+    """Stands in for the port that rebuilds a Bulk job's target and upload."""
+
+    def __init__(self, error: DataLoaderError | None = None) -> None:
+        self.error = error
+        self.calls: list[str] = []
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[IngestTarget, IngestUpload]:
+        self.calls.append(job_id)
+        if self.error is not None:
+            raise self.error
+        return BULK_TARGET, BULK_UPLOAD
+
+
+def _with(page: Page, uploads: Uploads) -> JobsPresenter:
+    presenter = JobsPresenter(page.jobs, page.plans, page.reconciler, page.registry, uploads)
+    presenter.show_workspace(page.workspace.id, page.client.id)
+    return presenter
+
+
+def test_an_ended_bulk_job_shows_its_error_groups_records_and_counts(page: Page) -> None:
+    job_id = page.bulk_job()
+    uploads = Uploads()
+    detail = _with(page, uploads).select(job_id)
+    assert detail is not None
+    assert uploads.calls == [job_id]
+    assert [(group.code, group.rows) for group in detail.groups] == [
+        ("REQUIRED_FIELD_MISSING", (4,))
+    ]
+    assert detail.groups[0].field == "Phone"
+    counts = detail.counts
+    assert (counts.planned, counts.committed, counts.failed, counts.not_sent) == (5, 3, 1, 1)
+    assert counts.unknown == 0
+    assert len(detail.records) == 5
+    assert detail.records_note == ""
+    assert detail.errors_note != BULK_ERRORS
+    assert detail.can_retry
+
+
+def test_a_bulk_retry_makes_a_table_of_the_failed_and_unsent_rows(page: Page) -> None:
+    job_id = page.bulk_job()
+    uploads = Uploads()
+    presenter = _with(page, uploads)
+    presenter.select(job_id)
+    before = len(page.jobs.list(page.workspace.id, active_client=page.client.id))
+    message = presenter.create_retry()
+    assert "2 rows" in message
+    assert "nothing was sent" in message
+    assert presenter.retry_table is not None
+    assert presenter.retry_table.selection.rows == (3, 4)
+    assert len(page.jobs.list(page.workspace.id, active_client=page.client.id)) == before
+    assert uploads.calls == [job_id]
+
+
+def test_a_refused_rebuild_shows_its_reason_and_offers_no_retry(page: Page) -> None:
+    job_id = page.bulk_job()
+    error = ReconcileUploadChangedError()
+    detail = _with(page, Uploads(error)).select(job_id)
+    assert detail is not None
+    assert detail.groups == ()
+    assert detail.errors_note == str(error)
+    assert not detail.can_retry
+
+
+def test_a_running_bulk_job_is_not_rebuilt(page: Page) -> None:
+    job_id = page.running_bulk()
+    uploads = Uploads()
+    detail = _with(page, uploads).select(job_id)
+    assert detail is not None
+    assert uploads.calls == []
+    assert detail.groups == ()
+    assert not detail.can_retry
 
 
 def test_retry_makes_a_table_and_never_a_job(page: Page) -> None:

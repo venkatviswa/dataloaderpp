@@ -51,6 +51,7 @@ from dataloaderpp.core.load_settings import Adapter, LoadSettings, bulk_job_prop
 from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.models import ExecutionPlan, Job, JobState, Operation
 from dataloaderpp.core.plans import PlanChangedError, PlanRequest
+from dataloaderpp.core.reconcile import ReconcileInputError, ReconcileUploadChangedError
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.routing import ROUTE_PREFIX
 from dataloaderpp.core.schema import ObjectDescribe
@@ -239,6 +240,51 @@ class SendService:
         ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))
         upload = IngestUpload(lineage=parts[0].lineage, data=parts[0].data)
         return _Prepared(plan=plan, adapter=adapter, bulk=(ingest, upload))
+
+    # Rebuilding
+
+    def rebuild_bulk(
+        self,
+        workspace_id: str,
+        job_id: str,
+        describe_of: Callable[[str], ObjectDescribe],
+        *,
+        active_client: str | None,
+    ) -> tuple[IngestTarget, IngestUpload]:
+        """A sent Bulk job's target and upload, rebuilt from what its plan froze with the
+        send's own serialization, so its result files can be matched to rows (INT-071).
+        They must give the payload the job bound before its first request: the target, the
+        row identities in order and the uploaded bytes. ``describe_of`` reads the mapping's
+        object; nothing is sent and nothing is written."""
+        record = self._jobs.get(workspace_id, job_id, active_client=active_client)
+        if record.header.api is not JobApi.BULK_INGEST:
+            raise ReconcileInputError(
+                "A Collections job is reconciled from its own result files; it has no upload "
+                "to rebuild."
+            )
+        bound = self._jobs.payload(workspace_id, job_id, active_client=active_client)
+        if bound is None:
+            raise ReconcileInputError(
+                "This job never bound an upload (it stopped before its first request), so "
+                "there are no results to match to rows."
+            )
+        plan = self._plans.show(
+            workspace_id, record.header.plan_id, active_client=active_client
+        ).plan
+        mapping = self.mapping_of(workspace_id, plan, active_client=active_client)
+        settings = LoadSettings.from_plan_settings(plan.settings)
+        table = self._workspaces.artifact_path(
+            workspace_id, plan.artifact_id, active_client=active_client
+        )
+        parts = bulk_parts(table, mapping, describe_of(mapping.object), settings)
+        if len(parts) != 1:
+            raise ReconcileUploadChangedError
+        ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))
+        upload = IngestUpload(lineage=parts[0].lineage, data=parts[0].data)
+        rebuilt = _Prepared(plan=plan, adapter=adapter_of(plan), bulk=(ingest, upload))
+        if not bound.same_as(self._payload(job_id, rebuilt)):
+            raise ReconcileUploadChangedError
+        return ingest, upload
 
     # Sending
 

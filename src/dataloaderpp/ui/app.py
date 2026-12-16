@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QApplication
 
 from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
+from dataloaderpp.application.jobs import SendService
 from dataloaderpp.application.plans import TargetPlan
 from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.application.routing import RoutingService
@@ -44,10 +45,12 @@ from dataloaderpp.bootstrap import (
     signin_service,
 )
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.connections import ConnectionProfile
 from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.core.plans import request_now
 from dataloaderpp.core.quick_load import BoundOrg
+from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
@@ -214,6 +217,35 @@ def load_runner(environ: Mapping[str, str]) -> LoadRunner:
     return run
 
 
+#: The Jobs page's note when a Bulk job's environment has no saved sign-in (INT-071).
+NO_SAVED_SCHEMA = (
+    "This job's environment has no saved sign-in, so its schema isn't on this computer. "
+    "Connect to the environment once to see the job's errors."
+)
+
+
+class BulkUploads:
+    """The Jobs page's uploads port (INT-071). It rebuilds an ended Bulk job's target and
+    upload from the job's plan through the send service, describing the mapped object from
+    the schema saved on this computer for the plan's target: no sign-in and no request. The
+    send service checks the rebuild against what the job sent."""
+
+    def __init__(self, environ: Mapping[str, str], sender: SendService) -> None:
+        self._environ = environ
+        self._sender = sender
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[IngestTarget, IngestUpload]:
+        plan = self._sender.plan_of(workspace_id, job_id, active_client=active_client)
+        schema = cached_schema(self._environ, plan.target_environment_id)
+        if schema is None:
+            raise ReconcileInputError(NO_SAVED_SCHEMA)
+        return self._sender.rebuild_bulk(
+            workspace_id, job_id, schema.describe, active_client=active_client
+        )
+
+
 def quick_load(
     environ: Mapping[str, str], services: OfflineServices, loads: LoadServices
 ) -> QuickLoadPresenter:
@@ -350,7 +382,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             validation=ValidationPresenter(
                 services.validation, services.mappings, services.previews, target, services.exports
             ),
-            jobs=JobsPresenter(loads.jobs, loads.plans, loads.reconciler, loads.registry),
+            jobs=JobsPresenter(
+                loads.jobs,
+                loads.plans,
+                loads.reconciler,
+                loads.registry,
+                BulkUploads(environ, loads.sender),
+            ),
             advisor=AdvisorPresenter(
                 services.previews, services.mappings, advisor_connector(environ)
             ),

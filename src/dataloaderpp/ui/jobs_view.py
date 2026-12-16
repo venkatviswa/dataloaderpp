@@ -27,6 +27,7 @@ from typing import Final, Protocol
 
 from dataloaderpp.application.jobs import RetryTable, RevealedRows
 from dataloaderpp.application.plans import PlanView
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobApi, JobEvent, JobReason, JobRecord, ResultKind
 from dataloaderpp.core.models import ApprovalMethod, JobState
@@ -63,8 +64,8 @@ CANCEL_ASKED: Final = (
 )
 RETRY_NOTE: Final = "A retry is a new table that you check, plan and approve again."
 BULK_ERRORS: Final = (
-    "Errors and retry for a Bulk job need its upload rebuilt from the connected schema, "
-    "which comes with connecting to the org."
+    "Errors and retry for a Bulk job need its upload rebuilt from its plan, which this "
+    "window can't do."
 )
 RETENTION_NOTE: Final = (
     "Salesforce keeps a Bulk job's results for 7 days. DataLoader++ already keeps a copy of "
@@ -228,7 +229,13 @@ class PlansPort(Protocol):
 
 class ReconcilePort(Protocol):
     def reconcile(
-        self, workspace_id: str, job_id: str, *, active_client: str | None
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        active_client: str | None,
     ) -> Reconciliation: ...
     def create_retry(
         self,
@@ -236,11 +243,22 @@ class ReconcilePort(Protocol):
         job_id: str,
         *,
         codes: frozenset[str] | None = None,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
         active_client: str | None,
     ) -> RetryTable: ...
     def reveal(
         self, workspace_id: str, job_id: str, rows: tuple[int, ...], *, active_client: str | None
     ) -> RevealedRows: ...
+
+
+class UploadsPort(Protocol):
+    """Rebuilds an ended Bulk job's target and upload from its plan and checks them against
+    what the job sent (INT-071); reads the schema saved on this computer, sends nothing."""
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[IngestTarget, IngestUpload]: ...
 
 
 class RegistryPort(Protocol):
@@ -564,11 +582,15 @@ class JobsPresenter:
         plans: PlansPort,
         reconciler: ReconcilePort,
         registry: RegistryPort,
+        uploads: UploadsPort | None = None,
     ) -> None:
         self._jobs = jobs
         self._plans = plans
         self._reconciler = reconciler
         self._registry = registry
+        self._uploads = uploads
+        #: The last Bulk job's rebuilt target and upload, kept for its retry (INT-071).
+        self._upload: tuple[str, IngestTarget, IngestUpload] | None = None
         self._workspace: str | None = None
         self._client: str | None = None
         self._recovered: set[str] = set()
@@ -603,6 +625,7 @@ class JobsPresenter:
             self.detail = None
             self.retry_table = None
             self._reconciled.clear()
+            self._upload = None
         if workspace_id is not None and workspace_id not in self._recovered:
             self._recovered.add(workspace_id)
             try:
@@ -689,11 +712,7 @@ class JobsPresenter:
             )
             if not groups:
                 note = NO_ERRORS
-        can_retry = (
-            reconciliation is not None
-            and record.header.api is JobApi.REST_COLLECTIONS
-            and (counts.failed + counts.not_sent) > 0
-        )
+        can_retry = reconciliation is not None and (counts.failed + counts.not_sent) > 0
         retention = (
             RETENTION_NOTE if record.header.api is JobApi.BULK_INGEST and record.results else ""
         )
@@ -740,20 +759,37 @@ class JobsPresenter:
         return self.detail
 
     def _reconciliation(self, record: JobRecord) -> tuple[Reconciliation | None, str]:
-        if record.header.api is JobApi.BULK_INGEST:
-            return None, BULK_ERRORS
         if record.last.state not in _ENDED:
             return None, ""
+        bulk = record.header.api is JobApi.BULK_INGEST
+        if bulk and self._uploads is None:
+            return None, BULK_ERRORS
         job_id = record.header.id
         if job_id not in self._reconciled:
             assert self._workspace is not None  # noqa: S101 - checked by select
             try:
+                target, upload = self._rebuilt(job_id) if bulk else (None, None)
                 self._reconciled[job_id] = self._reconciler.reconcile(
-                    self._workspace, job_id, active_client=self._client
+                    self._workspace,
+                    job_id,
+                    target=target,
+                    upload=upload,
+                    active_client=self._client,
                 )
             except DataLoaderError as error:
                 return None, str(error)
         return self._reconciled[job_id], ""
+
+    def _rebuilt(self, job_id: str) -> tuple[IngestTarget, IngestUpload]:
+        """A Bulk job's target and upload, rebuilt once and kept for the last job only."""
+        if self._upload is None or self._upload[0] != job_id:
+            assert self._workspace is not None  # noqa: S101 - checked by select
+            assert self._uploads is not None  # noqa: S101 - checked by _reconciliation
+            target, upload = self._uploads.rebuild_bulk(
+                self._workspace, job_id, active_client=self._client
+            )
+            self._upload = (job_id, target, upload)
+        return self._upload[1], self._upload[2]
 
     @staticmethod
     def _counts(record: JobRecord, reconciliation: Reconciliation | None) -> Counts:
@@ -809,8 +845,19 @@ class JobsPresenter:
         detail = self.detail
         if detail is None or not detail.can_retry or self._workspace is None:
             return "This job has no rows that are safe to send again."
+        record = self._jobs.get(self._workspace, detail.job_id, active_client=self._client)
+        target, upload = (
+            self._rebuilt(detail.job_id)
+            if record.header.api is JobApi.BULK_INGEST
+            else (None, None)
+        )
         made = self._reconciler.create_retry(
-            self._workspace, detail.job_id, codes=codes, active_client=self._client
+            self._workspace,
+            detail.job_id,
+            codes=codes,
+            target=target,
+            upload=upload,
+            active_client=self._client,
         )
         self.retry_table = made
         rows = made.table.row_count

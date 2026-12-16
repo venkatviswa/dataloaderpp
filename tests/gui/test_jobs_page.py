@@ -18,6 +18,7 @@ from pytestqt.qtbot import QtBot
 
 import tests.plan_setup as plan_setup
 from dataloaderpp.application.jobs import ReconcileService
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.journal import JobApi, JobReason
 from dataloaderpp.core.models import JobState
 from dataloaderpp.core.redaction import Redactor, configure_logging
@@ -28,7 +29,7 @@ from dataloaderpp.ui.jobs_view import CLOSING_NOTE, JobsPresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.unit.test_collections_run import committed, failed, rolled_back
-from tests.unit.test_reconcile_service import FIVE, Setup
+from tests.unit.test_reconcile_service import BULK_TARGET, BULK_UPLOAD, FIVE, Setup
 
 
 class Bench(Setup):
@@ -173,6 +174,38 @@ def test_retry_makes_a_table_and_starts_no_job(qtbot: QtBot, bench: Bench) -> No
     assert len(bench.jobs.list(bench.workspace.id, active_client=bench.client.id)) == 1
     assert words
     assert "new plan" in words[-1]
+    assert "nothing was sent" in words[-1].lower()
+
+
+class _Uploads:
+    """Rebuilds the Bulk job's target and upload as the window's port does (INT-071)."""
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[IngestTarget, IngestUpload]:
+        return BULK_TARGET, BULK_UPLOAD
+
+
+def test_a_failed_bulk_job_shows_its_errors_and_makes_a_retry_table(
+    qtbot: QtBot, bench: Bench
+) -> None:
+    job_id = bench.bulk_job()
+    presenter = JobsPresenter(bench.jobs, bench.plans, bench.reconciler, bench.registry, _Uploads())
+    page = _page(qtbot, bench, presenter)
+    words: list[str] = []
+    page.message.connect(words.append)
+    _pick(page, job_id)
+    retry = _button(page, "jobRetry")
+    assert retry.isEnabled()
+    errors = page.findChild(QTableWidget, "jobErrors")
+    assert errors is not None
+    assert errors.rowCount() == 1
+    first = errors.item(0, 0)
+    assert first is not None
+    assert "REQUIRED_FIELD_MISSING" in first.text()
+    retry.click()
+    assert len(bench.jobs.list(bench.workspace.id, active_client=bench.client.id)) == 1
+    assert "2 rows" in words[-1]
     assert "nothing was sent" in words[-1].lower()
 
 

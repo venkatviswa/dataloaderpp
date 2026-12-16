@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from dataloaderpp.bootstrap import load_services, offline_services
+from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.ui import app
 
 
@@ -103,3 +104,54 @@ def test_runner_sends_the_job_to_the_plans_target(monkeypatch: pytest.MonkeyPatc
             "api_version": "66.0",
         }
     ]
+
+
+# INT-071: the Jobs page's uploads port
+
+
+@dataclass
+class FakeRebuilder:
+    calls: list[tuple[str, Any]] = field(default_factory=list)
+
+    def plan_of(self, workspace_id: str, job_id: str, *, active_client: str | None) -> Any:
+        self.calls.append(("plan_of", (workspace_id, job_id, active_client)))
+        return SimpleNamespace(target_environment_id="env_target")
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, describe_of: Any, *, active_client: str | None
+    ) -> Any:
+        self.calls.append(("rebuild_bulk", (workspace_id, job_id, describe_of("Account"))))
+        return ("target", "upload")
+
+
+def test_bulk_uploads_describe_from_the_schema_saved_for_the_plans_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sender = FakeRebuilder()
+    looked: list[str] = []
+
+    def fake_cached(environ: Mapping[str, str], environment_id: str) -> Any:
+        looked.append(environment_id)
+        return SimpleNamespace(describe=lambda name: f"cached:{name}")
+
+    monkeypatch.setattr(app, "cached_schema", fake_cached)
+    port = app.BulkUploads({}, sender)  # type: ignore[arg-type]
+
+    rebuilt = port.rebuild_bulk("ws_1", "job_1", active_client="cli_1")
+
+    assert rebuilt == ("target", "upload")
+    assert looked == ["env_target"]
+    assert sender.calls == [
+        ("plan_of", ("ws_1", "job_1", "cli_1")),
+        ("rebuild_bulk", ("ws_1", "job_1", "cached:Account")),
+    ]
+
+
+def test_bulk_uploads_refuse_when_the_environment_was_never_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(app, "cached_schema", lambda environ, environment_id: None)
+    port = app.BulkUploads({}, FakeRebuilder())  # type: ignore[arg-type]
+    with pytest.raises(ReconcileInputError) as raised:
+        port.rebuild_bulk("ws_1", "job_1", active_client=None)
+    assert str(raised.value) == app.NO_SAVED_SCHEMA

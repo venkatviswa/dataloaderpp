@@ -96,6 +96,20 @@ class ReconcileNotEndedError(DataLoaderError):
         )
 
 
+class ReconcileUploadChangedError(DataLoaderError):
+    """A Bulk job's upload rebuilt now is not the one the job bound before it was sent
+    (INT-071), so Salesforce's result files can't be matched to its rows."""
+
+    code: ClassVar[str] = "reconcile_upload_changed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The upload rebuilt now isn't the one this job sent: the schema saved on this "
+            "computer, the mapping or the settings have changed since. Its results can't be "
+            "matched to rows, so there are no error groups or retry table for it."
+        )
+
+
 class ReconcileNothingToRetryError(DataLoaderError):
     code: ClassVar[str] = "reconcile_nothing_to_retry"
 
@@ -567,6 +581,7 @@ __all__ = [
     "ReconcileNotEndedError",
     "ReconcileNothingToRetryError",
     "ReconcileTableError",
+    "ReconcileUploadChangedError",
     "Reconciliation",
     "RetrySelection",
     "RetryStore",

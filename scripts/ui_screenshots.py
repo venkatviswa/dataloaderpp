@@ -51,6 +51,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from dataloaderpp.core.bindings import OrgIdentity  # noqa: E402
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload  # noqa: E402
 from dataloaderpp.core.imports import CsvOptions  # noqa: E402
 from dataloaderpp.core.preferences import Theme  # noqa: E402
 from dataloaderpp.core.profiling import ProfileOptions  # noqa: E402
@@ -827,20 +828,35 @@ def render_validate(
     return written
 
 
+def _pick_job(jobs: QTableWidget, job_id: str) -> None:
+    for row in range(jobs.rowCount()):
+        item = jobs.item(row, 0)
+        if item is not None and item.data(Qt.ItemDataRole.UserRole) == job_id:
+            jobs.setCurrentCell(row, 0)
+
+
 def render_jobs(
     out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
 ) -> list[Path]:
     """Write ``jobs-<skin>-<width>x<height>.png`` for each skin and size, and
-    ``jobs-errors-<skin>`` and ``jobs-timeline-<skin>`` at the first size (INT-064): three
-    synthetic jobs on a five-row plan (one partial, one clean, one Bulk job still running),
-    with the partial one picked. Nothing reaches Salesforce."""
+    ``jobs-errors-<skin>`` and ``jobs-timeline-<skin>`` at the first size (INT-064): four
+    synthetic jobs on a five-row plan (one partial, one clean, one Bulk job still running
+    and one ended Bulk job), with the partial one picked. ``jobs-bulk-errors-<skin>`` picks
+    the ended Bulk job, whose errors come from its rebuilt upload (INT-071). Nothing reaches
+    Salesforce."""
     import tests.plan_setup as plan_setup
     from dataloaderpp.core.journal import JobApi
     from dataloaderpp.infrastructure.preferences import PreferencesStore
     from dataloaderpp.ui.jobs_page import JobsPage
     from dataloaderpp.ui.jobs_view import JobsPresenter
     from tests.unit.test_collections_run import committed, failed, rolled_back
-    from tests.unit.test_reconcile_service import FIVE, Setup
+    from tests.unit.test_reconcile_service import BULK_TARGET, BULK_UPLOAD, FIVE, Setup
+
+    class Uploads:
+        def rebuild_bulk(
+            self, workspace_id: str, job_id: str, *, active_client: str | None
+        ) -> tuple[IngestTarget, IngestUpload]:
+            return BULK_TARGET, BULK_UPLOAD
 
     app = QApplication.instance() or QApplication(["ui-screenshots"])
     written: list[Path] = []
@@ -852,6 +868,7 @@ def render_jobs(
             setup.collections_job(
                 (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
             )
+            ended_bulk = setup.bulk_job()
             running = setup.start(JobApi.BULK_INGEST)
             setup.jobs.begin_submit(setup.workspace.id, running, active_client=setup.client.id)
             setup.jobs.submitted(
@@ -872,7 +889,9 @@ def render_jobs(
                 shell.select_client(setup.client.id)
                 shell.open_workspace(setup.workspace.id)
                 shell.set_theme(Theme(skin))
-                presenter = JobsPresenter(setup.jobs, setup.plans, setup.reconciler, setup.registry)
+                presenter = JobsPresenter(
+                    setup.jobs, setup.plans, setup.reconciler, setup.registry, Uploads()
+                )
                 window = MainWindow(shell, jobs=presenter)
                 window.show()
                 window.go("jobs")
@@ -881,10 +900,7 @@ def render_jobs(
                 page.show_workspace(setup.workspace.id, setup.client.id)
                 jobs = page.findChild(QTableWidget, "jobsList")
                 assert jobs is not None  # noqa: S101
-                for row in range(jobs.rowCount()):
-                    item = jobs.item(row, 0)
-                    if item is not None and item.data(Qt.ItemDataRole.UserRole) == partial:
-                        jobs.setCurrentCell(row, 0)
+                _pick_job(jobs, partial)
                 tabs = page.findChild(QTabBar, "jobTabs")
                 assert tabs is not None  # noqa: S101
 
@@ -907,6 +923,12 @@ def render_jobs(
                     target = out / f"jobs-{name}-{skin}-{width}x{height}.png"
                     window.grab().save(str(target))
                     written.append(target)
+                _pick_job(jobs, ended_bulk)
+                tabs.setCurrentIndex(1)
+                settle(width, height)
+                target = out / f"jobs-bulk-errors-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
                 page.shutdown()
                 window.close()
                 shell.shutdown()

@@ -134,6 +134,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "reconcile_table_invalid": ExitCode.REFUSED,
     "reconcile_job_not_ended": ExitCode.REFUSED,
     "reconcile_nothing_to_retry": ExitCode.REFUSED,
+    "reconcile_upload_changed": ExitCode.REFUSED,
     "recipe_not_found": ExitCode.REFUSED,
     "recipe_step_not_found": ExitCode.REFUSED,
     "recipe_step_exists": ExitCode.REFUSED,
