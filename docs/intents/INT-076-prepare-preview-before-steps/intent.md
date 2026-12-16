@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01–06, §3.2, GUI-01
 - **ADRs touched:** none
 - **Size:** about half a day part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** the Prepare page's preview (mockup 03 as redesigned in INT-059); pictures in `evidence/screenshots/`
 

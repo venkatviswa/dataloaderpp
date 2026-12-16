@@ -4,7 +4,7 @@ Code in one commit: 812abac. Cloud workspace, Linux x86_64, CPython 3.14.6, Dec 
 
 Scope check: 22 files changed, 0 out of scope. Secret scan from 7814b49: 0 findings.
 
-GitHub Actions: not run yet (each push needs Venkat's yes). Listed on docs/delivery/ci-owed.md.
+GitHub Actions: Gate run 49683378870 on 67dc670 (pushed on Venkat's "Yes", Dec 16) green on all five jobs: full gate on Linux, Windows and macOS, headless CLI on Linux and Windows. Run 49678535449 on 4f12b57 had one Settings test fail on Windows and macOS (the two-column check assumed a window wider than those runners' screens); the test was fixed in 67dc670.
 
 No new library. No Salesforce call.
 

@@ -4,7 +4,7 @@
 - **SPEC IDs:** STO-02, STO-03, STO-04, §3.2, GUI-01
 - **ADRs touched:** none
 - **Size:** about a day part-time
-- **Status:** done (local checks; CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** the Settings page, redrawn as cards in the Dec 15 visual standard; pictures in `evidence/screenshots/`
 
