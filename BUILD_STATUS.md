@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.1.0 Foundation
-- **MVP intents done:** 71 of 77
-- **Done on Linux, Windows and macOS run owed:** INT-073
-- **Closed on local checks, CI run owed:** INT-073
+- **MVP intents done:** 72 of 77
+- **Done on Linux, Windows and macOS run owed:** INT-073, INT-074
+- **Closed on local checks, CI run owed:** INT-073, INT-074
 
 ## 0.1.0 Foundation (8 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (21 of 26 done)
+## 0.4.0 MVP loader (22 of 26 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -103,5 +103,5 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 22 | INT-071 Bulk errors and retry on the Jobs page | Done | 2026-12-16 | 469a9e7 |  |
 | 23 | INT-072 Quick Load follows workspace changes made while it is busy | Done | 2026-12-16 | 59fbd29 |  |
 | 24 | INT-073 Windows layout checks at supported sizes | Done | 2026-12-16 | 97f2b0b |  |
-| 25 | INT-074 Visual refinements before the MVP design freeze | Not started |  |  |  |
+| 25 | INT-074 Visual refinements before the MVP design freeze | Done | 2026-12-16 | 8ba8e86 |  |
 | 26 | INT-075 Grid density preference | Not started |  |  |  |
