@@ -151,6 +151,8 @@ _COMING: Final = {
 _COLUMNS: Final = ("Workspace", "Last opened", "Datasets", "State")
 #: The recent list shows about four rows before it scrolls (INT-057).
 _RECENT_MIN: Final = 168
+#: Home's lists say how to open without the Open button (INT-082).
+_OPEN_HINT: Final = "Double-click a workspace or press Enter to open it."
 #: Rows the recent list shows before it scrolls.
 _RECENT_ROWS: Final = 8
 #: The unassigned list: room for its empty-state words or about four workspaces.
@@ -950,7 +952,10 @@ class MainWindow(QMainWindow):
         for column_index in range(1, len(_COLUMNS)):
             header.setSectionResizeMode(column_index, QHeaderView.ResizeMode.ResizeToContents)
         self._recent.itemSelectionChanged.connect(self._recent_selected)
-        self._recent.itemDoubleClicked.connect(lambda _item: self._open_selected())
+        # Double-click or Enter opens the row; Open stays as the backup (INT-082). Qt's
+        # "activated" covers both, so a double-click never opens twice.
+        self._recent.setToolTip(_OPEN_HINT)
+        self._recent.itemActivated.connect(lambda item: self._open_item(item))
         column.addWidget(self._recent)
         # An empty list is one line, not a tall empty card (INT-055).
         self._recent_hint = _label(
@@ -1001,6 +1006,8 @@ class MainWindow(QMainWindow):
         self._unassigned = _named(QListWidget(), "unassignedList")
         self._unassigned.setAccessibleName("Unassigned workspaces")
         self._unassigned.currentItemChanged.connect(self._unassigned_selected)
+        self._unassigned.setToolTip(_OPEN_HINT)
+        self._unassigned.itemActivated.connect(lambda item: self._open_item(item))
         self._unassigned.setFixedHeight(_UNASSIGNED_HEIGHT)
         components.attach_empty_state(
             self._unassigned,
@@ -1424,9 +1431,20 @@ class MainWindow(QMainWindow):
 
     def _open(self, workspace_id: str) -> None:
         self._selected = workspace_id
-        self._guard(lambda: self._presenter.open_workspace(workspace_id))
+        opened: list[str] = []
+        if self._guard(lambda: opened.append(self._presenter.open_workspace(workspace_id).name)):
+            self.statusBar().showMessage(f"Opened {opened[0]}", 5000)
         self._context.setCurrentIndex(0)
         self.refresh()
+
+    def _open_item(self, item: QTableWidgetItem | QListWidgetItem) -> None:
+        """A double-clicked or Entered row opens its workspace (INT-082)."""
+        row_item = item if isinstance(item, QListWidgetItem) else self._recent.item(item.row(), 0)
+        if row_item is None:
+            return
+        workspace_id = row_item.data(Qt.ItemDataRole.UserRole)
+        if workspace_id:
+            self._open(str(workspace_id))
 
     def _open_selected(self) -> None:
         if self._selected is None:
