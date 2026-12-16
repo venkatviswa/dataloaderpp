@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QLabel,
-    QLineEdit,
     QListWidget,
     QPushButton,
     QTableView,
@@ -26,7 +25,7 @@ from dataloaderpp.ui import components
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
-from dataloaderpp.ui.prepare_widgets import StepCardDelegate
+from dataloaderpp.ui.prepare_widgets import ColumnList, StepCardDelegate
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.skins import SKINS, SkinId, changed_cell_color, warning_card_color
@@ -38,13 +37,13 @@ __all__ = ["opened", "page"]
 
 def _apply(page: PreparePage, op: str, field: str, value: str) -> None:
     page.add_step(op)
-    find(page, QLineEdit, f"field_{field}").setText(value)
+    find(page, ColumnList, f"field_{field}").set_picked([value])
     find(page, QPushButton, "applyButton").click()
 
 
 def _map_state(page: PreparePage) -> None:
     page.add_step("map_values")
-    find(page, QLineEdit, "field_columns").setText("BillingState")
+    find(page, ColumnList, "field_columns").set_picked(["BillingState"])
     find(page, QPushButton, "addMappingButton").click()
     table = find(page, QTableWidget, "field_mapping")
     table.item(0, 0).setText("va")
@@ -162,7 +161,7 @@ def test_editor_labels_sit_above_their_fields(page: PreparePage) -> None:
 
 def test_a_map_row_is_removed_with_its_trash_button(page: PreparePage) -> None:
     page.add_step("map_values")
-    find(page, QLineEdit, "field_columns").setText("BillingState")
+    find(page, ColumnList, "field_columns").set_picked(["BillingState"])
     table = find(page, QTableWidget, "field_mapping")
     add = find(page, QPushButton, "addMappingButton")
     add.click()

@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import types
 import typing
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Any, Final, Literal, Protocol, Union, get_args, get_origin
@@ -32,6 +32,7 @@ from dataloaderpp.core.recipes import (
     dump_recipe,
     parse_recipe,
     parse_step,
+    skips,
 )
 from dataloaderpp.core.transforms import DeduplicateExact
 from dataloaderpp.ui.data_view import BLANK_TEXT, NULL_TEXT, table_label
@@ -54,6 +55,8 @@ SPACE_MARK: Final = "·"
 TAB_MARK: Final = "→"
 _SPACE_RUN: Final = re.compile(r"\s+")
 CHOOSE: Final = "Choose…"
+#: What the preview says while the step being edited can't be read yet (INT-090).
+DRAFT_INCOMPLETE: Final = "Finish the step's settings to see the preview."
 #: Fields every step has that the form never shows.
 HIDDEN_FIELDS: Final = frozenset({"id", "op", "version", "enabled", "keep_rows"})
 
@@ -88,6 +91,31 @@ ADD_GROUPS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("Decimals", "parse_decimal"),
         ("Value map", "map_values"),
     ),
+}
+
+#: One line under each Add step entry, also searched by the menu's search box (INT-090).
+ADD_STEP_HELP: Final = {
+    "trim": "Remove spaces at the start and end",
+    "collapse_whitespace": "Turn runs of spaces into one",
+    "change_case": "UPPER, lower or Title Case",
+    "replace": "Find text and replace it",
+    "regex_replace": "Find text by a pattern and replace it",
+    "split": "Split one column into several at a separator",
+    "concatenate": "Join columns into a new one",
+    "rename": "Give columns new names",
+    "reorder": "Put columns first, in your order",
+    "exclude": "Leave columns out of the new table",
+    "derive_copy": "Copy a column under a new name",
+    "cast": "Text, whole number, decimal or true-false",
+    "blank_to_null": "Treat empty and space-only cells as blank",
+    "fill_null": "Put a value in blank cells",
+    "filter_rows": "Keep or remove rows that meet conditions",
+    "deduplicate_exact": "Remove repeated rows",
+    "parse_date": "Read dates in your formats",
+    "parse_datetime": "Read dates and times in your formats",
+    "convert_time_zone": "Move dates and times to another time zone",
+    "parse_decimal": "Read numbers with your separators",
+    "map_values": "Replace listed values with others",
 }
 
 #: What each step is called in the editor's title.
@@ -129,7 +157,7 @@ _LABELS: Final = {
     "separator": "Separator",
     "nulls": "Blanks",
     "mapping": "From → To",
-    "to": "Type",
+    "to": "Change it to",
     "scale": "Decimal places",
     "true_values": "Values meaning true",
     "false_values": "Values meaning false",
@@ -143,7 +171,7 @@ _LABELS: Final = {
     "decimal_separator": "Decimal separator",
     "grouping_separator": "Grouping separator",
     "unmapped": "Values with no map",
-    "on_error": "When a value fails",
+    "on_error": "If a value can't be converted",
     "survivor": "Keep which row",
     "order_by": "Ordered by",
     "on_conflict": "When rows differ",
@@ -153,7 +181,70 @@ _CHOICE_WORDS: Final = {
     ("unmapped", "keep"): "Leave as is and flag",
     ("unmapped", "null"): "Set to null",
     ("unmapped", "error"): "Fail the step",
+    ("on_error", "block"): "Stop and show me",
+    ("on_error", "quarantine"): "Set those rows aside",
+    ("on_error", "skip"): "Drop those rows",
+    ("case", "upper"): "UPPER CASE",
+    ("case", "lower"): "lower case",
+    ("case", "title"): "Title Case",
+    ("to", "text"): "Text",
+    ("to", "integer"): "Whole number",
+    ("to", "decimal"): "Decimal number",
+    ("to", "boolean"): "True or false",
+    ("join", "all"): "All of the conditions",
+    ("join", "any"): "Any of the conditions",
+    ("nulls", "skip"): "Leave blanks out",
+    ("nulls", "null"): "Make the result blank",
+    ("survivor", "first"): "The first row",
+    ("survivor", "last"): "The last row",
+    ("survivor", "latest_by"): "The latest by a column",
+    ("survivor", "earliest_by"): "The earliest by a column",
+    ("survivor", "most_complete"): "The row with the fewest blanks",
+    ("on_conflict", "block"): "Stop and show me",
+    ("on_conflict", "quarantine"): "Set the group aside",
+    ("on_conflict", "keep_survivor"): "Keep the survivor",
+    ("decimal_separator", "."): "Point (1.5)",
+    ("decimal_separator", ","): "Comma (1,5)",
+    ("grouping_separator", ""): "None",
+    ("grouping_separator", ","): "Comma (1,000)",
+    ("grouping_separator", "."): "Point (1.000)",
+    ("grouping_separator", " "): "Space (1 000)",
+    ("grouping_separator", "'"): "Apostrophe (1'000)",
 }
+
+#: One line under each error choice, drawn as a radio button with its note (INT-090).
+_CHOICE_NOTES: Final = {
+    "on_error": {
+        "block": "The step stops and nothing changes; the preview says how many failed.",
+        "quarantine": "Those rows go to a separate table you can fix and load later.",
+        "skip": "Those rows are left out of the new table; Replay all asks first.",
+    },
+}
+
+#: Settings shown only when another setting makes them apply: field, then the setting
+#: and the values it has to hold (INT-090).
+_SHOWN_WHEN: Final[dict[str, dict[str, tuple[str, frozenset[str]]]]] = {
+    "cast": {
+        "scale": ("to", frozenset({"decimal"})),
+        "true_values": ("to", frozenset({"boolean"})),
+        "false_values": ("to", frozenset({"boolean"})),
+    },
+    "map_values": {"on_error": ("unmapped", frozenset({"error"}))},
+    "deduplicate_exact": {"order_by": ("survivor", frozenset({"latest_by", "earliest_by"}))},
+}
+
+#: Steps a column's right-click menu offers, in this order (INT-090).
+COLUMN_STEPS: Final = (
+    ("Trim spaces", "trim"),
+    ("Change case", "change_case"),
+    ("Replace text", "replace"),
+    ("Fill blanks", "fill_null"),
+    ("Filter rows by this column", "filter_rows"),
+    ("Change type", "cast"),
+    ("Value map", "map_values"),
+    ("Rename", "rename"),
+    ("Exclude", "exclude"),
+)
 
 
 class FieldKind(StrEnum):
@@ -179,6 +270,8 @@ class FieldSpec:
     choices: tuple[str, ...] = ()
     choice_labels: tuple[str, ...] = ()
     required: bool = False
+    #: One line per choice, for a choice drawn as radio buttons (INT-090).
+    choice_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,7 +348,13 @@ class RecipesPort(Protocol):
         active_client: str | None,
     ) -> tuple[ConflictGroup, ...]: ...
     def run(
-        self, workspace_id: str, table_id: str, recipe: Recipe, *, active_client: str | None
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        *,
+        active_client: str | None,
+        authorize_skip: bool = False,
     ) -> Any: ...
 
 
@@ -306,6 +405,31 @@ def summary(step: Step) -> str:
     """A step's one-line summary, as the step list shows it."""
     data = step.model_dump()
     return _SUMMARIES[data["op"]](data, _names(data.get("columns") or []))
+
+
+def columns_after(columns: Sequence[str], steps: Iterable[Step]) -> tuple[str, ...]:
+    """The table's columns after the steps that are on, as the engine names and orders
+    them: renames, splits, joins, copies, reorders and excludes (INT-090)."""
+    names = list(columns)
+    for step in steps:
+        if not step.enabled:
+            continue
+        data = step.model_dump()
+        op = data["op"]
+        if op == "rename":
+            names = [data["mapping"].get(name, name) for name in names]
+        elif op in {"split", "derive_copy"}:
+            new = list(data["into"]) if op == "split" else [data["into"]]
+            at = names.index(data["column"]) + 1 if data["column"] in names else len(names)
+            names[at:at] = [n for n in new if n not in names]
+        elif op == "concatenate" and data["into"] not in names:
+            names.append(data["into"])
+        elif op == "exclude":
+            names = [name for name in names if name not in data["columns"]]
+        elif op == "reorder":
+            first = [name for name in data["columns"] if name in names]
+            names = first + [name for name in names if name not in first]
+    return tuple(names)
 
 
 def _strip_none(annotation: Any) -> tuple[Any, bool]:
@@ -403,6 +527,8 @@ class PreparePresenter:
         self._replayed: tuple[str, str, str] | None = None
         self._draft: dict[str, Any] = {}
         self._draft_index: int | None = None
+        #: Whether the preview shows the step being edited before Apply (INT-090).
+        self._draft_pending = False
         self._waiting: set[str] = set()
         self._conflicts: dict[str, tuple[ConflictGroup, ...]] = {}
         self._diff: StepDiff | None = None
@@ -435,7 +561,7 @@ class PreparePresenter:
         self._undo, self._redo = [], []
         self._selected = None
         self._waiting.clear()
-        self.cancel()
+        self._clear_draft()
         self._refresh()
 
     def empty_text(self) -> str:
@@ -602,7 +728,7 @@ class PreparePresenter:
     def _after_history(self) -> None:
         if self._selected is not None and self._selected >= len(self._steps):
             self._selected = len(self._steps) - 1 if self._steps else None
-        self.cancel()
+        self._clear_draft()
         self._refresh()
 
     # The step editor.
@@ -626,7 +752,12 @@ class PreparePresenter:
                 self._draft["columns"] = [column]
             elif "column" in self._draft:
                 self._draft["column"] = column
+            elif "conditions" in self._draft:
+                self._draft["conditions"] = [(column, "equals", "")]
+            elif "mapping" in self._draft:
+                self._draft["mapping"] = [(column, "")]
         self._message = ""
+        self._refresh()
 
     def _edit(self, index: int) -> None:
         step = self._steps[index]
@@ -652,14 +783,35 @@ class PreparePresenter:
         return f"Edit step {self._draft_index + 1}: {words}"
 
     def form(self) -> list[FieldSpec]:
+        """The fields the step editor shows: those that apply to the current settings."""
+        hidden = self._not_applying()
+        return [spec for spec in self._specs() if spec.name not in hidden]
+
+    def _not_applying(self) -> set[str]:
+        rules = _SHOWN_WHEN.get(self._draft_op or "", {})
+        return {
+            name
+            for name, (setting, values) in rules.items()
+            if str(self._draft.get(setting)) not in values
+        }
+
+    def _specs(self) -> list[FieldSpec]:
         if self._draft_op is None:
             return []
         kind = STEP_TYPES[self._draft_op]
         specs = []
-        for name, info in kind.model_fields.items():
+        # The error choice comes last, after what the step does (the approved mockup).
+        fields = sorted(kind.model_fields.items(), key=lambda item: item[0] == "on_error")
+        for name, info in fields:
             if name in HIDDEN_FIELDS:
                 continue
             field_kind, choices = _kind(self._draft_op, name, info.annotation)
+            if field_kind in {FieldKind.COLUMN, FieldKind.COLUMNS}:
+                choices = self.step_columns()
+                labels = choices
+            else:
+                labels = tuple(_CHOICE_WORDS.get((name, c), c) for c in choices)
+            notes = _CHOICE_NOTES.get(name, {})
             specs.append(
                 FieldSpec(
                     name=name,
@@ -667,11 +819,31 @@ class PreparePresenter:
                     kind=field_kind,
                     value=self._draft.get(name),
                     choices=choices,
-                    choice_labels=tuple(_CHOICE_WORDS.get((name, c), c) for c in choices),
+                    choice_labels=labels,
                     required=info.is_required(),
+                    choice_notes=tuple(notes.get(c, "") for c in choices) if notes else (),
                 )
             )
         return specs
+
+    def step_columns(self) -> tuple[str, ...]:
+        """The columns the step being edited can pick: those that exist where it stands,
+        then any it already names that are gone there, so an old step still opens."""
+        index = len(self._steps) if self._draft_index is None else self._draft_index
+        names = list(columns_after(self._columns, self._steps[:index]))
+        for name in ("columns", "keys", "column", "order_by"):
+            value = self._draft.get(name)
+            for item in value if isinstance(value, list | tuple) else [value]:
+                if item and str(item) not in names:
+                    names.append(str(item))
+        return tuple(names)
+
+    def can_delete(self) -> bool:
+        """Delete step shows only for a step already in the list (INT-090)."""
+        return self._draft_op is not None and self._draft_index is not None
+
+    def apply_label(self) -> str:
+        return "Add step" if self._draft_index is None else "Apply"
 
     def set_field(self, name: str, value: Any) -> None:
         if self._draft_op is not None:
@@ -707,8 +879,13 @@ class PreparePresenter:
         op = self._draft_op
         if op is None:
             raise ValueError("no step is being edited")
-        kinds = {spec.name: spec for spec in self.form()}
-        data = {name: self._stored(op, kinds[name], value) for name, value in self._draft.items()}
+        kinds = {spec.name: spec for spec in self._specs()}
+        hidden = self._not_applying()
+        data = {
+            name: self._stored(op, kinds[name], value)
+            for name, value in self._draft.items()
+            if name not in hidden
+        }
         if self._draft_index is None:
             data |= {"id": self._new_id(op), "enabled": True}
         else:
@@ -758,6 +935,7 @@ class PreparePresenter:
             index = self._draft_index
             self._push(self._swap(index, step))
         self._selected = index
+        self._edit(index)
         self._refresh()
         self._hold_for_survivors(index)
         self._edit(index)
@@ -774,9 +952,17 @@ class PreparePresenter:
             self._waiting.add(step.id)
             self._refresh()
 
-    def cancel(self) -> None:
+    def _clear_draft(self) -> None:
         self._draft_op, self._draft_index, self._draft = None, None, {}
+        self._draft_pending = False
         self._message = ""
+
+    def cancel(self) -> None:
+        """Close the editor; the preview goes back to the selected step."""
+        was_editing = self._draft_op is not None
+        self._clear_draft()
+        if was_editing:
+            self._refresh()
 
     def delete_step(self) -> None:
         index = self._draft_index
@@ -786,7 +972,7 @@ class PreparePresenter:
         self._waiting.discard(self._steps[index].id)
         self._push((*self._steps[:index], *self._steps[index + 1 :]))
         self._selected = (min(index, len(self._steps) - 1)) if self._steps else None
-        self.cancel()
+        self._clear_draft()
         self._refresh()
 
     def add_fix_step(self, column: str) -> None:
@@ -800,10 +986,12 @@ class PreparePresenter:
 
     # The preview.
 
-    def _recipe(self, *, preview: int | None = None) -> Recipe | None:
-        if not self._steps:
+    def _recipe(
+        self, *, preview: int | None = None, steps: Sequence[Step] | None = None
+    ) -> Recipe | None:
+        steps = list(self._steps if steps is None else steps)
+        if not steps:
             return None
-        steps = list(self._steps)
         if preview is not None and not any(s.enabled for s in steps):
             steps[preview] = steps[preview].model_copy(update={"enabled": True})
         try:
@@ -833,14 +1021,7 @@ class PreparePresenter:
         except DataLoaderError as error:
             self._preview_error = str(error)
 
-    def _refresh(self) -> None:
-        self._conflicts = {}
-        self._diff, self._sample, self._preview_error = None, None, ""
-        if self._workspace is None or self.table_id is None:
-            return
-        if not self._steps:
-            self._refresh_sample(self._workspace, self.table_id)
-            return
+    def _refresh_conflicts(self, workspace_id: str, table_id: str) -> None:
         for index, step in enumerate(self._steps):
             if isinstance(step, DeduplicateExact):
                 recipe = self._recipe(preview=index)
@@ -848,10 +1029,26 @@ class PreparePresenter:
                     continue
                 try:
                     self._conflicts[step.id] = self._recipes.conflict_groups(
-                        self._workspace, self.table_id, recipe, step.id, active_client=self._scope
+                        workspace_id, table_id, recipe, step.id, active_client=self._scope
                     )
                 except DataLoaderError:
                     self._conflicts[step.id] = ()
+
+    def _refresh(self) -> None:
+        self._conflicts = {}
+        self._diff, self._sample, self._preview_error = None, None, ""
+        if self._workspace is None or self.table_id is None:
+            return
+        if not self._steps:
+            if self._draft_op is not None:
+                self._preview_the_draft(self._workspace, self.table_id)
+            else:
+                self._refresh_sample(self._workspace, self.table_id)
+            return
+        self._refresh_conflicts(self._workspace, self.table_id)
+        if self._draft_op is not None:
+            self._preview_the_draft(self._workspace, self.table_id)
+            return
         if self._selected is None:
             return
         recipe = self._recipe(preview=self._selected)
@@ -868,12 +1065,85 @@ class PreparePresenter:
         except DataLoaderError as error:
             self._preview_error = str(error)
 
+    def preview_draft(self) -> None:
+        """Preview the step being edited as its settings stand, before Apply (INT-090)."""
+        self._diff, self._sample, self._preview_error = None, None, ""
+        if self._workspace is None or self.table_id is None or self._draft_op is None:
+            return
+        self._preview_the_draft(self._workspace, self.table_id)
+
+    def _preview_the_draft(self, workspace_id: str, table_id: str) -> None:
+        index = len(self._steps) if self._draft_index is None else self._draft_index
+        try:
+            step = parse_step(self._step_data())
+        except ContractError:
+            self._draft_pending = True
+            self._preview_error = DRAFT_INCOMPLETE
+            return
+        steps = list(self._steps)
+        if self._draft_index is None:
+            steps.append(step)
+        else:
+            steps[index] = step
+        self._draft_pending = self._draft_index is None or step != self._steps[index]
+        recipe = self._recipe(preview=index, steps=steps)
+        if recipe is None:
+            self._preview_error = DRAFT_INCOMPLETE
+            return
+        try:
+            self._diff = self._recipes.preview_step(
+                workspace_id, table_id, recipe, step.id, active_client=self._scope
+            )
+        except DataLoaderError as error:
+            self._preview_error = str(error)
+
     def preview_title(self) -> str:
         if self._sample is not None:
             return "Preview: the table before any step"
+        if self._draft_op is not None and self._draft_pending:
+            index = len(self._steps) if self._draft_index is None else self._draft_index
+            return f"Preview of step {index + 1}, not applied yet"
+        if self._draft_op is not None and self._draft_index is not None:
+            return f"Preview: step {self._draft_index + 1}"
         if self._selected is None:
             return "Preview"
         return f"Preview: step {self._selected + 1}"
+
+    def header_column(self, section: int) -> str | None:
+        """The table column under a preview header, for its right-click menu (INT-090)."""
+        if section < 1:
+            return None
+        if self._sample is not None:
+            names = self._sample.columns
+            index = section - 1
+        elif self._diff is not None:
+            names = self._diff.columns
+            index = (section - 1) // 2
+        else:
+            return None
+        return names[index] if index < len(names) else None
+
+    @staticmethod
+    def column_suggestions(column: str) -> tuple[tuple[str, str], ...]:
+        """The steps a column's right-click menu offers: (menu label, operation)."""
+        del column
+        return COLUMN_STEPS
+
+    @staticmethod
+    def add_menu(query: str = "") -> list[tuple[str, list[tuple[str, str, str]]]]:
+        """The Add step menu's groups and entries (label, operation, description) that
+        match ``query`` in the label or the description; every entry for no query."""
+        words = query.strip().lower()
+        found = []
+        for group, entries in ADD_GROUPS.items():
+            kept = [
+                (label, op, ADD_STEP_HELP[op])
+                for label, op in entries
+                if words in label.lower() or words in ADD_STEP_HELP[op].lower()
+            ]
+            if kept:
+                found.append((group, kept))
+        return found
 
     def preview_error(self) -> str:
         return self._preview_error
@@ -1054,15 +1324,30 @@ class PreparePresenter:
         self._message = f"Saved the recipe {recipe.name}."
         return self._message
 
-    def replay(self) -> str:
+    def replay_drops_rows(self) -> bool:
+        """Whether a step that is on drops the rows that fail it, which Replay all asks
+        about first (INT-090)."""
+        recipe = self._recipe()
+        return recipe is not None and skips(recipe)
+
+    def replay(self, *, allow_drop: bool = False) -> str:
         recipe = self._recipe()
         if self._workspace is None or recipe is None or self.table_id is None:
             self._message = "Add a step that is on before replaying."
             return self._message
         try:
-            run = self._recipes.run(
-                self._workspace, self.table_id, recipe, active_client=self._scope
-            )
+            if allow_drop:
+                run = self._recipes.run(
+                    self._workspace,
+                    self.table_id,
+                    recipe,
+                    active_client=self._scope,
+                    authorize_skip=True,
+                )
+            else:
+                run = self._recipes.run(
+                    self._workspace, self.table_id, recipe, active_client=self._scope
+                )
         except DataLoaderError as error:
             self._message = str(error)
             return self._message

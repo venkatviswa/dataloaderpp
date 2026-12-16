@@ -131,7 +131,13 @@ class FakeRecipes:
         return conflict_groups(source, step_operation(step))  # type: ignore[arg-type]
 
     def run(
-        self, workspace_id: str, table_id: str, recipe: Recipe, *, active_client: str | None
+        self,
+        workspace_id: str,
+        table_id: str,
+        recipe: Recipe,
+        *,
+        active_client: str | None,
+        authorize_skip: bool = False,
     ) -> FakeRun:
         self.runs.append(recipe)
         return FakeRun(rows_out=4, rows_quarantined=1)

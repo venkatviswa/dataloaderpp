@@ -1,4 +1,5 @@
-"""Prepare's painted step cards (INT-059), drawn as the Dec 15 concept draws them.
+"""Prepare's painted step cards (INT-059), drawn as the Dec 15 concept draws them, and the
+step editor's column list and choice buttons (INT-090).
 
 Each applied step is a card: a number badge, the step's summary, a second line when the
 step waits for a survivor, and a status mark at the right: a tick in a circle when the step
@@ -20,9 +21,21 @@ from PySide6.QtCore import (
     QRect,
     QSize,
     Qt,
+    Signal,
 )
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPen
-from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QRadioButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from dataloaderpp.ui import icons
 from dataloaderpp.ui.components import RowDelegate
@@ -182,3 +195,97 @@ class TintDelegate(RowDelegate):
             painter.fillRect(option.rect, tint)
             painter.restore()
         super().paint(painter, option, index)
+
+
+class ColumnList(QListWidget):
+    """A step's columns as a checkable list (INT-090). The order of the ticks is kept, so
+    Reorder and Join columns take the columns in the order they were picked."""
+
+    picked_changed = Signal()
+
+    def __init__(self, names: tuple[str, ...], picked: list[str], parent: QWidget | None = None):
+        super().__init__(parent)
+        self._order: list[str] = [name for name in picked if name in names]
+        for name in names:
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            checked = name in self._order
+            item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+            self.addItem(item)
+        rows = max(min(len(names), 6), 2)
+        self.setFixedHeight(rows * 28 + 6)
+        self.itemChanged.connect(self._ticked)
+
+    def _ticked(self, item: QListWidgetItem) -> None:
+        name = item.text()
+        if item.checkState() == Qt.CheckState.Checked and name not in self._order:
+            self._order.append(name)
+        elif item.checkState() != Qt.CheckState.Checked and name in self._order:
+            self._order.remove(name)
+        self.picked_changed.emit()
+
+    def picked(self) -> list[str]:
+        return list(self._order)
+
+    def set_picked(self, names: list[str]) -> None:
+        """Tick ``names`` in this order and untick the rest."""
+        self.blockSignals(True)
+        try:
+            self._order = []
+            for row in range(self.count()):
+                item = self.item(row)
+                item.setCheckState(Qt.CheckState.Unchecked)
+            for name in names:
+                for row in range(self.count()):
+                    item = self.item(row)
+                    if item.text() == name:
+                        item.setCheckState(Qt.CheckState.Checked)
+                        self._order.append(name)
+        finally:
+            self.blockSignals(False)
+        self.picked_changed.emit()
+
+
+class ChoiceButtons(QWidget):
+    """A choice drawn as radio buttons, each with a one-line note under it (INT-090)."""
+
+    chosen = Signal()
+
+    def __init__(
+        self,
+        values: tuple[str, ...],
+        labels: tuple[str, ...],
+        notes: tuple[str, ...],
+        current: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(2)
+        self._group = QButtonGroup(self)
+        self._values = values
+        for index, (value, label, note) in enumerate(zip(values, labels, notes, strict=True)):
+            button = QRadioButton(label)
+            button.setObjectName(f"choice_{value}")
+            button.setAccessibleName(label)
+            button.setAccessibleDescription(note)
+            button.setChecked(value == current)
+            self._group.addButton(button, index)
+            column.addWidget(button)
+            if note:
+                text = QLabel(note)
+                text.setObjectName(f"note_{value}")
+                text.setProperty("role", "muted")
+                text.setWordWrap(True)
+                text.setContentsMargins(24, 0, 0, 4)
+                column.addWidget(text)
+        if self._group.checkedId() < 0 and values:
+            self._group.button(0).setChecked(True)
+        self._group.idToggled.connect(lambda _id, on: self.chosen.emit() if on else None)
+
+    def value(self) -> str:
+        return self._values[max(self._group.checkedId(), 0)]
+
+    def choose(self, value: str) -> None:
+        self._group.button(self._values.index(value)).setChecked(True)

@@ -15,8 +15,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final, override
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QModelIndex,
+    QPersistentModelIndex,
+    QPoint,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import QColor, QHideEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -31,6 +39,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -40,6 +49,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from dataloaderpp.core.errors import DataLoaderError
@@ -48,7 +58,7 @@ from dataloaderpp.ui import components
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.design.tokens import SPACE
 from dataloaderpp.ui.prepare_view import (
-    ADD_GROUPS,
+    CHOOSE,
     STATUS_NOTE,
     FieldKind,
     FieldSpec,
@@ -58,6 +68,8 @@ from dataloaderpp.ui.prepare_widgets import (
     NUMBER_ROLE,
     SUMMARY_ROLE,
     WARNING_ROLE,
+    ChoiceButtons,
+    ColumnList,
     StepCardDelegate,
     TintDelegate,
 )
@@ -113,6 +125,26 @@ EDITOR_WIDTH: Final = 320
 CENTRE_MIN_WIDTH: Final = 240
 #: The trash column of a value map or condition table, in pixels.
 _TRASH_WIDTH: Final = 40
+
+
+#: How long the editor waits after typing before it previews the step (INT-090).
+DRAFT_DELAY_MS: Final = 250
+DROP_TITLE: Final = "Drop rows?"
+DROP_TEXT: Final = (
+    "A step in this recipe drops the rows that fail it. Replay all and leave those rows "
+    "out of the new table?"
+)
+
+
+def _confirm_drop(parent: QWidget) -> bool:
+    answer = QMessageBox.question(
+        parent,
+        DROP_TITLE,
+        DROP_TEXT,
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Cancel,
+    )
+    return answer == QMessageBox.StandardButton.Yes
 
 
 def _split(text: str) -> list[str]:
@@ -210,6 +242,12 @@ class PreparePage(QWidget):
         self._presenter = presenter
         self._syncing = False
         self._field_widgets: dict[str, QWidget] = {}
+        self._shown_fields: list[str] = []
+        self._draft_timer = QTimer(self)
+        self._draft_timer.setSingleShot(True)
+        self._draft_timer.setInterval(DRAFT_DELAY_MS)
+        self._draft_timer.timeout.connect(self.flush_draft)
+        self.confirm_drop: Callable[[], bool] = lambda: _confirm_drop(self)
         self._group_combos: dict[int, QComboBox] = {}
         self.choose_export_path: Callable[[str], Path | None] = _choose_export_path
         self.choose_import_path: Callable[[], Path | None] = _choose_import_path
@@ -349,20 +387,54 @@ class PreparePage(QWidget):
         add.setProperty("arrowInText", True)
         add.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         add.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu = QMenu(add)
-        for group, entries in ADD_GROUPS.items():
-            sub = menu.addMenu(group)
-            for text, op in entries:
-                action = sub.addAction(text)
-                action.triggered.connect(lambda _checked=False, o=op: self.add_step(o))
-        add.setMenu(menu)
+        add.setMenu(self._build_add_menu(add))
         actions.addWidget(add)
         self._replay = _button("Replay all", "replayButton", "play")
-        self._replay.clicked.connect(lambda: self._act(self._presenter.replay, show=True))
+        self._replay.clicked.connect(self._replay_clicked)
         actions.addWidget(self._replay)
         actions.addStretch(1)
         column.addLayout(actions)
         return panel
+
+    def _build_add_menu(self, parent: QWidget) -> QMenu:
+        """One menu with a search box, a section per group and a line on each step
+        (INT-090); typing hides the steps that don't match."""
+        menu = _named(QMenu(parent), "addStepMenu")
+        search = _named(QLineEdit(), "addStepSearch", "Search steps")
+        search.setPlaceholderText("Search steps")
+        search.setClearButtonEnabled(True)
+        holder = QWidgetAction(menu)
+        holder.setDefaultWidget(search)
+        menu.addAction(holder)
+        self._add_search = search
+        self._add_actions: list[tuple[str, Any]] = []
+        for group, entries in self._presenter.add_menu():
+            section = menu.addSection(group)
+            self._add_actions.append(("", section))
+            for label, op, help_text in entries:
+                action = menu.addAction(f"{label}\t{help_text}")
+                action.setObjectName(f"addStep_{op}")
+                action.setToolTip(help_text)
+                action.triggered.connect(lambda _checked=False, o=op: self.add_step(o))
+                self._add_actions.append((op, action))
+        search.textChanged.connect(self._filter_add_menu)
+        menu.aboutToShow.connect(search.clear)
+        return menu
+
+    def _filter_add_menu(self, text: str) -> None:
+        shown = {op for _, entries in self._presenter.add_menu(text) for _, op, _ in entries}
+        section = None
+        any_shown = False
+        for op, action in self._add_actions:
+            if not op:
+                if section is not None:
+                    section.setVisible(any_shown)
+                section, any_shown = action, False
+                continue
+            action.setVisible(op in shown)
+            any_shown |= op in shown
+        if section is not None:
+            section.setVisible(any_shown)
 
     def _build_centre(self) -> QWidget:
         centre = _named(QWidget(), "prepareCentre")
@@ -404,6 +476,9 @@ class PreparePage(QWidget):
         self._preview.setTabKeyNavigation(False)
         self._preview.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._preview.horizontalHeader().setStretchLastSection(True)
+        header = self._preview.horizontalHeader()
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._header_menu)
         components.style_table(self._preview)
         self._preview.setItemDelegate(TintDelegate(self._preview))
         self._preview_empty = components.attach_empty_state(
@@ -476,29 +551,63 @@ class PreparePage(QWidget):
             box = _named(QCheckBox(spec.label), name, spec.label)
             box.setChecked(bool(spec.value))
             return box
+        if spec.kind is FieldKind.CHOICE and spec.choice_notes:
+            buttons = _named(
+                ChoiceButtons(spec.choices, spec.choice_labels, spec.choice_notes, str(spec.value)),
+                name,
+                spec.label,
+            )
+            buttons.chosen.connect(self._draft_edited)
+            return buttons
         if spec.kind is FieldKind.CHOICE:
             combo = _named(QComboBox(), name, spec.label)
             for value, text in zip(spec.choices, spec.choice_labels, strict=True):
                 combo.addItem(text, value)
             combo.setCurrentIndex(max(combo.findData(spec.value), 0))
+            combo.currentIndexChanged.connect(self._draft_edited)
             return combo
         if spec.kind is FieldKind.COLUMN:
             combo = _named(QComboBox(), name, spec.label)
-            combo.setEditable(True)
-            combo.addItems(["", *self._presenter.columns()])
-            combo.setCurrentText(str(spec.value or ""))
+            combo.addItems(list(spec.choices))
+            combo.setPlaceholderText(CHOOSE)
+            combo.setCurrentIndex(combo.findText(str(spec.value or "")))
+            combo.currentIndexChanged.connect(self._draft_edited)
             return combo
+        if spec.kind is FieldKind.COLUMNS:
+            return self._columns_field(spec)
         if spec.kind in {FieldKind.MAP, FieldKind.CONDITIONS}:
             return self._table_field(spec)
         edit = _named(QLineEdit(), name, spec.label)
-        if spec.kind in {FieldKind.COLUMNS, FieldKind.LIST}:
+        if spec.kind is FieldKind.LIST:
             edit.setText(", ".join(str(v) for v in spec.value or []))
             edit.setPlaceholderText("Separate names with commas")
-        elif spec.kind is FieldKind.NUMBER:
-            edit.setText("" if spec.value is None else str(spec.value))
         else:
             edit.setText("" if spec.value is None else str(spec.value))
+        edit.textChanged.connect(self._draft_edited)
         return edit
+
+    def _columns_field(self, spec: FieldSpec) -> QWidget:
+        """A checkable list of the columns at the step, with the picked names under it in
+        the order they were ticked (INT-090)."""
+        host = _named(QWidget(), f"host_{spec.name}")
+        column = QVBoxLayout(host)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACING["xs"])
+        picked = [str(v) for v in spec.value or []]
+        listing = _named(ColumnList(spec.choices, picked), f"field_{spec.name}", spec.label)
+        column.addWidget(listing)
+        note = _label("", f"picked_{spec.name}", "muted")
+        note.setWordWrap(True)
+        column.addWidget(note)
+
+        def show_picked() -> None:
+            names = listing.picked()
+            note.setText("Picked: " + ", ".join(names) if names else "None picked yet")
+
+        show_picked()
+        listing.picked_changed.connect(show_picked)
+        listing.picked_changed.connect(self._draft_edited)
+        return host
 
     def _table_field(self, spec: FieldSpec) -> QWidget:
         host = _named(QWidget(), f"host_{spec.name}")
@@ -521,6 +630,8 @@ class PreparePage(QWidget):
         table.setMinimumHeight(120)
         for row in spec.value or []:
             self._add_table_row(table, [str(cell) for cell in row])
+        table.itemChanged.connect(self._draft_edited)
+        table.model().rowsRemoved.connect(self._draft_edited)
         column.addWidget(table)
         text = "+ Add mapping" if mapping else "+ Add condition"
         add = _button(text, "addMappingButton" if mapping else "addConditionButton")
@@ -556,6 +667,10 @@ class PreparePage(QWidget):
 
     def _read(self, spec: FieldSpec) -> Any:
         widget = self._field_widgets[spec.name]
+        if isinstance(widget, ColumnList):
+            return widget.picked()
+        if isinstance(widget, ChoiceButtons):
+            return widget.value()
         if isinstance(widget, QCheckBox):
             return widget.isChecked()
         if isinstance(widget, QComboBox):
@@ -572,7 +687,7 @@ class PreparePage(QWidget):
                 for r in range(widget.rowCount())
             ]
         text = widget.text() if isinstance(widget, QLineEdit) else ""
-        if spec.kind in {FieldKind.COLUMNS, FieldKind.LIST}:
+        if spec.kind is FieldKind.LIST:
             return _split(text)
         if spec.kind is FieldKind.NUMBER:
             stripped = text.strip()
@@ -580,14 +695,20 @@ class PreparePage(QWidget):
         return text
 
     def _rebuild_editor(self) -> None:
+        self._draft_timer.stop()
         while self._form.rowCount():
             self._form.removeRow(0)
         self._field_widgets = {}
         p = self._presenter
+        self._shown_fields = [spec.name for spec in p.form()]
         for spec in p.form():
             widget = self._field(spec)
+            if isinstance(widget, QCheckBox):
+                widget.toggled.connect(self._draft_edited)
             self._field_widgets[spec.name] = (
-                widget.findChild(QTableWidget, f"field_{spec.name}") or widget
+                widget.findChild(QTableWidget, f"field_{spec.name}")
+                or widget.findChild(ColumnList, f"field_{spec.name}")
+                or widget
             )
             if spec.kind is FieldKind.CHECK:
                 self._form.addRow(widget)
@@ -600,7 +721,10 @@ class PreparePage(QWidget):
         self._editor_error.setVisible(bool(self._editor_error.text()))
         for button in (self._apply, self._cancel):
             button.setEnabled(p.editing())
-        self._delete.setEnabled(p.editing() and p.selected is not None and p.form() != [])
+        self._apply.setText(p.apply_label() if p.editing() else "Apply")
+        self._apply.setAccessibleName(self._apply.text())
+        self._delete.setVisible(p.can_delete())
+        self._delete.setEnabled(p.can_delete())
         # The fields are new widgets: paint their icons (the rows' trash buttons) in the skin.
         qt_theme.recolor(self._form_host, self._skin)
 
@@ -776,10 +900,63 @@ class PreparePage(QWidget):
         self._presenter.open_table(artifact_id)
         self._act(lambda: self._presenter.exclude_column(column), editor=True)
 
-    def _apply_clicked(self) -> None:
+    def _read_fields(self) -> None:
         for spec in self._presenter.form():
-            self._presenter.set_field(spec.name, self._read(spec))
+            if spec.name in self._field_widgets:
+                self._presenter.set_field(spec.name, self._read(spec))
+
+    @override
+    def hideEvent(self, event: QHideEvent) -> None:
+        """A hidden page previews nothing: Apply reads the fields again anyway."""
+        self._draft_timer.stop()
+        super().hideEvent(event)
+
+    def _draft_edited(self, *_args: object) -> None:
+        """A field changed: preview the step shortly, once typing pauses (INT-090)."""
+        if self._presenter.editing():
+            self._draft_timer.start()
+
+    def flush_draft(self) -> None:
+        """Read the fields into the step being edited and preview it now; the form is
+        rebuilt only when the set of fields that apply changes."""
+        self._draft_timer.stop()
+        if not self._presenter.editing():
+            return
+        self._read_fields()
+        if [spec.name for spec in self._presenter.form()] != self._shown_fields:
+            self._rebuild_editor()
+        self._presenter.preview_draft()
+        self._show_preview()
+
+    def _apply_clicked(self) -> None:
+        self._draft_timer.stop()
+        self._read_fields()
         self._act(self._presenter.apply, editor=True)
+
+    def _replay_clicked(self) -> None:
+        allow = False
+        if self._presenter.replay_drops_rows():
+            if not self.confirm_drop():
+                return
+            allow = True
+        self._act(lambda: self._presenter.replay(allow_drop=allow), show=True)
+
+    def _header_menu(self, point: QPoint) -> None:
+        header = self._preview.horizontalHeader()
+        column = self._presenter.header_column(header.logicalIndexAt(point))
+        if column is None:
+            return
+        self.column_menu(column).popup(header.mapToGlobal(point))
+
+    def column_menu(self, column: str) -> QMenu:
+        """The steps a preview column's right-click offers, each opening with the column
+        picked (INT-090)."""
+        menu = _named(QMenu(self), "columnStepsMenu")
+        for label, op in self._presenter.column_suggestions(column):
+            action = menu.addAction(label)
+            action.setObjectName(f"columnStep_{op}")
+            action.triggered.connect(lambda _c=False, o=op: self.add_step(o, column))
+        return menu
 
     def _table_chosen(self, index: int) -> None:
         if not self._syncing and index >= 0:

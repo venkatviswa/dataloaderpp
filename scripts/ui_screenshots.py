@@ -63,6 +63,7 @@ from dataloaderpp.ui.mapping_page import MappingPage  # noqa: E402
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession  # noqa: E402
 from dataloaderpp.ui.prepare_page import PreparePage  # noqa: E402
 from dataloaderpp.ui.prepare_view import PreparePresenter  # noqa: E402
+from dataloaderpp.ui.prepare_widgets import ColumnList  # noqa: E402
 from dataloaderpp.ui.presenter import ShellPresenter  # noqa: E402
 from dataloaderpp.ui.query_page import QueryPage  # noqa: E402
 from dataloaderpp.ui.query_view import QueryPresenter  # noqa: E402
@@ -407,12 +408,43 @@ def _prepare_csv() -> bytes:
 def _prepare_step(page: PreparePage, op: str, fields: dict[str, str]) -> None:
     page.add_step(op)
     for name, value in fields.items():
+        picker = page.findChild(ColumnList, f"field_{name}")
+        if picker is not None:
+            picker.set_picked([part.strip() for part in value.split(",")])
+            continue
         edit = page.findChild(QLineEdit, f"field_{name}")
         assert edit is not None, name  # noqa: S101 - a script, not a check
         edit.setText(value)
     apply = page.findChild(QPushButton, "applyButton")
     assert apply is not None  # noqa: S101
     apply.click()
+
+
+def _prepare_editor_shots(
+    app: QApplication,
+    window: MainWindow,
+    page: PreparePage,
+    out: Path,
+    skin: str,
+    size: tuple[int, int],
+) -> list[Path]:
+    """The step editor open on a new cast step, with its error choice (INT-090)."""
+    written: list[Path] = []
+    window.resize(*size)
+    page.add_step("cast")
+    picker = page.findChild(ColumnList, "field_columns")
+    to = page.findChild(QComboBox, "field_to")
+    assert picker is not None  # noqa: S101
+    assert to is not None  # noqa: S101
+    picker.set_picked(["Created"])
+    to.setCurrentIndex(to.findData("integer"))
+    page.flush_draft()
+    for _ in range(8):
+        app.processEvents()
+    target = out / f"prepare-editor-{skin}-{size[0]}x{size[1]}.png"
+    window.grab().save(str(target))
+    written.append(target)
+    return written
 
 
 def _prepare_shots(
@@ -480,13 +512,13 @@ def render_prepare(
             written += _prepare_shots(app, window, out, f"prepare-trim-{skin}", sizes[:1])
             _prepare_step(page, "blank_to_null", {"columns": "BillingState"})
             page.add_step("map_values")
-            columns = page.findChild(QLineEdit, "field_columns")
+            columns = page.findChild(ColumnList, "field_columns")
             add = page.findChild(QPushButton, "addMappingButton")
             table = page.findChild(QTableWidget, "field_mapping")
             assert columns is not None  # noqa: S101
             assert add is not None  # noqa: S101
             assert table is not None  # noqa: S101
-            columns.setText("BillingState")
+            columns.set_picked(["BillingState"])
             for row, (old, new) in enumerate(
                 (("va", "Virginia"), ("Md.", "Maryland"), ("md", "Maryland"))
             ):
@@ -509,6 +541,7 @@ def render_prepare(
                 target = out / f"prepare-{skin}-{width}x{height}.png"
                 window.grab().save(str(target))
                 written.append(target)
+            written += _prepare_editor_shots(app, window, page, out, skin, sizes[0])
             window.close()
             shell.shutdown()
     return written

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.imports import CsvOptions
@@ -16,6 +16,7 @@ from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
+from dataloaderpp.ui.prepare_widgets import ColumnList
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.services import FakeServices
@@ -162,9 +163,9 @@ def test_prepare_leads_to_map_with_the_prepared_table(window: MainWindow) -> Non
     assert not button.isEnabled()
     assert button.toolTip() == "Replay all first, so Map gets the prepared rows."
     page.add_step("trim")
-    field = page.findChild(QLineEdit, "field_columns")
+    field = page.findChild(ColumnList, "field_columns")
     assert field is not None
-    field.setText("Company")
+    field.set_picked(["Company"])
     apply = page.findChild(QPushButton, "applyButton")
     assert apply is not None
     apply.click()

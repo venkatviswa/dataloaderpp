@@ -28,6 +28,7 @@ from dataloaderpp.core.preferences import Theme
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.prepare_page import PreparePage, StepDiffModel
 from dataloaderpp.ui.prepare_view import CHANGED, FLAGGED, PreparePresenter
+from dataloaderpp.ui.prepare_widgets import ColumnList
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.accessibility import unnamed_widgets, unreachable_by_tab
@@ -98,7 +99,12 @@ def test_the_page_has_the_mockup_regions(page: PreparePage) -> None:
     assert add.text() == "+ Add step ▾"
     menu = add.menu()
     assert menu is not None
-    assert [a.text() for a in menu.actions() if a.isSeparator() is False][:1] == ["Text"]
+    assert [a.text() for a in menu.actions() if a.isSeparator()] == [
+        "Text",
+        "Columns",
+        "Rows",
+        "Values",
+    ]
     assert find(page, QLabel, "statusNote").text() == (
         "Changes apply on Save; the source file is never changed"
     )
@@ -109,7 +115,7 @@ def test_the_page_has_the_mockup_regions(page: PreparePage) -> None:
 def test_a_step_is_added_edited_applied_and_previewed(qtbot: QtBot, page: PreparePage) -> None:
     page.add_step("map_values")
     assert find(page, QLabel, "editorTitle").text() == "Add step: value map"
-    find(page, QLineEdit, "field_columns").setText("BillingState")
+    find(page, ColumnList, "field_columns").set_picked(["BillingState"])
     table = find(page, QTableWidget, "field_mapping")
     find(page, QPushButton, "addMappingButton").click()
     table.item(0, 0).setText("va")
@@ -139,7 +145,7 @@ def test_a_bad_step_shows_why(page: PreparePage) -> None:
 def test_switching_off_and_undo(page: PreparePage) -> None:
     for op, column in (("trim", "Name"), ("exclude", "Legacy_Id")):
         page.add_step(op)
-        find(page, QLineEdit, "field_columns").setText(column)
+        find(page, ColumnList, "field_columns").set_picked([column])
         find(page, QPushButton, "applyButton").click()
     steps = find(page, QListWidget, "stepsList")
     steps.item(0).setCheckState(Qt.CheckState.Unchecked)
@@ -150,7 +156,7 @@ def test_switching_off_and_undo(page: PreparePage) -> None:
 
 def test_a_survivor_is_picked_for_each_duplicate_group(page: PreparePage) -> None:
     page.add_step("deduplicate_exact")
-    find(page, QLineEdit, "field_keys").setText("Legacy_Id")
+    find(page, ColumnList, "field_keys").set_picked(["Legacy_Id"])
     find(page, QPushButton, "applyButton").click()
     steps = find(page, QListWidget, "stepsList")
     assert "⚠ 1 group needs a survivor" in steps.item(0).text()
@@ -166,7 +172,7 @@ def test_save_replay_and_export(
 ) -> None:
     find(page, QLineEdit, "recipeNameEdit").setText("Account cleanup")
     page.add_step("trim")
-    find(page, QLineEdit, "field_columns").setText("Name")
+    find(page, ColumnList, "field_columns").set_picked(["Name"])
     find(page, QPushButton, "applyButton").click()
     find(page, QPushButton, "saveButton").click()
     assert find(page, QLabel, "messageLabel").text() == "Saved the recipe Account cleanup."
@@ -310,7 +316,7 @@ def test_with_no_steps_the_preview_shows_the_tables_rows(page: PreparePage) -> N
 
 def test_a_trim_marks_the_spaces_it_removed(page: PreparePage) -> None:
     page.add_step("trim")
-    find(page, QLineEdit, "field_columns").setText("Name")
+    find(page, ColumnList, "field_columns").set_picked(["Name"])
     find(page, QPushButton, "applyButton").click()
     assert find(page, QCheckBox, "changedOnlyCheck").isEnabled()
     preview = find(page, QTableView, "previewTable").model()

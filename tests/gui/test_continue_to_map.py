@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
+from PySide6.QtWidgets import QComboBox, QPushButton
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.imports import CsvOptions
@@ -16,6 +16,7 @@ from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
+from dataloaderpp.ui.prepare_widgets import ColumnList
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.harness.services import FakeServices
@@ -91,9 +92,9 @@ def _map_table(window: MainWindow) -> str | None:
 
 def _replay(page: PreparePage, column: str) -> None:
     page.add_step("trim")
-    field = page.findChild(QLineEdit, "field_columns")
+    field = page.findChild(ColumnList, "field_columns")
     assert field is not None
-    field.setText(column)
+    field.set_picked([column])
     apply = page.findChild(QPushButton, "applyButton")
     assert apply is not None
     apply.click()

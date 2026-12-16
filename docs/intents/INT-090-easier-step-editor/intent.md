@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01, PREP-02, PREP-03, PREP-04, PREP-05, PREP-06, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** about a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** Prepare review (Dec 16) page of the mockup canvas, boards 15 and 16; approved Dec 16
 
 ## Why
@@ -21,6 +21,7 @@ Venkat, Dec 16 (18:23Z): "can we review prepare screen and make the filters/ tra
   - Delete step only when editing a saved step; the Apply button reads Add step for a new one.
   - Each Add step entry has a one-line description, and the menu can be searched.
   - Suggested steps for a column, for the preview's right-click menu.
+  - Replay all asks before a recipe whose step drops rows runs, and only then gives the run permission to drop them.
 - `ui/prepare_page.py`: a checkable column list in click order for multi-column settings, with the picked names under it; a fixed column picker for one column; radio buttons with a one-line note for the error choice; the form previews as it is changed (a short delay while typing); the Add step menu with sections, descriptions and a search box; right-click on a preview column header offers the suggested steps.
 
 ## Out of scope
@@ -57,7 +58,14 @@ Venkat, Dec 16 (18:23Z): "can we review prepare screen and make the filters/ tra
 
 ## Departures
 
-- None.
+- `tests/gui/test_continue_to_map.py`: it typed a step's column into the old comma box; it now ticks it in the column list. What it checks is unchanged.
+- `tests/gui/test_steps_lead_on.py`: the same change, a column ticked in the list in place of typed. What it checks is unchanged.
+
+## What changed from the plan
+
+- "Drop those rows" in the approved mockup carried a confirm, and Replay all in the window had no way to give the run permission to drop rows, so it refused such a recipe. Replay all now asks first ("Drop rows?") and passes the permission only on Yes.
+- The error choice sits last in each form, after what the step does, as the mockup draws it, and the cast's type is labelled "Change it to".
+- Column types aren't shown beside names: the preview doesn't carry them yet.
 
 ## Tests first
 
@@ -72,8 +80,8 @@ Venkat, Dec 16 (18:23Z): "can we review prepare screen and make the filters/ tra
 
 ## Done when
 
-- [ ] Every step form picks columns from a list and shows options in words, with fields that don't apply hidden
-- [ ] Editing a step previews it before Apply
-- [ ] Full gate green (`bash scripts/check.sh`)
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Every step form picks columns from a list and shows options in words, with fields that don't apply hidden
+- [x] Editing a step previews it before Apply
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
