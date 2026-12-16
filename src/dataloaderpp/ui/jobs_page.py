@@ -448,7 +448,7 @@ class JobsPage(QWidget):
         row = QHBoxLayout(row_widget)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(SPACING["m"])
-        mark = _icon_label("jobsMark", "activity", mark=True)
+        mark = _icon_label("jobsMark", "upload", mark=True)  # INT-087: Load's icon
         mark.setAccessibleName("Load")
         row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
         names = QVBoxLayout()

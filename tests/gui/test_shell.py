@@ -34,12 +34,12 @@ from tests.gui.harness.services import FakeServices
 
 RAIL = [
     "Home",
-    "Step 1: Import",
-    "Step 2: Profile",
-    "Step 3: Prepare",
-    "Step 4: Map",
-    "Step 5: Validate",
-    "Step 6: Load",
+    "Step 1 of 6: Import",
+    "Step 2 of 6: Profile",
+    "Step 3 of 6: Prepare",
+    "Step 4 of 6: Map",
+    "Step 5 of 6: Validate",
+    "Step 6 of 6: Load",
     "Quick Load",
     "Query",
     "Advisor",

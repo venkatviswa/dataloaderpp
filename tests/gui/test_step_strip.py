@@ -122,9 +122,9 @@ def test_each_step_on_the_rail_has_the_strip_name_and_number(window: MainWindow)
     for number, (key, step) in enumerate(zip(STEP_KEYS, STEPS, strict=True), start=1):
         button = window.findChild(QToolButton, f"nav_{key}")
         assert button is not None
-        assert button.accessibleName() == f"Step {number}: {step.value}"
+        assert button.accessibleName() == f"Step {number} of 6: {step.value}"
         # The window here has no Load services, so Load's tip adds when it arrives.
-        assert button.toolTip().startswith(f"Step {number}: {step.value}")
+        assert button.toolTip().startswith(f"Step {number} of 6: {step.value}")
         assert STEP_PAGES[step] == key
 
 

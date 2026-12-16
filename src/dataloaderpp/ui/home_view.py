@@ -74,6 +74,37 @@ STEP_PAGES: Final = {
     Step.LOAD: "jobs",
 }
 
+#: One bundled icon per step, on the rail, the step strip and the page mark alike (INT-087,
+#: the approved Dec 16 step-flow mockups).
+STEP_ICONS: Final = {
+    Step.IMPORT: "file-text",
+    Step.PROFILE: "chart-column",
+    Step.PREPARE: "wand-sparkles",
+    Step.MAP: "arrow-left-right",
+    Step.VALIDATE: "circle-check",
+    Step.LOAD: "upload",
+}
+
+#: What each step does, after its place in the tooltip.
+_STEP_DOES: Final = {
+    Step.IMPORT: "Bring in a CSV, Excel or Parquet file.",
+    Step.PROFILE: "See each column's values, gaps and types.",
+    Step.PREPARE: "Clean the rows with a recipe you can run again.",
+    Step.MAP: "Match the columns to Salesforce fields.",
+    Step.VALIDATE: "Check every row before anything is sent.",
+    Step.LOAD: "Plan, approve and run the load.",
+}
+
+
+def step_name(step: Step) -> str:
+    """The rail's and the strip's accessible name: "Step 4 of 6: Map"."""
+    return f"Step {STEPS.index(step) + 1} of {len(STEPS)}: {step.value}"
+
+
+def step_tip(step: Step) -> str:
+    """The one tooltip a step has everywhere (INT-087): its place, then what it does."""
+    return f"{step_name(step)}. {_STEP_DOES[step]}"
+
 
 def _reached(step: str) -> Step | None:
     """The step a stored artifact is evidence of, if any."""

@@ -86,7 +86,16 @@ from dataloaderpp.ui.environments import (
 from dataloaderpp.ui.environments_page import EnvironmentsPage
 from dataloaderpp.ui.help_dialogs import AboutDialog, ShortcutSheet, UserGuide
 from dataloaderpp.ui.help_view import ISSUES_URL, about_facts
-from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES, STEP_PAGES, STEPS, Progress, Step
+from dataloaderpp.ui.home_view import (
+    QUICK_IMPORT_SUFFIXES,
+    STEP_ICONS,
+    STEP_PAGES,
+    STEPS,
+    Progress,
+    Step,
+    step_name,
+    step_tip,
+)
 from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
@@ -103,6 +112,7 @@ from dataloaderpp.ui.settings_page import SettingsPage
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 from dataloaderpp.ui.step_flow import PageFacts, gap, lead
+from dataloaderpp.ui.step_strip import StepStrip
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
@@ -141,6 +151,13 @@ _STEP_NUMBER_INSET: Final = 6
 CONTEXT_MIN_WIDTH: Final = 240
 #: Rail keys that show the Data page (INT-014).
 _DATA_KEYS: Final = ("data", "profile")
+#: Each step page's mark (INT-087); the Data page's follows Import or Profile.
+_PAGE_MARKS: Final = {
+    Step.PREPARE: "prepareMark",
+    Step.MAP: "mapMark",
+    Step.VALIDATE: "valMark",
+    Step.LOAD: "jobsMark",
+}
 #: Pages that give their columns the window: the Context dock steps aside while they show
 #: (INT-056 Data Explorer, INT-058 Environment Manager, INT-060 Query and Prepare, INT-062
 #: Map, INT-063 Validate).
@@ -466,12 +483,13 @@ class MainWindow(QMainWindow):
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         button.setText(text)
         step = _STEP_OF.get(key)
-        name = f"Step {STEPS.index(step) + 1}: {text}" if step is not None else text
+        # INT-087: a step's rail button says what the strip and the page mark say.
+        name = step_name(step) if step is not None else text
         if step is not None:
             button.set_step_number(STEPS.index(step) + 1)
         button.setAccessibleName(name)
         coming = None if self._has_page(key) else _COMING.get(key)
-        tip = _TOOL_NOTES.get(key, name)
+        tip = step_tip(step) if step is not None else _TOOL_NOTES.get(key, name)
         button.setToolTip(f"{tip} (arrives in {coming})" if coming else tip)
         button.clicked.connect(lambda _checked=False, k=key: self.go(k))
         self._nav.addButton(button)
@@ -598,6 +616,7 @@ class MainWindow(QMainWindow):
         self._page_index["environments"] = self._pages.addWidget(self._environments_page)
         row.addLayout(self._with_step_strip(self._pages), 1)
         self.setCentralWidget(center)
+        self._name_page_marks()
         self.go("home")
 
     def _with_step_strip(self, pages: QWidget) -> QVBoxLayout:
@@ -608,7 +627,7 @@ class MainWindow(QMainWindow):
         self._strip_bar = _named(QFrame(), "stepStripBar")
         bar = QHBoxLayout(self._strip_bar)
         bar.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], SPACING["s"])
-        self._strip = _named(StepTracker(clickable=True), "stepStrip", "Steps")
+        self._strip = _named(StepStrip(), "stepStrip", "Steps")
         self._strip.chosen.connect(self._step_chosen)
         bar.addWidget(self._strip)
         self._strip_bar.setHidden(True)
@@ -650,6 +669,27 @@ class MainWindow(QMainWindow):
         self._footer.setHidden(True)
         self._lead_target: Step | None = None
         return self._footer
+
+    def _name_page_marks(self) -> None:
+        """INT-087: each step page's mark wears the step's icon and its one tooltip."""
+        for step, name in _PAGE_MARKS.items():
+            mark = self.findChild(QLabel, name)
+            if mark is not None:
+                mark.setProperty(components.ICON_PROPERTY, STEP_ICONS[step])
+                mark.setToolTip(step_tip(step))
+                mark.setAccessibleName(step.value)
+
+    def _mark_data_page(self, key: str) -> None:
+        """Import and Profile share the Data page; its mark follows the rail button used."""
+        mark = self.findChild(QLabel, "tableIcon")
+        if mark is None:
+            return
+        step = Step.PROFILE if key == "profile" else Step.IMPORT
+        mark.setProperty(components.ICON_PROPERTY, STEP_ICONS[step])
+        mark.setToolTip(step_tip(step))
+        mark.setAccessibleName(step.value)
+        if hasattr(self, "skin"):
+            qt_theme.recolor(mark, self.skin)
 
     def _step_chosen(self, step: Step) -> None:
         self.go(STEP_PAGES[step])
@@ -1084,7 +1124,8 @@ class MainWindow(QMainWindow):
         row.setSpacing(SPACE.section - 4)
         mark = _named(QLabel(), "quickImportIcon", "Import")
         mark.setProperty("pageMark", True)
-        mark.setProperty(components.ICON_PROPERTY, "upload")
+        # INT-087: Import's one icon; upload is Load's.
+        mark.setProperty(components.ICON_PROPERTY, STEP_ICONS[Step.IMPORT])
         mark.setFixedSize(40, 40)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
@@ -1099,7 +1140,7 @@ class MainWindow(QMainWindow):
         note.setWordWrap(True)
         words.addWidget(note)
         row.addLayout(words, 1)
-        quick = _button("Choose file…", "quickImportButton", icon="upload")
+        quick = _button("Choose file…", "quickImportButton", icon="folder-open")
         quick.clicked.connect(lambda: self._quick_import())
         if not self._presenter.can_quick_import:
             quick.setEnabled(False)
@@ -1394,6 +1435,8 @@ class MainWindow(QMainWindow):
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
         self._show_step_strip(key)
+        if key in _DATA_KEYS:
+            self._mark_data_page(key)
         if key == "profile" and self._data_page is not None:
             self._data_page.focus_profile()
         if key == "query":

@@ -75,17 +75,18 @@ NAMES: Final[frozenset[str]] = frozenset(
     }
 )
 
-#: The navigation rail's icon for each page (mockup 01's pages, top to bottom).
+#: The navigation rail's icon for each page (mockup 01's pages, top to bottom). A step's
+#: icon is the one `home_view.STEP_ICONS` gives it (INT-087).
 RAIL: Final[dict[str, str]] = {
     "home": "house",
-    "data": "table-2",
+    "data": "file-text",
     "profile": "chart-column",
     "query": "database",
     "prepare": "wand-sparkles",
     "privacy": "shield",
     "map": "arrow-left-right",
     "validate": "circle-check",
-    "jobs": "clipboard-list",
+    "jobs": "upload",
     "quick_load": "zap",
     "advisor": "lightbulb",
     "settings": "settings",
