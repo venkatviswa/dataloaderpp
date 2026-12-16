@@ -83,7 +83,7 @@ without a run as owing CI.
 | INT-083 | 2026-12-16 | 0c17e43 | Run 49812163927 on c603afb, green on Linux, Windows and macOS |
 | INT-084 | 2026-12-16 | 5b958e6 | Run 49812163927 on c603afb, green on Linux, Windows and macOS |
 | INT-085 | 2026-12-16 | 041bc21 | Run 49827019117 on 7f75b3a, green on Linux, Windows and macOS |
-| INT-086 | 2026-12-16 | 53adc8c |  |
-| INT-087 | 2026-12-16 | 045d357 |  |
-| INT-088 | 2026-12-16 | 90dbc97 |  |
-| INT-089 | 2026-12-16 | 2565674 |  |
+| INT-086 | 2026-12-16 | 53adc8c | Run 49866390930 on 290050e, green on Linux, Windows and macOS |
+| INT-087 | 2026-12-16 | 045d357 | Run 49866390930 on 290050e, green on Linux, Windows and macOS |
+| INT-088 | 2026-12-16 | 90dbc97 | Run 49866390930 on 290050e, green on Linux, Windows and macOS |
+| INT-089 | 2026-12-16 | 2565674 | Run 49866390930 on 290050e, green on Linux, Windows and macOS; packaging run 49866445701 built on Windows and macOS |

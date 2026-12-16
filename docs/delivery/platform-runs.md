@@ -20,3 +20,4 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | 2026-12-16 | 63c2226 | INT-004 (spike run 49611520404 on macOS and Windows, the OpenSSL path; Linux in Gate run 49629079689 on 19b96a9) |
 | 2026-12-16 | c603afb | INT-082, INT-083, INT-084 (Gate run 49812163927, all three platforms; run 49800282813 on 3dade54 failed Enter on macOS, fixed in ed1b901, and three shortcut tests on Windows, fixed in c603afb) |
 | 2026-12-16 | 7f75b3a | INT-085 (Gate run 49827019117, all three platforms) |
+| 2026-12-16 | 290050e | INT-086, INT-087, INT-088, INT-089 (Gate run 49866390930, all three platforms; packaging spike run 49866445701 on Windows and macOS with the app icon, bundle name and version resource) |
