@@ -18,6 +18,7 @@ from dataloaderpp.core.schema import (
     SchemaNotCachedError,
 )
 from dataloaderpp.ui.mapping_view import (
+    NO_ENVIRONMENT,
     NOT_MAPPED,
     MappingPresenter,
     TargetSession,
@@ -114,19 +115,141 @@ def test_objects_list_only_writable_cached_objects(bench: Workbench) -> None:
     assert _presenter(bench).objects() == ("Account", "Contact")
 
 
-def test_an_uncached_object_asks_for_a_sign_in(bench: Workbench) -> None:
+def test_an_uncached_object_offers_load_fields(bench: Workbench) -> None:
+    """INT-078: a signed-in user is never told to sign in again."""
     presenter = _presenter(bench, Schema(cached=False))
     presenter.set_object("Account", Operation.UPSERT)
     assert presenter.objects() == ()
-    assert "isn't cached yet" in presenter.banner()
+    assert presenter.banner() == (
+        "Account's fields aren't saved on this computer yet. "
+        "Load fields fetches them from Northwind sandbox, read-only."
+    )
+    assert "sign in" not in presenter.banner().lower()
     assert presenter.describe is None
+    assert presenter.can_load_fields() is None
 
 
-def test_no_environment_bound_says_sign_in_once(bench: Workbench) -> None:
+def test_no_environment_bound_says_to_verify_it(bench: Workbench) -> None:
     presenter = MappingPresenter(bench.mappings, Tables(bench), lambda e, s: None)
     presenter.set_workspace(bench.ws, bench.cid)
     presenter.set_environment("env-1", "Northwind sandbox")
-    assert "Sign in once" in presenter.banner()
+    assert presenter.banner() == (
+        "Northwind sandbox isn't bound to an org yet. Verify it in Environments first."
+    )
+    assert presenter.can_load_fields() is None
+
+
+class Org:
+    """INT-078: one org behind a fake target port. A signed-in session fetches and saves;
+    the cache-only session reads only what was saved."""
+
+    def __init__(self, saved: set[str] | None = None, *, bound: bool = True) -> None:
+        self.saved: set[str] = set() if saved is None else saved
+        self.bound = bound
+        self.sign_ins = 0
+
+    def port(self, environment_id: str, sign_in: bool) -> TargetSession | None:
+        if not self.bound:
+            return None
+        if sign_in:
+            self.sign_ins += 1
+            return TargetSession(schema=_Live(self), org_id="00D000000000001AAA")
+        return TargetSession(schema=_Saved(self))
+
+
+class _Saved:
+    def __init__(self, org: Org) -> None:
+        self.org = org
+
+    def objects(self) -> GlobalDescribe:
+        if "objects" not in self.org.saved:
+            raise SchemaNotCachedError()
+        return Schema().objects()
+
+    def describe(self, object_name: str) -> ObjectDescribe:
+        if object_name not in self.org.saved:
+            raise SchemaNotCachedError()
+        return ACCOUNT
+
+
+class _Live(_Saved):
+    def objects(self) -> GlobalDescribe:
+        self.org.saved.add("objects")
+        return super().objects()
+
+    def describe(self, object_name: str) -> ObjectDescribe:
+        self.org.saved.add(object_name)
+        return super().describe(object_name)
+
+
+def _org_presenter(bench: Workbench, org: Org) -> MappingPresenter:
+    presenter = MappingPresenter(bench.mappings, Tables(bench), org.port)
+    presenter.set_workspace(bench.ws, bench.cid)
+    presenter.set_environment("env-1", "Northwind sandbox")
+    return presenter
+
+
+def test_load_fields_fetches_the_object_and_its_list_then_reads_the_cache(
+    bench: Workbench,
+) -> None:
+    org = Org()
+    presenter = _org_presenter(bench, org)
+    presenter.set_object("Account", Operation.UPSERT)
+    assert org.sign_ins == 0
+    words = presenter.load_fields()
+    assert org.sign_ins == 1
+    assert org.saved == {"objects", "Account"}
+    fields = len(ACCOUNT.fields)
+    assert words == f"Loaded 2 objects and Account's {fields} fields from Northwind sandbox."
+    assert presenter.describe is ACCOUNT
+    assert presenter.objects() == ("Account", "Contact")
+    assert presenter.banner() == "Mapping to Account on Northwind sandbox, from saved fields."
+    assert presenter.can_load_fields() == "Account's fields are already saved on this computer."
+
+
+def test_load_fields_with_no_object_lists_the_objects(bench: Workbench) -> None:
+    org = Org()
+    presenter = _org_presenter(bench, org)
+    assert presenter.banner() == "Target: Northwind sandbox. Load fields lists its objects."
+    assert presenter.load_fields() == "Loaded 2 objects from Northwind sandbox. Pick an object."
+    assert org.saved == {"objects"}
+    assert presenter.banner() == "Target: Northwind sandbox. Pick an object."
+    assert presenter.can_load_fields() == "Pick an object to load its fields."
+
+
+def test_load_fields_fetches_only_what_is_missing(bench: Workbench) -> None:
+    org = Org({"objects"})
+    presenter = _org_presenter(bench, org)
+    presenter.set_object("Account", Operation.UPSERT)
+    fields = len(ACCOUNT.fields)
+    assert presenter.load_fields() == f"Loaded Account's {fields} fields from Northwind sandbox."
+
+
+def test_load_fields_needs_an_environment_and_a_binding(bench: Workbench) -> None:
+    presenter = MappingPresenter(bench.mappings, Tables(bench), Org().port)
+    presenter.set_workspace(bench.ws, bench.cid)
+    assert presenter.can_load_fields() == NO_ENVIRONMENT
+    with pytest.raises(DataLoaderError, match="Pick a target environment"):
+        presenter.load_fields()
+    unbound = _org_presenter(bench, Org(bound=False))
+    with pytest.raises(DataLoaderError, match="isn't bound to an org yet"):
+        unbound.load_fields()
+
+
+def test_a_failed_load_leaves_the_page_as_it_was(bench: Workbench) -> None:
+    class Refused(Org):
+        def port(self, environment_id: str, sign_in: bool) -> TargetSession | None:
+            if sign_in:
+                raise DataLoaderError("The saved sign-in has expired.")
+            return super().port(environment_id, sign_in)
+
+    org = Refused()
+    presenter = _org_presenter(bench, org)
+    presenter.set_object("Account", Operation.UPSERT)
+    with pytest.raises(DataLoaderError, match="expired"):
+        presenter.load_fields()
+    assert presenter.describe is None
+    assert presenter.can_load_fields() is None
 
 
 def test_auto_suggest_proposes_and_marks_each_for_review(bench: Workbench) -> None:

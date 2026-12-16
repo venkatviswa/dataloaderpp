@@ -9,14 +9,25 @@ arrow (``MapCanvas``), and Grid, one row per link with its Salesforce field, the
 and a status chip painted by ``MapDelegate``) beside the inspector, which shows the picked
 link's kind, the field's facts and the mapping's checks. A column can fill several fields. Widgets show only what the
 ``MappingPresenter`` holds and pass clicks to it (GUI-01). Everything here reads the
-workspace and the metadata cache, so nothing runs on a worker or touches the network.
+workspace and the metadata cache. The one exception is Load fields (INT-078): it fetches the
+object list and the picked object's fields read-only through the environment's saved sign-in,
+on a worker thread, so the window stays responsive.
 """
 
 from __future__ import annotations
 
+import threading
 from typing import Final, override
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QRect,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -41,7 +52,8 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.mapping import Readiness
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
-from dataloaderpp.ui.mapping_canvas import Link, MapCanvas
+from dataloaderpp.ui.connect_view import failure_text
+from dataloaderpp.ui.mapping_canvas import FIELDS_HINT, Link, MapCanvas
 from dataloaderpp.ui.mapping_view import (
     NOT_MAPPED,
     OPERATIONS,
@@ -59,6 +71,8 @@ TONE_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 41
 MUTED_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 42
 _TARGET_COLUMN: Final = 1
 _INSPECTOR_WIDTH: Final = 300
+_JOIN_SECONDS: Final = 5.0
+LOAD_FIELDS: Final = "Load fields"
 _READINESS_WORDS: Final = {
     Readiness.PASS_LOCAL: "The mapping passes its checks.",
     Readiness.WARNING: "The mapping has warnings.",
@@ -73,6 +87,13 @@ _READINESS_ICONS: Final = {
 }
 
 type _Index = QModelIndex | QPersistentModelIndex
+
+
+class _Bridge(QObject):
+    """Carries Load fields' result from its worker thread to the window (INT-078)."""
+
+    done = Signal(object)
+    failed = Signal(object)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -201,6 +222,10 @@ class MappingPage(QWidget):
         self._skin: Skin = SKINS[SkinId.STANDARD]
         #: The picked link: a column and its field (None for a column not mapped).
         self._picked: tuple[str, str | None] | None = None
+        self._worker: threading.Thread | None = None
+        self._bridge = _Bridge(self)
+        self._bridge.done.connect(self._load_done)
+        self._bridge.failed.connect(self._load_failed)
         self._build()
         self.refresh()
 
@@ -250,7 +275,9 @@ class MappingPage(QWidget):
         self._import.clicked.connect(self._import_clicked)
         self._save = components.button("Save mapping v1", "mapSave", primary=True, icon="save")
         self._save.clicked.connect(self._save_clicked)
-        for widget in (self._saved, self._import, self._save):
+        self._load_fields = components.button(LOAD_FIELDS, "mapLoadFields", icon="download")
+        self._load_fields.clicked.connect(self.load_fields)
+        for widget in (self._load_fields, self._saved, self._import, self._save):
             row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
         return row_widget
 
@@ -400,13 +427,81 @@ class MappingPage(QWidget):
     def presenter(self) -> MappingPresenter:
         return self._presenter
 
+    @property
+    def busy(self) -> bool:
+        """Whether Load fields is fetching or its result is still on its way (INT-078)."""
+        return self._worker is not None
+
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
+        if self.busy:
+            return
         self._presenter.set_workspace(workspace_id, client_id)
         self.refresh()
 
     def set_environment(self, environment_id: str | None, label: str) -> None:
+        if self.busy:
+            return
         self._presenter.set_environment(environment_id, label)
         self.refresh()
+
+    # -- loading fields (INT-078) -------------------------------------------------------
+
+    def load_fields(self) -> None:
+        """Fetch what Map is missing on a worker thread."""
+        if self.busy or self._presenter.can_load_fields() is not None:
+            return
+        presenter, bridge = self._presenter, self._bridge
+        label = presenter.environment_label
+
+        def work() -> None:
+            try:
+                words = presenter.load_fields()
+            except BaseException as error:  # noqa: BLE001 - worded below
+                bridge.failed.emit(error)
+                return
+            bridge.done.emit(words)
+
+        self._worker = threading.Thread(target=work, name="map-fields", daemon=True)
+        self._worker.start()
+        self._show_load_button()
+        self.message.emit(f"Loading fields from {label}, read-only…")
+
+    def _load_done(self, words: object) -> None:
+        self._join()
+        self.refresh()
+        self.message.emit(str(words))
+
+    def _load_failed(self, error: object) -> None:
+        self._join()
+        self.refresh()
+        self.message.emit(
+            failure_text(error) if isinstance(error, BaseException) else "Loading fields failed."
+        )
+
+    def _join(self) -> None:
+        worker = self._worker
+        if worker is not None:
+            worker.join(_JOIN_SECONDS)
+        self._worker = None
+
+    def wait(self) -> None:
+        """Wait for a running Load fields (tests and shutdown)."""
+        self._join()
+
+    def shutdown(self) -> None:
+        self._join()
+
+    def _show_load_button(self) -> None:
+        button, presenter = self._load_fields, self._presenter
+        button.setVisible(presenter.environment_id is not None)
+        if self.busy:
+            button.setText("Loading…")
+            button.setEnabled(False)
+            return
+        reason = presenter.can_load_fields()
+        button.setText(LOAD_FIELDS)
+        button.setEnabled(reason is None)
+        button.setToolTip(reason or "Fetches the object list and this object's fields, read-only.")
 
     def choose_table(self, artifact_id: str) -> None:
         index = self._table.findData(artifact_id)
@@ -439,6 +534,7 @@ class MappingPage(QWidget):
         finally:
             self._filling = False
         self._banner.setText(p.banner())
+        self._show_load_button()
         self._chips.setText(p.summary() if p.rows else "")
         reason = p.can_save()
         self._save.setText(p.save_label())
@@ -505,6 +601,9 @@ class MappingPage(QWidget):
             (picked[0], picked[1]) if picked and picked[1] else None,
             picked[0] if picked else None,
         )
+        missing = p.object_name and p.describe is None and p.can_load_fields() is None
+        hint = f"Load fields to list {p.object_name}'s fields." if missing else FIELDS_HINT
+        self._canvas.fields_empty.set_text("No fields yet", hint)
 
     def _show_checks(self) -> None:
         readiness, lines = self._presenter.check_lines()
@@ -527,7 +626,7 @@ class MappingPage(QWidget):
         p = self._presenter
         parts = []
         if p.describe is not None:
-            parts.append(f"{p.object_name} metadata from the cache")
+            parts.append(f"{p.object_name} fields saved on this computer")
         status = p.status()
         if status:
             parts.append(status)

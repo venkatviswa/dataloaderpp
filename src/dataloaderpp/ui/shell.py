@@ -1463,6 +1463,8 @@ class MainWindow(QMainWindow):
             self._query_page.shutdown()
         if self._validation_page is not None:
             self._validation_page.shutdown()
+        if self._mapping_page is not None:
+            self._mapping_page.shutdown()
         if self._jobs_page is not None:
             self._jobs_page.shutdown()
         if self._advisor_page is not None:

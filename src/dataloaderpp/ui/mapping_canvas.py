@@ -55,6 +55,8 @@ from dataloaderpp.ui.mapping_view import TargetField
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
 
 #: The name a list item stands for (a column or a field).
+#: The fields list when it is empty because no object is picked.
+FIELDS_HINT: Final = "Pick an object to list the fields it can fill."
 NAME_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 51
 #: A field item's second line: its label and type.
 DETAIL_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 52
@@ -352,9 +354,8 @@ class MapCanvas(QWidget):
         components.attach_empty_state(
             self.sources, "No table chosen", "Pick a table above to list its columns."
         )
-        components.attach_empty_state(
-            self.fields, "No fields yet", "Pick an object to list the fields it can fill."
-        )
+        #: Its hint changes when an object's fields aren't saved yet (INT-078).
+        self.fields_empty = components.attach_empty_state(self.fields, "No fields yet", FIELDS_HINT)
         self._update_buttons()
 
     # -- filling ---------------------------------------------------------------------------

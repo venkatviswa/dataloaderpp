@@ -6,8 +6,9 @@ in ``mapping_page.py`` only draws what this presenter holds.
 A mapping is built for one table and one target object: a row per source column, with the
 target field it fills or "Not mapped". Suggestions are proposals and say so; nothing is
 saved until Save, which keeps a new numbered version. The target's metadata comes from the
-environment's cache (``TargetPort``) and is never fetched from here; an object that was
-never fetched asks the person to sign in once.
+environment's cache (``TargetPort``). Only Load fields (INT-078) makes a request: it opens
+the environment's saved sign-in read-only, fetches what is missing into the cache, then
+reads the cache again.
 """
 
 from __future__ import annotations
@@ -32,7 +33,12 @@ from dataloaderpp.core.mapping import (
 from dataloaderpp.core.mapping_import import MappingImport
 from dataloaderpp.core.mapping_versions import MappingVersion
 from dataloaderpp.core.preview import TableChoice
-from dataloaderpp.core.schema import FieldInfo, GlobalDescribe, ObjectDescribe
+from dataloaderpp.core.schema import (
+    FieldInfo,
+    GlobalDescribe,
+    ObjectDescribe,
+    SchemaNotCachedError,
+)
 from dataloaderpp.ui.data_view import table_label
 
 NOT_MAPPED: Final = "Not mapped"
@@ -245,6 +251,8 @@ class _State:
     external_id: str | None = None
     describe: ObjectDescribe | None = None
     describe_error: str | None = None
+    #: The object's fields were never fetched to this computer (INT-078).
+    fields_missing: bool = False
     rows: list[MapRow] = field(default_factory=list)
     version: int | None = None
     dirty: bool = False
@@ -364,13 +372,68 @@ class MappingPresenter:
 
     def _describe(self) -> None:
         state = self._state
-        state.describe, state.describe_error = None, None
+        state.describe, state.describe_error, state.fields_missing = None, None, False
         if not state.object_name or state.target is None:
             return
         try:
             state.describe = state.target.schema.describe(state.object_name)
+        except SchemaNotCachedError:
+            state.fields_missing = True
         except DataLoaderError as error:
             state.describe_error = str(error)
+
+    # -- loading fields (INT-078) ---------------------------------------------------------
+
+    def _objects_saved(self) -> bool:
+        target = self._state.target
+        if target is None:
+            return False
+        try:
+            target.schema.objects()
+        except DataLoaderError:
+            return False
+        return True
+
+    def can_load_fields(self) -> str | None:
+        """None when Load fields has something to fetch; otherwise why it is off."""
+        state = self._state
+        if state.environment_id is None:
+            return NO_ENVIRONMENT
+        if state.target is None or not self._objects_saved():
+            return None
+        if not state.object_name:
+            return "Pick an object to load its fields."
+        if state.describe is not None:
+            return f"{state.object_name}'s fields are already saved on this computer."
+        return None
+
+    def load_fields(self) -> str:
+        """Fetch the object list and the picked object's fields, read-only, through the
+        environment's saved sign-in (checked against its binding), then read the cache
+        again. Blocking, so the page calls it off the window's thread. A failure leaves the
+        page as it was."""
+        state = self._state
+        environment_id, label, object_name = state.environment_id, state.label, state.object_name
+        if environment_id is None:
+            raise DataLoaderError(NO_ENVIRONMENT)
+        session = self._target(environment_id, True)
+        if session is None:
+            raise DataLoaderError(_unbound(label))
+        listed = None
+        if not self._objects_saved():
+            described = session.schema.objects().objects
+            listed = sum(1 for o in described if o.createable or o.updateable)
+        fields = len(session.schema.describe(object_name).fields) if object_name else None
+        state.target, state.target_error = self._target(environment_id, False), None
+        self._describe()
+        parts = []
+        if listed is not None:
+            parts.append(f"{listed:,} objects")
+        if fields is not None:
+            parts.append(f"{object_name}'s {fields:,} fields")
+        loaded = " and ".join(parts) if parts else "nothing new"
+        pick = " Pick an object." if not object_name else ""
+        return f"Loaded {loaded} from {label}.{pick}"
 
     @property
     def object_name(self) -> str:
@@ -911,15 +974,25 @@ class MappingPresenter:
         if state.environment_id is None:
             return NO_ENVIRONMENT
         if state.target is None:
+            if state.target_error:
+                return f"{state.label}: {state.target_error}"
+            return _unbound(state.label)
+        if state.fields_missing:
             return (
-                f"{state.label}: {state.target_error or 'not signed in yet.'} "
-                "Sign in once so its fields can be cached."
+                f"{state.object_name}'s fields aren't saved on this computer yet. "
+                f"Load fields fetches them from {state.label}, read-only."
             )
         if state.describe_error:
             return f"{state.object_name}: {state.describe_error}"
         if state.describe is not None:
-            return f"Mapping to {state.object_name} on {state.label}, from cached metadata."
+            return f"Mapping to {state.object_name} on {state.label}, from saved fields."
+        if not self._objects_saved():
+            return f"Target: {state.label}. Load fields lists its objects."
         return f"Target: {state.label}. Pick an object."
+
+
+def _unbound(label: str) -> str:
+    return f"{label} isn't bound to an org yet. Verify it in Environments first."
 
 
 def _facts(info: FieldInfo) -> tuple[tuple[str, str], ...]:

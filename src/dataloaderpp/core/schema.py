@@ -97,13 +97,14 @@ class FieldNotDependentError(DataLoaderError):
 
 
 class SchemaNotCachedError(DataLoaderError):
-    """Offline, and this metadata was never fetched (INT-031)."""
+    """Offline, and this metadata was never fetched (INT-031; worded by INT-078)."""
 
     code: ClassVar[str] = "schema_not_cached"
 
     def __init__(self) -> None:
         super().__init__(
-            "This object's metadata isn't cached yet. Sign in to the environment to fetch it."
+            "This object's fields aren't saved on this computer yet. "
+            "`dlpp schema pull` fetches them, read-only."
         )
 
 
