@@ -79,6 +79,6 @@ without a run as owing CI.
 | INT-079 | 2026-12-16 | 0489591 | Run 49791382967 on ff58990, green on Linux, Windows and macOS |
 | INT-081 | 2026-12-16 | f0ca858 | Run 49791382967 on ff58990, green on Linux, Windows and macOS |
 | INT-080 | 2026-12-16 | 55dbf2d | Run 49791382967 on ff58990, green on Linux, Windows and macOS |
-| INT-082 | 2026-12-16 | 7225f49 |  |
-| INT-083 | 2026-12-16 | 0c17e43 |  |
-| INT-084 | 2026-12-16 | 5b958e6 |  |
+| INT-082 | 2026-12-16 | 7225f49 | Run 49812163927 on c603afb, green on Linux, Windows and macOS |
+| INT-083 | 2026-12-16 | 0c17e43 | Run 49812163927 on c603afb, green on Linux, Windows and macOS |
+| INT-084 | 2026-12-16 | 5b958e6 | Run 49812163927 on c603afb, green on Linux, Windows and macOS |
