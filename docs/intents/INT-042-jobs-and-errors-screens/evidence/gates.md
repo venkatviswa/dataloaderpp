@@ -29,3 +29,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] "1 rows" now reads "1 row".
 
 Known gap: recovery on open could mark a job Unknown while another process runs it. Recorded in BACKLOG as the run lock, due with `dlpp run`.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

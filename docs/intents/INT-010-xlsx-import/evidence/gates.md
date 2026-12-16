@@ -19,3 +19,7 @@ No Important findings. Nits:
 - [Spec] A number Excel stores as a number loses any leading zero it showed through a cell format; only text cells keep them. This is how the file stores the value; the design records it. A formula never calculated reads as empty; counting such cells is on the backlog.
 - [Security] The terminal shows the sheet's name, as it shows column names (CLI-08 allows both); state and logs keep only its number. External entities fail as undefined, and entity expansion stops at expat's amplification limit; both are refused as `xlsx_invalid`.
 - [Bugs] A sheet passes through memory once, as with CSV; the existing streaming line on the backlog covers both.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

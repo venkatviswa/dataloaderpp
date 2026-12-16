@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Bugs] A polymorphic field with a parent describe missing marks unmatched prefixes unchecked rather than wrong, since the missing parent might own that prefix.
 - [Security] Names go into SOQL only after a strict pattern check; values are escaped (backslash, quotes, control characters). `nextRecordsUrl` is followed only when it is a plain page ID under the same query path. Errors name the HTTP status, never the body or the query.
 - [Budget] `LookupReport.queries` counts batches sent, for the API budget work in BUD-01 and the advisor.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

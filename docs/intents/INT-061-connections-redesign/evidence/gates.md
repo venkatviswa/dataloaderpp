@@ -24,3 +24,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] A greyed card's labels kept the text color; the certificate card's radio and hint now carry the disabled color.
 
 Known gaps: the verify step completes as one, because the services report the checks together; the org confirmation's form rows sit close under the org ID box, as before.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -1,6 +1,6 @@
 # INT-009 evidence
 
-Pinned to commit `4012c54`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 4012c54. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

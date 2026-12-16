@@ -14,3 +14,7 @@ No new library, no new icon file. No Salesforce call.
 - Supporting text reads at 13 px, the Load Advisor's included: `tests/gui/test_visual_refinements.py::test_supporting_text_is_13_px_on_the_advisor` and `::test_load_settings_read_at_supporting_size`.
 - The Quick Load approval is two balanced columns under one execution sentence: `tests/gui/test_visual_refinements.py::test_the_approval_reads_in_two_balanced_columns` and the execution sentence in `tests/unit/test_ui_quick_load_view.py`.
 - Red run: `red-run.md`. Screenshots at 1440x900 in `screenshots/`, with the approval before and after.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -22,3 +22,7 @@ No Important findings. Nits:
 - [Bugs] A value given both as 15 and 18 characters is asked once, as the 18-character form.
 - [Security] Names go into SOQL only after a pattern check; values are escaped; conditions come from a closed list; `nextRecordsUrl` is followed only under the same query path. Errors name the HTTP status or an override's position, never a key.
 - [Budget] `BuildOutcome.queries` counts every query sent, refused ones included.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -4,7 +4,7 @@
 - **SPEC IDs:** CON-08 (sign in through an org the user already authorized in the Salesforce CLI; token in memory only; refresh delegated back to the CLI; never read the CLI's own files), CON-04 (verify org ID, user, org type and API version after sign-in; sandbox status from `Organization.IsSandbox`, never from a host name or label), CON-10 (a blocked connected app gets a plain admin message, never a workaround), CLI-14 (`dlpp login --method sf-cli --alias`, `dlpp verify`, first binding needs a typed confirmation), AC-36 (delegated CLI verifies org ID and user against the leaf binding and blocks on mismatch), ENV-12 and CON-07 (a changed org blocks; the binding history is kept)
 - **ADRs touched:** none (ADR-009 already says delegated `sf` tokens stay in memory and every method ends in CON-04 verification and leaf binding)
 - **Size:** two to three days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

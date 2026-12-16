@@ -19,3 +19,7 @@ No Important findings. Nits:
 - [Spec] The default delimiter changed from comma to `auto`. A comma file still imports as before; a file whose lines all split the same way on an earlier candidate in the order (for example tab) now uses that one. The text and JSON result always say which delimiter was used.
 - [Security] DuckDB's error text can quote the file, so every DuckDB error becomes the fixed `parquet_invalid` text. The size checks run before anything is written; the declared-size check runs before any data is read.
 - [Bugs] The text size pass reads the file once more before converting it. Memory stays bounded; time doubles on large files (BACKLOG: streaming imports).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

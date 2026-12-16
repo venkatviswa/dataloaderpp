@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Spec] `Id` mapped on an upsert keyed by an external ID is treated as an ordinary field, so describe marks it read-only and the check blocks it. That matches how Salesforce ignores `Id` there, and the message points the user at the key.
 - [Bugs] Similarity uses Python's `difflib` ratio on normalized names and labels, rounded to four places; ties fall back to column then field order, so the result is the same on every run (`test_suggestions_are_deterministic`).
 - [Security] Mapping files can hold record values as constants and client column names, so they stay in the workspace. The engine logs only the operation, readiness and counts.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

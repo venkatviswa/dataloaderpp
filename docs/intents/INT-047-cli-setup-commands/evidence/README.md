@@ -1,6 +1,6 @@
 # INT-047 evidence
 
-Pinned to commit `3f5ea91`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 3f5ea91. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

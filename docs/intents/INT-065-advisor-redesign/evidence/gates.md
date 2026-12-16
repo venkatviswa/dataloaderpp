@@ -23,3 +23,7 @@ No Important findings. Found while building and fixed:
 - [Quality] The Context pane still took space on the Advisor page; the page joined the ones where it steps aside.
 
 Known gaps: the window still has no place to declare relationships and external IDs, so offline advice there knows no order between objects (BACKLOG); Create draft plan stays off with its reason.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

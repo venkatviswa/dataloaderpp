@@ -23,3 +23,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The rule that every UI model has a model test caught `RecordsModel`; it now passes the model tester.
 
 Known gaps: Export results, Open run folder and an API-calls count wait for a service that gives them (BACKLOG); records and error rows for a Bulk job still need the upload rebuilt from the connected schema, and the Records tab says so.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

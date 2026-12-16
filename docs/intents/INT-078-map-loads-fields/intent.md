@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.2, VAL-01, CON-04, CON-08, GUI-01
 - **ADRs touched:** none
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none (one button on the Map title row, mockup 06's layout kept)
 - **Screen:** Map: the target line and a Load fields button; pictures in `evidence/screenshots/`
 

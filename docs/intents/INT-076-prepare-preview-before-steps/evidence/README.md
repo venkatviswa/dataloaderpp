@@ -1,6 +1,6 @@
 # INT-076 evidence
 
-Synthetic data only (the Prepare screenshot table of 246 made-up accounts, whose names have a space at each end, and the test tables). No Salesforce call.
+Pinned to commit 812abac. Synthetic data only (the Prepare screenshot table of 246 made-up accounts, whose names have a space at each end, and the test tables). No Salesforce call.
 
 | File | What it shows |
 |---|---|

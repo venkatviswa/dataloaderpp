@@ -17,3 +17,7 @@ No new library, no new icon file. Made-up data only. No Salesforce call. Venkat 
 - The examples hold made-up data only: `::test_the_examples_hold_made_up_data_only`.
 - The LICENSE the README names is there: `::test_the_repo_carries_the_apache_license_the_readme_names`.
 - Red run: `red-run.md`.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

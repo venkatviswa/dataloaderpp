@@ -24,3 +24,7 @@ No Important findings. Nits:
 - [Bugs] `recover` reads every job in the workspace; journals stay small (one row per step), so this is fine for the MVP.
 - [Bugs] The sequence check runs inside `BEGIN IMMEDIATE`, so the insert's own conflict branch is a second guard that the tests reach only through a repeated job ID.
 - [Security] Result files hold record values and are stored only as restricted artifacts; `state.sqlite` gets their ID, kind and row count. The test scans the state file's bytes for the synthetic values.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

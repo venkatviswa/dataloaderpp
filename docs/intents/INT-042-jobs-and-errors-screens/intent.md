@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.3, ENV-06, ENV-08, GUI-04
 - **ADRs touched:** none
 - **Size:** one day; one presenter, one page and two small service additions
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/08-jobs-errors.md (mockup 08, approved Dec 14)
 
 ## Why

@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Bugs] A declared relationship whose parent is outside the scenario does not affect the order; describe references outside the scenario are skipped.
 - [Bugs] A preflight UNKNOWN count is listed under "Not checked" with its code, never as passed.
 - [Security] Mapping findings print the target field only, never the source column name; logs carry the mode and counts only. Markdown escapes backticks, brackets, asterisks, underscores and angle brackets.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

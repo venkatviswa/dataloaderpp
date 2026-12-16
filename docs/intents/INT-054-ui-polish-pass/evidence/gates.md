@@ -24,3 +24,7 @@ No Important findings. Nits:
 - [Spec] Expand all and Collapse all sit on their own row above the tree, not on the dock's top row as in mockup 02 (width); recorded under Departures.
 - [Spec] Screenshots are evidence, not baselines: fonts differ by machine, so nothing compares them pixel by pixel.
 - [Quality] `attach_empty_state` wraps the view's `setModel` so a model set later is followed; a view that never gets a model shows its empty state from the start.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

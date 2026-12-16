@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.8, ADV-01 to ADV-09 and ADV-11 (ADV-10 is V2), §3.2, GUI-04
 - **ADRs touched:** none (ADR-014 chose a rule-based advisor)
 - **Size:** one day; one presenter, one page, a small change to the advisor's mode
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/09-load-advisor.md (mockup 09, approved Dec 14)
 
 ## Why

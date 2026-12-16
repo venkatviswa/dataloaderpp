@@ -16,3 +16,7 @@ No new library, no new icon file. No Salesforce call.
 - Dropping a file: `::test_dropping_a_data_file_on_the_window_imports_it`, `::test_a_file_that_isnt_data_is_not_taken`.
 - No key sends rows or approves: `::test_no_key_sends_rows_or_approves`.
 - Red run: `red-run.md`. Venkat's own try of the keys on a Mac and on Windows is still to come.
+
+## CI
+
+Cleared by Gate run 49812163927 on c603afb, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

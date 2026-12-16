@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, GUI-01
 - **ADRs touched:** none
 - **Size:** about half a day part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** the canvas redrawn on Dec 16 (rail and step strip on screens 01, 03 and 06 to 10, and the grid view), approved by Venkat on Dec 16
 - **Screen:** the rail, the step strip on every step page, Home's Continue card; pictures in `evidence/screenshots/`
 

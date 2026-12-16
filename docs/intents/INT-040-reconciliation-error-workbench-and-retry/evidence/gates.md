@@ -28,3 +28,7 @@ No Important findings. Nits:
 - [Bugs] Upsert keys are compared without case. Two upload rows that differ only in case become ambiguous and are held back, which errs on the safe side for case-sensitive external IDs.
 - [Security] `sf__Error` field names are kept only when every name is an API name; Salesforce messages are never read or kept. Error texts name no value; the security tests plant values in every refused column.
 - [Process] Tests were written first and the red run taken before any INT-040 source file existed. The `is_table` change in `application/transforms/service.py` is the one declared departure.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

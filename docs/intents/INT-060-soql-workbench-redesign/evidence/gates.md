@@ -24,3 +24,7 @@ No Important findings. Found while closing and fixed:
 - [Tests] The completion popup makes the offscreen platform print two notices; they are ignored with the other offscreen notices.
 
 Known gaps, in BACKLOG: query tabs, favorites and saved queries; field metadata and the org's API use in the inspector; the Context pane's "No workspace selected" text.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

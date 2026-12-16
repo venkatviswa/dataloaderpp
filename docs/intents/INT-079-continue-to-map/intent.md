@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01–06, VAL-01, §3.2, GUI-01
 - **ADRs touched:** none
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none (one button beside Replay all)
 - **Screen:** Prepare: Continue to Map; Map opens with the table picked; pictures in `evidence/screenshots/`
 

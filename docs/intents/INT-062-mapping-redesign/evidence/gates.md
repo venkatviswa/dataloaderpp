@@ -25,3 +25,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The lane was narrower than the gap between the lists, so arrows stopped short of the fields; the Link and Remove link buttons moved under the lists and the lane fills the gap.
 
 Known gaps: a drag starts on a column, not on a field; arrows cross when many columns are linked out of order (the grid is the second tab for long files); on Windows and macOS the drag has only been run through synthetic mouse events here.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -26,3 +26,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] In Dark the record count boxes were white with pale text: spin boxes had no skin rule. They now take the text-box look in every skin.
 
 Known gap: offline advice in the window has no place for declared relationships, so it gives no load order between objects. Recorded in BACKLOG.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

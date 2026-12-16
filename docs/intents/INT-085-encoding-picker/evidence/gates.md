@@ -17,3 +17,7 @@ No new library, no new icon file. Synthetic data only. No Salesforce call.
 - The dialog: `::test_the_dialog_opens_on_windows_and_shows_the_file`, `::test_changing_the_encoding_redraws_the_preview`, `::test_the_dialog_says_import_and_cancel`.
 - The window: `::test_a_file_that_isnt_utf8_asks_for_its_encoding_and_imports`, `::test_a_utf8_file_never_asks`, `::test_cancelling_the_picker_imports_nothing`, `::test_a_wrong_pick_asks_again_with_the_reason`; the quick import tests in `tests/gui/test_home.py` and `tests/unit/test_ui_home_presenter.py` still pass.
 - Red run: `red-run.md`. The picker was drawn offscreen on Linux and looked right; Venkat's look in his hand test is still to come.
+
+## CI
+
+Cleared by Gate run 49827019117 on 7f75b3a, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

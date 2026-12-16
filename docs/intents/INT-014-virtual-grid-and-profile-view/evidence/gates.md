@@ -34,3 +34,7 @@ Nits:
 - [Security] Table bytes are read through the workspace service and held in memory only; log lines carry IDs and counts (`test_preview_service.py`); the missing-column error names no column.
 - [Bugs] Under Dark the table's corner button and the scroll bars were white; the skin now styles them.
 - [Spec] Charts from EXP-05 are not drawn, as the mockup draws none for 0.2.0; they stay in the backlog.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

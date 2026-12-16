@@ -26,3 +26,7 @@ No Important findings. Nits:
 - [Bugs] `plan list` opens each plan's view to show its target and approval state, one read per plan. Workspaces hold few plans; fine for MVP.
 - [Security] The approval prompt goes to stderr and the result to stdout, so `--json` output stays one document. The phrase is the start of the plan hash (and the alias for production), not a secret. The approver is the OS user name, capped at 200 characters.
 - [Process] Tests were written first and the red run taken before either command existed. No departures; `_shared.py` was added to Files that change after the scope check named it.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

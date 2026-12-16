@@ -1,6 +1,6 @@
 # INT-078 evidence
 
-Synthetic data only (a made-up client, workspace and table from `scripts/ui_screenshots.py`, and a fake org behind the target port). No Salesforce call.
+Pinned to commit 457fdfd. Synthetic data only (a made-up client, workspace and table from `scripts/ui_screenshots.py`, and a fake org behind the target port). No Salesforce call.
 
 | File | What it shows |
 |---|---|

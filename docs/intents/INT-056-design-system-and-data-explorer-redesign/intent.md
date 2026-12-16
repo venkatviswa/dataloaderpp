@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, GUI-01, GUI-03, GUI-05, EXP-02, EXP-05, NFR accessibility
 - **ADRs touched:** none
 - **Size:** one day; a design package, a grid package, one page rebuilt
-- **Status:** done (Venkat's acceptance of the look still open)
+- **Status:** done
 - **Mockup:** reviews/2026-12-15-visual-redesign/03-Data-Explorer (the outside concept Venkat made the visual standard on Dec 15, 2026; it replaces mockups 02 to 04 for look)
 
 ## Why

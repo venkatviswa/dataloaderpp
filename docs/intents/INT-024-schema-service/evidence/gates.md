@@ -21,3 +21,7 @@ No Important findings. Nits:
 - [Spec] A controlling value that is not in the controller's list gives no allowed values rather than an error, so validation (INT-027) reports it once as a bad controlling value instead of the lookup failing.
 - [Bugs] The cache does not expire entries by age; the service refetches on `refresh=True`, and INT-025's object explorer will offer that as Refresh. A per-entry age can be added there if needed.
 - [Security] Cache files hold describe output, which includes picklist values; that is why they live in the owner-only data folder, are named by hash and are left out of support bundles (STO-10 lists the stores a bundle may hold, and the cache is not one).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

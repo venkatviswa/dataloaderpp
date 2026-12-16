@@ -23,3 +23,7 @@ Nits:
 - [Security] `tree_state` accepts client and family IDs only (a CHECK constraint and a Pydantic pattern); no names reach the registry file, logs or errors.
 - [Spec] Source and target live for the session only and change nothing else (ENV-08); export and import of the registry (ENV-05's last sentence) is left to a later intent.
 - [Bugs] Archiving a family or client shows its children as archived in the tree without archiving their rows, matching the registry's "archive never cascades" rule.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

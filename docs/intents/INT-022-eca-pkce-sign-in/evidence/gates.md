@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Security] The sign-in address printed on stderr carries the consumer key, a public client ID. It has to, so the person can open it themselves with `--no-browser`; it never reaches stdout, logs or the registry outside the profile row.
 - [Security] Disconnecting or archiving a browser sign-in profile deletes the keyring entry but doesn't revoke the refresh token at Salesforce; added to the backlog.
 - [Quality] The receiver keeps the first `/callback` request only; a second one (a reload) gets the same page and is ignored.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

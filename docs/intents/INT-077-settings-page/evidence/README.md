@@ -1,6 +1,6 @@
 # INT-077 evidence
 
-Synthetic data only (a made-up client and made-up folder paths in the screenshots). No Salesforce call.
+Pinned to commit 5430774. Synthetic data only (a made-up client and made-up folder paths in the screenshots). No Salesforce call.
 
 | File | What it shows |
 |---|---|

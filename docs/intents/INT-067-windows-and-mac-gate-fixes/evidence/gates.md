@@ -27,3 +27,7 @@ No new library. No Salesforce call.
 Fixed in 56e04e8; local gate run again after it (see below).
 
 Local gate after these fixes (Linux, Dec 15): 10 of 11 green, 5,177 passed, 2 skipped, 5 deselected; the dependency audit is blocked here and passed on Windows in CI.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, GUI-01, GUI-05, GUI-06
 - **ADRs touched:** none
 - **Size:** one day; one intent with two parts (the look, then the Environment Manager rework), kept together because Venkat listed them as one polish pass
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/01-workspace-home.md, 02-environment-manager.md (the dock rework changes the approved mockup; noted there)
 
 ## Why

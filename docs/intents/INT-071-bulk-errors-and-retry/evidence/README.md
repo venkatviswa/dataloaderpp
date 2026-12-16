@@ -1,6 +1,6 @@
 # INT-071 evidence
 
-Synthetic data only (a made-up client and five made-up contacts). No Salesforce call.
+Pinned to commit 469a9e7. Synthetic data only (a made-up client and five made-up contacts). No Salesforce call.
 
 | File | What it shows |
 |---|---|

@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Security] A My Domain host must end in `.my.salesforce.com`; schemes, paths, ports and look-alike suffixes are refused. Other Salesforce clouds (for example `.my.salesforce.mil`) are not accepted yet; a backlog row covers them.
 - [Spec] Disconnect deletes the local keychain entry only. Revoking the token at Salesforce needs the token endpoint and comes with INT-022.
 - [Spec] An `sf` target cannot start with a hyphen, so it can never be read as an option when INT-021 passes it to `sf`.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

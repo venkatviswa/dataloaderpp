@@ -25,3 +25,7 @@ No Important findings. Nits:
 - [Bugs] The offscreen screen is 800 px wide, so the restore test compares height only; restoreGeometry clamps width to the screen.
 - [Security] The skin and window blobs are the only values written; blobs over the schema's 16 KiB limit are skipped rather than failing the close. Status-bar errors use the services' messages, which name no data.
 - [Process] Tests were written first and the red run taken before the code. One test was added after the code (red-run.md says which).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

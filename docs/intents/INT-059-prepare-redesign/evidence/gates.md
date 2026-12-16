@@ -24,3 +24,7 @@ No Important findings. Found while closing and fixed:
 - [Correctness] In High contrast the warning tint matched the panel (black on black); it uses the skin's warning background there.
 
 Known gaps, in BACKLOG: recipe versions, dragging a step card, the Context pane on Prepare (narrow preview at 1280 px, and it says "No workspace selected" while one is open).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

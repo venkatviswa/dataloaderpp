@@ -21,3 +21,7 @@ No Important findings. Nits:
 - [Security] A staged path must be a plain file inside the workspace `tmp/`; a symlink or a path outside is refused before anything moves. The duplicate count compares values wherever hashes repeat, so a hash collision cannot hide or invent a duplicate.
 - [Bugs] `commit` hashes each staged file a second time after the service hashed it, so a file changed in between is refused. That costs one more read of each file; at 1M x 30 the flow stays within the run-to-run noise.
 - [Bugs] The CLI profile at 1M x 300 peaks at 10 GB against 2.6 GB for the engine alone on another table; not explained yet (BACKLOG: workspace DuckDB memory limit).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

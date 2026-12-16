@@ -1,6 +1,6 @@
 # INT-061 evidence
 
-Pinned to the INT-061 feature commit. Synthetic data only: `scripts/ui_screenshots.py --connect` builds a registry for client "Acme Synthetic" with the family "Acme Core" and sandboxes UAT and QA, and signs in through the test suite's fake `sf` CLI opener. The org IDs shown are the suite's made-up ones (00D5g00000SyNthEAF, 00D5g00000OtHerEAF). No real org, client, consumer key or record, and no Salesforce call.
+Pinned to commit 7274fef, the INT-061 feature commit. Synthetic data only: `scripts/ui_screenshots.py --connect` builds a registry for client "Acme Synthetic" with the family "Acme Core" and sandboxes UAT and QA, and signs in through the test suite's fake `sf` CLI opener. The org IDs shown are the suite's made-up ones (00D5g00000SyNthEAF, 00D5g00000OtHerEAF). No real org, client, consumer key or record, and no Salesforce call.
 
 | File | What it shows |
 |---|---|

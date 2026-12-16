@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-02, GUI-05, NFR accessibility
 - **ADRs touched:** none
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** every page of the main window at 1280x800, 1440x900 and 1920x1080 in the four skins (it looks the same, apart from the menu buttons lining up with the buttons beside them)
 

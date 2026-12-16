@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Bugs] A page that does not end with a line break gets one, so the next page's first row never joins it.
 - [Bugs] The import still reads the joined file whole, as every import does; the 256 MiB page cap bounds each page.
 - [Security] The SOQL travels only in the create request's body; errors carry Salesforce's error code only, never its message, which can quote the query.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

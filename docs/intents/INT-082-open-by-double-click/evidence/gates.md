@@ -15,3 +15,7 @@ No new library, no new icon file. No Salesforce call.
 - The status bar names the workspace opened; the lists say how to open: `::test_opening_says_which_workspace_opened`, `::test_the_lists_say_how_to_open`.
 - The Open button still opens: `::test_the_open_button_still_opens`.
 - Red run: `red-run.md`.
+
+## CI
+
+Cleared by Gate run 49812163927 on c603afb, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

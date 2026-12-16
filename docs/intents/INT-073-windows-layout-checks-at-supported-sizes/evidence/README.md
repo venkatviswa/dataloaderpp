@@ -1,6 +1,6 @@
 # INT-073 evidence
 
-Synthetic data only (made-up clients, workspaces, files and jobs from the test fakes). No Salesforce call.
+Pinned to commit 97f2b0b. Synthetic data only (made-up clients, workspaces, files and jobs from the test fakes). No Salesforce call.
 
 | File | What it shows |
 |---|---|

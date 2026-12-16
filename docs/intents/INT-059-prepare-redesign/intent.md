@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01–06, GUI-01, GUI-02, GUI-05
 - **ADRs touched:** none
 - **Size:** about half a day; the page is re-laid and the step list and preview are repainted
-- **Status:** done (local checks; CI run owed)
+- **Status:** done
 - **Mockup:** reviews/2026-12-15-visual-redesign/04-Prepare (the Dec 15 concept, the visual standard over mockup 03)
 
 ## Why

@@ -16,3 +16,7 @@ No new library, no new icon file. No Salesforce call.
 - Compact never cuts a line of text: `::test_compact_never_cuts_a_line_of_text`.
 - `DLPP_GRID_DENSITY`, the saved value at start and Reset preferences: `::test_a_variable_greys_grid_rows_and_applies_at_start`, `::test_the_saved_density_applies_when_the_window_opens` and `::test_reset_brings_comfortable_back`.
 - Red run: `red-run.md`. Screenshots at 1440x900 in `screenshots/`.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -13,3 +13,7 @@ No Important findings. Nits:
 - [Security] The live results in `spike.md` hold key names and outcomes only: no token, consumer key, org ID, user ID, username or instance URL.
 - [Spec] The spike code lives in `spikes/int003/`, outside `src/`, so mypy does not check it; ruff does. INT-021 and INT-022 replace it.
 - [Bugs] `pkce_loopback.py` waits for one callback and times out; a browser that upgrades the loopback to https looks like a timeout. INT-022 must say why.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

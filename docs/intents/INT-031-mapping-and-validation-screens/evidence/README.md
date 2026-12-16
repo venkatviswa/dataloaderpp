@@ -1,6 +1,6 @@
 # INT-031 evidence
 
-Pinned to commit `2537f20`. Synthetic data only (a six-row made-up accounts table, a fake Account schema and a fake record finder); no real org, token, client or record value. No live Salesforce call.
+Pinned to commit 2537f20. Synthetic data only (a six-row made-up accounts table, a fake Account schema and a fake record finder); no real org, token, client or record value. No live Salesforce call.
 
 | File | What it shows |
 |---|---|

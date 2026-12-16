@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Spec] Whether Salesforce answers an all-or-none failure with 200 or 400 is handled both ways, so the live run (Venkat's) does not depend on it.
 - [Bugs] A refusal marks that request's rows failed with an `HTTP_<status>` code when Salesforce sent none; INT-040 groups by that code.
 - [Security] The transport port carries only the content type and the two LDS-02 headers from the target; the target refuses any other header name and control characters in values.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

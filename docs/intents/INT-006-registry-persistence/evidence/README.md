@@ -1,6 +1,6 @@
 # INT-006 evidence
 
-Pinned to commit `07d7a2e`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 07d7a2e. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

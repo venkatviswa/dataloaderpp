@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, NFR accessibility, GUI-01, GUI-06
 - **ADRs touched:** none
 - **Size:** two days part-time; one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/01-workspace-home.md, 02-environment-manager.md, 03-prepare.md (approved by Venkat on Dec 14; this intent restyles them, the layouts stay as approved)
 
 ## Why

@@ -1,6 +1,6 @@
 # INT-069 evidence
 
-Synthetic data only (the Quick Load test workbench's two made-up Account rows, with one row's result set to unknown as a lookup the check could not settle would leave it). No live Salesforce call.
+Pinned to commit 0b1b7ff. Synthetic data only (the Quick Load test workbench's two made-up Account rows, with one row's result set to unknown as a lookup the check could not settle would leave it). No live Salesforce call.
 
 | File | What it shows |
 |---|---|

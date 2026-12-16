@@ -4,7 +4,7 @@
 - **SPEC IDs:** CON-01 (authorization code with PKCE through the system browser, a loopback redirect, state, issuer and instance checked, no client secret), CON-03 (the refresh token only in the OS keyring, revoked when it is not kept), CON-04 (the same org and user verification as the `sf` path), CON-05 (newest API version, 60.0 at least), CON-10 (a blocked app gets the admin message), CLI-14 (`dlpp login --method pkce` opens the browser and prints the URL when it can't), AC-36 (PKCE keeps only a refresh-token reference in the keyring; nothing accepts a password)
 - **ADRs touched:** none (ADR-0016 already sets PKCE as the second MVP method)
 - **Size:** two days part-time, one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why

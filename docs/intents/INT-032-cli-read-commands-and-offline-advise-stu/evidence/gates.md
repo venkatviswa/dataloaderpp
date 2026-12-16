@@ -24,3 +24,7 @@ No Important findings. Nits:
 - [Spec] `schema pull` without `--object` fetches the object list in full each time; only object describes are revalidated. Recorded under Departures.
 - [Security] File times stand for `checked_at`, so a tool that changes them can make an entry look newer than it is; `--refresh` fetches in full, and a new org, user or API version still clears the cache.
 - [Quality] `connected_reads` takes the session's `http` by attribute, since the `OrgSession` protocol only promises `identity()`; a session without it refuses with `sign_in_method_not_built`.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** page titles on every page, the tile counts on Jobs and Validate, supporting text everywhere (Load Advisor first), and Quick Load's Approve and run step; pictures in `evidence/screenshots/`
 

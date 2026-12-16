@@ -1,6 +1,6 @@
 # INT-072 evidence
 
-Synthetic data only (a made-up client, two made-up workspaces and a two-row file). No Salesforce call. Each step is held on its worker by an event in the tests, so the change lands while the page is busy.
+Pinned to commit 59fbd29. Synthetic data only (a made-up client, two made-up workspaces and a two-row file). No Salesforce call. Each step is held on its worker by an event in the tests, so the change lands while the page is busy.
 
 | File | What it shows |
 |---|---|

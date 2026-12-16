@@ -1,6 +1,6 @@
 # INT-064 evidence
 
-Pinned to commit `133239b`. Synthetic data only: `scripts/ui_screenshots.py --jobs` builds three jobs on the test suite's made-up five-row plan (an insert with three rows committed and two failed, one that succeeded, and a Bulk job still running) against the fake environment "Acme UAT" with a made-up org ID, and picks the partial one. No real org, client or record, and no Salesforce call.
+Pinned to commit 133239b. Synthetic data only: `scripts/ui_screenshots.py --jobs` builds three jobs on the test suite's made-up five-row plan (an insert with three rows committed and two failed, one that succeeded, and a Bulk job still running) against the fake environment "Acme UAT" with a made-up org ID, and picks the partial one. No real org, client or record, and no Salesforce call.
 
 | File | What it shows |
 |---|---|

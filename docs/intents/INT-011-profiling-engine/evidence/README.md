@@ -1,6 +1,6 @@
 # INT-011 evidence
 
-Pinned to commit `5e654ac`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 5e654ac. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

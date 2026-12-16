@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Bugs] With a maximum of 0 and nothing needed the line is within; a Collections load of 0 records needs 0 requests. Neither sends anything.
 - [Bugs] The overall state ranks blocked, then warning, then not checked, then within, so one unread allocation never hides a warning.
 - [Security] Errors and log lines carry allocation names, the adapter, counts and states only; the limits client never quotes a response body. The object name is used only to work out Bulk gaps.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

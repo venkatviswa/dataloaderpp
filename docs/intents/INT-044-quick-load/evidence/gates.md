@@ -19,3 +19,7 @@ No new library (openpyxl, already approved, writes the XLSX test file). No Sales
 - Red run: `red-run.md`.
 
 Part 2 (the page in the Dec 15 look) is open.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

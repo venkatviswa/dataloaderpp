@@ -1,6 +1,6 @@
 # INT-032 evidence
 
-Pinned to commit `fabf292`. Synthetic data only (made-up orgs, users and accounts behind fake connections); no tokens, real org IDs or client records.
+Pinned to commit fabf292. Synthetic data only (made-up orgs, users and accounts behind fake connections); no tokens, real org IDs or client records.
 
 | File | What it shows |
 |---|---|

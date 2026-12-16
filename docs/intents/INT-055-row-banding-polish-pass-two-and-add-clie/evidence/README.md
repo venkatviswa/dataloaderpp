@@ -1,6 +1,6 @@
 # INT-055 evidence
 
-Pinned to the INT-055 feature commit. Synthetic names only (Northwind, Contoso Bank, Fabrikam); no real org, token, client or record value. No live Salesforce call.
+Pinned to commit 1298965, the INT-055 feature commit. Synthetic names only (Northwind, Contoso Bank, Fabrikam); no real org, token, client or record value. No live Salesforce call.
 
 | File | What it shows |
 |---|---|

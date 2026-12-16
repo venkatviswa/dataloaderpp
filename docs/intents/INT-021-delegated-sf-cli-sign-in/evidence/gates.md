@@ -25,3 +25,7 @@ No Important findings. Nits:
 - [Spec] A second profile on a bound leaf reuses the binding without asking; the binding keeps the first profile's ID. Rebind and connection states come with INT-023.
 - [Spec] If writing a first binding fails after the profile was saved (only possible in a race), the profile is archived again and the error shown.
 - [Spec] `dlpp verify` on a leaf with several profiles asks for the profile ID rather than picking one.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

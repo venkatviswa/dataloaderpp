@@ -24,3 +24,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] An eighth icon (`lock`) was copied but never drawn; it was removed.
 
 Known gaps, in BACKLOG: Domain and Last verified rows, a full History, Read-only as a chip in the tree row (the row's words are cut short for production in the 340 px column).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

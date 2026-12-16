@@ -21,3 +21,7 @@ No Important findings. Nits:
 - [Spec] Survivor by source precedence and manual choice (§7.1) are on the backlog; the review screen is INT-018.
 - [Security] The conflict error holds counts and lineage row numbers; state and logs hold the count; keys, values and key column names stay in the workspace (planted-value test).
 - [Bugs] Content is compared by dense rank of the row's values, so two rows count as identical only when every value is equal; a float NaN compares as Polars ranks it. `order_by` is limited to number and date columns so a text date cannot pick the wrong survivor.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

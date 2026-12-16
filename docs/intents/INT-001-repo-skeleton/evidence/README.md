@@ -1,6 +1,6 @@
 # INT-001 evidence
 
-Pinned to commit `7e1a8c6`.
+Pinned to commit 7e1a8c6.
 
 | File | What it shows |
 |---|---|

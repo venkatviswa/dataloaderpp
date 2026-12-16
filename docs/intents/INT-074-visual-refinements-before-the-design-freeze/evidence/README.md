@@ -1,6 +1,6 @@
 # INT-074 evidence
 
-Synthetic data only (made-up clients, workspaces, files and jobs from `scripts/ui_screenshots.py`). No Salesforce call.
+Pinned to commit 8ba8e86. Synthetic data only (made-up clients, workspaces, files and jobs from `scripts/ui_screenshots.py`). No Salesforce call.
 
 | File | What it shows |
 |---|---|

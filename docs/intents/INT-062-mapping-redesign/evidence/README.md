@@ -1,6 +1,6 @@
 # INT-062 evidence
 
-Pinned to the INT-062 feature commit. Synthetic data only: `scripts/ui_screenshots.py --map` imports a made-up table of 120 rows (nine columns, example.com emails) and maps it to Account on the environment "Acme Synthetic / Sales / UAT", using the test suite's cached Account describe. No real org, client or record, and no Salesforce call.
+Pinned to commit eb23f5d, the INT-062 feature commit. Synthetic data only: `scripts/ui_screenshots.py --map` imports a made-up table of 120 rows (nine columns, example.com emails) and maps it to Account on the environment "Acme Synthetic / Sales / UAT", using the test suite's cached Account describe. No real org, client or record, and no Salesforce call.
 
 | File | What it shows |
 |---|---|

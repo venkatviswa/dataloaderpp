@@ -1,6 +1,6 @@
 # INT-042 evidence
 
-Pinned to the INT-042 feature commit. Synthetic names only (Acme, Acme Corp, Acme UAT, a made-up 00D5g00000ABCDE org ID); no real org, token, client or record value. No live Salesforce call.
+Pinned to commit f8a36a1, the INT-042 feature commit. Synthetic names only (Acme, Acme Corp, Acme UAT, a made-up 00D5g00000ABCDE org ID); no real org, token, client or record value. No live Salesforce call.
 
 | File | What it shows |
 |---|---|

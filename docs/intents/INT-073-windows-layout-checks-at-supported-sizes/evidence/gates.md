@@ -13,3 +13,7 @@ No new library, no new icon file. No Salesforce call.
 - Every page is checked at the three supported sizes on every platform, with no skip for a small screen: `tests/gui/test_layout_sizes.py::test_the_work_pages_fit_every_supported_size`, `::test_jobs_fits_every_supported_size`, `::test_quick_load_fits_every_supported_size` (four skins each), and `tests/gui/test_ui_polish.py::test_the_work_pages_fit_1440_with_both_panes_open`, now hosted.
 - The ignored Windows notice can't hide clipping: `::test_the_host_keeps_the_size_on_a_small_screen` (the window is a child, drawn at 1920x1080 inside an 800-wide host) and `::test_the_check_names_a_squeezed_button_and_one_past_the_edge`.
 - Red run: `red-run.md`.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -17,3 +17,7 @@ No Important findings. Nits:
 - [Spec] CLI-15 also names mappings, policies, load settings and translation-table overrides; `--kind` has only `recipe` until those files exist. A command to list a workspace's artifacts and `dlpp recipe save` are on the backlog.
 - [Security] The terminal shows IDs, counts, column names, hashes, problem locations and the paths the user typed. Profile values stay in the stored profile. An unknown option value is echoed by Typer through the existing scrubbed message.
 - [Bugs] A diff refuses a table whose lineage is missing, repeated or null rather than guessing a match; no current step makes one.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

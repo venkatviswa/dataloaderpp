@@ -1,6 +1,6 @@
 # INT-054 evidence
 
-Pinned to commit `7debda9`. Synthetic data only (a made-up accounts table); no tokens, org IDs or client records.
+Pinned to commit 7debda9. Synthetic data only (a made-up accounts table); no tokens, org IDs or client records.
 
 | File | What it shows |
 |---|---|

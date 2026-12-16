@@ -1,6 +1,6 @@
 # INT-025 evidence
 
-Pinned to commit `bf23123`. Synthetic data only (a scripted reader, made-up org IDs and fixture describes); no real org, record or query from a client. No live Salesforce call.
+Pinned to commit bf23123. Synthetic data only (a scripted reader, made-up org IDs and fixture describes); no real org, record or query from a client. No live Salesforce call.
 
 | File | What it shows |
 |---|---|

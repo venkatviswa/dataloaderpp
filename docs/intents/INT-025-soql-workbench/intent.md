@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.2 (read-only SOQL editor, field and object autocomplete, query preview with fields, filter, expected scope, org and API, `query` and `queryAll` with explicit deleted and archived wording, pagination, export with a restricted manifest, non-query text refused, no unrestricted full-org export by default), EXP-02 (the virtual grid), §18 logging (no SOQL literals in logs or `state.sqlite`), GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** two days part-time; one commit for the code, one for the docs
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** docs/diagrams/mockups/05-soql-workbench.md (approved by Venkat on Dec 14 with screens 04 to 10)
 
 ## Why

@@ -14,3 +14,7 @@ No new library, no new icon file (the button uses the bundled `arrow-right` icon
 - Before a replay it opens Map with the table shown; after Replay all with the table it made; a step changed since goes back to the table shown: `::test_before_a_replay_it_takes_the_table_shown`, `::test_after_replay_all_it_takes_the_new_table`, and in `tests/unit/test_ui_prepare_view.py` `::test_continue_to_map_takes_the_table_shown_before_a_replay`, `::test_continue_to_map_takes_the_table_replay_all_made`, `::test_a_step_changed_after_the_replay_goes_back_to_the_table_shown` and `::test_continue_to_map_needs_a_table`.
 - Hidden when the window has no Map page: `tests/gui/test_continue_to_map.py::test_without_a_map_page_the_button_is_hidden`.
 - Red run: `red-run.md`. Screenshots at 1440x900 in `screenshots/`.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

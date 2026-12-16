@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Security] Every name and path in the duplicate step's SQL goes through the quoting helpers; the guard's message holds sizes only, never a file name or value. A hash collision can't drop a row: every pair the hash calls copies is compared value by value first, and a test forces collisions.
 - [Bugs] A step now reads its input two or three times (counts, output, quarantine). At every size above it is still faster than before.
 - [Bugs] Found and not fixed here: a Parquet import of about 1,000 columns or more is refused, because its size check is one long expression (BACKLOG). The duplicate step had the same limit and is fixed.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

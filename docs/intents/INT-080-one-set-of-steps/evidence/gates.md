@@ -15,3 +15,7 @@ No new library, no new icon file (the step numbers are drawn as text on the exis
 - Import and Load titles: `::test_the_import_page_is_titled_import`, `::test_the_load_page_is_titled_load`.
 - Home's steps end with Load and match the strip: `tests/unit/test_ui_home_view.py`.
 - Red run: `red-run.md`. Screenshots at 1440x900 in `screenshots/` (Home, Import, Prepare in Standard and Dark, Map, Load).
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -15,3 +15,7 @@ No new library, no new icon file (Load fields uses the bundled `download` icon).
 - The target line never tells a signed-in user to sign in, and an unbound environment says to verify it: `tests/unit/test_mapping_view.py::test_an_uncached_object_offers_load_fields` and `::test_no_environment_bound_says_to_verify_it`.
 - The button sits on the title row, shows only with an environment, runs off the window thread and fills the object list and fields: `tests/gui/test_map_load_fields.py::test_load_fields_sits_on_the_title_row`, `::test_without_an_environment_the_button_is_hidden`, `::test_the_fetch_runs_off_the_window_thread` and `::test_load_fields_fills_the_object_list_and_the_fields`.
 - Red run: `red-run.md`. Screenshots at 1440x900 in `screenshots/`, before and after Load fields.
+
+## CI
+
+Cleared by Gate run 49791382967 on ff58990, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

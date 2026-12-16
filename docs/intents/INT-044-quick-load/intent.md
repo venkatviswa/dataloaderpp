@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.4, QL-01 to QL-05, QL-08, REL-03, GUI-04
 - **ADRs touched:** none
 - **Size:** two parts. Part 1, the Quick Load service, Dec 15 overnight. Part 2, the page (mockup 10), after Venkat accepts the Dec 15 visual standard.
-- **Status:** done on local checks (part 1 the service, part 2 the page, Dec 15). The window has no runner yet: sending the approved job waits for INT-066.
+- **Status:** done
 - **Mockup:** mockup 10 on the mockups canvas (approved Dec 14), drawn in the Dec 15 visual standard (part 2), with the outside review's Approve and run notes
 
 ## Why

@@ -23,3 +23,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The Context pane stayed open on Validate and squeezed the rows; Validate now joins the focused pages, as Map does.
 
 Known gaps: the wash marks the whole column's offending cells for the picked check, not each cell's own reason when two checks hit one cell; Go to load waits for the Quick Load page (INT-044).
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

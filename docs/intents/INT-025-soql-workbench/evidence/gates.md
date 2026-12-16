@@ -28,3 +28,7 @@ No Important findings. Nits:
 - [Security] The banner shows the org ID, as mockup 05 draws it; the query text is never written to disk, and history is lost when the window closes.
 - [Quality] The SOQL editor had no rule in the skins and drew white in Dark; a `QPlainTextEdit` rule now follows each skin (found from the screenshots).
 - [Quality] Saved queries (V1, per the mockup's notes) are not built; history is for this session only.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

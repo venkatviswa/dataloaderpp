@@ -21,3 +21,7 @@ No Important findings. Nits:
 - [Bugs] The gate rebuilds the hash before checking the environment, so a request naming another environment is `plan_changed`, not a lookup error.
 - [Security] An approval row inserted by editing `state.sqlite` with the right hash would pass; signing approvals needs a key in the keyring (dependency not approved yet) and protects only against a local user who can already run the app. Noted in design.md.
 - [Security] The log holds IDs, the hash, the operation and a settings count; the approver's name stays in `state.sqlite` for attribution.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

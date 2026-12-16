@@ -30,3 +30,7 @@ Nits:
 
 - [Quality] Metadata comes from the cache only; with no cache the page says to sign in once (Departures).
 - [Quality] Constant rows on the Map page and the owner translation panel are in BACKLOG.md.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

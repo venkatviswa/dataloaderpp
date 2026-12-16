@@ -1,6 +1,6 @@
 # INT-043 evidence
 
-Pinned to the INT-043 feature commit. Synthetic names only (Northwind, Sales, UAT, a made-up 00Dsynthetic01 org ID in tests); no real org, token, client or record value. No live Salesforce call: describes and limits are fakes.
+Pinned to commit ee557ec, the INT-043 feature commit. Synthetic names only (Northwind, Sales, UAT, a made-up 00Dsynthetic01 org ID in tests); no real org, token, client or record value. No live Salesforce call: describes and limits are fakes.
 
 | File | What it shows |
 |---|---|

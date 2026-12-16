@@ -4,7 +4,7 @@
 - **SPEC IDs:** §17, CLI-01, CLI-07, AC-39
 - **ADRs touched:** none
 - **Size:** about three hours part-time
-- **Status:** draft shown to Venkat; not committed
+- **Status:** done
 - **Mockup:** none
 - **Screen:** none (screenshots wait for INT-080)
 

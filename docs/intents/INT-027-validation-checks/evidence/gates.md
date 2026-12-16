@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Bugs] Number digits are counted after dropping leading zeros, so `007` is one digit; trailing zeros after the point do not count as decimals. Both have tests in `test_numbers`.
 - [Bugs] A zoned date-time column is converted to UTC before testing, matching how the export writes it; a naive one is flagged `datetime_without_zone` until INT-034 adds the source time zone setting.
 - [Security] Picklist values are tested in Python once per distinct value; neither the values nor the combinations are logged or written. The log line holds the operation, readiness and counts only.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

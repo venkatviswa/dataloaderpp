@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Spec] The CLI has no describe until INT-032, so relationship targets in an `.sdl` file are reported there for now; the engine resolves them when given one.
 - [Bugs] Duplicate targets are kept for `check_mapping` to report, like any other mapping file.
 - [Security] Problems are a code and a line number; the log holds counts; the mapping goes only to `--out`, written through a partial file and a hard link so an existing file is never replaced.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

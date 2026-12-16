@@ -27,3 +27,7 @@ No Important findings. Nits:
 - [Bugs] Result files are counted with Python's CSV reader and its default field size limit (131,072 characters). A result field longer than that (only a Long Text Area at its very maximum, quoted) would read as an unreadable file and leave the job Collecting for resume rather than miscount. Worth revisiting in INT-040.
 - [Security] Error texts carry the HTTP status and Salesforce's error code only; Salesforce's message and every record value stay in the restricted result files. The job ID is pattern-checked before any path is built.
 - [Process] Tests were written first and the red run taken before any INT-038 source file existed.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

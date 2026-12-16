@@ -35,3 +35,7 @@ Nits:
 - [Security] Revoking at Salesforce is best effort: offline, the keyring entry is still deleted and the token stays valid at Salesforce until it expires. The log event is `refresh_revoked` either way, as in INT-022; it records the attempt.
 - [Quality] Cancel can't stop the browser's wait (see Departures).
 - [Quality] The Query page's connection and the tree's state are separate this release.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

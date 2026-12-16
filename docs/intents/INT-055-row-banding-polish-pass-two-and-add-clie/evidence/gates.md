@@ -27,3 +27,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The row "…" could be placed for a row inside a closed branch; it now hides when the row isn't on screen.
 - [Quality] Qt's menu arrow crowded the word More; More now shows Lucide's chevron after the word, and the row button shows Lucide's ellipsis.
 - [Security] The tick image is written to a private temporary folder made per run (`tempfile.mkdtemp`), never to the data folder or a shared path.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

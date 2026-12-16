@@ -26,3 +26,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The first screenshots scrolled away from the first columns and clipped the findings list; the window scrolls to the left after selecting, and the lists size to their rows.
 
 Known gaps, in BACKLOG: the other screens (INT-057 onward), the header and status bar restyle, the source file name in the title, page numbers in the pager, the density switch.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -25,3 +25,7 @@ No Important findings. Found while closing and fixed:
 - [Quality] The recent list stretched over the page and pushed Quick offline import below the fold; the list sizes to its rows (four to eight) and every card is as tall as what it holds.
 
 Known gaps, in BACKLOG: Show folder in the details pane, Quick offline import on a background thread, the source file name on the card.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

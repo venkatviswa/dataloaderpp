@@ -23,3 +23,7 @@ No Important findings. Nits:
 - [Bugs] Duplicate IDs in a delete are not merged; preflight's `duplicate_key` already blocks them.
 - [Performance] `collections_batches` reads the table's rows into memory at once. Collections is for small loads; the router (INT-035) sends large ones to Bulk, which encodes row by row.
 - [Security] Errors carry field names, check codes and counts only; the serializers log nothing. A text value of exactly `#N/A` is refused on Bulk so data can never clear a field by accident.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

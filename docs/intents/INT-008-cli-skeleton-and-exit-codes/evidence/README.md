@@ -1,6 +1,6 @@
 # INT-008 evidence
 
-Pinned to commit `85edf7c`. Synthetic data only; no tokens, org IDs from real clients, or record values.
+Pinned to commit 85edf7c. Synthetic data only; no tokens, org IDs from real clients, or record values.
 
 | File | What it shows |
 |---|---|

@@ -1,6 +1,6 @@
 # INT-060 evidence
 
-Pinned to the INT-060 feature commit. Synthetic data only: `scripts/ui_screenshots.py --query` opens a production environment named "Acme Synthetic / Sales / PROD" over a scripted reader (250 made-up accounts, IDs starting 001SYNTH, every other state null) and the repository's fixture schema (Account, AccountHistory, Case and Synthetic_Widget__c), under client "Acme Synthetic". The org ID in the banner is the test suite's made-up one. No real org, client or record and no Salesforce call.
+Pinned to commit 7f02895, the INT-060 feature commit. Synthetic data only: `scripts/ui_screenshots.py --query` opens a production environment named "Acme Synthetic / Sales / PROD" over a scripted reader (250 made-up accounts, IDs starting 001SYNTH, every other state null) and the repository's fixture schema (Account, AccountHistory, Case and Synthetic_Widget__c), under client "Acme Synthetic". The org ID in the banner is the test suite's made-up one. No real org, client or record and no Salesforce call.
 
 | File | What it shows |
 |---|---|

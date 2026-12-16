@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-01, GUI-01
 - **ADRs touched:** none
 - **Size:** about two hours
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 
 ## Why

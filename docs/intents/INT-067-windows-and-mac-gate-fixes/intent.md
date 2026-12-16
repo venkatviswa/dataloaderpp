@@ -4,7 +4,7 @@
 - **SPEC IDs:** STD-01, NFR accessibility, GUI-02, GUI-05, EXP-01, EXP-07, AC-34
 - **ADRs touched:** none
 - **Size:** about two hours; small fixes in three source files and three test files
-- **Status:** done on local checks; a Windows and macOS CI run must confirm it, and may show failures the Windows crash hid
+- **Status:** done
 - **Mockup:** none
 
 ## Why

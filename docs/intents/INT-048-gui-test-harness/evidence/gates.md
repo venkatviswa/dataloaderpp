@@ -20,3 +20,7 @@ No Important findings. Nits:
 - [Spec] "Fake services" are the real application services over a throwaway data folder, not hand-written stubs, so a screen is tested against the same rules as the CLI (GUI-01). A screen test that needs a failure the real services can't produce can still pass its own stub to the presenter.
 - [Spec] The Tab check is strict: a widget with no keyboard focus counts as unreachable, and so does everything after a table that keeps Tab inside its cells. Screens will need `setTabKeyNavigation(False)` on grids or another key path; INT-012 to INT-014 decide per screen.
 - [Bugs] The screenshot baseline in the repository was written here; text-free flat fills render the same everywhere, but real screens need the fixed bundled font that GUI-06 asks for, which comes with the screenshot set in 0.4.0.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).

@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2, STO-03, GUI-01
 - **ADRs touched:** none (ADR-0017's preferences file gains one allowlisted key)
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** Settings, Appearance card: a Grid rows choice; every data grid in the window; pictures in `evidence/screenshots/`
 

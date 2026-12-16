@@ -1,6 +1,6 @@
 # INT-056 evidence
 
-Pinned to the INT-056 feature commit. Synthetic data only: 5,000 made-up accounts (fictional 555-01xx phone numbers, example.com addresses), generated with a fixed seed by `scripts/ui_screenshots.py`; no real org, client or record.
+Pinned to commit 555eba0, the INT-056 feature commit. Synthetic data only: 5,000 made-up accounts (fictional 555-01xx phone numbers, example.com addresses), generated with a fixed seed by `scripts/ui_screenshots.py`; no real org, client or record.
 
 | File | What it shows |
 |---|---|

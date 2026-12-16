@@ -1,6 +1,6 @@
 # INT-063 evidence
 
-Pinned to commit `cd1718d`. Synthetic data only: `scripts/ui_screenshots.py --validate` imports a made-up table of 240 rows (example.com emails, a few planted problems: a repeated key, blank names, "n/a" in a number column, too many decimals, a value off the pick list and parent keys that the cache can't find), maps it to Account on the environment "Acme Synthetic / Sales / UAT" with the test suite's cached Account describe, and runs the local checks. No real org, client or record, and no Salesforce call.
+Pinned to commit cd1718d. Synthetic data only: `scripts/ui_screenshots.py --validate` imports a made-up table of 240 rows (example.com emails, a few planted problems: a repeated key, blank names, "n/a" in a number column, too many decimals, a value off the pick list and parent keys that the cache can't find), maps it to Account on the environment "Acme Synthetic / Sales / UAT" with the test suite's cached Account describe, and runs the local checks. No real org, client or record, and no Salesforce call.
 
 | File | What it shows |
 |---|---|

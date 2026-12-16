@@ -26,3 +26,7 @@ Nits:
 - [Security] Previews read the table through the workspace service, work in a scratch folder under `tmp/` that is emptied afterwards, and log IDs, the recipe hash and counts only (`test_recipe_service_preview.py`). Survivor picks are row numbers, so the recipe file holds no record value.
 - [Spec] At 1,440 pixels the preview column is narrow beside the steps and editor; the splitter between the columns can be dragged, but its sizes are not saved yet. Worth a look in Venkat's hand check.
 - [Spec] The engine uses internal `__dlpp_` column names for picks; the reserved-prefix fix from the outside review comes next.
+
+## CI
+
+Cleared by Gate run 49629079689 on 19b96a9, green on Linux, Windows and macOS (docs/delivery/ci-owed.md).
