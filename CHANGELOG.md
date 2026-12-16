@@ -14,6 +14,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Added
 
+- One set of steps (INT-080, from Venkat's Dec 16 notes). The rail runs Home, then the six steps Import, Profile, Prepare, Map, Validate and Load, each with its number on the icon, then Quick Load, Query and Advisor, which say they aren't steps, and Settings. A step strip heads every step page of an open workspace: it marks where you are and opens any step by click or keyboard. Data is now Import, Jobs is now Load, and Home's last step reads Load.
 - README rewritten for people trying DataLoader++, with a quickstart that installs the window (`--extra gui`), a five-minute offline example on made-up data in `examples/`, current limitations, and a short comparison (INT-081, from an outside review Venkat passed on Dec 16). New user docs: Getting started, Features, CLI guide, Comparison, Security and privacy, Benchmarks and Roadmap under `docs/`.
 - `dlpp` on its own prints the version and the first commands, in place of the 0.1.0 skeleton line (INT-081).
 - The repository carries the Apache 2.0 `LICENSE` file that the README and the package metadata name (INT-081).
@@ -115,6 +116,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- The Data and Prepare buttons on the rail no longer say they arrive in 0.2.0 (INT-080). Privacy has no rail button until the privacy studio is built (0.5.0).
 - The unmasked-export warning named release 0.2.0; it now names the privacy studio's 0.5.0 (INT-081). The README's architecture link points at section 6 (INT-081).
 - A Parquet file with 1,000 columns or more imports (INT-067). The size check now counts each column on its own; it refused such files as unreadable everywhere and crashed on Windows.
 - On macOS, Tab now reaches every drop-down, not only text boxes (INT-067).

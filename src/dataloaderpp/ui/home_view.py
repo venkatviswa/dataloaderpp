@@ -50,7 +50,7 @@ class Step(StrEnum):
     PREPARE = "Prepare"
     MAP = "Map"
     VALIDATE = "Validate"
-    LOAD = "Export or load"
+    LOAD = "Load"
 
 
 STEPS: Final = tuple(Step)
@@ -63,8 +63,9 @@ class StepState(StrEnum):
     TODO = "to do"
 
 
-#: The page that carries on each step.
-_PAGES: Final = {
+#: The page that carries on each step: the rail, the step strip and Home name them the same
+#: way, in this order (INT-080).
+STEP_PAGES: Final = {
     Step.IMPORT: "data",
     Step.PROFILE: "profile",
     Step.PREPARE: "prepare",
@@ -123,15 +124,15 @@ class Progress:
 
     @property
     def resume_page(self) -> str:
-        return _PAGES[self.current or Step.LOAD]
+        return STEP_PAGES[self.current or Step.LOAD]
 
     @property
     def resume_label(self) -> str:
         current = self.current
         if current is None:
-            return "Review jobs"
+            return "Review loads"
         if current is Step.IMPORT:
-            return "Open Data"
+            return "Start Import"
         return f"Resume {current.value}"
 
     @property

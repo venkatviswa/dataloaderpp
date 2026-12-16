@@ -498,7 +498,7 @@ class DataPage(QWidget):
         self._empty.setVisible(bool(empty))
         self._grid_holder.setVisible(not empty)
         self._inspector.setVisible(not empty)
-        self._title.setText(p.title_text() or "Data")
+        self._title.setText(p.title_text() or "Import")
         self._meta.setText(p.meta_text())
         for widget in (
             self._add_filter,

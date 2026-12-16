@@ -50,13 +50,10 @@ def test_the_rail_shows_icons_only_with_names_in_tooltips(window: MainWindow) ->
         assert button.toolButtonStyle() is Qt.ToolButtonStyle.ToolButtonIconOnly, key
         assert not button.icon().isNull(), key
         assert button.iconSize() == QSize(RAIL_ICON_SIZE, RAIL_ICON_SIZE), key
-        assert button.toolTip().startswith(text), key
-        assert button.accessibleName().startswith(text), key
-    privacy = window.findChild(QToolButton, "nav_privacy")
-    assert privacy is not None
-    assert "V1" in privacy.toolTip()
-    assert "V1" in privacy.accessibleName()
-    assert privacy.isEnabled() is False
+        # INT-080: a step's name follows its number ("Step 1: Import").
+        assert text in button.toolTip(), key
+        assert button.accessibleName().endswith(text), key
+    assert window.findChild(QToolButton, "nav_privacy") is None
 
 
 def test_the_rail_is_narrow_and_every_button_the_same_size(window: MainWindow) -> None:

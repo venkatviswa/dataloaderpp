@@ -303,6 +303,6 @@ def test_the_window_shows_the_query_page_for_the_selected_environment(
     assert opened.asked == [prod.id]
     nav = window.findChild(QToolButton, "nav_query")
     assert nav is not None
-    assert nav.toolTip() == "Query"
+    assert nav.toolTip() == "Query: ad hoc SOQL, not a step"
     window.close()
     shell.shutdown()

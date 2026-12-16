@@ -29,7 +29,7 @@ def test_the_six_steps_in_order() -> None:
         "Prepare",
         "Map",
         "Validate",
-        "Export or load",
+        "Load",
     ]
 
 
@@ -41,7 +41,7 @@ def test_an_empty_workspace_starts_at_import() -> None:
     assert found.word == "Empty"
     assert found.summary == "0 of 6 steps done"
     assert found.resume_page == "data"
-    assert found.resume_label == "Open Data"
+    assert found.resume_label == "Start Import"
 
 
 def test_an_import_and_a_profile_put_prepare_next() -> None:
@@ -90,7 +90,7 @@ def test_validation_tables_mark_the_workspace_validated() -> None:
     )
     assert found.word == "Validated"
     assert found.resume_page == "jobs"
-    assert found.resume_label == "Resume Export or load"
+    assert found.resume_label == "Resume Load"
 
 
 def test_a_job_result_completes_the_workspace() -> None:
@@ -99,14 +99,13 @@ def test_a_job_result_completes_the_workspace() -> None:
     assert found.states[-1] is StepState.DONE
     assert found.word == "Completed"
     assert found.resume_page == "jobs"
-    assert found.resume_label == "Review jobs"
+    assert found.resume_label == "Review loads"
 
 
 def test_the_states_are_also_words() -> None:
     found = progress(["csv_import/1", "recipe/1"], mappings=0)
     assert found.description == (
-        "Import done; Profile skipped; Prepare done; Map is next; Validate to do; "
-        "Export or load to do"
+        "Import done; Profile skipped; Prepare done; Map is next; Validate to do; Load to do"
     )
 
 

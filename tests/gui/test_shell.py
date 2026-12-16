@@ -34,15 +34,14 @@ from tests.gui.harness.services import FakeServices
 
 RAIL = [
     "Home",
-    "Data",
-    "Profile",
-    "Query",
-    "Prepare",
-    "Privacy",
-    "Map",
-    "Validate",
-    "Jobs",
+    "Step 1: Import",
+    "Step 2: Profile",
+    "Step 3: Prepare",
+    "Step 4: Map",
+    "Step 5: Validate",
+    "Step 6: Load",
     "Quick Load",
+    "Query",
     "Advisor",
     "Settings",
 ]
@@ -97,14 +96,12 @@ def test_title_and_regions_match_mockup_01(window: MainWindow) -> None:
     assert find(window, QLabel, "statusDisk").text() == "Disk encryption: not checked yet"
 
 
-def test_navigation_rail_names_every_page_and_privacy_is_greyed(window: MainWindow) -> None:
+def test_navigation_rail_names_every_page_and_privacy_is_hidden(window: MainWindow) -> None:
     # INT-025: the rail shows icons only; each page's name is its accessible name.
+    # INT-080: the steps carry their number, and Privacy has no button until 0.5.0.
     names = [find(window, QToolButton, f"nav_{key}").accessibleName() for key, _ in NAV_PAGES]
-    assert [name.split(",")[0] for name in names] == RAIL
-    privacy = find(window, QToolButton, "nav_privacy")
-    assert privacy.isEnabled() is False
-    assert "V1" in privacy.toolTip()
-    assert "V1" in privacy.accessibleName()
+    assert names == RAIL
+    assert window.findChild(QToolButton, "nav_privacy") is None
     assert find(window, QToolButton, "nav_home").isChecked()
 
 

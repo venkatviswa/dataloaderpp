@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Final, cast, override
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QUrl
-from PySide6.QtGui import QCloseEvent, QColor, QDesktopServices, QFont
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QDesktopServices,
+    QFont,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -63,7 +71,7 @@ from dataloaderpp.ui.environments import (
     NodeKind,
 )
 from dataloaderpp.ui.environments_page import EnvironmentsPage
-from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES
+from dataloaderpp.ui.home_view import QUICK_IMPORT_SUFFIXES, STEP_PAGES, STEPS, Step
 from dataloaderpp.ui.home_widgets import StepTracker
 from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
@@ -83,20 +91,25 @@ from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
+#: The rail from top to bottom (INT-080): Home, the six steps in the order the step strip and
+#: Home's Continue card show them, then the tools, which aren't steps, then Settings. Mask
+#: (the privacy studio, 0.5.0) has no button until it's built.
 NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("home", "Home"),
-    ("data", "Data"),
-    ("profile", "Profile"),
-    ("query", "Query"),
-    ("prepare", "Prepare"),
-    ("privacy", "Privacy"),
-    ("map", "Map"),
-    ("validate", "Validate"),
-    ("jobs", "Jobs"),
+    *((STEP_PAGES[step], step.value) for step in STEPS),
     ("quick_load", "Quick Load"),
+    ("query", "Query"),
     ("advisor", "Advisor"),
     ("settings", "Settings"),
 )
+#: What each tool is for, in its tooltip: none of them is a step (INT-080).
+_TOOL_NOTES: Final = {
+    "quick_load": "Quick Load: all six steps on one page",
+    "query": "Query: ad hoc SOQL, not a step",
+    "advisor": "Advisor: advice before a load, not a step",
+}
+#: The pages the step strip heads, each with its step.
+_STEP_OF: Final = {page: step for step, page in STEP_PAGES.items()}
 _DIVIDER_BEFORE: Final = "quick_load"
 #: The rail's width in pixels: icons only since INT-025 (Venkat, Dec 14: "Yes show the
 #: icons. And make them very elegant"), each page named in its tooltip.
@@ -105,6 +118,9 @@ RAIL_WIDTH: Final = 64
 #: inside a 2 px border).
 RAIL_ICON_SIZE: Final = icons.SIZE
 RAIL_BUTTON: Final = 44
+#: A step's number on its rail button: its size and its distance from the corner (INT-080).
+_STEP_NUMBER_PX: Final = 10
+_STEP_NUMBER_INSET: Final = 6
 #: The Context dock's narrowest width (the Environment Manager is a page since INT-058).
 CONTEXT_MIN_WIDTH: Final = 240
 #: Rail keys that show the Data page (INT-014).
@@ -199,7 +215,36 @@ class _PageStack(QStackedWidget):
 
 class _RailButton(QToolButton):
     """A rail button that asks for exactly its square, so the style's button margin never
-    makes it look clipped (INT-025)."""
+    makes it look clipped (INT-025). A step's button also carries its number, small, at the
+    bottom right of the icon (INT-080, as the approved Dec 16 mockups draw it)."""
+
+    def set_step_number(self, number: int) -> None:
+        self.setProperty("stepNumber", number)
+        self.update()
+
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        number = self.property("stepNumber")
+        if not isinstance(number, int):
+            return
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            font = QFont(self.font())
+            font.setPixelSize(_STEP_NUMBER_PX)
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            color = QColor(self.palette().color(QPalette.ColorRole.ButtonText))
+            if not self.isChecked():
+                color.setAlpha(170)
+            painter.setPen(color)
+            box = self.rect().adjusted(0, 0, -_STEP_NUMBER_INSET, -_STEP_NUMBER_INSET + 1)
+            painter.drawText(
+                box, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom, str(number)
+            )
+        finally:
+            painter.end()
 
     @override
     def sizeHint(self) -> QSize:
@@ -401,15 +446,15 @@ class MainWindow(QMainWindow):
         button.setIconSize(QSize(RAIL_ICON_SIZE, RAIL_ICON_SIZE))
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         button.setText(text)
-        if key == "privacy":
-            button.setAccessibleName("Privacy, coming in V1")
-            button.setToolTip("Privacy: the privacy studio arrives in V1.")
-            button.setEnabled(False)
-        else:
-            button.setAccessibleName(text)
-            coming = None if self._has_page(key) else _COMING.get(key)
-            button.setToolTip(f"{text} (arrives in {coming})" if coming else text)
-            button.clicked.connect(lambda _checked=False, k=key: self.go(k))
+        step = _STEP_OF.get(key)
+        name = f"Step {STEPS.index(step) + 1}: {text}" if step is not None else text
+        if step is not None:
+            button.set_step_number(STEPS.index(step) + 1)
+        button.setAccessibleName(name)
+        coming = None if self._has_page(key) else _COMING.get(key)
+        tip = _TOOL_NOTES.get(key, name)
+        button.setToolTip(f"{tip} (arrives in {coming})" if coming else tip)
+        button.clicked.connect(lambda _checked=False, k=key: self.go(k))
         self._nav.addButton(button)
         return button
 
@@ -515,8 +560,6 @@ class MainWindow(QMainWindow):
         self._pages = _named(_PageStack(), "pages")
         self._page_index: dict[str, int] = {}
         for key, text in NAV_PAGES:
-            if key == "privacy":
-                continue
             if key == "profile":
                 self._page_index[key] = self._page_index["data"]
                 continue
@@ -534,9 +577,43 @@ class MainWindow(QMainWindow):
             self._page_index[key] = self._pages.addWidget(page)
         self._environments_page = EnvironmentsPage(self._env_dock, self._node_details)
         self._page_index["environments"] = self._pages.addWidget(self._environments_page)
-        row.addWidget(self._pages, 1)
+        row.addLayout(self._with_step_strip(self._pages), 1)
         self.setCentralWidget(center)
         self.go("home")
+
+    def _with_step_strip(self, pages: QWidget) -> QVBoxLayout:
+        """INT-080: the step strip heads every step page, as Home's Continue card shows it."""
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        self._strip_bar = _named(QFrame(), "stepStripBar")
+        bar = QHBoxLayout(self._strip_bar)
+        bar.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], SPACING["s"])
+        self._strip = _named(StepTracker(clickable=True), "stepStrip", "Steps")
+        self._strip.chosen.connect(self._step_chosen)
+        bar.addWidget(self._strip)
+        self._strip_bar.setHidden(True)
+        column.addWidget(self._strip_bar)
+        column.addWidget(pages, 1)
+        return column
+
+    def _step_chosen(self, step: Step) -> None:
+        self.go(STEP_PAGES[step])
+
+    def _show_step_strip(self, key: str) -> None:
+        """Show the strip on a step page of an open workspace, marking that step."""
+        step = _STEP_OF.get(key)
+        card = None
+        if step is not None and self._presenter.open_workspace_id is not None:
+            try:
+                card = self._presenter.continue_card()
+            except DataLoaderError:
+                card = None
+        self._strip_bar.setHidden(card is None)
+        if card is None or step is None:
+            return
+        self._strip.show_progress(card.progress)
+        self._strip.set_here(step)
 
     def _build_data_page(self) -> QWidget:
         if self._data is None:
@@ -581,6 +658,9 @@ class MainWindow(QMainWindow):
     def _has_page(self, key: str) -> bool:
         """True when this window was given the services for a 0.3.0 screen."""
         built = {
+            "data": self._data,
+            "profile": self._data,
+            "prepare": self._prepare,
             "query": self._query,
             "map": self._mapping,
             "validate": self._validation,
@@ -1028,6 +1108,7 @@ class MainWindow(QMainWindow):
         self._focus_docks(key in _FOCUSED_KEYS)
         for button in self._nav.buttons():
             button.setChecked(button.objectName() == f"nav_{key}")
+        self._show_step_strip(key)
         if key == "profile" and self._data_page is not None:
             self._data_page.focus_profile()
         if key == "query":
@@ -1069,6 +1150,7 @@ class MainWindow(QMainWindow):
         self._fill_unassigned(p.unassigned())
         self._show_workspace_button()
         self._show_continue()
+        self._show_step_strip(self._current)
         self._show_details()
         if self._data_page is not None:
             self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)

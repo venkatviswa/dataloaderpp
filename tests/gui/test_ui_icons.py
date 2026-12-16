@@ -39,7 +39,8 @@ def test_lucide_license_ships_beside_the_icons() -> None:
 
 
 def test_every_rail_page_has_an_icon() -> None:
-    assert {key for key, _ in NAV_PAGES} == set(icons.RAIL)
+    # Privacy keeps its icon for 0.5.0, though the rail hides it until then (INT-080).
+    assert {key for key, _ in NAV_PAGES} | {"privacy"} == set(icons.RAIL)
     assert set(icons.RAIL.values()) <= icons.NAMES
 
 

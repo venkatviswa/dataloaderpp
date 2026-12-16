@@ -10,7 +10,7 @@ Size 1280 × 800, Standard skin (accent #2457d6, window #f4f5f7, text #1b1f24, b
 - **Header:** workspace selector button; breadcrumb Client / Org / Environment with a type chip and a "Not connected" chip; "Activity (0 running)" and Help buttons.
 - **Environment Manager dock (240 px, left):** search box; client → org family → environment tree with text chips ("Prod · read-only", "Not configured"), never color alone; footer Active / Source / Target. The tree is INT-013 (mockup 02).
 - **Navigation rail (84 px):** text links Home, Data, Profile, Query, Prepare, Privacy (greyed, marked V1, not selectable), Map, Validate, Jobs; divider; Quick Load, Advisor; Settings at the bottom.
-- **Main page "Workspaces":** Open workspace…, New workspace, Quick offline import (primary); guided start Import → Profile → Prepare → Map → Validate → Export or load; "Recent in <client>" table (Workspace, Last opened, Datasets, State) with Clear recents; Unassigned workspaces panel with "Assign to client…".
+- **Main page "Workspaces":** Open workspace…, New workspace, Quick offline import (primary); guided start Import → Profile → Prepare → Map → Validate → Load (renamed Dec 16, INT-080); "Recent in <client>" table (Workspace, Last opened, Datasets, State) with Clear recents; Unassigned workspaces panel with "Assign to client…".
 - **Context pane (260 px, right):** workspace details (client, folder, datasets, recipe, last job) with Open; settings shortcuts (Remember recents, Reset preferences…, theme).
 - **Status bar:** workers idle; Salesforce not connected; local storage; "Disk encryption not detected" warning as text; theme switch.
 
