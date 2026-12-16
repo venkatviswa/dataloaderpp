@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-04, ENV-08, QL-03
 - **ADRs touched:** none
 - **Size:** about two hours part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** none
 - **Screen:** the Quick Load page while an import, check or run is on its worker (it looks the same; only what happens after a busy step changed)
 

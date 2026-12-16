@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.3, AC-10, AC-12, GUI-04
 - **ADRs touched:** none
 - **Size:** about half a day part-time
-- **Status:** done (CI run owed)
+- **Status:** done
 - **Mockup:** 08 (Jobs), as redesigned in INT-064
 - **Screen:** the Jobs page's error groups, records and Create retry table, for a Bulk API 2.0 job
 

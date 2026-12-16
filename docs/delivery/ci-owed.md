@@ -70,5 +70,6 @@ without a run as owing CI.
 | INT-069 | 2026-12-15 | 0b1b7ff | Run 49658335134 on 7814b49, green on Linux, Windows and macOS |
 | INT-076 | 2026-12-15 | 812abac | Run 49683378870 on 67dc670, green on Linux, Windows and macOS |
 | INT-077 | 2026-12-15 | 5430774 | Run 49683378870 on 67dc670, green on Linux, Windows and macOS |
-| INT-071 | 2026-12-16 | 469a9e7 |  |
-| INT-072 | 2026-12-16 | 59fbd29 |  |
+| INT-071 | 2026-12-16 | 469a9e7 | Run 49696664334 on c500ff5, green on Linux, Windows and macOS |
+| INT-072 | 2026-12-16 | 59fbd29 | Run 49696664334 on c500ff5, green on Linux, Windows and macOS |
+| INT-073 | 2026-12-16 | 97f2b0b |  |
