@@ -31,7 +31,17 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QCloseEvent, QColor, QFont, QHideEvent, QPainter, QPen, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QFont,
+    QHideEvent,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -412,6 +422,8 @@ class JobsPage(QWidget):
         self._timer.setInterval(REFRESH_MS)
         self._timer.timeout.connect(self._tick)
         self._build()
+        # F5 reads the jobs again (INT-083); only while this page shows.
+        QShortcut(QKeySequence("F5"), self).activated.connect(lambda: self.refresh())
         self._paint_tile_icons()
         self._show_list()
         self._show_detail()
@@ -474,6 +486,9 @@ class JobsPage(QWidget):
         self._row_delegate = JobRowDelegate(self._list)
         self._list.setItemDelegate(self._row_delegate)
         self._list.currentCellChanged.connect(lambda *_: self._picked())
+        # Double-click or Enter on a job shows its errors (INT-083).
+        self._list.setToolTip("Double-click a job or press Enter to see its errors.")
+        self._list.itemActivated.connect(lambda _item: self._show_errors())
         self._empty = components.attach_empty_state(self._list, "No jobs yet", "")
         layout.addWidget(self._list, 1)
         self._closing = _label(CLOSING_NOTE, "jobsClosingNote", "small")
@@ -748,6 +763,11 @@ class JobsPage(QWidget):
         self.presenter.show_workspace(workspace_id, client_id)
         self._show_list()
         self._show_detail()
+
+    def _show_errors(self) -> None:
+        """A double-clicked or Entered job opens on its errors, as Review errors does."""
+        if self._review.isVisible() and self._review.isEnabled():
+            self._review.click()
 
     def refresh(self) -> None:
         """Read the journal again; the selected job stays selected."""

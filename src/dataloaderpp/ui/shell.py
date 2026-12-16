@@ -9,6 +9,7 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Final, cast, override
 
@@ -17,10 +18,14 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QDesktopServices,
+    QDragEnterEvent,
+    QDropEvent,
     QFont,
+    QKeySequence,
     QPainter,
     QPaintEvent,
     QPalette,
+    QShortcut,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -321,6 +326,8 @@ class MainWindow(QMainWindow):
             self._show_connection_status()
         self.apply_skin()
         self._restore_window()
+        self._add_shortcuts()
+        self.setAcceptDrops(True)
         self.refresh()
 
     # Building
@@ -989,7 +996,7 @@ class MainWindow(QMainWindow):
         words.addWidget(note)
         row.addLayout(words, 1)
         quick = _button("Choose file…", "quickImportButton", icon="upload")
-        quick.clicked.connect(self._quick_import)
+        quick.clicked.connect(lambda: self._quick_import())
         if not self._presenter.can_quick_import:
             quick.setEnabled(False)
             quick.setToolTip("This window was opened without the import service.")
@@ -1105,6 +1112,68 @@ class MainWindow(QMainWindow):
 
     def current_page(self) -> str:
         return self._current
+
+    def _add_shortcuts(self) -> None:
+        """Keys that work on every page (INT-083). Ctrl is Cmd on a Mac; Qt does that."""
+        keys: dict[str, Callable[[], None]] = {
+            "Ctrl+0": lambda: self.go("home"),
+            "Ctrl+]": lambda: self._step_by(1),
+            "Ctrl+[": lambda: self._step_by(-1),
+            "Ctrl+,": lambda: self.go("settings"),
+            "Ctrl+N": self._new_workspace,
+            "Ctrl+I": self._quick_import_by_key,
+        }
+        for number, step in enumerate(STEPS, start=1):
+            keys[f"Ctrl+{number}"] = partial(self.go, STEP_PAGES[step])
+        for key, action in keys.items():
+            QShortcut(QKeySequence(key), self).activated.connect(action)
+        named = {"home": "Ctrl+0", "settings": "Ctrl+,"}
+        named |= {STEP_PAGES[step]: f"Ctrl+{n}" for n, step in enumerate(STEPS, start=1)}
+        for page, key in named.items():
+            button = self.findChild(QToolButton, f"nav_{page}")
+            if button is not None:
+                components.name_key(button, key)
+
+    def _step_by(self, offset: int) -> None:
+        """Ctrl+] and Ctrl+[: the next or previous step; from Home, the first step, and back
+        to Home before the first. It stops at the last step."""
+        order = ["home", *(STEP_PAGES[step] for step in STEPS)]
+        here = self._current if self._current in order else "home"
+        target = order[max(0, min(len(order) - 1, order.index(here) + offset))]
+        if target != here:
+            self.go(target)
+
+    def _quick_import_by_key(self) -> None:
+        if self._presenter.can_quick_import:
+            self._quick_import()
+        else:
+            self.statusBar().showMessage("Pick a client before importing a file.", 5000)
+
+    @staticmethod
+    def _dropped_file(event: QDragEnterEvent | QDropEvent) -> Path | None:
+        """One local data file (.csv, .xlsx or .parquet), or nothing."""
+        urls = event.mimeData().urls() if event.mimeData() is not None else []
+        if len(urls) != 1 or not urls[0].isLocalFile():
+            return None
+        path = Path(urls[0].toLocalFile())
+        return path if path.suffix.lower() in QUICK_IMPORT_SUFFIXES else None
+
+    @override
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        """A data file dragged onto the window can be dropped to import it (INT-083)."""
+        if self._presenter.can_quick_import and self._dropped_file(event) is not None:
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    @override
+    def dropEvent(self, event: QDropEvent) -> None:
+        path = self._dropped_file(event)
+        if path is None or not self._presenter.can_quick_import:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._quick_import(path)
 
     def go(self, key: str) -> None:
         if key == "environments" and self._current != "environments":
@@ -1460,10 +1529,11 @@ class MainWindow(QMainWindow):
         if self._guard(lambda: created.append(self._presenter.create_workspace(name))):
             self._open(created[0].workspace_id)
 
-    def _quick_import(self) -> None:
+    def _quick_import(self, dropped: Path | None = None) -> None:
         """Quick offline import (INT-057): a new workspace from one file, opened on the
-        Data page. It runs on this thread under a wait cursor for now (BACKLOG)."""
-        path = self.ask_file()
+        Data page. It runs on this thread under a wait cursor for now (BACKLOG). A file
+        dropped on the window comes in here too (INT-083)."""
+        path = dropped or self.ask_file()
         if path is None:
             return
         results: list[QuickImportResult] = []

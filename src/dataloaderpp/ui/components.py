@@ -9,7 +9,7 @@ from the stylesheet (`ui.skins`); icons are recolored when the skin changes
 
 from __future__ import annotations
 
-from typing import Final
+from typing import Final, override
 
 from PySide6.QtCore import (
     QAbstractItemModel,
@@ -21,8 +21,9 @@ from PySide6.QtCore import (
     Qt,
     SignalInstance,
 )
-from PySide6.QtGui import QFontMetrics, QHelpEvent, QPainter
+from PySide6.QtGui import QFontMetrics, QHelpEvent, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
     QApplication,
     QFrame,
@@ -106,6 +107,62 @@ def icon_button(icon: str, name: str, accessible: str) -> QPushButton:
     widget.setProperty("iconOnly", True)
     widget.setToolTip(accessible)
     return widget
+
+
+def key_text(key: str) -> str:
+    """A key as this computer writes it: Ctrl+S here, Cmd-S (as a symbol) on a Mac."""
+    return QKeySequence(key).toString(QKeySequence.SequenceFormat.NativeText)
+
+
+class _KeyInTooltip(QObject):
+    """Puts the key back when a page later changes the tooltip's words (INT-083)."""
+
+    def __init__(self, widget: QWidget, key: str) -> None:
+        super().__init__(widget)
+        self._suffix = f"({key_text(key)})"
+        widget.installEventFilter(self)
+
+    def apply(self, widget: QWidget) -> None:
+        tip = widget.toolTip()
+        if tip.endswith(self._suffix):
+            return
+        words = tip or widget.accessibleName() or getattr(widget, "text", str)()
+        widget.setToolTip(f"{words} {self._suffix}".strip())
+
+    @override
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ToolTipChange and isinstance(watched, QWidget):
+            self.apply(watched)
+        return False
+
+
+def name_key(widget: QWidget, key: str) -> None:
+    """Add the key to the widget's tooltip, keeping its words, now and after the page
+    changes them (INT-083)."""
+    _KeyInTooltip(widget, key).apply(widget)
+
+
+def _press(button: QAbstractButton) -> None:
+    """What a shortcut does: the same as a click. Tests replace this to watch it."""
+    button.click()
+
+
+def add_shortcut(button: QAbstractButton, *keys: str, scope: QWidget | None = None) -> None:
+    """Keys that press ``button`` (INT-083). The first key goes in its tooltip.
+
+    With no ``scope`` a key works anywhere in the window while the button can be seen and
+    used, so a page that is not showing never answers. With a ``scope`` it works only while
+    the focus is in that widget, and still only while the button can be seen and used.
+    """
+    for key in keys:
+        shortcut = QShortcut(QKeySequence(key), scope or button)
+        if scope is not None:
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(
+            lambda b=button: _press(b) if b.isVisible() and b.isEnabled() else None
+        )
+    if keys:
+        name_key(button, keys[0])
 
 
 def _draw_now(widget: QWidget, icon: str) -> None:

@@ -270,6 +270,7 @@ class ValidationPage(QWidget):
         row.addLayout(names, 1)
         self._run = components.button("Run checks", "valRun", primary=True, icon="play")
         self._run.clicked.connect(self.run_checks)
+        components.add_shortcut(self._run, "F5")
         row.addWidget(self._run, 0, Qt.AlignmentFlag.AlignVCenter)
         return row_widget
 

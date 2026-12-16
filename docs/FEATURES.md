@@ -104,6 +104,21 @@ The advisor is rule-based and works offline. It only reads and recommends.
 - Four skins: Standard, Dark, High contrast and Glass.
 - Settings page for preferences, Lucide icons and the bundled Inter font.
 - Every page is usable at 1,280 by 800 and up.
+- Keyboard shortcuts on every screen (Cmd in place of Ctrl on a Mac), each named in its button's tooltip:
+
+  | Where | Keys |
+  |---|---|
+  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+6 the six steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import |
+  | Home | Double-click a workspace or press Enter to open it; drop a CSV, XLSX or Parquet file on the window to import it |
+  | Import | Ctrl+F add a filter, Esc clear filters, Ctrl+PgDown and Ctrl+PgUp next and previous page |
+  | Prepare | Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+Enter apply, Esc cancel, Ctrl+S save the recipe |
+  | Map | Ctrl+S save, Enter on a source row keeps the suggestion |
+  | Validate | F5 run the checks again |
+  | Load | Enter or double-click on a job shows its errors, F5 refresh |
+  | Query | Ctrl+Enter run, Esc cancel |
+  | Advisor | Ctrl+Enter ask |
+
+  No key sends rows or approves a plan.
 
 ## Command line
 

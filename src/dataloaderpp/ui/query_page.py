@@ -254,8 +254,10 @@ class QueryPage(QWidget):
         self._check.clicked.connect(self.check_now)
         self._cancel_button = components.button("Cancel", "cancelButton")
         self._cancel_button.clicked.connect(self._request_cancel)
+        components.add_shortcut(self._cancel_button, "Esc")
         self._run_button = components.button("Run", "runButton", primary=True, icon="play")
         self._run_button.clicked.connect(self._start_run)
+        components.add_shortcut(self._run_button, "Ctrl+Return", "Ctrl+Enter")
         for widget in (self._check, self._cancel_button, self._run_button):
             row.addWidget(widget, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(row)

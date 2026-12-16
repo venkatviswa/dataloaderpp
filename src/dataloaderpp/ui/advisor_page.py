@@ -312,6 +312,7 @@ class AdvisorPage(QWidget):
         row.addLayout(names, 1)
         self._advise = components.button("Get advice", "advGo", primary=True, icon="lightbulb")
         self._advise.clicked.connect(self.get_advice)
+        components.add_shortcut(self._advise, "Ctrl+Return", "Ctrl+Enter")
         row.addWidget(self._advise, 0, Qt.AlignmentFlag.AlignVCenter)
         return row_widget
 

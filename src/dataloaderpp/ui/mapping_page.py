@@ -275,6 +275,7 @@ class MappingPage(QWidget):
         self._import.clicked.connect(self._import_clicked)
         self._save = components.button("Save mapping v1", "mapSave", primary=True, icon="save")
         self._save.clicked.connect(self._save_clicked)
+        components.add_shortcut(self._save, "Ctrl+S")
         self._load_fields = components.button(LOAD_FIELDS, "mapLoadFields", icon="download")
         self._load_fields.clicked.connect(self.load_fields)
         for widget in (self._load_fields, self._saved, self._import, self._save):
@@ -389,6 +390,8 @@ class MappingPage(QWidget):
         layout.addWidget(self._target)
         self._accept = components.button("Keep this suggestion", "mapAccept", flat=True)
         self._accept.clicked.connect(self._accept_clicked)
+        # Enter on a picked column keeps its suggestion (INT-083); not in the search box.
+        components.add_shortcut(self._accept, "Return", "Enter", scope=self._canvas.sources)
         layout.addWidget(self._accept, 0, Qt.AlignmentFlag.AlignLeft)
         self._kind = _label("", "mapKind")
         layout.addWidget(self._kind)
