@@ -5,8 +5,8 @@
 - **ADRs touched:** none
 - **Size:** about two hours part-time
 - **Status:** done (CI run owed)
-- **Mockup:** 10 (Quick Load), as redesigned in INT-065
-- **Screen:** the Quick Load page while an import, check or run is on its worker
+- **Mockup:** none
+- **Screen:** the Quick Load page while an import, check or run is on its worker (it looks the same; only what happens after a busy step changed)
 
 ## Why
 
