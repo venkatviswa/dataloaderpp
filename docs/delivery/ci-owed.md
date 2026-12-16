@@ -85,3 +85,4 @@ without a run as owing CI.
 | INT-085 | 2026-12-16 | 041bc21 | Run 49827019117 on 7f75b3a, green on Linux, Windows and macOS |
 | INT-086 | 2026-12-16 | 53adc8c |  |
 | INT-087 | 2026-12-16 | 045d357 |  |
+| INT-088 | 2026-12-16 | 90dbc97 |  |
