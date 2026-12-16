@@ -16,3 +16,5 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | 2026-12-15 | 7814b49 | INT-068, INT-069 (Gate run 49658335134, all three platforms) |
 | 2026-12-16 | 67dc670 | INT-076, INT-077 (Gate run 49683378870, all three platforms; run 49678535449 on 4f12b57 failed one Settings layout test on Windows and macOS, fixed in 67dc670) |
 | 2026-12-16 | c500ff5 | INT-071, INT-072 (Gate run 49696664334, all three platforms) |
+| 2026-12-16 | ff58990 | INT-073, INT-074, INT-075, INT-078, INT-079, INT-080, INT-081 (Gate run 49791382967, all three platforms) |
+| 2026-12-16 | 63c2226 | INT-004 (spike run 49611520404 on macOS and Windows, the OpenSSL path; Linux in Gate run 49629079689 on 19b96a9) |
