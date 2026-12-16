@@ -34,6 +34,21 @@ The app's probe from INT-007 answered on both hosted runners without admin right
 
 Windows: not run on a real machine. Venkat has no Windows laptop and chose to skip it for now (Dec 14, 2026). The BitLocker path is covered only by the unit tests and the hosted runner's `not_encrypted` answer until someone runs the probe on a Windows machine with BitLocker.
 
+## Finding 5: the secure path (OpenSSL from `httpfs`), measured Dec 15
+
+CI run Spike encryption 49611520404 (commit 63c2226, Dec 15, 2026) loaded DuckDB's official `httpfs` extension on the hosted runners, as Venkat allowed on Dec 14, and ran the same 2 million synthetic rows with `crypto_module` reported as `openssl-httpfs`. Read from the job logs; the uploaded reports could not be fetched into this workspace.
+
+Seconds per GB of file, write plus read:
+
+| Case | macOS arm64 | Windows x64 |
+|---|---|---|
+| DuckDB database, plain | 55 | 49 |
+| DuckDB database, encrypted | 59 | 46 |
+| Parquet, plain | 19 | 19 |
+| Parquet, encrypted (footer key) | 20 | 18 |
+
+With OpenSSL, encryption costs little or nothing over the plain path on these runners: the differences are within run-to-run noise. Behaviour matched Finding 3: a wrong database key and an encrypted Parquet file read without its key were refused, the planted marker was found in the plain files and in neither encrypted file, no leftover files, and Polars still cannot read encrypted Parquet.
+
 ## Not measured
 
 - The AES-GCM envelope for non-tabular files (option E, ENC-04): needs `cryptography`, not a dependency yet.
@@ -43,4 +58,4 @@ Windows: not run on a real machine. Venkat has no Windows laptop and chose to sk
 
 1. **MVP (to 0.4.0):** keep the §18.2 interim rule: ENC-01 volume check warns, no encryption inside the app, `state.sqlite` and `registry.sqlite` stay value-free (ENC-06). Nothing measured here argues for pulling encryption into the MVP.
 2. **V1 strict mode (INT-036):** C + A + B as SPEC §13.1 proposes, with E for non-tabular files and no SQLCipher, on two conditions: (a) the app bundles DuckDB's `httpfs` extension and loads it before the workspace lock, and (b) encrypted Parquet is read through DuckDB, not Polars.
-3. Before INT-036, measure the OpenSSL path (Venkat agreed on Dec 14 that the spike's CI job may load `httpfs`; it runs once GitHub Actions works). The probe's `encrypted` answer is confirmed on a real Mac; a real Windows machine with BitLocker is still untested.
+3. The OpenSSL path is measured (Finding 5): with `httpfs` loaded, encryption adds little or no cost, so the V1 strict mode's cost is not a reason to delay it. The probe's `encrypted` answer is confirmed on a real Mac; a real Windows machine with BitLocker is still untested.

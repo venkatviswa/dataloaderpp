@@ -4,7 +4,7 @@
 - **SPEC IDs:** ENC-01, ENC-02, ENC-03, ENC-04, ENC-05, ENC-06, DEC-04
 - **ADRs touched:** none (ADR-0011 is the interim storage rule; DEC-04's answer may become an ADR later)
 - **Size:** one day part-time
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none
 
 ## Why
@@ -66,8 +66,13 @@ DEC-04 (encryption at rest) is Venkat's, and INT-036 needs it before the first r
 
 ## Done when
 
-- [ ] Both scripts and their tests, test-first, with the red run in `evidence/`
-- [ ] CI reports from Windows and macOS uploaded and summarized in `evidence/spike.md`, with cost per GB
-- [ ] Recommendation for DEC-04 written in `evidence/spike.md` and handed to Venkat
-- [ ] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
-- [ ] TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+- [x] Both scripts and their tests (one commit, c0bc924, Dec 13); the red run wasn't saved, see Notes below
+- [x] CI reports from Windows and macOS uploaded and summarized in `evidence/spike.md`, with cost per GB (mbedtls Dec 13, OpenSSL Dec 15)
+- [x] Recommendation for DEC-04 written in `evidence/spike.md` and handed to Venkat (he kept the interim rule for the MVP)
+- [x] Full gate green (`bash scripts/check.sh`) and the Windows and macOS gate job green
+- [x] TEST_PLAN, intent ledger and CHANGELOG Unreleased updated
+
+## Notes
+
+- Red run: these tests can't fail first now. The scripts and their tests went in together in c0bc924 on Dec 13, 2026, and no failing run was saved.
+- A real Windows machine with BitLocker is still untested (Venkat has no Windows laptop and chose to skip it, Dec 14).
