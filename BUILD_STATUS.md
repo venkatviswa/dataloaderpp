@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 86 of 92
-- **Done on Linux, Windows and macOS run owed:** none
-- **Closed on local checks, CI run owed:** none
+- **MVP intents done:** 89 of 92
+- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092
+- **Closed on local checks, CI run owed:** INT-090, INT-091, INT-092
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (35 of 41 done)
+## 0.4.0 MVP loader (38 of 41 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -117,6 +117,6 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 36 | INT-087 One look for the steps | Done | 2026-12-16 | 045d357 |  |
 | 37 | INT-088 Plan this load | Done | 2026-12-16 | 90dbc97 |  |
 | 38 | INT-089 App icon and name | Done | 2026-12-16 | 2565674 |  |
-| 39 | INT-090 Easier step editor | Not started |  |  |  |
-| 40 | INT-091 Filter builder | Not started |  |  |  |
-| 41 | INT-092 Email checks | Not started |  |  |  |
+| 39 | INT-090 Easier step editor | Done | 2026-12-16 | 0c3018d |  |
+| 40 | INT-091 Filter builder | Done | 2026-12-16 | 0443d7b |  |
+| 41 | INT-092 Email checks | Done | 2026-12-16 | 4f61ebc |  |
