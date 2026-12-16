@@ -82,11 +82,14 @@ def _focus_in(widget: QWidget) -> bool:
 
 
 def _active(qtbot: QtBot, widget: QWidget) -> None:
-    """The window is active and the focus is inside it, as when someone uses the app. On
-    Windows a key reaches a window's shortcuts only through a focused widget (CI run
-    49800282813), so a page with nothing focused gets the focus itself."""
+    """The window is active and the focus is inside it, as when someone uses the app.
+
+    Qt matches a window's shortcuts against ``QApplication.activeWindow()``. On Windows,
+    ``isActiveWindow()`` can already be true from the system's foreground window before Qt
+    has made the window its active one, and a key sent then misses the shortcut (CI runs
+    49800282813 and 49807212256). So the wait is on Qt's own active window."""
     widget.activateWindow()
-    qtbot.waitUntil(widget.isActiveWindow)
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is widget.window())
     if not _focus_in(widget):
         if widget.focusPolicy() == Qt.FocusPolicy.NoFocus:
             widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
