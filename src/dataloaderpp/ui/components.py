@@ -10,7 +10,7 @@ from the stylesheet (`ui.skins`); icons are recolored when the skin changes
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Final, override
+from typing import Final, cast, override
 
 from PySide6.QtCore import (
     QAbstractItemModel,
@@ -22,7 +22,7 @@ from PySide6.QtCore import (
     Qt,
     SignalInstance,
 )
-from PySide6.QtGui import QFontMetrics, QHelpEvent, QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QFontMetrics, QHelpEvent, QKeyEvent, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -159,6 +159,30 @@ def add_key(
         shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
     shortcut.activated.connect(action)
     return shortcut
+
+
+class _EnterOpens(QObject):
+    """Turns Enter on a list or table into its "activated" signal (INT-082, INT-083)."""
+
+    @override
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.KeyPress or not isinstance(watched, QAbstractItemView):
+            return False
+        key = cast(QKeyEvent, event).key()
+        if key not in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            return False
+        if watched.state() == QAbstractItemView.State.EditingState:
+            return False
+        index = watched.currentIndex()
+        if index.isValid():
+            watched.activated.emit(index)
+        return True
+
+
+def open_on_enter(view: QAbstractItemView) -> None:
+    """Enter opens the current row, as a double-click does. A Mac's list views don't treat
+    Enter as "open", so the app handles the key itself, the same way on every platform."""
+    view.installEventFilter(_EnterOpens(view))
 
 
 def add_shortcut(button: QAbstractButton, *keys: str, scope: QWidget | None = None) -> None:

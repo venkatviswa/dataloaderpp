@@ -53,7 +53,11 @@ KEY_SHEET: Final[tuple[KeyRow, ...]] = (
     KeyRow(ANYWHERE, "Import a file (quick offline import)", ("Ctrl+I",), "keyQuickImport"),
     KeyRow(ANYWHERE, "This list of keys", ("F1", "Ctrl+/"), "keyShortcuts"),
     KeyRow(ANYWHERE, "Quit", ("Ctrl+Q",), "keyQuit"),
-    KeyRow("Home", "Double-click a workspace, or press Enter on it, to open it", shown="Mouse"),
+    KeyRow(
+        "Home",
+        "Double-click a workspace, or press Enter on it, to open it",
+        shown="Enter or double-click",
+    ),
     KeyRow(
         "Anywhere",
         "Drop a CSV, XLSX or Parquet file on the window to import it",

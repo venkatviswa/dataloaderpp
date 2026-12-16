@@ -970,6 +970,7 @@ class MainWindow(QMainWindow):
         # "activated" covers both, so a double-click never opens twice.
         self._recent.setToolTip(_OPEN_HINT)
         self._recent.itemActivated.connect(lambda item: self._open_item(item))
+        components.open_on_enter(self._recent)
         column.addWidget(self._recent)
         # An empty list is one line, not a tall empty card (INT-055).
         self._recent_hint = _label(
@@ -1022,6 +1023,7 @@ class MainWindow(QMainWindow):
         self._unassigned.currentItemChanged.connect(self._unassigned_selected)
         self._unassigned.setToolTip(_OPEN_HINT)
         self._unassigned.itemActivated.connect(lambda item: self._open_item(item))
+        components.open_on_enter(self._unassigned)
         self._unassigned.setFixedHeight(_UNASSIGNED_HEIGHT)
         components.attach_empty_state(
             self._unassigned,

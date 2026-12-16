@@ -487,6 +487,7 @@ class JobsPage(QWidget):
         # Double-click or Enter on a job shows its errors (INT-083).
         self._list.setToolTip("Double-click a job or press Enter to see its errors.")
         self._list.itemActivated.connect(lambda _item: self._show_errors())
+        components.open_on_enter(self._list)
         self._empty = components.attach_empty_state(self._list, "No jobs yet", "")
         layout.addWidget(self._list, 1)
         self._closing = _label(CLOSING_NOTE, "jobsClosingNote", "small")

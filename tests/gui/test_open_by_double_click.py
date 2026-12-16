@@ -10,9 +10,11 @@ from collections.abc import Iterator
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QLabel, QListWidget, QPushButton, QTableWidget
 from pytestqt.qtbot import QtBot
 
+from dataloaderpp.ui import components
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.presenter import ShellPresenter, WorkspaceRow
 from dataloaderpp.ui.shell import MainWindow
@@ -156,3 +158,38 @@ def test_the_open_button_still_opens(
     assert button is not None
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
     assert presenter.open_workspace_id == first.workspace_id
+
+
+class _CountsKeys(QListWidget):
+    """A list that counts the Enter presses that reach its own key handling."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.enters = 0
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.enters += 1
+        super().keyPressEvent(event)
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_enter_opens_a_row_on_every_platform(qtbot: QtBot, key: Qt.Key) -> None:
+    """A Mac's list views don't treat Enter as "open" (CI run 49800282813 on macOS), so the
+    app handles Enter itself and Qt's own handling never sees it: once, on every platform."""
+    view = _CountsKeys()
+    qtbot.addWidget(view)
+    view.addItems(["First", "Second"])
+    components.open_on_enter(view)
+    opened: list[str] = []
+    view.itemActivated.connect(lambda item: opened.append(item.text()))
+    view.show()
+    qtbot.waitExposed(view)
+    view.setCurrentRow(1)
+    view.setFocus()
+    qtbot.keyClick(view, key)
+    assert opened == ["Second"]
+    assert view.enters == 0
+    view.setCurrentRow(-1)
+    qtbot.keyClick(view, key)
+    assert opened == ["Second"]
