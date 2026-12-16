@@ -1,3 +1,8 @@
+# INT-080 red run
+
+Tests written first, run before the code changed (Dec 16, 2026):
+
+```
 FAILED tests/gui/test_step_strip.py::test_the_rail_runs_home_then_the_six_steps_then_the_tools
 FAILED tests/gui/test_step_strip.py::test_mask_is_hidden_until_it_is_built - ...
 FAILED tests/gui/test_step_strip.py::test_each_step_on_the_rail_has_the_strip_name_and_number
@@ -18,7 +23,9 @@ FAILED tests/unit/test_ui_home_view.py::test_a_job_result_completes_the_workspac
 FAILED tests/unit/test_ui_home_view.py::test_the_states_are_also_words - Asse...
 18 failed, 26 passed in 5.00s
 
-## Rail step numbers (after mockup approval, Dec 16)
+```
+
+## Rail step numbers (after the mockups were approved, Dec 16)
 
 ```
 FAILED tests/gui/test_step_strip.py::test_each_step_on_the_rail_shows_its_number
