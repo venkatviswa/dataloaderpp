@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import (
-    QAbstractButton,
     QApplication,
     QListWidget,
     QTableView,
@@ -28,6 +27,7 @@ from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import NAV_PAGES, MainWindow
 from dataloaderpp.ui.validation_view import ValidationPresenter
+from tests.gui.harness import layout
 from tests.gui.harness.services import FakeServices
 
 CSV = b"Legacy_Id,Name,BillingState\n" + b"".join(
@@ -60,15 +60,8 @@ def _no_target(_environment_id: str, _sign_in: bool) -> None:
     return None
 
 
-def _screen_holds(win: MainWindow, width: int) -> bool:
-    """Whether the window's screen has room for ``width``: a platform window manager keeps
-    a window inside its screen, so on a smaller screen only the minimum size is checked."""
-    screen = win.screen()
-    return screen is None or screen.availableGeometry().width() >= width
-
-
-def _window(qtbot: QtBot, shell: ShellPresenter, services: FakeServices) -> MainWindow:
-    win = MainWindow(
+def _build(shell: ShellPresenter, services: FakeServices) -> MainWindow:
+    return MainWindow(
         shell,
         data=DataPresenter(services.previews, services.profiles),
         prepare=PreparePresenter(services.previews, services.recipes),
@@ -77,6 +70,10 @@ def _window(qtbot: QtBot, shell: ShellPresenter, services: FakeServices) -> Main
             services.validation, services.mappings, services.previews, _no_target, services.exports
         ),
     )
+
+
+def _window(qtbot: QtBot, shell: ShellPresenter, services: FakeServices) -> MainWindow:
+    win = _build(shell, services)
     qtbot.addWidget(win)
     win.resize(WIDTH, 900)
     win.show()
@@ -125,8 +122,12 @@ def test_empty_views_say_so(window: MainWindow) -> None:
 def test_the_work_pages_fit_1440_with_both_panes_open(
     qtbot: QtBot, shell: ShellPresenter, fake_services: FakeServices, theme: Theme
 ) -> None:
+    # INT-073: hosted at exactly 1440x900 (tests/gui/harness/layout.py), so this runs in full
+    # on the Mac and Windows runners too, whose screens are narrower than 1440.
     shell.set_theme(theme)
-    win = _window(qtbot, shell, fake_services)
+    win = _build(shell, fake_services)
+    host = layout.hosted(qtbot, win, (WIDTH, 900))
+    win.refresh()
     for key in ("home", "data", "prepare", "map", "validate"):
         win.go(key)
         if key == "prepare":
@@ -135,12 +136,6 @@ def test_the_work_pages_fit_1440_with_both_panes_open(
             page.add_step("trim", "Name")
         QApplication.processEvents()
         assert win.minimumSizeHint().width() <= WIDTH, key
-        if not _screen_holds(win, WIDTH):
-            continue  # INT-067: the Mac runner's screen is narrower than 1440 points
         assert win.width() == WIDTH, key
-        clipped = [
-            button.objectName()
-            for button in win.findChildren(QAbstractButton)
-            if button.isVisible() and button.width() < button.minimumSizeHint().width()
-        ]
-        assert clipped == [], key
+        assert layout.clipped(win) == [], key
+    host.close()

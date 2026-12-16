@@ -22,6 +22,8 @@ E2E_ROOT = GUI_ROOT.parent / "e2e"
 # for a popup such as the SOQL editor's completion list (INT-060); they are not defects.
 # The last one is Windows: its CI screen is 1024 pixels wide, so a window asked for wider,
 # or a dialog shorter than its contents, is fitted by Windows and Qt says so (INT-067).
+# Ignoring it can't hide clipping: test_layout_sizes.py hosts the window at each supported
+# size, where Windows never fits it, and checks every page there (INT-073).
 OFFSCREEN_NOTICES = (
     r"This plugin does not support propagateSizeHints\(\)",
     r"This plugin does not support raise\(\)",

@@ -581,7 +581,7 @@ QPushButton:checked, QToolButton:checked {{
 }}
 QToolButton::menu-indicator {{ subcontrol-position: right center; right: {s["s"]}px; }}
 QToolButton[arrowInText="true"]::menu-indicator {{ image: none; width: 0; }}
-QToolButton[arrowInText="true"] {{ padding-right: {s["m"]}px; }}
+QToolButton[arrowInText="true"] {{ padding-right: {s["m"]}px; max-height: {control_h}px; }}
 QToolButton[rail="true"] {{
     color: {t.text}; background: transparent; border: 2px solid transparent;
     border-radius: 12px; padding: 0;
