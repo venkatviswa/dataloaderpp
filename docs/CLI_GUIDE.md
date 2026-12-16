@@ -65,15 +65,17 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 ```bash
 dlpp client create "Example Co"
 dlpp env create "Example Co" Main UAT --type sandbox
-dlpp login "Example Co" Main UAT --method sf-cli --alias <your sf alias>
+dlpp login "Example Co" Main UAT --method sf-cli --alias SF_ALIAS
 dlpp workspace create "Accounts load" --client "Example Co"
 dlpp import accounts.csv --workspace "Accounts load" --client "Example Co"
 dlpp schema pull "Example Co" Main UAT --object Account
 dlpp mapping import accounts.sdl --object Account --operation insert --out accounts-mapping.json
-dlpp plan create "Example Co" Main UAT --table <table ID> --mapping accounts-mapping.json --workspace "Accounts load" --client "Example Co"
-dlpp plan approve <plan ID> --workspace "Accounts load" --client "Example Co"
-dlpp run <plan ID> --workspace "Accounts load" --client "Example Co"
-dlpp job show <job ID> --workspace "Accounts load" --client "Example Co"
+dlpp plan create "Example Co" Main UAT --table TABLE_ID --mapping accounts-mapping.json --workspace "Accounts load" --client "Example Co"
+dlpp plan approve PLAN_ID --workspace "Accounts load" --client "Example Co"
+dlpp run PLAN_ID --workspace "Accounts load" --client "Example Co"
+dlpp job show JOB_ID --workspace "Accounts load" --client "Example Co"
 ```
+
+Replace `SF_ALIAS` with your Salesforce CLI alias, and `TABLE_ID`, `PLAN_ID` and `JOB_ID` with the IDs that the earlier commands print.
 
 `plan create` refuses a load whose checks are blocked. If some results could not be checked, it asks for `--accept-unknown`. Approving is always a separate step that a person takes at the terminal.

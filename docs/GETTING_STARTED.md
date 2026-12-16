@@ -48,12 +48,12 @@ A workspace holds one piece of work: its imported files, tables, recipes, mappin
 dlpp import examples/accounts.csv --workspace demo --unassigned
 ```
 
-It reports 42 rows and 7 columns, the delimiter it guessed (comma) and a table ID that starts with `art_`. Keep that ID for the next steps. Add `--json` before the command (`dlpp --json import ...`) to get the same answer as JSON.
+It reports 42 rows and 7 columns, the delimiter it guessed (comma) and a table ID that starts with `art_`. Keep that ID: in the next steps, replace `TABLE_ID` with it. Add `--json` before the command (`dlpp --json import ...`) to get the same answer as JSON.
 
 ### 3. Profile it
 
 ```bash
-dlpp profile <table ID> --workspace demo --unassigned
+dlpp profile TABLE_ID --workspace demo --unassigned
 ```
 
 The profile shows 2 repeated rows, 8 different spellings in BillingState, blanks in Industry and Employees, and that only about half of Customer_Since reads as a date.
@@ -64,17 +64,19 @@ The profile shows 2 repeated rows, 8 different spellings in BillingState, blanks
 
 ```bash
 dlpp validate examples/tidy-accounts.recipe.json
-dlpp recipe run examples/tidy-accounts.recipe.json <table ID> --workspace demo --unassigned
+dlpp recipe run examples/tidy-accounts.recipe.json TABLE_ID --workspace demo --unassigned
 ```
 
-The run reports 42 rows in, 37 out, step by step: 2 repeated rows dropped and 3 rows set aside by the date step. The set-aside rows are kept in the workspace as their own table, so nothing is lost. The cleaned rows are a new table; the original is never changed.
+The run reports 42 rows in, 37 out, step by step: 2 repeated rows dropped and 3 rows set aside by the date step. The set-aside rows are kept in the workspace as their own table, so nothing is lost. The cleaned rows are a new table, with its own `art_...` ID; the original is never changed.
 
 In the desktop app you can open the same table in Prepare, add these steps one by one with a live before-and-after preview, and export the recipe to a file.
 
 ### 5. Export the result
 
+Replace `CLEAN_TABLE_ID` with the ID of the cleaned table that the recipe run printed.
+
 ```bash
-dlpp export <new table ID> accounts-clean.csv --workspace demo --unassigned
+dlpp export CLEAN_TABLE_ID accounts-clean.csv --workspace demo --unassigned
 ```
 
 This writes 37 rows and a manifest file beside them (`accounts-clean.csv.manifest.json`) that records the table the rows came from, the row and column counts, and checksums of the table and the file. The first row reads `LEG-0001,Northwind Traders,Retail,VA,301-555-0171,2016-09-04,150`. Exports hold real values: DataLoader++ does not mask data until the privacy studio (0.5.0).

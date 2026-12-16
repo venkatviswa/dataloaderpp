@@ -52,6 +52,7 @@ Venkat, Dec 16 04:40Z: "Clean up of read me and other pages. Here's some feedbac
 
 - Venkat asked for the clean-up on Dec 16 (04:40Z). The draft goes to him before it is committed.
 - Dec 16 (10:35Z): Venkat said yes to committing the draft as it stands with the standard Apache 2.0 `LICENSE` added. No `NOTICE` file.
+- Dec 16 (12:17Z): Venkat said yes to five more README refinements from an outside review, as checked against the code: the Import and Profile picture under the intro, `TABLE_ID` placeholders that a shell can't misread, a plainer local-first paragraph, recovery wording that says unknown rows are never retried, and a capability table (hard delete not planned for the first public release, delete in 0.6.0, masking in 0.5.0).
 
 ## Open questions
 

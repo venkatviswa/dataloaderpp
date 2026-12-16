@@ -41,7 +41,7 @@ Data Loader is a mature, supported tool and is still the right choice for a quic
 | API | SOAP API by default; Bulk API or Bulk API 2.0 when turned on in its settings | REST Collections up to and including 2,000 records, Bulk API 2.0 above, chosen automatically and shown in the plan |
 | Volume | Bulk API 2.0 up to 150 million records, per its documentation | Bulk API 2.0 for large loads; no published maximum yet |
 | API budget check before sending | – | Checked against the org's limits |
-| Recovery after a crash | – | A job journal; a job is never sent twice, and an unclear outcome is marked Unknown for you to reconcile |
+| Recovery after a crash | – | A job journal keeps each job's history and nothing is resent automatically; an unclear outcome is marked Unknown for you to reconcile |
 | Results and retry | Success and error log files in CSV | Matched to source rows by key, errors grouped by cause, a retry table of the rows certainly not in Salesforce through a new plan and approval |
 | Cancel | – | Running Bulk API 2.0 jobs |
 

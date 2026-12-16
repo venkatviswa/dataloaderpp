@@ -8,9 +8,25 @@ An open-source Salesforce data migration workbench.
 
 **Explore. Prepare. Validate. Load. Reconcile.**
 
-DataLoader++ is a local-first desktop app and command-line tool. You import CSV, Excel or Parquet files, profile and clean them, map them to Salesforce fields, check them against the target org, and load them through a plan you approve. Your files stay on your machine.
+DataLoader++ is a local-first desktop app and command-line tool. You import CSV, Excel or Parquet files, profile and clean them, map them to Salesforce fields, check them against the target org, and load them through a plan you approve.
+
+![An imported table in the data grid, with its column profile](docs/assets/screenshots/import-and-profile.png)
+
+Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
 **Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. Still to come before a first release: a live end-to-end load against a Developer Edition org, packaged Windows and macOS builds, and a hand test of the whole app. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
+
+| Capability | Availability |
+|---|---|
+| Insert, update, upsert | ✅ Quick Load in the app, `dlpp run` on the command line |
+| SOQL query and export | ✅ Query screen in the app |
+| Files in: CSV, Excel `.xlsx`, Parquet | ✅ Export to CSV or Parquet |
+| REST Collections and Bulk API 2.0 | ✅ Chosen automatically: Collections up to 2,000 records, Bulk API 2.0 above |
+| Delete | Planned for 0.6.0 |
+| Hard delete | Not planned for the first public release |
+| Masking and anonymization | Planned for 0.5.0 |
+
+Writes are built and tested against a stand-in for Salesforce; the first live end-to-end load is still to come.
 
 ## Why
 
@@ -45,8 +61,10 @@ The `examples/` folder holds a small, made-up accounts file with the usual probl
 ```bash
 uv run dlpp workspace create demo --unassigned
 uv run dlpp import examples/accounts.csv --workspace demo --unassigned
-uv run dlpp recipe run examples/tidy-accounts.recipe.json <table ID> --workspace demo --unassigned
+uv run dlpp recipe run examples/tidy-accounts.recipe.json TABLE_ID --workspace demo --unassigned
 ```
+
+Replace `TABLE_ID` with the `art_...` table ID that the import command prints.
 
 The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three rows whose dates can't be read are set aside, not lost. The full walk-through, including profiling, export and the Load Advisor, is in [Getting started](docs/GETTING_STARTED.md).
 
@@ -68,14 +86,12 @@ The full list, with what is in the app, the CLI or both, is in [Features](docs/F
 
 ## Screenshots
 
-The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Map, Validate, Load), then Quick Load, Query and Advisor. All data shown is made up.
+The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Map, Validate, Load), then Quick Load, Query and Advisor. The picture at the top is Import and Profile: the table and what each column holds. All data shown is made up.
 
-| | |
-|---|---|
-| ![Home with a workspace's six steps](docs/assets/screenshots/home.png) | ![An imported table with its column profile](docs/assets/screenshots/import-and-profile.png) |
-| Home: pick up a workspace where you left it. | Import and Profile: the table and what each column holds. |
-| ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
-| Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
+| | | |
+|---|---|---|
+| ![Home with a workspace's six steps](docs/assets/screenshots/home.png) | ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
+| Home: pick up a workspace where you left it. | Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
 
 More pictures, and how they're made, are in [docs/assets/screenshots](docs/assets/screenshots/README.md).
 
@@ -103,7 +119,7 @@ The full matrix, with sources, is in [Comparison](docs/COMPARISON.md).
 - DataLoader++ never asks for your Salesforce password.
 - With browser sign-in, the refresh token is kept in the OS keyring (never in a file) and the access token only in memory. With the Salesforce CLI, `sf` keeps its own sign-in and DataLoader++ holds the access token it is given in memory only.
 - A load runs only from a frozen plan that a person approved. Right before the first request, the plan, the approval, the org, the user and the file's checksum are checked again; then the exact requests are built and bound to the job.
-- A job is marked as submitted before its first request, so it is never sent twice. When the app can't tell whether a request reached Salesforce, the job is marked Unknown and nothing is resent; you reconcile it.
+- Interrupted jobs keep their history in a job journal, and nothing is resent automatically. A job is marked as submitted before its first request. When the app can't tell whether a request reached Salesforce, the job is marked Unknown and must be reconciled; rows whose outcome stays unknown are never put in a retry table.
 - Cancel works for running Bulk API 2.0 jobs. REST Collections jobs are short and have no cancel.
 - Logs never hold record values or secrets. No telemetry.
 
