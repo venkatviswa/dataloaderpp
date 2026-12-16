@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.ui import components
+from dataloaderpp.ui.branding import ABOUT_PX, brand_pixmap
 from dataloaderpp.ui.help_view import (
     GUIDE_NOTE,
     GUIDE_PAGES,
@@ -140,7 +141,16 @@ class AboutDialog(QDialog):
         layout.setSpacing(SPACING["s"])
         title = _named(QLabel("DataLoader++"), "aboutTitle")
         title.setProperty("role", "pageTitle")
-        layout.addWidget(title)
+        # INT-089: the app's icon beside its name, at 64 px.
+        icon = _named(QLabel(), "aboutIcon")
+        icon.setAccessibleName("DataLoader++ icon")
+        icon.setPixmap(brand_pixmap(ABOUT_PX, self.devicePixelRatioF()))
+        icon.setFixedSize(ABOUT_PX, ABOUT_PX)
+        heading = QHBoxLayout()
+        heading.setSpacing(SPACING["m"])
+        heading.addWidget(icon)
+        heading.addWidget(title, 1)
+        layout.addLayout(heading)
         summary = QLabel("Local-first Salesforce data prep, privacy masking and loader.")
         summary.setWordWrap(True)
         layout.addWidget(summary)

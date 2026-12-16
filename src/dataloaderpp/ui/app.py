@@ -52,6 +52,7 @@ from dataloaderpp.core.plans import request_now
 from dataloaderpp.core.quick_load import BoundOrg
 from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
+from dataloaderpp.ui.branding import name_the_app
 from dataloaderpp.ui.connect_dialog import ConnectionController
 from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
@@ -344,6 +345,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(stop.code or 0)
     app = QApplication.instance() or QApplication(["dataloaderpp-gui"])
     assert isinstance(app, QApplication)  # noqa: S101 - widgets need a QApplication
+    # INT-089: the name and icon the Dock, Cmd-Tab, the taskbar and Alt-Tab show.
+    name_the_app(app)
     environ = dict(os.environ)
     store = build_cli_services(environ).preferences
     loaded = store.load()

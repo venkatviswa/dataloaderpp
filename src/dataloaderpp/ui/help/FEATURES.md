@@ -124,6 +124,7 @@ The advisor is rule-based and works offline. It only reads and recommends.
   | Advisor | Ctrl+Enter ask |
 
   No key sends rows or approves a plan.
+- The DataLoader++ icon on the window, in the Dock or taskbar, in Cmd-Tab or Alt-Tab, in the header and in About; the packaged app is named DataLoader++.
 - A Help menu on the Help button at the top right, and in the menu bar on a Mac: Keyboard shortcuts lists every key above; User guide opens this page, Getting started, the CLI guide and Security and privacy inside the app, with no network needed; Report a problem opens the project's GitHub issues page in your browser, and only when you click it; About shows the version, Python, Qt, your operating system, the Apache 2.0 license and the notices for the libraries, font and icons that ship with the app.
 
 ## Command line

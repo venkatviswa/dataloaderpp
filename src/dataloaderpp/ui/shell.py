@@ -70,6 +70,7 @@ from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.advisor_page import AdvisorPage
 from dataloaderpp.ui.advisor_view import AdvisorPresenter
+from dataloaderpp.ui.branding import HEADER_PX, brand_pixmap
 from dataloaderpp.ui.connect_dialog import ConnectionController, RebindDialog
 from dataloaderpp.ui.data_page import DataPage
 from dataloaderpp.ui.data_view import DataPresenter
@@ -407,6 +408,11 @@ class MainWindow(QMainWindow):
             help_button,
         ):
             button.setProperty("headerAction", True)
+        # INT-089: the app's icon leads the wordmark, at 24 px and sharp on any screen.
+        logo = _named(QLabel(), "productIcon", "DataLoader++ icon")
+        logo.setPixmap(brand_pixmap(HEADER_PX, self.devicePixelRatioF()))
+        logo.setFixedSize(HEADER_PX, HEADER_PX)
+        row.addWidget(logo)
         row.addWidget(mark)
         row.addSpacing(SPACING["s"])
         row.addWidget(self._environment_toggle)

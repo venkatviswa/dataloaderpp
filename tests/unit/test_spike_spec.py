@@ -1,6 +1,7 @@
 """INT-002: the PyInstaller spec builds two executables into one folder (CLI-16)."""
 
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -55,11 +56,48 @@ class _Recorder:
         }
 
 
+class _Part:
+    """Stands in for one PyInstaller version-resource class and keeps what it was given."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.args = args
+        self.kwargs = kwargs
+
+
+def _fake_versioninfo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The spec builds the Windows version resource from PyInstaller, which tests don't install."""
+    module = types.ModuleType("PyInstaller.utils.win32.versioninfo")
+    for name in (
+        "VSVersionInfo",
+        "FixedFileInfo",
+        "StringFileInfo",
+        "StringTable",
+        "StringStruct",
+        "VarFileInfo",
+        "VarStruct",
+    ):
+        setattr(module, name, type(name, (_Part,), {}))
+    parents = ("PyInstaller", "PyInstaller.utils", "PyInstaller.utils.win32")
+    for parent in parents:
+        monkeypatch.setitem(sys.modules, parent, types.ModuleType(parent))
+    monkeypatch.setattr(
+        sys.modules["PyInstaller.utils.win32"], "versioninfo", module, raising=False
+    )
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+
+def _version_strings(version: Any) -> dict[str, str]:
+    string_file = version.kwargs["kids"][0]
+    table = string_file.args[0][0]
+    return {s.args[0]: s.args[1] for s in table.args[1]}
+
+
 def _run_spec(platform: str, monkeypatch: pytest.MonkeyPatch) -> _Recorder:
     spec = SPIKE_DIR / "dataloaderpp.spec"
     if not spec.is_file():
         pytest.fail("spikes/int002/dataloaderpp.spec is missing")
     monkeypatch.setattr(sys, "platform", platform)
+    _fake_versioninfo(monkeypatch)
     recorder = _Recorder()
     exec(compile(spec.read_text(encoding="utf-8"), str(spec), "exec"), recorder.globals())  # noqa: S102
     return recorder
@@ -104,3 +142,29 @@ def test_console_analysis_leaves_pyside6_out(monkeypatch: pytest.MonkeyPatch) ->
     rec = _run_spec("win32", monkeypatch)
     console = next(a for a in rec.analyses if a["scripts"][0].endswith("dlpp_console.py"))
     assert "PySide6" in console.get("excludes", [])
+
+
+def test_windows_programs_carry_a_version_resource_named_dataloaderpp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rec = _run_spec("win32", monkeypatch)
+    by_name = {e["name"]: e for e in rec.exes}
+    window = _version_strings(by_name["DataLoaderPP"]["version"])
+    console = _version_strings(by_name["dlpp"]["version"])
+    assert window["ProductName"] == console["ProductName"] == "DataLoader++"
+    assert window["FileDescription"] == "DataLoader++"
+    assert window["OriginalFilename"] == "DataLoaderPP.exe"
+    assert console["OriginalFilename"] == "dlpp.exe"
+    assert all(e["icon"].endswith("DLPP.ico") for e in rec.exes)
+
+
+def test_macos_bundle_is_named_dataloaderpp_with_its_identifier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rec = _run_spec("darwin", monkeypatch)
+    bundle = rec.bundles[0]
+    assert bundle["bundle_identifier"] == "com.venkatviswa.dataloaderpp"
+    assert bundle["icon"].endswith("DLPP.icns")
+    assert bundle["info_plist"]["CFBundleName"] == "DataLoader++"
+    assert bundle["info_plist"]["CFBundleDisplayName"] == "DataLoader++"
+    assert all(e.get("version") is None for e in rec.exes)
