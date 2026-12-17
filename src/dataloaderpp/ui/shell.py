@@ -692,12 +692,19 @@ class MainWindow(QMainWindow):
                 mark.setToolTip(step_tip(step))
                 mark.setAccessibleName(step.value)
 
+    def _data_key(self, key: str) -> str:
+        """Import and Profile share the Data page: on it, the step is what the page shows,
+        the import screen or an open table's profile, not the rail button used (INT-101)."""
+        if key not in _DATA_KEYS or self._data_page is None:
+            return key
+        return "profile" if self._data_page.showing_table else "data"
+
     def _mark_data_page(self, key: str) -> None:
-        """Import and Profile share the Data page; its mark follows the rail button used."""
+        """The Data page's mark: Import on the import screen, Profile with a table open."""
         mark = self.findChild(QLabel, "tableIcon")
         if mark is None:
             return
-        step = Step.PROFILE if key == "profile" else Step.IMPORT
+        step = Step.PROFILE if self._data_key(key) == "profile" else Step.IMPORT
         mark.setProperty(components.ICON_PROPERTY, STEP_ICONS[step])
         mark.setToolTip(step_tip(step))
         mark.setAccessibleName(step.value)
@@ -709,7 +716,7 @@ class MainWindow(QMainWindow):
 
     def _show_step_strip(self, key: str) -> None:
         """Show the strip on a step page of an open workspace, marking that step."""
-        step = _STEP_OF.get(key)
+        step = _STEP_OF.get(self._data_key(key))
         card = None
         if step is not None and self._presenter.open_workspace_id is not None:
             try:
@@ -788,6 +795,8 @@ class MainWindow(QMainWindow):
         current = getattr(self, "_current", None)
         if current in _STEP_OF and hasattr(self, "_footer"):
             self._show_step_strip(current)
+        if current in _DATA_KEYS:
+            self._mark_data_page(current)
 
     def _continue_clicked(self) -> None:
         if self._footer_runs and self._plan_panel is not None:

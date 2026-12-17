@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- The step strip follows what the Data page shows (INT-101). After an import the profile showed under an Import "here". Import and Profile share the Data page, so the strip and the page mark now say Import on the import screen and Profile when a table is open, whichever rail button opened the page.
 - Map's Connect view arrows can be followed (INT-100). After Auto-suggest the arrows ran to fields listed alphabetically and crossed each other. Linked fields now come first, in the order of their columns, and picking a link or a column fades every other arrow.
 - State and country picklists (INT-099). In an org with state and country picklists on, Validate passed two-letter state codes sent to BillingState, and Salesforce refused every row. Validate now blocks a code sent to a name field (naming the Code field to use), a name the org doesn't list, and a state code with no country code in the same row. Auto-suggest maps a column of codes to the Code field.
 - Help text reads in every skin (INT-102). With the desktop in dark mode, the user guide and About's notices showed dark text on a black page in the light skins. Rich-text views now take the skin's panel and text colors, and the app takes the skin's palette, so dialogs and links follow the skin too.

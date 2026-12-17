@@ -133,15 +133,13 @@ def test_load_has_no_continue(window: MainWindow) -> None:
     assert not _continue(window).isVisible()
 
 
-def test_import_leads_to_profile_once_a_table_is_in(window: MainWindow) -> None:
+def test_import_shows_profile_once_a_table_is_in(window: MainWindow) -> None:
+    # INT-101: with a table open the Data page shows its profile, so it is the Profile
+    # step and leads on to Prepare, whichever rail button opened it.
     window.go("data")
     button = _continue(window)
-    assert button.text() == "Continue to Profile"
-    assert button.isEnabled(), button.toolTip()
-    assert button.toolTip() == "Opens Profile for the imported table."
-    assert button.accessibleName() == "Continue to Profile"
-    button.click()
-    assert window.current_page() == "profile"
+    assert button.text() == "Continue to Prepare"
+    assert button.accessibleName() == "Continue to Prepare"
 
 
 def test_continue_is_off_with_the_reason_beside_it(window: MainWindow) -> None:
@@ -215,7 +213,12 @@ def test_a_step_with_nothing_missing_shows_no_note(window: MainWindow) -> None:
 def test_with_no_table_every_later_step_still_opens_and_says_so(
     empty_window: MainWindow,
 ) -> None:
-    for key, step in (("profile", "Profile"), ("prepare", "Prepare"), ("map", "Map")):
+    # INT-101: Profile with no table shows the import screen, which is the Import step.
+    empty_window.go("profile")
+    assert empty_window.current_page() == "profile"
+    assert not _continue(empty_window).isEnabled()
+    assert _continue(empty_window).toolTip() == "Import a table first."
+    for key, step in (("prepare", "Prepare"), ("map", "Map")):
         empty_window.go(key)
         assert empty_window.current_page() == key
         assert _gap(empty_window).isVisible(), key

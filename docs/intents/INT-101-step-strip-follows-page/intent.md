@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** two hours
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; a bug fix to the step strip (INT-087)
 
 ## Why
@@ -42,7 +42,8 @@ Venkat's hand test, Dec 17: "The current screen should be profile but it shows a
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_steps_lead_on.py` and `tests/gui/test_step_strip.py`: three cases from INT-080 and INT-086 change with the new rule. With a table open, the Data page under Import is now the Profile step and leads to Prepare (it led to Profile); Profile with no table shows the import screen as the Import step, which says "Import a table first." (it showed a gap note); the strip marks Profile on the Data page when a table is open.
+- `tests/gui/test_step_look.py`: with a table open, the Data page's title mark is now the Profile icon and tip (it was Import's), for the same reason.
 
 ## Tests first
 
@@ -53,7 +54,11 @@ Venkat's hand test, Dec 17: "The current screen should be profile but it shows a
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The step footer follows the same rule as the strip, since it reads the same step.

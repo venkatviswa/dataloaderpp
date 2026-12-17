@@ -492,6 +492,12 @@ class DataPage(QWidget):
         """Read the workspace's tables again, for instance after an import."""
         self._act(lambda: self._presenter.set_workspace(workspace_id, active_client))
 
+    @property
+    def showing_table(self) -> bool:
+        """True when a table and its profile are on screen, False on the import screen;
+        the step strip marks Profile or Import by it (INT-101)."""
+        return not self._presenter.empty_text()
+
     def focus_profile(self) -> None:
         self._issues.setFocus() if self._presenter.has_profile() else self._profile_now.setFocus()
 
