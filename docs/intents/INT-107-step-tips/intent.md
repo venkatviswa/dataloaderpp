@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** a few hours
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; the wording is shown to Venkat with a screenshot of the tip
 
 ## Why
@@ -39,6 +39,9 @@ Venkat, Dec 17, after the README refresh: "Can we add hover or one or two lines 
 ## Files that change
 
 - src/dataloaderpp/ui/home_view.py
+- BUILD_PLAN.md
+- BUILD_STATUS.md
+- CHANGELOG.md
 - tests/unit/*.py
 - tests/gui/*.py
 - docs/**
@@ -58,12 +61,12 @@ Venkat, Dec 17, after the README refresh: "Can we add hover or one or two lines 
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshot of the tip in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshot of the tip in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
 ## What changed from the plan
 
-- Nothing yet.
+- Nothing: the tip wording is as shown to Venkat on Dec 17 with a screenshot of all six tips.
