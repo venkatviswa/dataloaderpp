@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 99 of 102
+- **MVP intents done:** 99 of 106
 - **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094, INT-095, INT-096, INT-097, INT-098, INT-099, INT-100, INT-101, INT-102
 - **Closed on local checks, CI run owed:** INT-093, INT-094, INT-095, INT-096, INT-097, INT-098, INT-099, INT-100, INT-101, INT-102
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (48 of 51 done)
+## 0.4.0 MVP loader (48 of 55 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -130,3 +130,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 49 | INT-100 Map canvas lines that don't cross | Done | 2026-12-17 | 91ad5fd |  |
 | 50 | INT-101 The step strip follows the page shown | Done | 2026-12-17 | 0e4eaef |  |
 | 51 | INT-102 Help text readable in every skin | Done | 2026-12-17 | f51ecc1 |  |
+| 52 | INT-103 Import screen before a table is in | Not started |  |  |  |
+| 53 | INT-104 Profile before the profile has run | Not started |  |  |  |
+| 54 | INT-105 Map setup with labels and an empty start | Not started |  |  |  |
+| 55 | INT-106 Validate before any check has run | Not started |  |  |  |
