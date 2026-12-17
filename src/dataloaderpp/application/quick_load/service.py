@@ -278,7 +278,10 @@ class QuickLoadService:
             settings=chosen,
             threshold=assessment.route.threshold,
         )
-        advice = advisor.advise(scenario)
+        # Only the fields this mapping fills can need a second pass (INT-111).
+        advice = advisor.advise(
+            scenario, loaded={mapping.object: {item.target for item in mapping.fields}}
+        )
         return QuickCheck(
             mapping=report,
             validation=run.summary,

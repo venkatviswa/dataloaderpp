@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import heapq
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Final, Literal, Self
@@ -464,6 +464,12 @@ def _lower_keys[V](reports: Mapping[str, V] | None) -> dict[str, V]:
     return {name.lower(): value for name, value in (reports or {}).items()}
 
 
+def _lower_fields(loaded: Mapping[str, Collection[str]] | None) -> dict[str, set[str]] | None:
+    if loaded is None:
+        return None
+    return {name.lower(): {item.lower() for item in fields} for name, fields in loaded.items()}
+
+
 @dataclass
 class _Builder:
     scenario: Scenario
@@ -472,6 +478,7 @@ class _Builder:
     preflight: dict[str, PreflightReport]
     lookups: dict[str, LookupReport]
     policy: BudgetPolicy | None
+    loaded: dict[str, set[str]] | None = None
     lines: dict[Section, list[AdviceLine]] = field(default_factory=dict)
 
     @property
@@ -516,6 +523,13 @@ class _Builder:
             if self.describes is not None
             else ()
         )
+        if self.loaded is not None:
+            loaded = self.loaded
+            found = tuple(
+                rel
+                for rel in found
+                if rel.child.lower() not in loaded or rel.field.lower() in loaded[rel.child.lower()]
+            )
         merged: dict[tuple[str, str], Relationship] = {}
         for rel in (*found, *declared):
             merged.setdefault((rel.child.lower(), rel.field.lower()), rel)
@@ -761,8 +775,11 @@ def advise(
     lookups: Mapping[str, LookupReport] | None = None,
     policy: BudgetPolicy | None = None,
     snapshot: bool = False,
+    loaded: Mapping[str, Collection[str]] | None = None,
 ) -> Advice:
-    """The advice for ``scenario``. With no describes it is offline (ADV-08). With
+    """The advice for ``scenario``. ``loaded`` names the fields each object's load fills (its
+    mapping's targets): a lookup the describe shows but the load leaves out is no
+    relationship of this load, so it orders nothing and needs no second pass (INT-111). With no describes it is offline (ADV-08). With
     ``snapshot`` the describes came from the schema cache and no request was made, so
     the advice says Schema snapshot and ``/limits`` stays not checked (INT-043)."""
     if snapshot and limits is not None:
@@ -775,6 +792,7 @@ def advise(
         preflight=_lower_keys(preflight),
         lookups=_lower_keys(lookups),
         policy=policy,
+        loaded=_lower_fields(loaded),
     )
     builder.scenario_line()
     relationships = builder.relationships()
