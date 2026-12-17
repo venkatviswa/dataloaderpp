@@ -61,8 +61,9 @@ def test_the_rail_uses_the_step_icon() -> None:
 
 
 def test_every_step_tooltip_names_its_place_and_what_it_does() -> None:
-    assert step_tip(Step.IMPORT).startswith("Step 1 of 6: Import. ")
-    assert step_tip(Step.LOAD).startswith("Step 6 of 6: Load. ")
+    # INT-107: the first line now ends with Required or Optional, on its own line.
+    assert step_tip(Step.IMPORT).startswith("Step 1 of 6: Import · ")
+    assert step_tip(Step.LOAD).startswith("Step 6 of 6: Load · ")
     assert len({step_tip(s) for s in STEPS}) == len(STEPS)
 
 

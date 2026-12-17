@@ -94,14 +94,45 @@ STEP_ICONS: Final = {
     Step.LOAD: "upload",
 }
 
-#: What each step does, after its place in the tooltip.
+#: Whether a load through the steps needs each step, as ``step_flow`` enforces it (INT-107):
+#: Map needs only an imported table, and Prepare with no steps hands the imported table on
+#: as is (INT-094), so Profile and Prepare are the optional ones.
+_STEP_NEED: Final = {
+    Step.IMPORT: "Required",
+    Step.PROFILE: "Optional",
+    Step.PREPARE: "Optional",
+    Step.MAP: "Required",
+    Step.VALIDATE: "Required",
+    Step.LOAD: "Required",
+}
+
+#: What each step is for, then what comes of it or how to skip it: the tip's second and
+#: third lines (INT-087, INT-107).
 _STEP_DOES: Final = {
-    Step.IMPORT: "Bring in a CSV, Excel or Parquet file.",
-    Step.PROFILE: "See each column's values, gaps and types.",
-    Step.PREPARE: "Clean the rows with a recipe you can run again.",
-    Step.MAP: "Match the columns to Salesforce fields.",
-    Step.VALIDATE: "Check every row before anything is sent.",
-    Step.LOAD: "Plan, approve and run the load.",
+    Step.IMPORT: (
+        "Bring in a CSV, Excel or Parquet file.",
+        "Every later step works on this table.",
+    ),
+    Step.PROFILE: (
+        "See each column's values, gaps and types.",
+        "To skip it, pick Prepare or Map.",
+    ),
+    Step.PREPARE: (
+        "Clean the rows with a recipe you can run again.",
+        "With no steps, Map gets the imported table as is.",
+    ),
+    Step.MAP: (
+        "Match the columns to Salesforce fields and save.",
+        "Validate checks the rows against this mapping.",
+    ),
+    Step.VALIDATE: (
+        "Check every row on your computer before sending.",
+        "Load gets the rows that pass.",
+    ),
+    Step.LOAD: (
+        "Plan the load, type its code to approve, then run.",
+        "Nothing is sent before you approve.",
+    ),
 }
 
 
@@ -110,9 +141,16 @@ def step_name(step: Step) -> str:
     return f"Step {STEPS.index(step) + 1} of {len(STEPS)}: {step.value}"
 
 
+def step_need(step: Step) -> str:
+    """ "Required" or "Optional": whether a load through the steps needs ``step`` (INT-107)."""
+    return _STEP_NEED[step]
+
+
 def step_tip(step: Step) -> str:
-    """The one tooltip a step has everywhere (INT-087): its place, then what it does."""
-    return f"{step_name(step)}. {_STEP_DOES[step]}"
+    """The one tooltip a step has everywhere (INT-087, INT-107), in three short lines: its
+    place with Required or Optional, what it is for, and what comes of it or how to skip it."""
+    does, then = _STEP_DOES[step]
+    return f"{step_name(step)} · {step_need(step)}\n{does}\n{then}"
 
 
 def _reached(step: str) -> Step | None:
