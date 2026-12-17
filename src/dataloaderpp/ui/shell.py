@@ -97,6 +97,7 @@ from dataloaderpp.ui.home_view import (
     open_label,
     open_tip,
     opened_message,
+    step_line,
     step_name,
     step_tip,
 )
@@ -645,11 +646,16 @@ class MainWindow(QMainWindow):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         self._strip_bar = _named(QFrame(), "stepStripBar")
-        bar = QHBoxLayout(self._strip_bar)
+        bar = QVBoxLayout(self._strip_bar)
         bar.setContentsMargins(SPACING["l"], SPACING["s"], SPACING["l"], SPACING["s"])
+        bar.setSpacing(SPACING["xs"])
         self._strip = _named(StepStrip(), "stepStrip", "Steps")
         self._strip.chosen.connect(self._step_chosen)
         bar.addWidget(self._strip)
+        # INT-113: what the step on screen is for, in one line under the strip.
+        self._step_line = _label("", "stepPurpose", "supporting")
+        self._step_line.setWordWrap(True)
+        bar.addWidget(self._step_line)
         self._strip_bar.setHidden(True)
         column.addWidget(self._strip_bar)
         column.addWidget(self._build_step_gap())
@@ -740,6 +746,7 @@ class MainWindow(QMainWindow):
             shown = reopen(shown, Step.VALIDATE)
         self._strip.show_progress(shown)
         self._strip.set_here(step)
+        self._step_line.setText(step_line(step))
         self._show_step_footer(step, shown)
 
     def _validation_stale(self) -> bool:

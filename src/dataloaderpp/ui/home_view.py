@@ -165,6 +165,14 @@ def step_tip(step: Step) -> str:
     return f"{step_name(step)} · {step_need(step)}{org}\n{does}\n{then}"
 
 
+def step_line(step: Step) -> str:
+    """One line shown under the step strip (INT-113): whether the step is required, whether
+    it needs a connected org, what it is for and what comes of it."""
+    does, then = _STEP_DOES[step]
+    org = " and needs a connected org" if step_needs_org(step) else ""
+    return f"{step.value} is {step_need(step).lower()}{org}. {does} {then}"
+
+
 def _reached(step: str) -> Step | None:
     """The step a stored artifact is evidence of, if any."""
     if step in IMPORT_STEPS:
