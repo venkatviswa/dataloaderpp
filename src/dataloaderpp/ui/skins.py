@@ -498,6 +498,9 @@ QScrollArea#railScroll {{ border: none; border-right: {width} solid {t.border}; 
 QFrame[panel="true"] {{
     background: {panel}; border: {width} solid {t.border}; border-radius: {card};
 }}
+QFrame[dropArea="true"] {{
+    background: {panel}; border: 2px dashed {t.control_border}; border-radius: {card};
+}}
 QDockWidget {{ font-size: {size["body"]}pt; }}
 QDockWidget::title {{
     background: {panel}; padding: {s["s"]}px {s["m"]}px; font-weight: 600;

@@ -79,6 +79,19 @@ _MAX_COLUMN: Final = 280
 _TABLE_MIN: Final = 140
 _SEARCH_MIN: Final = 104
 
+#: What the import takes (INT-103): the file types the importer reads, in its words.
+_FILE_TYPES: Final = ("CSV", "Excel .xlsx", "Parquet")
+_DROP_NOTE: Final = (
+    "The app guesses a CSV's delimiter. If a CSV isn't UTF-8, it asks which encoding to "
+    "read it with; Windows-1252 works too."
+)
+_NEXT_STEPS: Final = (
+    (2, "Profile shows what's in each column"),
+    (3, "Prepare tidies it with a recipe"),
+    (4, "Map matches columns to Salesforce fields"),
+)
+_KEPT_NOTE: Final = "Your file is copied into this workspace; the original isn't changed."
+
 _FILTER_OPS: Final = (
     (FilterOp.CONTAINS, "contains"),
     (FilterOp.EQUALS, "equals"),
@@ -201,7 +214,14 @@ class DataPage(QWidget):
         column.setContentsMargins(SPACE.page, SPACE.page - 4, SPACE.component, SPACE.section)
         column.setSpacing(SPACE.section - 4)
         column.addLayout(self._build_title())
-        column.addLayout(self._build_toolbar())
+        # INT-103: with no table, one drop area stands in for the table tools.
+        self._drop_area = self._build_drop_area()
+        column.addWidget(self._drop_area, 1)
+        self._after_import = self._build_after_import()
+        column.addWidget(self._after_import)
+        self._toolbar = QWidget()
+        self._toolbar.setLayout(self._build_toolbar())
+        column.addWidget(self._toolbar)
         column.addWidget(self._build_drill_bar())
         self._empty = _label("", "emptyNote", "muted")
         self._empty.setWordWrap(True)
@@ -227,7 +247,8 @@ class DataPage(QWidget):
         mark.setProperty(components.ICON_PROPERTY, "file-text")
         mark.setFixedSize(40, 40)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        # Centred on the title and the line under it (INT-103), not above them.
+        row.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
         names = QVBoxLayout()
         names.setSpacing(2)
         self._title = _label("", "tableTitle", "pageTitle")
@@ -258,6 +279,73 @@ class DataPage(QWidget):
         self._open_prepare.clicked.connect(lambda: self._to_prepare("open"))
         row.addWidget(self._open_prepare, 0, Qt.AlignmentFlag.AlignTop)
         return row
+
+    def _build_drop_area(self) -> QFrame:
+        """The import screen of a workspace with no table (INT-103, board 20). A dropped file
+        goes to the window, which imports it (INT-083, INT-093), so the area takes no drops."""
+        area = _named(QFrame(), "importDropArea", "Import a file")
+        area.setProperty("dropArea", True)
+        column = QVBoxLayout(area)
+        column.setContentsMargins(SPACE.page, SPACE.page, SPACE.page, SPACE.page)
+        column.setSpacing(SPACE.component)
+        column.addStretch(1)
+        mark = _named(QLabel(), "dropIcon")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "file-text")
+        mark.setFixedSize(48, 48)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        column.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = _label("Drop a file here to import it", "dropTitle", "section")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        column.addWidget(title)
+        row = QHBoxLayout()
+        row.setSpacing(SPACE.component)
+        row.addStretch(1)
+        row.addWidget(_label("or", "dropOr", "muted"))
+        self._choose = _button("Choose a file", "chooseFileButton", "plus")
+        self._choose.setToolTip("Add a CSV, Excel or Parquet file to this workspace")
+        self._choose.clicked.connect(self.importRequested.emit)
+        row.addWidget(self._choose)
+        key = components.key_text("Ctrl+I")
+        row.addWidget(_label(f"\N{MIDDLE DOT} shortcut {key}", "dropShortcut", "muted"))
+        row.addStretch(1)
+        column.addLayout(row)
+        types = _named(QWidget(), "dropFileTypes", "File types")
+        chips = QHBoxLayout(types)
+        chips.setContentsMargins(0, 0, 0, 0)
+        chips.setSpacing(SPACE.tight)
+        chips.addStretch(1)
+        for index, text in enumerate(_FILE_TYPES):
+            chip = _label(text, f"fileType_{index}")
+            chip.setProperty("chip", "neutral")
+            chips.addWidget(chip)
+        chips.addStretch(1)
+        column.addWidget(types)
+        note = _label(_DROP_NOTE, "dropNote", "supporting")
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        note.setWordWrap(True)
+        column.addWidget(note)
+        column.addStretch(1)
+        area.setVisible(False)
+        return area
+
+    def _build_after_import(self) -> QFrame:
+        """What happens next, under the drop area (INT-103, board 20)."""
+        strip = _named(QFrame(), "afterImportStrip", "After the import")
+        strip.setProperty("panel", True)
+        row = QHBoxLayout(strip)
+        row.setContentsMargins(
+            SPACE.section - 4, SPACE.component, SPACE.section - 4, SPACE.component
+        )
+        row.setSpacing(SPACE.section)
+        row.addWidget(_label("After the import", "afterImportTitle", "overline"))
+        for number, text in _NEXT_STEPS:
+            row.addWidget(_label(f"{number}  {text}", f"afterImport_{number}", "supporting"))
+        row.addStretch(1)
+        kept = _shrinkable(_label(_KEPT_NOTE, "afterImportKept", "supporting"))
+        row.addWidget(kept)
+        strip.setVisible(False)
+        return strip
 
     def _build_toolbar(self) -> QVBoxLayout:
         rows = QVBoxLayout()
@@ -520,17 +608,25 @@ class DataPage(QWidget):
         finally:
             self._syncing = False
         empty = p.empty_text()
+        has_tables = bool(p.table_labels())
+        # INT-103: an open workspace with no table shows the drop area alone; the note
+        # stays for the window with no workspace open.
+        dropping = p.workspace_id is not None and not has_tables
         self._empty.setText(empty)
-        self._empty.setVisible(bool(empty))
+        self._empty.setVisible(bool(empty) and not dropping)
+        self._drop_area.setVisible(dropping)
+        self._after_import.setVisible(dropping)
+        self._toolbar.setVisible(not empty)
         self._grid_holder.setVisible(not empty)
         self._inspector.setVisible(not empty)
         self._title.setText(p.title_text() or "Import")
         # Import file leads until the workspace has a table, then Open in Prepare does.
-        has_tables = bool(p.table_labels())
         self._import.setVisible(p.workspace_id is not None)
+        self._open_prepare.setVisible(has_tables)
         self._set_primary(self._import, not has_tables)
+        self._set_primary(self._choose, dropping)
         self._set_primary(self._open_prepare, has_tables)
-        self._meta.setText(p.meta_text())
+        self._meta.setText("No tables yet" if dropping else p.meta_text())
         for widget in (
             self._add_filter,
             self._clear_filters,
