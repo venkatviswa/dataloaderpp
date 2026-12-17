@@ -67,6 +67,8 @@ LINKS_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 54
 LANE_WIDTH: Final = 150
 _ROW_HEIGHT: Final = 34
 _PICK_DISTANCE: Final = 6.0
+#: How strongly an arrow shows while another link or column is picked (INT-100).
+_FADED_ALPHA: Final = 55
 
 type _Index = QModelIndex | QPersistentModelIndex
 
@@ -78,6 +80,22 @@ class Link:
     source: str
     target: str
     tone: str
+
+
+def field_order(
+    sources: tuple[tuple[str, int], ...],
+    fields: tuple[TargetField, ...],
+    links: tuple[Link, ...],
+) -> list[TargetField]:
+    """Linked fields first, in the order of the columns that fill them, then the rest in
+    their usual order, so the arrows run side by side instead of crossing (INT-100)."""
+    column_at = {name: index for index, (name, _count) in enumerate(sources)}
+    first: dict[str, tuple[int, int]] = {}
+    for order, link in enumerate(links):
+        rank = (column_at.get(link.source, len(column_at)), order)
+        first[link.target] = min(first.get(link.target, rank), rank)
+    linked = sorted((f for f in fields if f.name in first), key=lambda f: first[f.name])
+    return linked + [f for f in fields if f.name not in first]
 
 
 def _cubic(start: QPointF, end: QPointF, t: float) -> QPointF:
@@ -218,6 +236,15 @@ class LinkLane(QWidget):
                     best = (distance, link)
         return None if best is None else best[1]
 
+    def faded(self, link: Link) -> bool:
+        """Whether ``link`` is drawn faded: another link, or another column's link, is
+        picked (INT-100). With nothing picked every arrow is at full strength."""
+        picked = self._canvas.picked_link
+        if picked is not None:
+            return picked != (link.source, link.target)
+        column = self._canvas.picked_source()
+        return column is not None and column != link.source
+
     def _color(self, tone: str) -> QColor:
         return QColor(chip_colors(self._skin, tone)[0])
 
@@ -246,14 +273,17 @@ class LinkLane(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         picked = self._canvas.picked_link
-        for link in self._canvas.links:
+        # Faded arrows first, so the picked ones are drawn on top of them.
+        for link in sorted(self._canvas.links, key=lambda item: not self.faded(item)):
             ends = self.ends(link)
             if ends is None:
                 continue
             start, end, hidden = ends
             color = self._color(link.tone)
             chosen = picked == (link.source, link.target)
-            if hidden and not chosen:
+            if self.faded(link):
+                color.setAlpha(_FADED_ALPHA)
+            elif hidden and not chosen:
                 color.setAlpha(110)
             pen = QPen(color, 3.0 if chosen else 1.75)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -392,7 +422,7 @@ class MapCanvas(QWidget):
                 self.fields,
                 [
                     (f.name, f"{f.label} · {f.type}", f.required, int(f.name in linked))
-                    for f in fields
+                    for f in field_order(sources, fields, links)
                 ],
             )
             self._filter(self.sources, self.source_search.text())
@@ -451,6 +481,10 @@ class MapCanvas(QWidget):
     def _picked_name(view: QListWidget) -> str | None:
         items = view.selectedItems()
         return str(items[0].data(NAME_ROLE)) if items else None
+
+    def picked_source(self) -> str | None:
+        """The column picked in the left list, if any."""
+        return self._picked_name(self.sources)
 
     def _update_buttons(self) -> None:
         source = self._picked_name(self.sources)

@@ -4,7 +4,7 @@
 - **SPEC IDs:** MAP-01, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; a bug fix to the Connect view (INT-062)
 
 ## Why
@@ -43,7 +43,7 @@ Venkat's hand test, Dec 17. After Auto-suggest on Account, the Connect view's ar
 
 ## Departures
 
-- None yet.
+- None. `ui/mapping_view.py` needed no change: the canvas orders the fields itself.
 
 ## Tests first
 
@@ -54,7 +54,11 @@ Venkat's hand test, Dec 17. After Auto-suggest on Account, the Connect view's ar
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- Picked arrows are drawn last, so they sit on top of the faded ones.

@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- Map's Connect view arrows can be followed (INT-100). After Auto-suggest the arrows ran to fields listed alphabetically and crossed each other. Linked fields now come first, in the order of their columns, and picking a link or a column fades every other arrow.
 - State and country picklists (INT-099). In an org with state and country picklists on, Validate passed two-letter state codes sent to BillingState, and Salesforce refused every row. Validate now blocks a code sent to a name field (naming the Code field to use), a name the org doesn't list, and a state code with no country code in the same row. Auto-suggest maps a column of codes to the Code field.
 - Help text reads in every skin (INT-102). With the desktop in dark mode, the user guide and About's notices showed dark text on a black page in the light skins. Rich-text views now take the skin's panel and text colors, and the app takes the skin's palette, so dialogs and links follow the skin too.
 - The Load page shows what happened after a run (INT-098). Plan this load lists each warning under its chips, and the warning chip folds and opens that list. When a run ends, Job history reads the journal again and opens the new job with its counts and errors. A failed run's line names its top error and field, for example "All 100 failed with FIELD_INTEGRITY_EXCEPTION on BillingState."
