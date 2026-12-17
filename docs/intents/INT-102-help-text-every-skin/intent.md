@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** two hours
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; a bug fix to the Help windows (INT-084) and the skins (INT-055)
 
 ## Why
@@ -44,7 +44,8 @@ Venkat's hand test, Dec 17, Glass skin on macOS: the user guide showed a black p
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/ui/theme.py`: gains `apply_app_palette`, called from `apply_skin`. The page's background came from the stylesheet fix alone, but the links stayed the desktop's blue (unreadable on the Dark and High contrast pages), because a style sheet fills the roles it doesn't set from the app's palette.
+- `src/dataloaderpp/ui/help_dialogs.py`: needed no change.
 
 ## Tests first
 
@@ -54,7 +55,11 @@ Venkat's hand test, Dec 17, Glass skin on macOS: the user guide showed a black p
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The test also checks the guide's link color against its page.

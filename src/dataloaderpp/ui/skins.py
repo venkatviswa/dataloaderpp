@@ -647,6 +647,11 @@ QCheckBox::indicator:checked {{
     background: {t.accent}; border: {width} solid {t.accent};{tick}
 }}
 QCheckBox::indicator:disabled {{ border-color: {t.disabled}; background: {solid_panel}; }}
+QTextEdit {{
+    color: {t.text}; background: {solid_panel}; border: {width} solid {t.border};
+    border-radius: {field}; padding: {s["xs"]}px;
+    selection-color: {t.accent_text}; selection-background-color: {t.accent};
+}}
 QPlainTextEdit {{
     color: {t.text}; background: {panel}; border: {width} solid {t.border};
     border-radius: {field}; padding: {s["xs"]}px;

@@ -185,6 +185,15 @@ def apply_to(widget: QWidget, skin: Skin) -> None:
     recolor(widget, skin)
 
 
+def apply_app_palette(skin: Skin) -> None:
+    """The skin's palette for the whole app (INT-102). Dialogs are windows of their own and
+    style sheets fill the roles they don't set (link colors among them) from the app's
+    palette, which is otherwise the desktop's: dark-mode black under a light skin's text."""
+    app = QApplication.instance()
+    if isinstance(app, QApplication):
+        app.setPalette(palette(skin))
+
+
 def _recolor_icon(item: QWidget, skin: Skin) -> None:
     """Redraw one widget's named icon: a button's, a page mark's or a search box's lens."""
     t = skin.tokens

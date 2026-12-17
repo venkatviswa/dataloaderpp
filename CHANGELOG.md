@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- Help text reads in every skin (INT-102). With the desktop in dark mode, the user guide and About's notices showed dark text on a black page in the light skins. Rich-text views now take the skin's panel and text colors, and the app takes the skin's palette, so dialogs and links follow the skin too.
 - The Load page shows what happened after a run (INT-098). Plan this load lists each warning under its chips, and the warning chip folds and opens that list. When a run ends, Job history reads the journal again and opens the new job with its counts and errors. A failed run's line names its top error and field, for example "All 100 failed with FIELD_INTEGRITY_EXCEPTION on BillingState."
 - Validate tells the truth after a clean run and after a new mapping (INT-097). A run with no issues says "No issues found" with the row counts, and the empty issue panel folds away. Saving a newer mapping marks the last checks out of date: the banner asks for a rerun, the step strip shows Validate not done, Continue to Load stays off, and a plan already open on Load refuses to check rows checked against the older version.
 - Map can fetch an object's fields again (INT-096). Once they are saved, Load fields reads "Refresh fields" instead of turning off; it fetches the object's fields again, read-only, names any new ones and keeps every link. Its tooltip and the line under the columns say how old the saved copy is.

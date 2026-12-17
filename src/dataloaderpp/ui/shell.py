@@ -1732,6 +1732,7 @@ class MainWindow(QMainWindow):
         theme = self._presenter.theme
         self.skin = resolve_skin(theme, dark=dark, high_contrast=high_contrast)
         qt_theme.apply_to(self, self.skin)
+        qt_theme.apply_app_palette(self.skin)
         self._syncing = True
         try:
             for combo in (self._settings_skin, self._status_skin):
