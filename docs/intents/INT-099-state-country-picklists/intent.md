@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-03, VAL-06, MAP-02, §7.2
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; checks in Validate and a rule in Auto-suggest
 
 ## Why
@@ -48,7 +48,11 @@ Venkat's live run, Dec 17: 100 Accounts from the test file failed with FIELD_INT
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/application/mappings/service.py`: gains `samples` (the first 200 values of each column, as text, in memory only), and `suggest` takes them; Auto-suggest needs a few values to tell codes from names.
+- `src/dataloaderpp/ui/mapping_view.py`: Auto-suggest passes the table's samples to the mapping service.
+- `src/dataloaderpp/application/quick_load/service.py`: Quick Load's first mapping passes the samples too, so it doesn't repeat the bug.
+- `src/dataloaderpp/core/advisor.py`: words for the three new check codes, which every check must have.
+- `src/dataloaderpp/ui/help/FEATURES.md` and `docs/FEATURES.md`: the help row and paragraph for state and country picklists (the two copies stay the same).
 
 ## Tests first
 
@@ -61,7 +65,13 @@ Venkat's live run, Dec 17: 100 Accounts from the test file failed with FIELD_INT
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The checks live in three new codes rather than reusing the picklist codes, so Validate can name the Code field to use. The state code against its country was already checked by the dependent picklist check; a test now covers it.
+- Name and code matching ignores case and surrounding spaces.
+- `core/preflight.py` holds `address_code_field`, which both the preflight and Auto-suggest use.

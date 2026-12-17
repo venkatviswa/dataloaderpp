@@ -202,8 +202,15 @@ class MappingsPort(Protocol):
         *,
         active_client: str | None,
     ) -> tuple[MappingVersion, Mapping]: ...
+    def samples(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> dict[str, tuple[str, ...]]: ...
     def suggest(
-        self, columns: Sequence[SourceColumn], describe: ObjectDescribe, operation: Operation
+        self,
+        columns: Sequence[SourceColumn],
+        describe: ObjectDescribe,
+        operation: Operation,
+        samples: dict[str, tuple[str, ...]] | None = None,
     ) -> list[Suggestion]: ...
     def check(
         self, mapping: Mapping, describe: ObjectDescribe, columns: Sequence[str]
@@ -575,8 +582,19 @@ class MappingPresenter:
         state = self._state
         if state.describe is None:
             return self.banner()
+        samples: dict[str, tuple[str, ...]] | None = None
+        if state.workspace_id is not None and state.table_id is not None:
+            try:
+                samples = self._mappings.samples(
+                    state.workspace_id, state.table_id, active_client=state.client_id
+                )
+            except DataLoaderError:
+                samples = None
         found = self._mappings.suggest(
-            [SourceColumn(name=r.source) for r in state.rows], state.describe, state.operation
+            [SourceColumn(name=r.source) for r in state.rows],
+            state.describe,
+            state.operation,
+            samples,
         )
         taken = {r.target for r in state.rows if r.target}
         added = 0

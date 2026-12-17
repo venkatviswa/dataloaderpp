@@ -90,6 +90,20 @@ CHECK_WORDS: Final[dict[str, tuple[str, str]]] = {
         "Record type not available",
         "The record type isn't available to you.",
     ),
+    "address_code_in_name": (
+        "Code sent to a name field",
+        "This org uses state and country picklists, so this field takes full names. Map "
+        "the column to its Code field instead, like BillingStateCode.",
+    ),
+    "address_name_unlisted": (
+        "State or country not listed",
+        "This org uses state and country picklists, and the value isn't one of its names.",
+    ),
+    "state_code_needs_country": (
+        "State code without a country code",
+        "A state code needs a country code in the same row. Map a country code column, "
+        "like BillingCountryCode, or add one in Prepare.",
+    ),
     "lookup_not_found": ("Parent not found", "No parent record has this key in the org."),
     "lookup_ambiguous": ("Parent matches twice", "More than one parent has this key."),
     "lookup_bad_id": ("Parent ID not valid", "The parent ID is not a valid ID."),

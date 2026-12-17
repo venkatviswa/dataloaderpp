@@ -25,6 +25,7 @@ from dataloaderpp.core.preflight import (
     PreflightOptions,
     PreflightReport,
     PreflightTableError,
+    address_code_field,
     combined_readiness,
 )
 from dataloaderpp.core.redaction import log_event
@@ -274,6 +275,33 @@ class _Run:
         )
         self._flag_values(field, [_RT, controller.column, item.column], bad, code)
 
+    def check_address_name(self, item: _Checked, code_field: FieldInfo) -> None:
+        """With state and country picklists on, a name field takes a listed full name: a
+        code there, or a value that is neither, blocks the row (INT-099)."""
+        entries = [entry for entry in code_field.picklist_values if entry.active]
+        codes = {entry.value.lower() for entry in entries}
+        names = {entry.label.lower() for entry in entries}
+        in_name: list[tuple[str, ...]] = []
+        unlisted: list[tuple[str, ...]] = []
+        for (value,) in self._distinct([item.column]):
+            text = value.strip().lower()
+            if not text or text in names:
+                continue
+            (in_name if text in codes else unlisted).append((value,))
+        self._flag_values(item.field, [item.column], in_name, "address_code_in_name")
+        self._flag_values(item.field, [item.column], unlisted, "address_name_unlisted")
+
+    def check_country_code(self, item: _Checked, checked: dict[str, _Checked]) -> None:
+        """A state code needs the country code beside it in the same row (INT-099)."""
+        prefix = item.field.name[: -len("StateCode")]
+        country = f"{prefix}CountryCode".lower()
+        if not any(field.name.lower() == country for field in self.describe.fields):
+            return
+        missing = ~_blank(item.column)
+        if country in checked:
+            missing = missing & _blank(checked[country].column)
+        self.flag(item.field.name, "state_code_needs_country", missing)
+
     def diagnostics(self) -> pl.DataFrame:
         schema: dict[str, pl.DataType] = {
             LINEAGE_COLUMN: self.lineage,
@@ -321,6 +349,16 @@ def _work_frame(
     return work.with_columns(rt_expr.fill_null("").alias(_RT)), checked
 
 
+def _address_checks(run: _Run, checked: dict[str, _Checked]) -> None:
+    """State and country picklists (INT-099): names, codes and the country beside a state."""
+    for name, item in checked.items():
+        code_field = address_code_field(run.describe, item.field.name)
+        if code_field is not None and item.field.type not in _PICKLIST_TYPES:
+            run.check_address_name(item, code_field)
+        if name.endswith("statecode") and item.field.type in _PICKLIST_TYPES:
+            run.check_country_code(item, checked)
+
+
 def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
     keys = run.keys(checked)
     operation = run.mapping.operation
@@ -335,6 +373,7 @@ def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
             run.flag(item.field.name, code, ~blank & mask)
         if item.field.type in _PICKLIST_TYPES:
             passed[name] = run.check_picklist(item)
+    _address_checks(run, checked)
     for name, item in checked.items():
         field = item.field
         controller_name = (field.controller_name or "").lower()

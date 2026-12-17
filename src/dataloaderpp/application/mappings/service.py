@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
+from collections.abc import Mapping as MappingOf
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -48,10 +49,12 @@ from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.workspace import Workspace
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
-from dataloaderpp.engines.mapping import check_mapping, suggest_mapping
+from dataloaderpp.engines.load_values import as_text
+from dataloaderpp.engines.mapping import check_mapping, prefer_code_fields, suggest_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
 from dataloaderpp.engines.sdl_import import parse_sdl
 
+SAMPLE_ROWS: Final = 200
 _LOGGER: Final = logging.getLogger("dataloaderpp.mappings")
 
 
@@ -91,6 +94,26 @@ class MappingService:
         )
         names = pl.scan_parquet(path).collect_schema().names()
         return tuple(n for n in names if n != LINEAGE_COLUMN and not n.startswith("__dlpp_"))
+
+    def samples(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        *,
+        active_client: str | None,
+        rows: int = SAMPLE_ROWS,
+    ) -> dict[str, tuple[str, ...]]:
+        """The first ``rows`` values of each column, as text, for Auto-suggest's look at
+        state and country codes (INT-099). Held in memory only, never saved or logged."""
+        path = self._workspaces.artifact_path(
+            workspace_id, artifact_id, active_client=active_client
+        )
+        names = self.columns(workspace_id, artifact_id, active_client=active_client)
+        frame = pl.scan_parquet(path).select(names).head(rows).collect()
+        return {
+            name: tuple(value for value in as_text(frame[name]).to_list() if value is not None)
+            for name in names
+        }
 
     # Versions
 
@@ -174,11 +197,16 @@ class MappingService:
 
     @staticmethod
     def suggest(
-        columns: Sequence[SourceColumn], describe: ObjectDescribe, operation: Operation
+        columns: Sequence[SourceColumn],
+        describe: ObjectDescribe,
+        operation: Operation,
+        samples: MappingOf[str, Sequence[str]] | None = None,
     ) -> list[Suggestion]:
         """One proposed target per column at most (VAL-01). Proposals only: the Map page
-        shows each as needing review."""
-        return suggest_mapping(columns, describe, operation)
+        shows each as needing review. With ``samples``, a column of state or country codes
+        goes to the Code field when the org has those picklists on (INT-099)."""
+        found = suggest_mapping(columns, describe, operation)
+        return prefer_code_fields(found, describe, samples) if samples else found
 
     @staticmethod
     def check(mapping: Mapping, describe: ObjectDescribe, columns: Sequence[str]) -> MappingReport:

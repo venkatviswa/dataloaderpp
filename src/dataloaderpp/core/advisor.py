@@ -410,6 +410,15 @@ _CHECKS: Final[dict[str, tuple[str, str]]] = {
     "dependent_value_invalid": ("hold dependent values the controller does not allow", "Fix."),
     "dependent_value_unlisted": ("hold dependent values that cannot be checked", "Check them."),
     "record_type_unavailable": ("use a record type not available", "Pick an available one."),
+    "address_code_in_name": (
+        "send state or country codes to a name field",
+        "Map the column to the Code field.",
+    ),
+    "address_name_unlisted": ("hold a state or country the org does not list", "Correct them."),
+    "state_code_needs_country": (
+        "have a state code with no country code",
+        "Map or add a country code.",
+    ),
     "lookup_not_found": ("have no matching parent key", "Load the parents or fix the keys."),
     "lookup_ambiguous": ("match more than one parent", "Use a unique key."),
     "lookup_bad_id": ("hold a parent ID that is not valid", "Correct the IDs."),

@@ -186,8 +186,9 @@ class QuickLoadService:
         field, every other column left out. The person reviews it before it is saved."""
         columns = self._mappings.columns(workspace_id, artifact_id, active_client=active_client)
         operation = mapping_model.Operation(target.operation.value)
+        samples = self._mappings.samples(workspace_id, artifact_id, active_client=active_client)
         suggestions = self._mappings.suggest(
-            [SourceColumn(name=name) for name in columns], describe, operation
+            [SourceColumn(name=name) for name in columns], describe, operation, samples
         )
         used: set[str] = set()
         targets: set[str] = set()

@@ -4,7 +4,9 @@
 API name, then label, then a user alias, then type-aware name similarity, offering only
 fields the operation can write. ``check_mapping`` lists every reason a mapping is not
 ready and gives the overall §10 readiness. Neither reads a value: both work on column
-names, profile types and describe.
+names, profile types and describe. ``prefer_code_fields`` is the one step that looks at a
+few sampled values, to move a column of state or country codes to the Code field when the
+org has state and country picklists on (INT-099).
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from dataloaderpp.core.mapping import (
     target_fingerprint,
     worst,
 )
+from dataloaderpp.core.preflight import address_code_field
 from dataloaderpp.core.profiling import InferredType
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.schema import KNOWN_FIELD_TYPES, FieldInfo, ObjectDescribe
@@ -188,6 +191,29 @@ def suggest_mapping(
         suggestions=len(chosen),
     )
     return [suggestion for _, suggestion in chosen]
+
+
+def prefer_code_fields(
+    found: Sequence[Suggestion],
+    describe: ObjectDescribe,
+    samples: MappingType[str, Sequence[str]],
+) -> list[Suggestion]:
+    """Move a suggestion from a state or country name field to its Code field when most
+    of the column's sampled values are listed codes (INT-099). A Code field that another
+    column already takes, or that can't be written, is left alone."""
+    taken = {item.target.lower() for item in found}
+    kept: list[Suggestion] = []
+    for item in found:
+        code = address_code_field(describe, item.target)
+        values = [v.strip().lower() for v in samples.get(item.source, ()) if v and v.strip()]
+        writable = code is not None and (code.createable is True or code.updateable is True)
+        if code is not None and writable and values and code.name.lower() not in taken:
+            codes = {entry.value.lower() for entry in code.picklist_values if entry.active}
+            if sum(value in codes for value in values) * 2 > len(values):
+                taken.add(code.name.lower())
+                item = item.model_copy(update={"target": code.name})
+        kept.append(item)
+    return kept
 
 
 class _Findings:
@@ -362,4 +388,11 @@ def _log(mapping: Mapping, report: MappingReport) -> None:
     )
 
 
-__all__ = ["READINESS", "SIMILARITY_THRESHOLD", "check_mapping", "normalize", "suggest_mapping"]
+__all__ = [
+    "READINESS",
+    "SIMILARITY_THRESHOLD",
+    "check_mapping",
+    "normalize",
+    "prefer_code_fields",
+    "suggest_mapping",
+]

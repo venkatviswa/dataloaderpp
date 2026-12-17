@@ -16,7 +16,13 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.load_settings import DateOrder, TimeZoneName
 from dataloaderpp.core.mapping import MappingReport, Readiness, worst
 from dataloaderpp.core.models import Count, _Contract
-from dataloaderpp.core.schema import ApiName, RecordTypeId, RecordTypePicklists
+from dataloaderpp.core.schema import (
+    ApiName,
+    FieldInfo,
+    ObjectDescribe,
+    RecordTypeId,
+    RecordTypePicklists,
+)
 
 ROW_CHECKS: Final[dict[str, Readiness]] = {
     "required_blank": Readiness.BLOCKED,
@@ -41,6 +47,9 @@ ROW_CHECKS: Final[dict[str, Readiness]] = {
     "dependent_value_invalid": Readiness.BLOCKED,
     "dependent_value_unlisted": Readiness.WARNING,
     "record_type_unavailable": Readiness.BLOCKED,
+    "address_code_in_name": Readiness.BLOCKED,
+    "address_name_unlisted": Readiness.BLOCKED,
+    "state_code_needs_country": Readiness.BLOCKED,
 }
 
 DIAGNOSTIC_COLUMNS: Final = ("field", "code")
@@ -105,6 +114,23 @@ def combined_readiness(mapping: MappingReport, counts: tuple[CheckCount, ...]) -
     return worst([mapping.readiness, *(count.readiness for count in counts if count.rows)])
 
 
+_ADDRESS_ENDINGS: Final = ("state", "country")
+
+
+def address_code_field(describe: ObjectDescribe, name: str) -> FieldInfo | None:
+    """The Code picklist beside a state or country name field (BillingState and
+    BillingStateCode) when the org has state and country picklists on, else None (INT-099).
+    With them on, the name field takes only a listed full name and the code goes in the
+    Code field."""
+    if not name.lower().endswith(_ADDRESS_ENDINGS):
+        return None
+    wanted = f"{name}code".lower()
+    for field in describe.fields:
+        if field.name.lower() == wanted and field.type == "picklist":
+            return field
+    return None
+
+
 def row_state(readinesses: list[Readiness]) -> RowState:
     """Blocked by any blocking finding, a warning by any warning, otherwise ready."""
     state = worst(readinesses)
@@ -123,6 +149,7 @@ __all__ = [
     "PreflightReport",
     "PreflightTableError",
     "RowState",
+    "address_code_field",
     "combined_readiness",
     "row_state",
 ]

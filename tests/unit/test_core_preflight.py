@@ -20,7 +20,7 @@ def _count(code: str, readiness: Readiness) -> CheckCount:
 
 
 def test_every_check_has_a_readiness_and_none_is_unknown() -> None:
-    assert len(ROW_CHECKS) == 22
+    assert len(ROW_CHECKS) == 25
     assert set(ROW_CHECKS.values()) == {Readiness.BLOCKED, Readiness.WARNING}
     warnings = {code for code, state in ROW_CHECKS.items() if state is Readiness.WARNING}
     assert warnings == {"too_many_decimals", "picklist_value_unlisted", "dependent_value_unlisted"}
