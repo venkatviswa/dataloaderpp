@@ -113,7 +113,7 @@ from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
 from dataloaderpp.ui.settings_page import SettingsPage
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
-from dataloaderpp.ui.step_flow import PageFacts, gap, lead
+from dataloaderpp.ui.step_flow import PageFacts, gap, lead, reopen
 from dataloaderpp.ui.step_strip import StepStrip
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
@@ -720,9 +720,17 @@ class MainWindow(QMainWindow):
         if card is None or step is None:
             self._show_step_footer(None, None)
             return
-        self._strip.show_progress(card.progress)
+        shown = card.progress
+        if self._validation_stale():
+            # INT-097: checks made with an older mapping don't count as Validate done.
+            shown = reopen(shown, Step.VALIDATE)
+        self._strip.show_progress(shown)
         self._strip.set_here(step)
-        self._show_step_footer(step, card.progress)
+        self._show_step_footer(step, shown)
+
+    def _validation_stale(self) -> bool:
+        page = self._validation_page
+        return page is not None and page.presenter.stale() is not None
 
     def _page_facts(self, step: Step) -> PageFacts:
         """What Prepare, Map and Validate hold on screen now that the stored progress
@@ -733,8 +741,12 @@ class MainWindow(QMainWindow):
             mapping = self._mapping_page.presenter
             return PageFacts(unsaved=mapping.unsaved, to_review=mapping.to_review())
         if step is Step.VALIDATE and self._validation_page is not None:
-            run = self._validation_page.presenter.run_result
-            return PageFacts(blocked=None if run is None else run.summary.rows_blocked)
+            validation = self._validation_page.presenter
+            run = validation.run_result
+            return PageFacts(
+                blocked=None if run is None else run.summary.rows_blocked,
+                stale=validation.stale() is not None,
+            )
         return PageFacts()
 
     def _show_step_footer(self, step: Step | None, progress: Progress | None) -> None:

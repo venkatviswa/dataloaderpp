@@ -32,6 +32,8 @@ _ON: Final = {
 
 #: Prepare's Continue with no recipe steps (INT-094).
 NO_RECIPE: Final = "Opens Map with the imported table."
+#: Validate's last run was made with an older mapping version than the newest saved (INT-097).
+STALE_CHECKS: Final = "The mapping changed after these checks. Run the checks again."
 
 #: What is left, when Continue is off for a reason the stored progress shows.
 _OFF: Final = {
@@ -57,12 +59,14 @@ class PageFacts:
 
     ``unsaved`` and ``to_review`` are Map's; ``blocked`` is Validate's blocked rows in the
     last run, None before a run; ``recipe_steps`` is how many steps Prepare shows, None when
-    the page doesn't say (INT-094)."""
+    the page doesn't say (INT-094); ``stale`` is True when Validate's last run was made with
+    an older mapping version than the newest saved (INT-097)."""
 
     unsaved: bool = False
     to_review: int = 0
     blocked: int | None = None
     recipe_steps: int | None = None
+    stale: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +123,8 @@ def _map_reason(progress: Progress, facts: PageFacts) -> str | None:
 
 
 def _validate_reason(facts: PageFacts) -> str | None:
+    if facts.stale:
+        return STALE_CHECKS
     if facts.blocked is None:
         return _OFF[Step.VALIDATE]
     if facts.blocked:
@@ -145,6 +151,14 @@ def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead
     if reason is None:
         return Lead(target=target, enabled=True, reason=_ON[step])
     return Lead(target=target, enabled=False, reason=reason)
+
+
+def reopen(progress: Progress, step: Step) -> Progress:
+    """``progress`` with ``step`` shown as the one to do again (INT-097): checks made with an
+    older mapping don't count as Validate done."""
+    states = list(progress.states)
+    states[STEPS.index(step)] = StepState.CURRENT
+    return Progress(states=tuple(states))
 
 
 def gap(step: Step, progress: Progress) -> Gap | None:

@@ -13,7 +13,7 @@ Venkat's live run, Dec 17: 100 Accounts from the test file failed with FIELD_INT
 
 ## Scope
 
-- `engines/preflight.py`: when the describe holds a Code picklist beside a mapped state or country name field (BillingState and BillingStateCode, ShippingCountry and ShippingCountryCode, MailingState and so on), check the values: a value that is a code sent to the name field blocks the row with "This org uses state picklists: map this column to BillingStateCode."; a value that is neither a listed name nor a code blocks it as not on the list; state codes are checked against the country (dependent values) where the country is mapped.
+- `engines/preflight.py`: when the describe holds a Code picklist beside a mapped state or country name field (BillingState and BillingStateCode, ShippingCountry and ShippingCountryCode, MailingState and so on), check the values: a value that is a code sent to the name field blocks the row with "This org uses state picklists: map this column to BillingStateCode."; a value that is neither a listed name nor a code blocks it as not on the list; state codes are checked against the country (dependent values) where the country is mapped. A state code sent with no country code beside it blocks the row with "Add BillingCountryCode: a state code needs a country code." (his third run, with BillingStateCode and BillingCountry by name, was refused on BillingStateCode).
 - `engines/mapping.py` (Auto-suggest): when the org has the Code field and most sampled values match its codes, suggest the Code field instead of the name field.
 - Help and the test data README: say what state picklists change.
 

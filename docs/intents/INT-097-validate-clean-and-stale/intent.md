@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-01, VAL-09, AC-06, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; a bug fix to Validate (INT-031) and the step flow (INT-086)
 
 ## Why
@@ -49,7 +49,10 @@ Venkat's hand test, Dec 17. After a run with no issues, Validate still read "No 
 
 ## Departures
 
-- None yet.
+- The GUI test is `tests/gui/test_validate_clean_and_stale.py` (covers the clean run and the out-of-date run together), not `test_validate_after_new_mapping.py`.
+- A clean run reads "No issues found" as the title with "All N rows passed the checks. M rows are set aside." under it, rather than one line.
+- `src/dataloaderpp/application/quick_load/service.py`: gains `newest_version()`, so an open plan can tell a newer saved version; `plan_load_panel.py` needed no change, since it shows `check_job`'s refusal as it is.
+- `tests/gui/test_plan_this_load.py`: its stand-in for Validate's presenter gains `stale`, which the shell now reads.
 
 ## Tests first
 
@@ -62,7 +65,11 @@ Venkat's hand test, Dec 17. After a run with no issues, Validate still read "No 
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The refusal for a plan already open on Load sits in `QuickLoadPresenter.check_job`, before anything signs in, and names Validate as the place to rerun.

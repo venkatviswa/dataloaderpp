@@ -106,10 +106,16 @@ SET_ASIDE_ENVIRONMENT: Final = (
 )
 #: What the Load step calls the table Validate hands on (INT-088).
 VALIDATED_SOURCE: Final = "Validated clean rows"
+
 RUN_MOVED: Final = (
     "Quick Load now shows the workspace you picked. That job stays on the Jobs page of "
     "the workspace it ran in."
 )
+
+
+def stale_checks(newest: int) -> str:
+    """A plan opened from Validate whose mapping has a newer saved version (INT-097)."""
+    return f"Mapping v{newest} was saved after these checks. Run the checks again on Validate."
 
 
 class StepIndex(IntEnum):
@@ -668,6 +674,10 @@ class QuickLoadPresenter:
             raise QuickLoadUiError("Save the mapping first.")
         environment_id, table_id, mapping_id = s.environment_id, s.table.id, s.mapping.mapping_id
         version = s.mapping_version
+        if s.from_validate:
+            newest = service.newest_version(workspace_id, mapping_id, active_client=client)
+            if newest is not None and newest > version:
+                raise QuickLoadUiError(stale_checks(newest))
         object_name, settings = s.target.object_name, self._settings
         assert environment_id is not None  # noqa: S101
 

@@ -188,3 +188,42 @@ def test_an_issue_names_the_column_to_fix(bench: Workbench) -> None:
     index = next(i for i, line in enumerate(presenter.issues()) if line.code == "too_long")
     presenter.select_issue(index)
     assert presenter.issue_source() == (bench.table.id, "Company")
+
+
+# -- INT-097: a clean run, and checks made with an older mapping ---------------------------
+
+
+def _clean(presenter: ValidationPresenter) -> None:
+    from tests.unit.test_validation_hand_off import _set_aside_blocked
+
+    _set_aside_blocked(presenter)
+
+
+def test_a_clean_run_says_no_issues_were_found(bench: Workbench) -> None:
+    presenter = _presenter(bench)
+    assert presenter.issues_empty() == ("No issues yet", "Run the checks first.")
+    presenter.run()
+    _clean(presenter)
+    assert presenter.issues() == ()
+    assert presenter.issues_empty() == (
+        "No issues found",
+        "All 2 rows passed the checks. 4 rows are set aside.",
+    )
+
+
+def test_a_newer_mapping_puts_the_checks_out_of_date(bench: Workbench) -> None:
+    presenter = _presenter(bench)
+    presenter.run()
+    _clean(presenter)
+    assert presenter.stale() is None
+    bench.mappings.save(
+        bench.ws, upsert_mapping(excluded_sources=["Tier", "Parent Key"]), active_client=bench.cid
+    )
+    words = "Mapping v2 was saved after these checks. Run the checks again."
+    assert presenter.stale() == words
+    assert presenter.banner() == words
+    with pytest.raises(DataLoaderError, match="Run the checks again"):
+        presenter.hand_off()
+    presenter.run()
+    assert presenter.stale() is None
+    assert presenter.title().endswith("mapping v2 → Account upsert on Northwind sandbox")

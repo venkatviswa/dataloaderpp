@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- Validate tells the truth after a clean run and after a new mapping (INT-097). A run with no issues says "No issues found" with the row counts, and the empty issue panel folds away. Saving a newer mapping marks the last checks out of date: the banner asks for a rerun, the step strip shows Validate not done, Continue to Load stays off, and a plan already open on Load refuses to check rows checked against the older version.
 - Map can fetch an object's fields again (INT-096). Once they are saved, Load fields reads "Refresh fields" instead of turning off; it fetches the object's fields again, read-only, names any new ones and keeps every link. Its tooltip and the line under the columns say how old the saved copy is.
 - Map can keep every suggestion in one press (INT-095). After Auto-suggest, "Keep all 14 suggestions" sits beside it, with "Keep 11 high only" when some are below High confidence; before, each column had to be picked and kept one by one. Continue to Validate now names that next move, and Save's reason says "Keep or change". Save stays your press.
 - Prepare is optional again (INT-094). With no recipe steps, Continue to Map is on and Map gets the imported table as it is; steps that haven't been replayed still ask for Replay all. Map opened any way picks the workspace's newest table instead of an empty box, and the box reads "Table" while the workspace has none.

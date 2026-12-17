@@ -142,7 +142,7 @@ def test_run_sits_in_the_step_footer_on_load(
     assert panel is not None
     panel.set_environment(setup.sandbox.id, "NW UAT")
     handed = _handed(setup)
-    presenter = SimpleNamespace(hand_off=lambda: handed)
+    presenter = SimpleNamespace(hand_off=lambda: handed, stale=lambda: None)
     validation = SimpleNamespace(presenter=presenter, shutdown=lambda: None)
     monkeypatch.setattr(window, "_validation_page", validation)
     assert window._hand_off_to_load()

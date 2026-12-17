@@ -131,3 +131,26 @@ def test_with_no_workspace_there_is_nothing_to_plan(setup: Setup) -> None:
     table, mapping, version = _validated(setup)
     with pytest.raises(QuickLoadUiError):
         made.plan_validated(table, mapping, version)
+
+
+def test_a_plan_open_on_an_older_mapping_refuses_to_check(setup: Setup) -> None:
+    """INT-097: Load planned with v2 after he saved v3 on Map. A plan opened with v2 now
+    refuses the check once a newer version is saved, and says where to go."""
+    made = setup.presenter()
+    table, mapping, version = _validated(setup)
+    assert made.plan_validated(table, mapping, version)
+    dropped = mapping.fields[-1]
+    newer = mapping.model_copy(
+        update={
+            "fields": mapping.fields[:-1],
+            "excluded_sources": [*mapping.excluded_sources, dropped.source],
+        }
+    )
+    saved = setup.quick.save_mapping(setup.ws, newer, active_client=setup.cid)
+    assert saved.version == version + 1
+    with pytest.raises(QuickLoadUiError) as refused:
+        made.check_job()
+    assert str(refused.value) == (
+        f"Mapping v{saved.version} was saved after these checks. Run the checks again on Validate."
+    )
+    assert all(not connected for _, connected in setup.port.calls)

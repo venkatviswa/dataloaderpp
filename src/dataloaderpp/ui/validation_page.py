@@ -349,13 +349,16 @@ class ValidationPage(QWidget):
         self._issues.setItemDelegate(self._issue_delegate)
         self._issues.setFrameShape(QFrame.Shape.NoFrame)
         self._issues.currentRowChanged.connect(self._issue_selected)
-        components.attach_empty_state(self._issues, "No issues yet", "Run the checks first.")
+        self._issues_empty = components.attach_empty_state(
+            self._issues, "No issues yet", "Run the checks first."
+        )
         layout.addWidget(self._issues, 1)
         panel.setMinimumWidth(260)
         return panel
 
     def _build_detail(self) -> QWidget:
         panel = components.card("valDetail", "Affected rows")
+        self._detail_card = panel
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
         layout.setSpacing(SPACING["xs"])
@@ -484,6 +487,10 @@ class ValidationPage(QWidget):
                 self._issues.addItem(item)
         finally:
             self._filling = False
+        title, hint = p.issues_empty()
+        self._issues_empty.set_text(title, hint)
+        # INT-097: after a clean run there is no issue to pick, so the detail folds away.
+        self._detail_card.setHidden(p.run_result is not None and not lines)
         fields = {line.field for line in lines}
         self._issue_count.setText(
             f"{len(lines):,} check{'s' if len(lines) != 1 else ''} on "

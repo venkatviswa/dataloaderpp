@@ -393,6 +393,41 @@ class ValidationPresenter:
         state.table_id, state.mapping_id = table_id, mapping_id
         state.table_name = state.tables.get(table_id or "", table_id or "")
 
+    def newest_version(self) -> int | None:
+        """The newest saved version of the chosen mapping (INT-097); None when unknown."""
+        state = self._state
+        if state.workspace_id is None or state.mapping_id is None:
+            return None
+        try:
+            saved = self._mappings.mappings(state.workspace_id, active_client=state.client_id)
+        except DataLoaderError:
+            return None
+        return next((v.version for v in saved if v.mapping_id == state.mapping_id), None)
+
+    def stale(self) -> str | None:
+        """Why the last run no longer counts: Map saved a newer mapping version after it
+        (INT-097). None when there is no run or it used the newest version."""
+        run = self._state.run
+        if run is None:
+            return None
+        newest = self.newest_version()
+        if newest is None or newest <= run.summary.mapping_version:
+            return None
+        return f"Mapping v{newest} was saved after these checks. Run the checks again."
+
+    def issues_empty(self) -> tuple[str, str]:
+        """The issue list's words when it has no line (INT-097)."""
+        run = self._state.run
+        if run is None:
+            return ("No issues yet", "Run the checks first.")
+        s = run.summary
+        passed = max(s.rows - s.rows_excluded, 0)
+        words = f"All {passed:,} row{'s' if passed != 1 else ''} passed the checks."
+        if s.rows_excluded:
+            aside = s.rows_excluded
+            words += f" {aside:,} row{'s are' if aside != 1 else ' is'} set aside."
+        return ("No issues found", words)
+
     def can_run(self) -> str | None:
         state = self._state
         if state.workspace_id is None:
@@ -639,6 +674,9 @@ class ValidationPresenter:
         run = state.run
         if run is None or state.workspace_id is None:
             raise DataLoaderError("Run the checks first.")
+        stale = self.stale()
+        if stale is not None:
+            raise DataLoaderError(stale)
         blocked = run.summary.rows_blocked
         if blocked:
             raise DataLoaderError(
@@ -664,7 +702,7 @@ class ValidationPresenter:
             return reason
         if state.run is None:
             return "Run the checks to see which rows are ready."
-        return ""
+        return self.stale() or ""
 
 
 def _parents(session: TargetSession, mapping: Mapping) -> dict[str, ObjectDescribe]:

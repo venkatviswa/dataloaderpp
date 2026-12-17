@@ -217,6 +217,13 @@ class QuickLoadService:
         """Save the reviewed mapping as a version, like any mapping in the workspace."""
         return self._mappings.save(workspace_id, mapping, active_client=active_client)
 
+    def newest_version(
+        self, workspace_id: str, mapping_id: str, *, active_client: str | None
+    ) -> int | None:
+        """The newest saved version of ``mapping_id``, or None before any save (INT-097)."""
+        versions = self._mappings.versions(workspace_id, mapping_id, active_client=active_client)
+        return versions[-1].version if versions else None
+
     # Step 4: check
 
     def check(

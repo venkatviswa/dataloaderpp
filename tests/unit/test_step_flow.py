@@ -151,3 +151,31 @@ def test_prepare_with_steps_not_replayed_stays_off() -> None:
     assert found is not None
     assert not found.enabled
     assert found.reason == "Replay all first, so Map gets the prepared rows."
+
+
+# -- INT-097: checks made with an older mapping ---------------------------------------------
+
+
+def test_out_of_date_checks_keep_load_off() -> None:
+    from dataloaderpp.ui.step_flow import STALE_CHECKS
+
+    found = lead(
+        Step.VALIDATE,
+        _progress(Step.IMPORT, Step.MAP, Step.VALIDATE),
+        PageFacts(blocked=0, stale=True),
+    )
+    assert found is not None
+    assert not found.enabled
+    assert (
+        found.reason
+        == STALE_CHECKS
+        == ("The mapping changed after these checks. Run the checks again.")
+    )
+
+
+def test_out_of_date_checks_show_validate_as_not_done() -> None:
+    from dataloaderpp.ui.step_flow import reopen
+
+    shown = reopen(_progress(Step.IMPORT, Step.MAP, Step.VALIDATE), Step.VALIDATE)
+    assert shown.states[STEPS.index(Step.VALIDATE)] is StepState.CURRENT
+    assert shown.states[STEPS.index(Step.MAP)] is StepState.DONE
