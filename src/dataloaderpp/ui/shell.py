@@ -823,6 +823,7 @@ class MainWindow(QMainWindow):
         self._data_page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         self._data_page.changed.connect(self._step_changed)
         self._data_page.prepareRequested.connect(self._prepare_requested)
+        self._data_page.importRequested.connect(lambda: self._import_file())
         return self._data_page
 
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
@@ -1462,7 +1463,7 @@ class MainWindow(QMainWindow):
 
     def _quick_import_by_key(self) -> None:
         if self._presenter.can_quick_import:
-            self._quick_import()
+            self._import_file()
         else:
             self.statusBar().showMessage("Pick a client before importing a file.", 5000)
 
@@ -1490,7 +1491,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         event.acceptProposedAction()
-        self._quick_import(path)
+        self._import_file(path)
 
     def go(self, key: str) -> None:
         if key == "environments" and self._current != "environments":
@@ -1884,6 +1885,51 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Imported {rows} into the new workspace {result.row.name}.", 8000
         )
+
+    def _import_file(self, dropped: Path | None = None) -> None:
+        """Ctrl+I, a dropped file and the Import page's button (INT-093): into the open
+        workspace when one is open, otherwise a quick import into a new workspace."""
+        if self._presenter.open_workspace_id is None:
+            self._quick_import(dropped)
+            return
+        path = dropped or self.ask_file()
+        if path is None:
+            return
+        encoding: Encoding | None = None
+        while True:
+            try:
+                rows = self._with_wait(
+                    partial(self._presenter.import_into_open, path, encoding=encoding)
+                )
+            except CsvEncodingError as error:
+                self.statusBar().showMessage(str(error), 8000)
+                encoding = self.ask_encoding(path)
+                if encoding is None:
+                    self.statusBar().showMessage("Import cancelled. Nothing was imported.", 8000)
+                    return
+                continue
+            except DataLoaderError as error:
+                self.statusBar().showMessage(str(error), 8000)
+                return
+            break
+        self.refresh()
+        self.go("data")
+        if self._data_page is not None:
+            self._data_page.reload(
+                self._presenter.open_workspace_id, self._presenter.open_workspace_scope
+            )
+        noun = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
+        self.statusBar().showMessage(
+            f"Imported {noun} into {self._presenter.open_workspace_name}.", 8000
+        )
+
+    @staticmethod
+    def _with_wait[T](work: Callable[[], T]) -> T:
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return work()
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _import_with_wait(self, path: Path, encoding: Encoding | None) -> QuickImportResult:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

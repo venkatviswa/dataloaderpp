@@ -34,6 +34,7 @@ from dataloaderpp.core.workspace import (
 from dataloaderpp.ui.home_view import (
     QUICK_IMPORT_SUFFIXES,
     ContinueCard,
+    NoOpenWorkspaceError,
     Progress,
     QuickImportFileError,
     QuickImportReadError,
@@ -411,41 +412,63 @@ class ShellPresenter:
         A CSV is read as UTF-8 unless ``encoding`` says otherwise (INT-085). A CSV that
         isn't UTF-8 is refused with ``CsvEncodingError`` before any workspace is made, so
         the window can ask for its encoding and try again."""
-        imports = self._imports
-        suffix = path.suffix.lower()
-        if imports is None or suffix not in QUICK_IMPORT_SUFFIXES:
-            raise QuickImportFileError
-        options: CsvOptions | None = None
-        if suffix == ".csv":
-            # The contract checks the encoding, as `dlpp import --encoding` does.
-            read_as = CsvOptions.model_validate({"encoding": (encoding or FileEncoding.UTF8).value})
-            try:
-                guess = imports.guess_delimiter(
-                    path, encoding=read_as.encoding, quote=read_as.quote
-                )
-            except (OSError, ValueError) as error:
-                raise QuickImportReadError from error
-            options = CsvOptions(encoding=read_as.encoding, delimiter=guess.delimiter)
+        options = self._read_options(path, encoding)
         created = self._workspaces.create(self._active, path.stem.strip() or "Imported file")
         workspace_id = created.workspace.id
         scope = self._active
         try:
+            rows = self._import_file(workspace_id, scope, path, options)
+        except DataLoaderError:
+            self._workspaces.archive(workspace_id, active_client=scope)
+            raise
+        return QuickImportResult(row=self.open_workspace(workspace_id), rows=rows)
+
+    def import_into_open(self, path: Path, *, encoding: FileEncoding | None = None) -> int:
+        """Import a file as a new table of the open workspace, read as quick import reads
+        it (INT-093), and return its row count. A refused file adds nothing."""
+        if self._open is None:
+            raise NoOpenWorkspaceError
+        workspace_id, scope = self._open
+        return self._import_file(workspace_id, scope, path, self._read_options(path, encoding))
+
+    def _read_options(self, path: Path, encoding: FileEncoding | None) -> CsvOptions | None:
+        """Check the file's kind and, for a CSV, guess its delimiter in ``encoding`` (UTF-8
+        unless given). A CSV that isn't in that encoding raises ``CsvEncodingError``."""
+        imports = self._imports
+        suffix = path.suffix.lower()
+        if imports is None or suffix not in QUICK_IMPORT_SUFFIXES:
+            raise QuickImportFileError
+        if suffix != ".csv":
+            return None
+        # The contract checks the encoding, as `dlpp import --encoding` does.
+        read_as = CsvOptions.model_validate({"encoding": (encoding or FileEncoding.UTF8).value})
+        try:
+            guess = imports.guess_delimiter(path, encoding=read_as.encoding, quote=read_as.quote)
+        except (OSError, ValueError) as error:
+            raise QuickImportReadError from error
+        return CsvOptions(encoding=read_as.encoding, delimiter=guess.delimiter)
+
+    def _import_file(
+        self, workspace_id: str, scope: str | None, path: Path, options: CsvOptions | None
+    ) -> int:
+        imports = self._imports
+        if imports is None:
+            raise QuickImportFileError
+        try:
             if options is not None:
                 imported = imports.import_csv(workspace_id, path, options, active_client=scope)
-            elif suffix == ".xlsx":
+            elif path.suffix.lower() == ".xlsx":
                 imported = imports.import_xlsx(
                     workspace_id, path, XlsxOptions(), active_client=scope
                 )
             else:
                 imported = imports.import_parquet(workspace_id, path, active_client=scope)
         except DataLoaderError:
-            self._workspaces.archive(workspace_id, active_client=scope)
             raise
         except (OSError, ValueError) as error:
             # A window shows a DataLoader++ message; the OS error may name the path.
-            self._workspaces.archive(workspace_id, active_client=scope)
             raise QuickImportReadError from error
-        return QuickImportResult(row=self.open_workspace(workspace_id), rows=imported.rows)
+        return imported.rows
 
     def create_workspace(self, name: str) -> WorkspaceRow:
         created = self._workspaces.create(self._active, name)

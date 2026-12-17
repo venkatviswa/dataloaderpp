@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-01, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; a bug fix to the Import page drawn in "Step flow (Dec 16)". The page's look is reviewed on its own, with a mockup, before any redesign
 
 ## Why
@@ -48,7 +48,7 @@ Venkat's hand test, Dec 17 (02:01Z), on the Import step of an empty workspace: "
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/ui/home_view.py`: the new `NoOpenWorkspaceError` sits beside the quick import errors it shares a family with. No existing test changed.
 
 ## Tests first
 
@@ -65,7 +65,11 @@ Venkat's hand test, Dec 17 (02:01Z), on the Import step of an empty workspace: "
 
 ## Done when
 
-- [ ] The Import page imports into the open workspace; Cmd+I and a drop do too
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The Import page imports into the open workspace; Cmd+I and a drop do too
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- Nothing in scope. The page's look, the Column profile panel's empty labels and the step bar after an import are left for the Import screen proposal.

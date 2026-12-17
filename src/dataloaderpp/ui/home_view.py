@@ -44,6 +44,15 @@ class QuickImportReadError(DataLoaderError):
         )
 
 
+class NoOpenWorkspaceError(DataLoaderError):
+    """An import into the open workspace with none open (INT-093)."""
+
+    code = "no_open_workspace"
+
+    def __init__(self) -> None:
+        super().__init__("Open a workspace first, then import a file into it.")
+
+
 class Step(StrEnum):
     IMPORT = "Import"
     PROFILE = "Profile"

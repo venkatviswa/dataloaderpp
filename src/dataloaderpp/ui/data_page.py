@@ -178,6 +178,8 @@ class DataPage(QWidget):
     #: Open in Prepare, Add fix step or Exclude column: the action ("open", "fix" or
     #: "exclude"), the table's artifact ID and the selected column ("" when none).
     prepareRequested = Signal(str, str, str)
+    #: Import file: the window asks for a file and adds it to the open workspace (INT-093).
+    importRequested = Signal()
 
     def __init__(self, presenter: DataPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -245,6 +247,10 @@ class DataPage(QWidget):
         line.addStretch(1)
         names.addLayout(line)
         row.addLayout(names, 1)
+        self._import = _button("Import file", "importFileButton", "plus")
+        self._import.setToolTip("Add a CSV, Excel or Parquet file to this workspace (Ctrl+I)")
+        self._import.clicked.connect(self.importRequested.emit)
+        row.addWidget(self._import, 0, Qt.AlignmentFlag.AlignTop)
         self._open_prepare = _button("Open in Prepare", "openPrepareButton", "arrow-right")
         self._open_prepare.setProperty("primary", True)
         # The arrow follows the words, as in the concept.
@@ -502,6 +508,8 @@ class DataPage(QWidget):
             self._tables.clear()
             self._tables.addItems(p.table_labels())
             self._tables.setCurrentIndex(p.table_index if p.table_labels() else -1)
+            # An empty chooser drew as a blank pill under the title (INT-093).
+            self._tables.setVisible(bool(p.table_labels()))
             self._fill_columns_menu()
         finally:
             self._syncing = False
@@ -511,6 +519,11 @@ class DataPage(QWidget):
         self._grid_holder.setVisible(not empty)
         self._inspector.setVisible(not empty)
         self._title.setText(p.title_text() or "Import")
+        # Import file leads until the workspace has a table, then Open in Prepare does.
+        has_tables = bool(p.table_labels())
+        self._import.setVisible(p.workspace_id is not None)
+        self._set_primary(self._import, not has_tables)
+        self._set_primary(self._open_prepare, has_tables)
         self._meta.setText(p.meta_text())
         for widget in (
             self._add_filter,
@@ -526,6 +539,13 @@ class DataPage(QWidget):
         self._add_fix.setEnabled(column_chosen)
         self._exclude.setEnabled(column_chosen)
         self._refresh_grid()
+
+    @staticmethod
+    def _set_primary(button: QPushButton, primary: bool) -> None:
+        if button.property("primary") is not primary:
+            button.setProperty("primary", primary)
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def _fill_columns_menu(self) -> None:
         p = self._presenter

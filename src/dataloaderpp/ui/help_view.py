@@ -50,7 +50,12 @@ KEY_SHEET: Final[tuple[KeyRow, ...]] = (
     KeyRow(ANYWHERE, "Previous step", ("Ctrl+[",), "keyPreviousStep"),
     KeyRow(ANYWHERE, "Settings", ("Ctrl+,",), "keySettings"),
     KeyRow(ANYWHERE, "New workspace", ("Ctrl+N",), "keyNewWorkspace"),
-    KeyRow(ANYWHERE, "Import a file (quick offline import)", ("Ctrl+I",), "keyQuickImport"),
+    KeyRow(
+        ANYWHERE,
+        "Import a file (into the open workspace, or a new one)",
+        ("Ctrl+I",),
+        "keyQuickImport",
+    ),
     KeyRow(ANYWHERE, "This list of keys", ("F1", "Ctrl+/"), "keyShortcuts"),
     KeyRow(ANYWHERE, "Quit", ("Ctrl+Q",), "keyQuit"),
     KeyRow(

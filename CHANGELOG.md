@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- The Import step can import (INT-093). An empty workspace's Import page showed only a blank table box; it now has an Import file button, and Cmd+I (Ctrl+I) and a file dropped on the window add the table to the open workspace instead of making a new one. With no workspace open they still make one, and Home's Quick import card always does.
 - The Data and Prepare buttons on the rail no longer say they arrive in 0.2.0 (INT-080). Privacy has no rail button until the privacy studio is built (0.5.0).
 - The unmasked-export warning named release 0.2.0; it now names the privacy studio's 0.5.0 (INT-081). The README's architecture link points at section 6 (INT-081).
 - A Parquet file with 1,000 columns or more imports (INT-067). The size check now counts each column on its own; it refused such files as unreadable everywhere and crashed on Windows.
