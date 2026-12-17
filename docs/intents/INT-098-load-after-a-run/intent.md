@@ -65,7 +65,7 @@ Venkat's hand test, Dec 17. Plan this load showed a "1 warning to review" chip t
 ## Done when
 
 - [x] The bug as found no longer happens, and the tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
