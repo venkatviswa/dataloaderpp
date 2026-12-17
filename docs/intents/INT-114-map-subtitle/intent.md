@@ -42,6 +42,7 @@ Venkat's hand test, Dec 17 (screenshot of Map with no org): the line under Map's
 - BUILD_STATUS.md
 - CHANGELOG.md
 - tests/unit/*.py
+- tests/gui/test_map_subtitle_card.py
 - docs/**
 
 ## Tests first
