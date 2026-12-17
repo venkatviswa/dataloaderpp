@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 95 of 102
-- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094, INT-095, INT-096, INT-097, INT-098
-- **Closed on local checks, CI run owed:** none
+- **MVP intents done:** 99 of 102
+- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094, INT-095, INT-096, INT-097, INT-098, INT-099, INT-100, INT-101, INT-102
+- **Closed on local checks, CI run owed:** INT-093, INT-094, INT-095, INT-096, INT-097, INT-098, INT-099, INT-100, INT-101, INT-102
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (44 of 51 done)
+## 0.4.0 MVP loader (48 of 51 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -120,13 +120,13 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 39 | INT-090 Easier step editor | Done | 2026-12-16 | 0c3018d |  |
 | 40 | INT-091 Filter builder | Done | 2026-12-16 | 0443d7b |  |
 | 41 | INT-092 Email checks | Done | 2026-12-16 | 4f61ebc |  |
-| 42 | INT-093 Import into the open workspace | Done |  | — |  |
-| 43 | INT-094 Map without a recipe | Done |  | — |  |
-| 44 | INT-095 Keep all suggestions on Map | Done |  | — |  |
-| 45 | INT-096 Refresh fields on Map | Done |  | — |  |
-| 46 | INT-097 Validate after a clean run and after a new mapping | Done |  | — |  |
-| 47 | INT-098 The Load page after a run | Done |  | — |  |
-| 48 | INT-099 State and country picklists | Not started |  |  |  |
-| 49 | INT-100 Map canvas lines that don't cross | Not started |  |  |  |
-| 50 | INT-101 The step strip follows the page shown | Not started |  |  |  |
-| 51 | INT-102 Help text readable in every skin | Not started |  |  |  |
+| 42 | INT-093 Import into the open workspace | Done | 2026-12-17 | 987555c |  |
+| 43 | INT-094 Map without a recipe | Done | 2026-12-17 | fa0967f |  |
+| 44 | INT-095 Keep all suggestions on Map | Done | 2026-12-17 | fea8b3c |  |
+| 45 | INT-096 Refresh fields on Map | Done | 2026-12-17 | 09e4cb5 |  |
+| 46 | INT-097 Validate after a clean run and after a new mapping | Done | 2026-12-17 | ece6e15 |  |
+| 47 | INT-098 The Load page after a run | Done | 2026-12-17 | 028b135 |  |
+| 48 | INT-099 State and country picklists | Done | 2026-12-17 | 1f1c10b |  |
+| 49 | INT-100 Map canvas lines that don't cross | Done | 2026-12-17 | 91ad5fd |  |
+| 50 | INT-101 The step strip follows the page shown | Done | 2026-12-17 | 0e4eaef |  |
+| 51 | INT-102 Help text readable in every skin | Done | 2026-12-17 | f51ecc1 |  |
