@@ -91,7 +91,8 @@ def test_the_title_row_has_the_mark_and_run_checks_as_the_one_primary(
 def test_tiles_show_an_icon_the_count_and_the_share(qtbot: QtBot, page: ValidationPage) -> None:
     for name in ("ready", "warning", "blocked", "unknown"):
         assert not find(page, QLabel, f"valTileIcon_{name}").pixmap().isNull()
-        assert find(page, QLabel, f"valTileShare_{name}").text() == ""
+        # INT-106: before a run each tile says so in place of a blank.
+        assert find(page, QLabel, f"valTileShare_{name}").text() == "Not checked yet"
     _run(qtbot, page)
     assert find(page, QLabel, "valTileShare_blocked").text() == "66.7% of rows"
     assert find(page, QLabel, "valTileCount_blocked").text() == "4"

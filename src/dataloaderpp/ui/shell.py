@@ -999,6 +999,7 @@ class MainWindow(QMainWindow):
             lambda table, column: self._prepare_requested("fix", table, column)
         )
         page.tableKept.connect(self._validation_table_kept)
+        page.mapRequested.connect(lambda: self.go("map"))
         page.changed.connect(self._step_changed)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)

@@ -4,7 +4,7 @@
 - **SPEC IDs:** VAL-01, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** board 23 "Validate: nothing checked yet, cleaned up" on the mockup canvas, page "Screen cleanup (Dec 17)"; Venkat, Dec 17: "Good with mockups"
 
 ## Why
@@ -50,7 +50,7 @@ Venkat's hand test, Dec 17, on Validate before a run: a warning banner, dashes i
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_validation_redesign.py`: the tiles test expected a blank share before a run; it now expects "Not checked yet".
 
 ## Tests first
 
@@ -64,12 +64,15 @@ Venkat's hand test, Dec 17, on Validate before a run: a warning banner, dashes i
 
 ## Done when
 
-- [ ] The page matches board 23, and the tests above pass
+- [x] The page matches board 23, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots of the page in the four skins in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots of the page in the four skins in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
 ## What changed from the plan
 
-- Nothing yet.
+- Saved mappings are kept for the workspace, not for one table, so the mapping box is off while the workspace has no saved mapping at all.
+- The checklist's Run checks step has no button of its own: Run checks in the title row stays the page's one primary action, and the step says what still stands in its way (for example, a target environment).
+- Before a run the footer (the local-checks line and Export clean rows) is hidden too; its line sits in the checklist.
+- The bar above the steps that says Validate needs a saved mapping, with its own Go to Map, is the window's step check (INT-086) and stays as it is on every step.

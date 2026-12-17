@@ -62,6 +62,11 @@ FIELD_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 62
 COUNT_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 63
 _ISSUE_ROW: Final = 52
 _DOT: Final = 8
+#: Before any run (INT-106, board 23).
+NOT_CHECKED: Final = "Not checked yet"
+NO_SAVED_MAPPING: Final = "No saved mapping yet"
+NO_MAPPING_DETAIL: Final = "None saved yet. Map links your columns to Salesforce fields."
+_STEP_ICON_SIZE: Final = 18
 
 type _Index = QModelIndex | QPersistentModelIndex
 
@@ -84,6 +89,17 @@ def _combo(name: str, accessible: str, placeholder: str) -> QComboBox:
     box.setMinimumContentsLength(16)
     box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
     return box
+
+
+def _field(text: str, box: QComboBox) -> QVBoxLayout:
+    """A setup box with its label over it, tied to it for screen readers (INT-106)."""
+    column = QVBoxLayout()
+    column.setSpacing(SPACING["xs"])
+    made = components.label(text, f"{box.objectName()}Label", "small")
+    made.setBuddy(box)
+    column.addWidget(made)
+    column.addWidget(box)
+    return column
 
 
 def _icon_label(name: str, icon: str, *, mark: bool = False) -> QLabel:
@@ -212,6 +228,8 @@ class ValidationPage(QWidget):
     fixRequested = Signal(str, str)
     #: A clean or issue table was kept; the Data page lists it.
     tableKept = Signal()
+    #: Go to Map, from the checklist before a run (INT-106).
+    mapRequested = Signal()
 
     def __init__(self, presenter: ValidationPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -248,7 +266,9 @@ class ValidationPage(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([300, 900])
+        self._splitter = splitter
         column.addWidget(splitter, 1)
+        column.addWidget(self._build_checklist(), 1)
         column.addWidget(self._build_footer())
 
     def _build_title(self) -> QWidget:
@@ -293,11 +313,12 @@ class ValidationPage(QWidget):
         self._sign_in.setToolTip(
             "Signs in to the environment and reads parent records; nothing is written."
         )
-        row.addWidget(self._table, 3)
-        row.addWidget(_icon_label("valArrow", "arrow-right"))
-        row.addWidget(self._mapping, 2)
+        # INT-106: a label over each box says what it is (board 23).
+        row.addLayout(_field("Table", self._table), 3)
+        row.addWidget(_icon_label("valArrow", "arrow-right"), 0, Qt.AlignmentFlag.AlignBottom)
+        row.addLayout(_field("Saved mapping", self._mapping), 2)
         row.addSpacing(SPACING["s"])
-        row.addWidget(self._sign_in)
+        row.addWidget(self._sign_in, 0, Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(row)
         line = QHBoxLayout()
         self._checked = _label("", "valChecked", "small")
@@ -402,8 +423,76 @@ class ValidationPage(QWidget):
         layout.addLayout(bar)
         return panel
 
+    def _build_checklist(self) -> QWidget:
+        """Before any run (INT-106, board 23): what comes first, in order, in place of the
+        issue list and the rows."""
+        panel = components.card("valChecklist", "Before the checks")
+        self._checklist = panel
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(SPACING["l"], SPACING["l"], SPACING["l"], SPACING["l"])
+        layout.setSpacing(SPACING["m"])
+        layout.addWidget(components.label("Nothing checked yet", "valChecklistTitle", "heading"))
+        self._steps: list[tuple[QWidget, QLabel, QLabel]] = []
+        self._go_to_map = components.button("Go to Map", "valGoToMap", icon="arrow-left-right")
+        self._go_to_map.clicked.connect(self.mapRequested.emit)
+        for name, words, button in (
+            ("valStepImport", "Import a table", None),
+            ("valStepMapping", "Save a mapping for it on Map", self._go_to_map),
+            ("valStepRun", "Run checks", None),
+        ):
+            step = components.named(QWidget(), name, words)
+            row = QHBoxLayout(step)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(SPACING["s"])
+            icon = components.named(QLabel(), f"{name}Icon")
+            icon.setFixedSize(_STEP_ICON_SIZE, _STEP_ICON_SIZE)
+            row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+            texts = QVBoxLayout()
+            texts.setSpacing(2)
+            texts.addWidget(components.label(words, f"{name}Title"))
+            detail = _label("", f"{name}Detail", "small")
+            texts.addWidget(detail)
+            row.addLayout(texts, 1)
+            if button is not None:
+                row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(step)
+            self._steps.append((step, icon, detail))
+        layout.addWidget(_label(FOOTER, "valChecklistNote", "small"))
+        layout.addStretch(1)
+        return panel
+
+    def _paint_steps(self) -> None:
+        for step, icon, _detail in self._steps:
+            done = step.property("done") is True
+            color = chip_colors(self._skin, "success")[0] if done else self._skin.tokens.muted
+            name = "circle-check" if done else "circle-dashed"
+            icon.setPixmap(icons.pixmap(name, color, _STEP_ICON_SIZE))
+            icon.setAccessibleName("Done" if done else "Not done yet")
+
+    def _show_checklist(self, before: bool, reason: str | None) -> None:
+        """The checklist stands in for the issue list, the rows and the footer before a
+        run; the actions show once a run is in (INT-106)."""
+        p = self._presenter
+        self._checklist.setVisible(before)
+        self._splitter.setVisible(not before)
+        self._footer.setVisible(not before)
+        mapped = bool(self._mapping.count())
+        table = self._table.currentText() if p.table_id else ""
+        dones = (p.table_id is not None, mapped, False)
+        details = (
+            table or "Import a file on the Import step.",
+            self._mapping.currentText() if mapped else NO_MAPPING_DETAIL,
+            reason or "Ready: Run checks at the top checks every row on this computer.",
+        )
+        for (step, _icon, detail), done, words in zip(self._steps, dones, details, strict=True):
+            step.setProperty("done", done)
+            detail.setText(words)
+        self._go_to_map.setVisible(not mapped)
+        self._paint_steps()
+
     def _build_footer(self) -> QWidget:
         footer = components.named(QFrame(), "valFooter")
+        self._footer = footer
         layout = QHBoxLayout(footer)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(_label(FOOTER, "valFooterNote", "small"), 1)
@@ -422,6 +511,7 @@ class ValidationPage(QWidget):
         self._distribution.set_colors(GridColors.for_skin(skin))
         qt_theme.recolor(self, skin)
         self._paint_tile_icons()
+        self._paint_steps()
         self._show_detail(self._detail)
         self._issues.viewport().update()
 
@@ -466,6 +556,10 @@ class ValidationPage(QWidget):
         try:
             self._fill(self._table, p.tables(), p.table_id or self._table.currentData())
             self._fill(self._mapping, p.mappings(), p.mapping_id or self._mapping.currentData())
+            self._mapping.setEnabled(self._mapping.count() > 0)
+            self._mapping.setPlaceholderText(
+                "Pick a saved mapping" if self._mapping.count() else NO_SAVED_MAPPING
+            )
             if not self.busy:
                 table, mapping = self._table.currentData(), self._mapping.currentData()
                 p.choose(
@@ -503,8 +597,10 @@ class ValidationPage(QWidget):
         self._what.setHidden(not what)
         self._checked.setText(p.checked())
         self._checked.setHidden(not p.checked())
+        before = p.run_result is None
+        # INT-106: before a run the checklist says what comes first, so the banner goes.
         self._banner.setText(p.banner())
-        self._banner.setHidden(not p.banner())
+        self._banner.setHidden(before or not p.banner())
         words, tone = p.verdict()
         self._verdict.setText(words)
         self._verdict.setProperty("chip", tone if words else None)
@@ -513,12 +609,13 @@ class ValidationPage(QWidget):
         tiles = p.tiles()
         for i, (count, caption) in enumerate(self._tiles):
             tile = tiles[i] if i < len(tiles) else None
-            count.setText(f"{tile.count:,}" if tile else "-")
+            count.setText(f"{tile.count:,}" if tile else "")
+            count.setHidden(tile is None)
             caption.setText(tile.label if tile else _TILE_WORDS[i])
             count.setProperty("tone", tile.tone if tile else None)
             count.setProperty("tileTone", tile.chip if tile and tile.count else None)
             _repolish(count)
-            self._shares[i].setText(tile.share if tile else "")
+            self._shares[i].setText(tile.share if tile else NOT_CHECKED)
         segments = p.distribution()
         self._distribution.set_segments(segments)
         self._distribution.setHidden(not segments)
@@ -531,6 +628,7 @@ class ValidationPage(QWidget):
         self._run.setEnabled(reason is None and not self.busy)
         self._run.setText("Re-run checks" if p.run_result is not None else "Run checks")
         self._run.setToolTip(reason or "Checks every row on this computer.")
+        self._show_checklist(before, reason)
         exported = p.can_export()
         for button in (self._export_clean, self._export_issues):
             button.setEnabled(exported is None and not self.busy)
