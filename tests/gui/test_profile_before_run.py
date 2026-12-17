@@ -74,7 +74,7 @@ def test_profile_now_leads_beside_the_title_until_the_profile(
     assert title.text() == "Profile now"
     primary = [b.objectName() for b in page.findChildren(QPushButton) if b.property("primary")]
     assert "titleProfileButton" in primary
-    assert _find(page, QPushButton, "importFileButton").text() == "Import another file"
+    assert _find(page, QPushButton, "importFileButton").text() == "Add another table"  # INT-112
     qtbot.mouseClick(title, Qt.MouseButton.LeftButton)
     assert title.text() == "Profile again"
     assert title.property("primary") is False

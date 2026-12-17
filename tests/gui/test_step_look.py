@@ -110,13 +110,13 @@ def test_each_step_page_wears_the_step_icon(window: MainWindow) -> None:  # noqa
         mark = window.findChild(QLabel, name)
         assert mark is not None
         assert mark.property(components.ICON_PROPERTY) == STEP_ICONS[step], step
-    # INT-101: with a table open, the Data page is the Profile step, whichever key opened it.
+    # INT-112: with a table open, the Import key shows the Import step and Profile the table.
     window.go("data")
     table = window.findChild(QLabel, "tableIcon")
     assert table is not None
-    assert table.property(components.ICON_PROPERTY) == "chart-column"
-    assert table.toolTip() == step_tip(Step.PROFILE)
+    assert table.property(components.ICON_PROPERTY) == STEP_ICONS[Step.IMPORT]
     window.go("profile")
+    assert table.toolTip() == step_tip(Step.PROFILE)
     assert table.property(components.ICON_PROPERTY) == "chart-column"
     assert table.toolTip() == step_tip(Step.PROFILE)
 

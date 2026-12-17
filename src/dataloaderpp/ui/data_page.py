@@ -91,6 +91,15 @@ _NEXT_STEPS: Final = (
     (4, "Map matches columns to Salesforce fields"),
 )
 _KEPT_NOTE: Final = "Your file is copied into this workspace; the original isn't changed."
+#: Import once a table is in (INT-112): what Replace does to the steps after it.
+REPLACE_NOTE: Final = (
+    "Replace brings in a new file as this workspace's table. Profile, Prepare and Map switch "
+    "to it; your recipe and mapping stay, so check them against its columns. The old table "
+    "is kept in the workspace."
+)
+ADD_TABLE_TIP: Final = (
+    "Import another file as a second table in this workspace; this one stays as it is (Ctrl+I)"
+)
 
 #: Before the profile, where its counts will go (INT-104): the label and a bar's width.
 _PREVIEW_ROWS: Final = (
@@ -202,6 +211,8 @@ class DataPage(QWidget):
     prepareRequested = Signal(str, str, str)
     #: Import file: the window asks for a file and adds it to the open workspace (INT-093).
     importRequested = Signal()
+    #: Replace this file (INT-112): the window imports a new file in place of this one.
+    replaceRequested = Signal()
 
     def __init__(self, presenter: DataPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -228,6 +239,10 @@ class DataPage(QWidget):
         column.addWidget(self._drop_area, 1)
         self._after_import = self._build_after_import()
         column.addWidget(self._after_import)
+        # INT-112: Import once a table is in shows it, with Replace and Add another table.
+        self._import_view = False
+        self._current_file = self._build_current_file()
+        column.addWidget(self._current_file)
         self._toolbar = QWidget()
         self._toolbar.setLayout(self._build_toolbar())
         column.addWidget(self._toolbar)
@@ -341,6 +356,44 @@ class DataPage(QWidget):
         column.addStretch(1)
         area.setVisible(False)
         return area
+
+    def _build_current_file(self) -> QFrame:
+        """Import with a table already in (INT-112): the current file, Replace this file and
+        Add another table, and what replacing does to the steps after it."""
+        card = _named(QFrame(), "currentFileCard", "Current file")
+        card.setProperty("panel", True)
+        column = QVBoxLayout(card)
+        column.setContentsMargins(SPACE.section, SPACE.section, SPACE.section, SPACE.section)
+        column.setSpacing(SPACE.component)
+        column.addWidget(_label("Current file", "currentFileTitle", "overline"))
+        self._current_name = _label("", "currentFileName", "section")
+        column.addWidget(self._current_name)
+        note = _label(REPLACE_NOTE, "currentFileNote", "supporting")
+        note.setWordWrap(True)
+        column.addWidget(note)
+        row = QHBoxLayout()
+        row.setSpacing(SPACE.component)
+        replace = _button("Replace this file…", "replaceFileButton", "refresh-cw")
+        self._replace = replace
+        replace.setToolTip("Import a new file to use in place of this one")
+        replace.clicked.connect(self.replaceRequested.emit)
+        row.addWidget(replace)
+        add = _button("Add another table…", "addTableButton", "plus")
+        add.setToolTip(ADD_TABLE_TIP)
+        add.clicked.connect(self.importRequested.emit)
+        row.addWidget(add)
+        row.addStretch(1)
+        column.addLayout(row)
+        column.addStretch(1)
+        card.setVisible(False)
+        return card
+
+    def set_import_view(self, on: bool) -> None:
+        """Show Import (the current file, INT-112) or Profile when a table is in."""
+        if on == self._import_view:
+            return
+        self._import_view = on
+        self.refresh()
 
     def _build_after_import(self) -> QFrame:
         """What happens next, under the drop area (INT-103, board 20)."""
@@ -639,10 +692,14 @@ class DataPage(QWidget):
         self._act(lambda: self._presenter.set_workspace(workspace_id, active_client))
 
     @property
+    def presenter(self) -> DataPresenter:
+        return self._presenter
+
+    @property
     def showing_table(self) -> bool:
         """True when a table and its profile are on screen, False on the import screen;
         the step strip marks Profile or Import by it (INT-101)."""
-        return not self._presenter.empty_text()
+        return not self._presenter.empty_text() and not self._import_view
 
     def focus_profile(self) -> None:
         self._issues.setFocus() if self._presenter.has_profile() else self._profile_now.setFocus()
@@ -671,17 +728,28 @@ class DataPage(QWidget):
         # INT-103: an open workspace with no table shows the drop area alone; the note
         # stays for the window with no workspace open.
         dropping = p.workspace_id is not None and not has_tables
+        importing = self._import_view and has_tables and not empty
         self._empty.setText(empty)
         self._empty.setVisible(bool(empty) and not dropping)
         self._drop_area.setVisible(dropping)
         self._after_import.setVisible(dropping)
-        self._toolbar.setVisible(not empty)
-        self._grid_holder.setVisible(not empty)
-        self._inspector.setVisible(not empty)
-        self._title.setText(p.title_text() or "Import")
+        self._current_file.setVisible(importing)
+        # The one primary action while the card shows (INT-112).
+        self._set_primary(self._replace, importing)
+        self._current_name.setText(p.table_labels()[p.table_index] if importing else "")
+        self._toolbar.setVisible(not empty and not importing)
+        self._grid_holder.setVisible(not empty and not importing)
+        self._inspector.setVisible(not empty and not importing)
+        self._title.setText("Import" if importing else (p.title_text() or "Import"))
         # Import file leads until the workspace has a table, then Open in Prepare does.
-        self._import.setVisible(p.workspace_id is not None)
-        self._import.setText("Import another file" if has_tables else "Import file")
+        # INT-112: with a table in it adds a second one, and says so.
+        self._import.setVisible(p.workspace_id is not None and not importing)
+        self._import.setText("Add another table" if has_tables else "Import file")
+        self._import.setToolTip(
+            ADD_TABLE_TIP
+            if has_tables
+            else "Add a CSV, Excel or Parquet file to this workspace (Ctrl+I)"
+        )
         self._import.setAccessibleName(self._import.text())
         self._set_primary(self._import, not has_tables)
         self._set_primary(self._choose, dropping)
@@ -791,11 +859,11 @@ class DataPage(QWidget):
         self._preview.setVisible(table and not profiled)
         self._profiled.setVisible(profiled)
         self._set_primary(self._profile_now, table and not profiled)
-        self._title_profile.setVisible(table)
+        self._title_profile.setVisible(table and not self._import_view)
         self._title_profile.setText("Profile again" if profiled else "Profile now")
         self._title_profile.setAccessibleName(self._title_profile.text())
         self._set_primary(self._title_profile, table and not profiled)
-        self._open_prepare.setVisible(profiled)
+        self._open_prepare.setVisible(profiled and not self._import_view)
         self._show_issue_buttons()
 
     def resizeEvent(self, event: QResizeEvent) -> None:

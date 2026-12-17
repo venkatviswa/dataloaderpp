@@ -87,13 +87,24 @@ def test_after_an_import_the_page_marks_profile(opened: Opened, tmp_path: Path) 
     opened.window.go("data")
     QApplication.processEvents()
     opened.import_csv(tmp_path)
+    # INT-112: the shell's own import goes on to Profile (tests/gui/test_import_after_import.py);
+    # this table arrived behind the page's back, so the page stays on Import until Profile.
+    assert _strip(opened.window).here() is Step.IMPORT
+    opened.window.go("profile")
+    QApplication.processEvents()
     assert _strip(opened.window).here() is Step.PROFILE
     assert _mark(opened.window) == Step.PROFILE.value
 
 
-def test_import_on_the_rail_with_a_table_open_marks_profile(opened: Opened, tmp_path: Path) -> None:
+def test_import_on_the_rail_with_a_table_open_marks_import(opened: Opened, tmp_path: Path) -> None:
+    # INT-112: Import stays reachable after an import (to replace the file or add a table),
+    # so the Import key shows the Import step; Profile shows the table.
     opened.import_csv(tmp_path)
     opened.window.go("data")
+    QApplication.processEvents()
+    assert _strip(opened.window).here() is Step.IMPORT
+    assert _mark(opened.window) == Step.IMPORT.value
+    opened.window.go("profile")
     QApplication.processEvents()
     assert _strip(opened.window).here() is Step.PROFILE
     assert _mark(opened.window) == Step.PROFILE.value

@@ -172,8 +172,8 @@ def test_the_strip_shows_on_the_steps_and_marks_the_page(qtbot: QtBot, window: M
         window.go(key)
         QApplication.processEvents()
         assert strip.isVisibleTo(window), key
-        # INT-101: a table is open, so the Data page shows its profile under either key.
-        assert strip.here() is (Step.PROFILE if step is Step.IMPORT else step), key
+        # INT-112: Import stays the Import step with a table open (replace or add a table).
+        assert strip.here() is step, key
     for key in ("home", "settings", "query", "environments"):
         window.go(key)
         QApplication.processEvents()

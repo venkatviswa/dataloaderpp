@@ -329,7 +329,9 @@ def test_each_key_presses_its_button_only_on_its_screen(
     name: str,
     keys: tuple[str, ...],
 ) -> None:
-    window.go(page.removeprefix("page_"))
+    # INT-112: with a table in, the Data page's grid tools are on Profile; Import shows
+    # the current file.
+    window.go("profile" if page == "page_data" else page.removeprefix("page_"))
     button = _in(window, page, name)
     button.setVisible(True)
     button.setEnabled(True)

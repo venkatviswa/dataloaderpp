@@ -133,13 +133,15 @@ def test_load_has_no_continue(window: MainWindow) -> None:
     assert not _continue(window).isVisible()
 
 
-def test_import_shows_profile_once_a_table_is_in(window: MainWindow) -> None:
-    # INT-101: with a table open the Data page shows its profile, so it is the Profile
-    # step and leads on to Prepare, whichever rail button opened it.
+def test_import_leads_to_profile_once_a_table_is_in(window: MainWindow) -> None:
+    # INT-112: with a table open, Import stays the Import step (replace the file or add a
+    # table) and leads on to Profile; the Profile key shows the table and leads to Prepare.
     window.go("data")
     button = _continue(window)
-    assert button.text() == "Continue to Prepare"
-    assert button.accessibleName() == "Continue to Prepare"
+    assert button.text() == "Continue to Profile"
+    assert button.accessibleName() == "Continue to Profile"
+    window.go("profile")
+    assert _continue(window).text() == "Continue to Prepare"
 
 
 def test_continue_is_off_with_the_reason_beside_it(window: MainWindow) -> None:

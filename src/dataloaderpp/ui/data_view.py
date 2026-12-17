@@ -273,6 +273,13 @@ class DataPresenter:
     def table_index(self) -> int:
         return self._table_index
 
+    @property
+    def table_id(self) -> str | None:
+        """The open table's artifact ID (INT-112); None when none is open."""
+        if not self._tables or not 0 <= self._table_index < len(self._tables):
+            return None
+        return self._tables[self._table_index].artifact_id
+
     def choose_table(self, index: int) -> None:
         if self._workspace is None or not 0 <= index < len(self._tables):
             return

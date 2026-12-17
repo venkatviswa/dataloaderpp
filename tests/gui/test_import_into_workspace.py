@@ -87,7 +87,8 @@ def test_the_button_adds_the_file_to_the_open_workspace(
     assert presenter.open_workspace_name == "ws2"
     assert _tables(fake_services, presenter, opened) == 1
     assert len(presenter.recents()) == before
-    assert window.current_page() == "data"
+    # INT-112: the new table shows as its profile, so the step is Profile.
+    assert window.current_page() == "profile"
     assert window.statusBar().currentMessage() == "Imported 2 rows into ws2."
     chooser = window.findChild(QComboBox, "tableCombo")
     assert chooser is not None

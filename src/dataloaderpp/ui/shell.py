@@ -804,6 +804,15 @@ class MainWindow(QMainWindow):
             self._show_step_strip(current)
         if current in _DATA_KEYS:
             self._mark_data_page(current)
+            self._check_rail(current)
+
+    def _check_rail(self, key: str) -> None:
+        """The rail marks the step on screen: on the Data page, Import or Profile by what
+        the page shows, not the button used (INT-112, as the strip since INT-101)."""
+        open_workspace = self._presenter.open_workspace_id is not None
+        shown = self._data_key(key) if open_workspace else key
+        for button in self._nav.buttons():
+            button.setChecked(button.objectName() == f"nav_{shown}")
 
     def _continue_clicked(self) -> None:
         if self._footer_runs and self._plan_panel is not None:
@@ -855,6 +864,7 @@ class MainWindow(QMainWindow):
         self._data_page.changed.connect(self._step_changed)
         self._data_page.prepareRequested.connect(self._prepare_requested)
         self._data_page.importRequested.connect(lambda: self._import_file())
+        self._data_page.replaceRequested.connect(lambda: self._import_file(replace=True))
         return self._data_page
 
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
@@ -1552,10 +1562,12 @@ class MainWindow(QMainWindow):
             self._before_environments = self._current
         self._pages.setCurrentIndex(self._page_index[key])
         self._current = key
+        if key in _DATA_KEYS and self._data_page is not None:
+            # INT-112: Import shows the current file once a table is in; Profile shows it.
+            self._data_page.set_import_view(key == "data")
         self._environment_toggle.setChecked(key == "environments")
         self._focus_docks(key in _FOCUSED_KEYS)
-        for button in self._nav.buttons():
-            button.setChecked(button.objectName() == f"nav_{key}")
+        self._check_rail(key)
         self._show_step_strip(key)
         if key in _DATA_KEYS:
             self._mark_data_page(key)
@@ -1968,9 +1980,10 @@ class MainWindow(QMainWindow):
             f"Imported {rows} into the new workspace {result.row.name}.", 8000
         )
 
-    def _import_file(self, dropped: Path | None = None) -> None:
+    def _import_file(self, dropped: Path | None = None, *, replace: bool = False) -> None:
         """Ctrl+I, a dropped file and the Import page's button (INT-093): into the open
-        workspace when one is open, otherwise a quick import into a new workspace."""
+        workspace when one is open, otherwise a quick import into a new workspace. With
+        ``replace`` (INT-112) the new table takes the old one's place in the steps."""
         if self._presenter.open_workspace_id is None:
             self._quick_import(dropped)
             return
@@ -1995,15 +2008,34 @@ class MainWindow(QMainWindow):
                 return
             break
         self.refresh()
-        self.go("data")
         if self._data_page is not None:
             self._data_page.reload(
                 self._presenter.open_workspace_id, self._presenter.open_workspace_scope
             )
+        # INT-112: the new table shows as its profile, the Profile step.
+        self.go("profile")
         noun = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
-        self.statusBar().showMessage(
-            f"Imported {noun} into {self._presenter.open_workspace_name}.", 8000
-        )
+        name = self._presenter.open_workspace_name
+        if replace:
+            self._use_newest_table()
+            verb = "is" if rows == 1 else "are"
+            self.statusBar().showMessage(
+                f"Replaced the file: {noun} {verb} in {name}. Prepare and Map now use the new "
+                "table; check your recipe and mapping against its columns.",
+                10000,
+            )
+            return
+        self.statusBar().showMessage(f"Imported {noun} into {name}.", 8000)
+
+    def _use_newest_table(self) -> None:
+        """After Replace this file, Prepare and Map open the new table (INT-112)."""
+        table_id = self._data_page.presenter.table_id if self._data_page is not None else None
+        if table_id is None:
+            return
+        if self._prepare_page is not None:
+            self._prepare_page.open_table(table_id)
+        if self._mapping_page is not None:
+            self._mapping_page.show_table(table_id)
 
     @staticmethod
     def _with_wait[T](work: Callable[[], T]) -> T:
