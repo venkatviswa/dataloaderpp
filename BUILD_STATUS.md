@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 89 of 95
-- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092
+- **MVP intents done:** 91 of 96
+- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094
 - **Closed on local checks, CI run owed:** none
 
 ## 0.1.0 Foundation (9 of 9 done)
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (38 of 44 done)
+## 0.4.0 MVP loader (40 of 45 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -120,6 +120,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 39 | INT-090 Easier step editor | Done | 2026-12-16 | 0c3018d |  |
 | 40 | INT-091 Filter builder | Done | 2026-12-16 | 0443d7b |  |
 | 41 | INT-092 Email checks | Done | 2026-12-16 | 4f61ebc |  |
-| 42 | INT-093 Import into the open workspace | Not started |  |  |  |
-| 43 | INT-094 Map without a recipe | Not started |  |  |  |
+| 42 | INT-093 Import into the open workspace | Done |  | — |  |
+| 43 | INT-094 Map without a recipe | Done |  | — |  |
 | 44 | INT-095 Keep all suggestions on Map | Not started |  |  |  |
+| 45 | INT-096 Refresh fields on Map | Not started |  |  |  |
