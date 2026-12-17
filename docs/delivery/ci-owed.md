@@ -100,7 +100,7 @@ without a run as owing CI.
 | INT-100 | 2026-12-17 | 91ad5fd | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
 | INT-101 | 2026-12-17 | 0e4eaef | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
 | INT-102 | 2026-12-17 | f51ecc1 | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
-| INT-103 | 2026-12-17 | e4e1ef9 |  |
-| INT-104 | 2026-12-17 | 1c08b53 |  |
-| INT-105 | 2026-12-17 | 557d462 |  |
-| INT-106 | 2026-12-17 | 3f37af1 |  |
+| INT-103 | 2026-12-17 | e4e1ef9 | Run 50047614957 on 71a65cd, green on Linux, Windows and macOS |
+| INT-104 | 2026-12-17 | 1c08b53 | Run 50047614957 on 71a65cd, green on Linux, Windows and macOS |
+| INT-105 | 2026-12-17 | 557d462 | Run 50047614957 on 71a65cd, green on Linux, Windows and macOS |
+| INT-106 | 2026-12-17 | 3f37af1 | Run 50047614957 on 71a65cd, green on Linux, Windows and macOS |

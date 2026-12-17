@@ -23,3 +23,4 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | 2026-12-16 | 290050e | INT-086, INT-087, INT-088, INT-089 (Gate run 49866390930, all three platforms; packaging spike run 49866445701 on Windows and macOS with the app icon, bundle name and version resource) |
 | 2026-12-16 | d467968 | INT-090, INT-091, INT-092 (Gate run 49929229585, all three platforms) |
 | 2026-12-17 | 5eb8b19 | INT-093, INT-094, INT-095, INT-096, INT-097, INT-098, INT-099, INT-100, INT-101, INT-102 (Gate run 50035025982, all three platforms) |
+| 2026-12-17 | 71a65cd | INT-103, INT-104, INT-105, INT-106 (Gate run 50047614957, all three platforms) |
