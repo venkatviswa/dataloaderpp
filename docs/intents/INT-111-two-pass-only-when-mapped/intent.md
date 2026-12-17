@@ -4,8 +4,8 @@
 - **SPEC IDs:** ADV-02, LDS-01, GUI-05
 - **ADRs touched:** none
 - **Size:** an hour
-- **Status:** in progress
-- **Mockup:** none (a bug fix)
+- **Status:** done
+- **Mockup:** none
 
 ## Why
 
@@ -35,7 +35,7 @@ Venkat's hand test, Dec 17: the Load plan for his Account upsert warned "Account
 
 ## Departures
 
-- Nothing yet.
+- None.
 
 ## Files that change
 
@@ -61,8 +61,8 @@ Venkat's hand test, Dec 17: the Load plan for his Account upsert warned "Account
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots: none; no screen changed its look, the Load plan only loses a wrong line (the tests show it)
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

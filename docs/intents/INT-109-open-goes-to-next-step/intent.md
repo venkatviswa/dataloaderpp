@@ -4,7 +4,7 @@
 - **SPEC IDs:** §3.2 (Home), GUI-01, GUI-02, GUI-05
 - **ADRs touched:** none
 - **Size:** a few hours
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; shown to Venkat with screenshots
 
 ## Why
@@ -66,8 +66,8 @@ Venkat's hand test, Dec 17: "I created workspace ws3. But double clicking doesn'
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

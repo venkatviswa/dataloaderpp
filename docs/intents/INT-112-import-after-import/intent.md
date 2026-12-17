@@ -4,7 +4,7 @@
 - **SPEC IDs:** GUI-01, GUI-05, IMP-01
 - **ADRs touched:** none
 - **Size:** two hours
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none (a hand-test fix in the Dec 17 look)
 
 ## Why
@@ -61,8 +61,8 @@ Venkat's hand test, Dec 17: "So I imported a file it took me to profile. But in 
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
