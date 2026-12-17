@@ -4,7 +4,7 @@ What comes after the loader-first MVP. Releases are capability gates in build or
 
 ## MVP (0.1.0 to 0.4.0): built, being finished
 
-Foundation, offline studio, connected read and the loader are built. Before the first release tag: a live end-to-end load on a Developer Edition org with made-up data, packaged Windows and macOS builds, and a hand test of the whole app.
+Foundation, offline studio, connected read and the loader are built. A first live insert of 100 made-up Accounts into a Developer Edition org has worked. Before the first release tag: the full live end-to-end run on that org with made-up data, packaged Windows and macOS builds, and a hand test of the whole app.
 
 ## V1
 

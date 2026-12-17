@@ -14,7 +14,7 @@ DataLoader++ is a local-first desktop app and command-line tool. You import CSV,
 
 Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
-**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. Still to come before a first release: a live end-to-end load against a Developer Edition org, packaged Windows and macOS builds, and a hand test of the whole app. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
+**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Still to come before a first release: the full live end-to-end run on that org, packaged Windows and macOS builds, and a hand test of the whole app. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
 
 | Capability | Availability |
 |---|---|
@@ -26,7 +26,7 @@ Data preparation runs locally, and your files, tables and results stay in a data
 | Hard delete | Not planned for the first public release |
 | Masking and anonymization | Planned for 0.5.0 |
 
-Writes are built and tested against a stand-in for Salesforce; the first live end-to-end load is still to come.
+Writes are tested against a stand-in for Salesforce, and one live insert of 100 made-up Accounts into a Developer Edition org has worked. The full live end-to-end run is still to come.
 
 ## Why
 
@@ -73,10 +73,10 @@ The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three r
 - **Clients and environments:** a registry of clients, their orgs and sandboxes, with each client's workspaces kept apart. Production is read-only by default.
 - **Sign-in:** through the Salesforce CLI or browser sign-in (OAuth PKCE) with an External Client App. There is no username and password sign-in. The org ID and user are confirmed at every connect.
 - **Import:** CSV with delimiter guessing (UTF-8, UTF-16, cp1252, Latin-1), Excel `.xlsx` one sheet at a time, and Parquet.
-- **Explore and prepare:** column profiling, a fast grid for large tables, and a Prepare screen with a live preview of each step. Recipes record the steps so the same file can be prepared again the same way, and run as a stream with a memory guard.
+- **Explore and prepare:** column profiling, a fast grid for large tables, and a Prepare screen with a filter builder and a live preview of each step. Recipes record the steps so the same file can be prepared again the same way, and run as a stream with a memory guard.
 - **Org metadata and queries:** a local cache of the target org's objects and fields, and a SOQL workbench with Bulk API 2.0 for large results (in the app).
 - **Mapping:** drag and drop, saved versions, and import of Data Loader `.sdl` files and Excel mapping sheets. Translation tables carry record IDs from one org to another.
-- **Validation:** required fields, data types, picklist values by record type, dates and lookups, checked against the target org before anything is sent.
+- **Validation:** required fields, data types, picklist values by record type, state and country picklists, dates, email addresses and lookups, checked against the target org before anything is sent.
 - **Plans and loading:** insert, update and upsert through a frozen plan that a person approves. Loads of up to and including 2,000 records use REST Collections; larger loads use Bulk API 2.0.
 - **Jobs and retry:** a job journal that survives a crash, results matched back to source rows, errors grouped by cause, and a retry table of the rows certainly not in Salesforce.
 - **Load Advisor:** rule-based advice on object order, parent links, which API to use and what wasn't checked.
@@ -106,7 +106,7 @@ Against Salesforce's own Data Loader, as its [documentation](https://developer.s
 | Files in | CSV, or a database connection | CSV, Excel `.xlsx`, Parquet |
 | Clean and transform | – | Built in, with a live preview and rerunnable recipes |
 | Profiling | – | Built in |
-| Check against the org before sending | – | Required fields, types, picklists, dates, lookups |
+| Check against the org before sending | – | Required fields, types, picklists, dates, emails, lookups |
 | Many clients and orgs kept apart | – | Client-scoped workspaces, org confirmed at connect |
 | Approval of the exact load | – | Frozen plan, approved by typing a phrase |
 | API | SOAP by default; Bulk API or Bulk API 2.0 when turned on | REST Collections up to 2,000 records, Bulk API 2.0 above, chosen automatically |
@@ -137,7 +137,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 - The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only. `dlpp job errors` and `dlpp job retry` handle REST Collections jobs; for Bulk jobs, use the app.
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Full encryption comes before 1.0.
 - The app's own text is English only. Data in any language is fine.
-- No load has yet been run against a live org. Sign-in has been tried live; the load tests use a stand-in for Salesforce.
+- Only one live load has run so far: an insert of 100 made-up Accounts into a Developer Edition org. Updates, upserts and Bulk API 2.0 loads are tested against a stand-in for Salesforce until the full live run.
 
 ## Roadmap
 
