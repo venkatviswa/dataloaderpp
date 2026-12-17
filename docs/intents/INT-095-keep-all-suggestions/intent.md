@@ -4,7 +4,7 @@
 - **SPEC IDs:** MAP-01, MAP-02, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; a bug fix to Map drawn in "Map (Dec 15)". The Connect canvas's lines are reviewed with the Import screen cleanup, on the mockup canvas, before any change
 
 ## Why
@@ -47,7 +47,7 @@ Venkat's hand test, Dec 17 (02:09Z), on Map after Auto-suggest with insert: "I c
 
 ## Departures
 
-- None yet.
+- `tests/unit/test_step_flow.py::test_map_says_how_many_columns_still_need_review`, `tests/unit/test_mapping_view.py::test_save_waits_until_every_suggestion_is_reviewed` and `tests/gui/test_mapping_page.py::test_auto_suggest_then_save_keeps_a_numbered_version` checked the old words ("still need review", "Accept or change"); they now check the new ones.
 
 ## Tests first
 
@@ -61,7 +61,11 @@ Venkat's hand test, Dec 17 (02:09Z), on Map after Auto-suggest with insert: "I c
 
 ## Done when
 
-- [ ] Keep all and Keep high only work; Continue to Validate says what to do next
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Keep all and Keep high only work; Continue to Validate says what to do next
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- With one suggestion waiting the button reads "Keep the 1 suggestion". With suggestions waiting, the footer note names the suggestions only, not Save as well, because Save stays off until they are kept.

@@ -325,6 +325,15 @@ class MappingPage(QWidget):
         self._suggest = components.button("Auto-suggest", "mapSuggest", icon="wand-sparkles")
         self._suggest.setToolTip("Proposes a field for each column not mapped yet.")
         self._suggest.clicked.connect(self._suggest_clicked)
+        # INT-095: keep the waiting suggestions in one press; hidden while none wait.
+        self._keep_high = components.button("Keep high only", "mapKeepHigh", flat=True)
+        self._keep_high.setToolTip("Keeps the suggestions at 95% or more and leaves the rest.")
+        self._keep_high.clicked.connect(lambda: self._keep_clicked(high_only=True))
+        self._keep_all = components.button("Keep all suggestions", "mapKeepAll", icon="check")
+        self._keep_all.setToolTip("Keeps every suggestion as reviewed. Save stays your press.")
+        self._keep_all.clicked.connect(lambda: self._keep_clicked(high_only=False))
+        top.addWidget(self._keep_high)
+        top.addWidget(self._keep_all)
         top.addWidget(self._suggest)
         layout.addLayout(top)
         self._chips = _label("", "mapChips", "muted")
@@ -564,6 +573,13 @@ class MappingPage(QWidget):
         self._save.setEnabled(reason is None)
         self._save.setToolTip(reason or "Keeps this mapping as a new numbered version.")
         self._suggest.setEnabled(p.describe is not None and bool(p.rows))
+        waiting, high = p.suggestion_counts()
+        self._keep_all.setVisible(waiting > 0)
+        self._keep_all.setText(
+            "Keep the 1 suggestion" if waiting == 1 else f"Keep all {waiting:,} suggestions"
+        )
+        self._keep_high.setVisible(0 < high < waiting)
+        self._keep_high.setText(f"Keep {high:,} high only")
         self._import.setEnabled(bool(p.object_name) and p.table_id is not None)
         self._show_checks()
         self._show_status()
@@ -813,6 +829,10 @@ class MappingPage(QWidget):
 
     def _suggest_clicked(self) -> None:
         self.message.emit(self._presenter.auto_suggest())
+        self.refresh()
+
+    def _keep_clicked(self, *, high_only: bool) -> None:
+        self.message.emit(self._presenter.keep_suggestions(high_only=high_only))
         self.refresh()
 
     def _save_clicked(self) -> None:

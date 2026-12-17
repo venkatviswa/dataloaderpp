@@ -358,7 +358,42 @@ def test_save_waits_until_every_suggestion_is_reviewed(bench: Workbench) -> None
     presenter.auto_suggest()
     waiting = [r.source for r in presenter.rows if r.note == "Suggested: review it"]
     assert waiting
-    assert (presenter.can_save() or "").startswith("Accept or change the")
+    assert (presenter.can_save() or "").startswith("Keep or change the")
     for source in waiting:
         presenter.accept(source)
     assert presenter.can_save() is None
+
+
+def test_keep_all_suggestions_marks_every_one_reviewed(bench: Workbench) -> None:
+    """INT-095: one press keeps every waiting suggestion, and Save turns on."""
+    presenter = _ready(bench)
+    assert presenter.suggestion_counts() == (0, 0)
+    presenter.auto_suggest()
+    waiting, high = presenter.suggestion_counts()
+    assert waiting == presenter.to_review() > 0
+    assert 0 <= high <= waiting
+    words = presenter.keep_suggestions()
+    assert words == f"Kept {waiting} suggestions. Save the mapping when it looks right."
+    assert presenter.to_review() == 0
+    assert presenter.unsaved
+    assert presenter.can_save() is None
+    assert presenter.keep_suggestions() == "No suggestions wait for review."
+
+
+def test_keep_high_only_leaves_the_rest_to_review(bench: Workbench) -> None:
+    """INT-095: Keep high only keeps suggestions at 95% or more and leaves the others."""
+    presenter = _ready(bench)
+    presenter.auto_suggest()
+    rows = presenter._state.rows
+    suggested = [r for r in rows if r.target and r.score is not None]
+    assert len(suggested) >= 2
+    suggested[0].score, suggested[1].score = 0.99, 0.6
+    for row in suggested[2:]:
+        row.score = 0.97
+    waiting, high = presenter.suggestion_counts()
+    assert (waiting, high) == (len(suggested), len(suggested) - 1)
+    words = presenter.keep_suggestions(high_only=True)
+    assert words.startswith(f"Kept {high} high-confidence suggestion")
+    assert presenter.to_review() == 1
+    assert presenter.suggestion_counts() == (1, 0)
+    assert (presenter.can_save() or "") == "Keep or change the 1 suggested field first."

@@ -66,7 +66,7 @@ def test_auto_suggest_then_save_keeps_a_numbered_version(qtbot: QtBot, bench: Wo
     page._operation.setCurrentText("insert")
     page._operation.activated.emit(0)
     assert not page._save.isEnabled()
-    assert page._save.toolTip().startswith("Accept or change the")
+    assert page._save.toolTip().startswith("Keep or change the")
     for r in range(grid.rowCount()):
         if grid.item(r, 1).text() != "Not mapped":
             grid.selectRow(r)

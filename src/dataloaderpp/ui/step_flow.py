@@ -104,13 +104,18 @@ def _past(progress: Progress, step: Step) -> bool:
 
 
 def _map_reason(progress: Progress, facts: PageFacts) -> str | None:
-    parts: list[str] = []
-    if facts.unsaved or not _done(progress, Step.MAP):
-        parts.append(_OFF[Step.MAP])
+    """Why Map can't lead on yet, naming the next move (INT-095): suggestions to keep come
+    before Save, since Save stays off while any wait."""
+    if facts.to_review == 1:
+        return "Review the suggested column first: pick it and press Keep this suggestion."
     if facts.to_review:
-        need = "needs" if facts.to_review == 1 else "need"
-        parts.append(f"{_plural(facts.to_review, 'column', 'columns')} still {need} review.")
-    return " ".join(parts) or None
+        return (
+            f"Review the {facts.to_review:,} suggested columns first: press Keep all "
+            "suggestions, or pick each and press Enter."
+        )
+    if facts.unsaved or not _done(progress, Step.MAP):
+        return _OFF[Step.MAP]
+    return None
 
 
 def _validate_reason(facts: PageFacts) -> str | None:

@@ -76,13 +76,19 @@ def test_map_stays_off_while_the_mapping_has_unsaved_changes() -> None:
 
 
 def test_map_says_how_many_columns_still_need_review() -> None:
+    """INT-095: the note names the next move, not only the count."""
     found = lead(Step.MAP, _progress(), PageFacts(unsaved=True, to_review=2))
     assert found is not None
-    assert found.reason == "Save the mapping first. 2 columns still need review."
+    assert found.reason == (
+        "Review the 2 suggested columns first: press Keep all suggestions, "
+        "or pick each and press Enter."
+    )
     one = lead(Step.MAP, _progress(Step.MAP), PageFacts(to_review=1))
     assert one is not None
     assert not one.enabled
-    assert one.reason == "1 column still needs review."
+    assert (
+        one.reason == "Review the suggested column first: pick it and press Keep this suggestion."
+    )
 
 
 def test_validate_leads_on_only_when_no_row_is_blocked() -> None:

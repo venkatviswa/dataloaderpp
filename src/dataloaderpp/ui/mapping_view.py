@@ -110,11 +110,15 @@ _KIND_WORDS: Final = {
 }
 
 
+#: A suggestion at or above this score reads as High confidence (INT-062, INT-095).
+HIGH_CONFIDENCE: Final = 0.95
+
+
 def confidence_words(score: float | None) -> str:
     """A suggestion's confidence in words and percent; empty for a row nobody suggested."""
     if score is None:
         return ""
-    level = "High" if score >= 0.95 else "Medium" if score >= 0.8 else "Low"
+    level = "High" if score >= HIGH_CONFIDENCE else "Medium" if score >= 0.8 else "Low"
     return f"{level} · {round(score * 100)}%"
 
 
@@ -655,6 +659,35 @@ class MappingPresenter:
                 row.reason, row.score, row.note = "", None, "Reviewed"
                 self._state.dirty = True
 
+    def suggestion_counts(self) -> tuple[int, int]:
+        """(waiting, High) suggestions not reviewed yet; High is 95% or more (INT-095)."""
+        waiting = [r for r in self._state.rows if r.target and r.reason in _REASONS]
+        high = sum(1 for r in waiting if r.score is not None and r.score >= HIGH_CONFIDENCE)
+        return len(waiting), high
+
+    def keep_suggestions(self, *, high_only: bool = False) -> str:
+        """Keep every waiting suggestion, or only the High ones, as reviewed (INT-095).
+        Nothing is saved: Save stays the user's press. Returns the status line's words."""
+        kept = 0
+        for row in self._state.rows:
+            if not row.target or row.reason not in _REASONS:
+                continue
+            if high_only and (row.score is None or row.score < HIGH_CONFIDENCE):
+                continue
+            row.reason, row.score, row.note = "", None, "Reviewed"
+            kept += 1
+        if not kept:
+            return "No suggestions wait for review."
+        self._state.dirty = True
+        which = "high-confidence suggestion" if high_only else "suggestion"
+        left = self.to_review()
+        tail = (
+            f" {left} still {'waits' if left == 1 else 'wait'} for review."
+            if left
+            else " Save the mapping when it looks right."
+        )
+        return f"Kept {kept} {which}{'' if kept == 1 else 's'}.{tail}"
+
     # -- statuses and summary (INT-062) ----------------------------------------------------
 
     def _row(self, source: str) -> MapRow | None:
@@ -865,7 +898,7 @@ class MappingPresenter:
         waiting = sum(1 for r in state.rows if r.target and r.reason in _REASONS)
         if waiting:
             fields = "field" if waiting == 1 else "fields"
-            return f"Accept or change the {waiting} suggested {fields} first."
+            return f"Keep or change the {waiting} suggested {fields} first."
         return None
 
     def save_label(self) -> str:
