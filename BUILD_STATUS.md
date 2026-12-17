@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 94 of 101
-- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094, INT-095, INT-096, INT-097
+- **MVP intents done:** 95 of 102
+- **Done on Linux, Windows and macOS run owed:** INT-090, INT-091, INT-092, INT-093, INT-094, INT-095, INT-096, INT-097, INT-098
 - **Closed on local checks, CI run owed:** none
 
 ## 0.1.0 Foundation (9 of 9 done)
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (43 of 50 done)
+## 0.4.0 MVP loader (44 of 51 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -125,7 +125,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 44 | INT-095 Keep all suggestions on Map | Done |  | — |  |
 | 45 | INT-096 Refresh fields on Map | Done |  | — |  |
 | 46 | INT-097 Validate after a clean run and after a new mapping | Done |  | — |  |
-| 47 | INT-098 The Load page after a run | Not started |  |  |  |
+| 47 | INT-098 The Load page after a run | Done |  | — |  |
 | 48 | INT-099 State and country picklists | Not started |  |  |  |
 | 49 | INT-100 Map canvas lines that don't cross | Not started |  |  |  |
 | 50 | INT-101 The step strip follows the page shown | Not started |  |  |  |
+| 51 | INT-102 Help text readable in every skin | Not started |  |  |  |
