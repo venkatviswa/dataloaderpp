@@ -499,6 +499,7 @@ QFrame[panel="true"] {{
     background: {panel}; border: {width} solid {t.border}; border-radius: {card};
 }}
 QFrame[skeleton="true"] {{ background: {t.border}; border: none; border-radius: 5px; }}
+QComboBox[start="true"] {{ border: 2px solid {t.accent}; }}
 QFrame[dropArea="true"] {{
     background: {panel}; border: 2px dashed {t.control_border}; border-radius: {card};
 }}

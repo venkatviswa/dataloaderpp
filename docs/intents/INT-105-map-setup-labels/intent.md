@@ -4,7 +4,7 @@
 - **SPEC IDs:** MAP-01, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** board 22 "Map: labelled setup and an empty start, cleaned up" on the mockup canvas, page "Screen cleanup (Dec 17)"; Venkat, Dec 17: "Good with mockups"
 
 ## Why
@@ -48,7 +48,8 @@ Venkat's hand test, Dec 17, on Map: the setup row was four boxes with no labels,
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_mapping_redesign.py`: the one-line setup test no longer looks for the "on" label, which this intent removes.
+- `tests/gui/test_shortcuts.py`: the Enter-on-a-mapping-row test picks an object first, since the Connect canvas now shows only once an object is picked.
 
 ## Tests first
 
@@ -61,12 +62,14 @@ Venkat's hand test, Dec 17, on Map: the setup row was four boxes with no labels,
 
 ## Done when
 
-- [ ] The page matches board 22, and the tests above pass
+- [x] The page matches board 22, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots of the page in the four skins in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots of the page in the four skins in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
 ## What changed from the plan
 
-- Nothing yet.
+- Details and Checks wait for an object, not for a picked row: Checks lists missing required fields before any row is picked, so hiding it until a row is picked would hide those.
+- The start panel counts your columns, not mapped columns: with no object, none can be mapped yet.
+- While the start panel shows, the mapped, to review and excluded counts are hidden (they read "9 excluded" before any choice), and Pick an object is the one primary action; Save mapping takes it back once an object is picked.

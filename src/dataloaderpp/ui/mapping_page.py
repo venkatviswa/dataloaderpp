@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QListWidget,
     QSplitter,
     QStackedWidget,
     QStyleOptionViewItem,
@@ -74,6 +75,13 @@ _INSPECTOR_WIDTH: Final = 300
 _JOIN_SECONDS: Final = 5.0
 LOAD_FIELDS: Final = "Load fields"
 REFRESH_FIELDS: Final = "Refresh fields"
+#: Map with a table and no object yet (INT-105, board 22).
+START_TITLE: Final = "Pick a Salesforce object to start"
+START_TEXT: Final = (
+    "Your {count:,} columns are ready. Pick the object they load into, and Map suggests"
+    " a field for each one."
+)
+NO_OBJECT_YET: Final = "An External ID field, after the object"
 _READINESS_WORDS: Final = {
     Readiness.PASS_LOCAL: "The mapping passes its checks.",
     Readiness.WARNING: "The mapping has warnings.",
@@ -123,6 +131,17 @@ def _combo(name: str, accessible: str) -> QComboBox:
     box.setMinimumContentsLength(14)
     box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
     return box
+
+
+def _field(text: str, box: QComboBox) -> QVBoxLayout:
+    """A setup box with its label over it, tied to it for screen readers (INT-105)."""
+    column = QVBoxLayout()
+    column.setSpacing(SPACING["xs"])
+    made = components.label(text, f"{box.objectName()}Label", "small")
+    made.setBuddy(box)
+    column.addWidget(made)
+    column.addWidget(box)
+    return column
 
 
 def _icon_label(name: str, icon: str, *, mark: bool = False) -> QLabel:
@@ -294,7 +313,9 @@ class MappingPage(QWidget):
         self._table.setPlaceholderText("Table")
         self._table.setMinimumContentsLength(16)
         self._table.activated.connect(self._table_chosen)
-        self._object = _searchable(_combo("mapObject", "Target object"), "Object")
+        self._object = _searchable(
+            _combo("mapObject", "Target object"), "Search objects, for example Contact"
+        )
         self._object.activated.connect(lambda _i: self._target_chosen())
         self._operation = _combo("mapOperation", "Operation")
         self._operation.addItems(list(OPERATIONS))
@@ -307,12 +328,12 @@ class MappingPage(QWidget):
         self._external.activated.connect(self._external_chosen)
         arrow = _icon_label("mapArrow", "arrow-right")
         arrow.setToolTip("Maps into")
-        top.addWidget(self._table, 2)
-        top.addWidget(arrow)
-        top.addWidget(self._object, 2)
-        top.addWidget(self._operation, 1)
-        top.addWidget(components.label("on", "mapOn", "muted"))
-        top.addWidget(self._external, 2)
+        # INT-105: a label over each box says what it is (board 22).
+        top.addLayout(_field("Table", self._table), 2)
+        top.addWidget(arrow, 0, Qt.AlignmentFlag.AlignBottom)
+        top.addLayout(_field("Salesforce object", self._object), 2)
+        top.addLayout(_field("Operation", self._operation), 1)
+        top.addLayout(_field("Match rows on", self._external), 2)
         return panel
 
     def _build_grid(self) -> QWidget:
@@ -374,12 +395,84 @@ class MappingPage(QWidget):
             self._grid, "No table chosen", "Pick a table above to list its columns."
         )
         self._stack.addWidget(self._grid)
+        self._start = self._build_start()
+        self._stack.addWidget(self._start)
         layout.addWidget(self._stack, 1)
         layout.addWidget(_label(REVIEW_NOTE, "mapReviewNote", "small"))
         return panel
 
+    def _build_start(self) -> QWidget:
+        """Map with a table and no object yet (INT-105, board 22): the columns, and one
+        thing to do."""
+        start = components.named(QWidget(), "mapStart", "Start mapping")
+        row = QHBoxLayout(start)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(SPACING["m"])
+        columns = QVBoxLayout()
+        columns.setSpacing(SPACING["xs"])
+        self._start_count = components.label("", "mapStartCount", "small")
+        columns.addWidget(self._start_count)
+        self._start_columns = components.named(QListWidget(), "mapStartColumns", "Your columns")
+        self._start_columns.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._start_columns.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._start_columns.setMaximumWidth(300)
+        columns.addWidget(self._start_columns, 1)
+        row.addLayout(columns)
+        hint = QVBoxLayout()
+        hint.addStretch(1)
+        mark = _icon_label("mapStartMark", "arrow-left-right", mark=True)
+        hint.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = components.label(START_TITLE, "mapStartTitle", "heading")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.addWidget(title)
+        self._start_text = _label("", "mapStartText", "muted")
+        self._start_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._start_text.setFixedWidth(460)
+        # A wrapped label under an alignment flag keeps a one-line height, so it sits in
+        # a row between stretches.
+        text_row = QHBoxLayout()
+        text_row.addStretch(1)
+        text_row.addWidget(self._start_text)
+        text_row.addStretch(1)
+        hint.addLayout(text_row)
+        self._pick_button = components.button("Pick an object", "mapPickObject", icon="search")
+        self._pick_button.clicked.connect(self._pick_object)
+        hint.addWidget(self._pick_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        hint.addStretch(1)
+        row.addLayout(hint, 1)
+        return start
+
+    def _pick_object(self) -> None:
+        self._object.setFocus()
+        self._object.showPopup()
+
+    def _show_start(self) -> None:
+        """With a table and no object, the start panel stands in for the views and the
+        inspector (INT-105)."""
+        p = self._presenter
+        starting = p.table_id is not None and not p.object_name
+        # One primary action at a time: Pick an object while starting, Save after.
+        self._pick_button.setProperty("primary", starting)
+        self._save.setProperty("primary", not starting)
+        self._object.setProperty("start", starting)
+        for widget in (self._object, self._pick_button, self._save):
+            _repolish(widget)
+        self._views.setVisible(not starting)
+        self._chips.setVisible(not starting)
+        self._inspector.setVisible(not starting)
+        if starting:
+            sources = [row.source for row in p.rows]
+            self._start_columns.clear()
+            self._start_columns.addItems(sources)
+            self._start_count.setText(f"Your columns · {len(sources):,}")
+            self._start_text.setText(START_TEXT.format(count=len(sources)))
+            self._stack.setCurrentWidget(self._start)
+        else:
+            self._stack.setCurrentIndex(self._views.currentIndex())
+
     def _build_inspector(self) -> QWidget:
         panel = components.card("mapInspector", "Selected column")
+        self._inspector = panel
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
         layout.setSpacing(SPACING["s"])
@@ -570,6 +663,9 @@ class MappingPage(QWidget):
                 choices.index(p.external_id) if p.external_id in choices else -1
             )
             self._external.setEnabled(p.operation.value == "upsert" and bool(choices))
+            self._external.setPlaceholderText(
+                "An External ID field" if p.object_name else NO_OBJECT_YET
+            )
             self._fill_combo(self._saved, p.saved(), None)
             self._fill_grid()
             self._fill_canvas()
@@ -594,6 +690,7 @@ class MappingPage(QWidget):
         self._show_checks()
         self._show_status()
         self._show_inspector()
+        self._show_start()
 
     # -- filling ------------------------------------------------------------------------
 

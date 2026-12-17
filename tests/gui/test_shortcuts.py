@@ -346,6 +346,11 @@ def test_enter_on_a_mapping_row_keeps_the_suggestion(
     pressed: list[str],
 ) -> None:
     window.go("map")
+    # INT-105: the canvas shows once an object is picked.
+    mapping = window._mapping
+    assert mapping is not None
+    mapping.set_object("Account", "insert")
+    window.refresh()
     accept = _in(window, "page_map", "mapAccept")
     accept.setVisible(True)
     accept.setEnabled(True)

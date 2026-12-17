@@ -83,7 +83,7 @@ def test_the_target_sits_on_one_line_in_a_card(page: MappingPage) -> None:
     card = find(page, QFrame, "mapHeader")
     assert card.property("panel") is True
     centers = []
-    for name in ("mapTable", "mapArrow", "mapObject", "mapOperation", "mapOn", "mapExternalId"):
+    for name in ("mapTable", "mapArrow", "mapObject", "mapOperation", "mapExternalId"):
         widget = find(page, QWidget, name)
         assert card.isAncestorOf(widget), name
         centers.append(widget.mapTo(card, widget.rect().center()).y())
