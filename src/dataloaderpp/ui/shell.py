@@ -1567,6 +1567,10 @@ class MainWindow(QMainWindow):
             self._sync_targets()
         if key == "jobs" and self._jobs_page is not None:
             self._jobs_page.refresh()
+        if key == "prepare" and self._prepare_page is not None:
+            # INT-110: a table imported since Prepare was last shown shows up in its list.
+            p = self._presenter
+            self._prepare_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
 
     def _focus_docks(self, focused: bool) -> None:
         """INT-056: the Data Explorer gives the grid the window, as the concept shows, and so

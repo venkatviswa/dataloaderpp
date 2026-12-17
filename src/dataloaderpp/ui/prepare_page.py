@@ -765,8 +765,11 @@ class PreparePage(QWidget):
         self._show_preview()
 
     def show_workspace(self, workspace_id: str | None, active_client: str | None) -> None:
-        """Show ``workspace_id``'s tables; nothing changes when it is already shown."""
+        """Show ``workspace_id``'s tables. When it is already shown, read its tables again so
+        one imported since shows up (INT-110); the open table and recipe stay as they are."""
         if workspace_id == self._presenter.workspace_id and workspace_id is not None:
+            if self._presenter.reload_tables():
+                self.refresh()
             return
         self._act(lambda: self._presenter.set_workspace(workspace_id, active_client), editor=True)
 

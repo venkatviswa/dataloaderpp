@@ -678,7 +678,32 @@ class PreparePresenter:
         self._columns = tuple(preview.columns)
         self._refresh()
 
+    def reload_tables(self) -> bool:
+        """Read the open workspace's tables again (INT-110), keeping the table that is open.
+
+        Returns whether the list changed, so the page repaints only then."""
+        if self._workspace is None:
+            return False
+        tables = self._tables_port.tables(self._workspace, active_client=self._scope)
+        if [t.artifact_id for t in tables] == [t.artifact_id for t in self._tables]:
+            return False
+        open_id = self.table_id
+        self._tables = tables
+        self._table_index = -1
+        ids = [t.artifact_id for t in tables]
+        if open_id in ids:
+            self._table_index = ids.index(open_id)
+            self._refresh()
+        elif tables:
+            self.choose_table(0)
+        else:
+            self._columns = ()
+            self._refresh()
+        return True
+
     def open_table(self, artifact_id: str) -> None:
+        if artifact_id not in (t.artifact_id for t in self._tables):
+            self.reload_tables()
         for index, table in enumerate(self._tables):
             if table.artifact_id == artifact_id:
                 self.choose_table(index)
