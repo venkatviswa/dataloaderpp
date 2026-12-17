@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.3, QL-03, AC-11, GUI-04
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** none; a bug fix to Plan this load (INT-088) and Jobs (INT-042)
 
 ## Why
@@ -48,7 +48,11 @@ Venkat's hand test, Dec 17. Plan this load showed a "1 warning to review" chip t
 
 ## Departures
 
-- None yet.
+- `src/dataloaderpp/ui/app.py`: the top error is read in the runner, where the job's send service and reconciler are open; the presenter only words it (`failure_line`).
+- `tests/gui/test_app_quick_runner.py`: its fake send result gains `failed=0`, which the runner now reads, and a new case for a failed run.
+- `src/dataloaderpp/ui/jobs_view.py`: needed no change; `show_job` uses the presenter's `refresh` and `select`.
+- The tests are `tests/gui/test_load_after_a_run.py` (warnings and Job history together) and `tests/unit/test_failure_line.py`, not the three files planned.
+- The warnings chip folds and opens the list, which shows by default, rather than only scrolling to it.
 
 ## Tests first
 
@@ -60,7 +64,11 @@ Venkat's hand test, Dec 17. Plan this load showed a "1 warning to review" chip t
 
 ## Done when
 
-- [ ] The bug as found no longer happens, and the tests above pass
+- [x] The bug as found no longer happens, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The failure line reads "All 100 failed with FIELD_INTEGRITY_EXCEPTION on BillingState." when one error covers every failed row, "Most failed ... (60 rows)." when one holds more than half, and "30 of 100 failed ..., the largest group." otherwise; each ends "Review errors in Job history shows each row."

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -43,6 +44,8 @@ from dataloaderpp.ui.workers import Worker
 
 #: The footer's note while the plan waits on the typed approval (the mockup's words).
 NOTHING_SENT: Final = "Nothing is sent until you type the approval and press Run."
+#: How the plan's warnings chip ends ("1 warning to review"), as quick_load_view words it.
+WARNINGS_CHIP: Final = "to review"
 TO_CHECK: Final = (
     "Check signs in to the target, read-only, and checks the rows, the API budget and the "
     "load settings. Then the plan is frozen for your approval."
@@ -71,6 +74,8 @@ class PlanLoadPanel(QFrame):
     message = Signal(str)
     #: The plan's state moved: the step footer's Run follows it.
     changed = Signal()
+    #: A run ended: the job's ID, so Job history can open it (INT-098).
+    ran = Signal(str)
 
     def __init__(self, presenter: QuickLoadPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -81,6 +86,7 @@ class PlanLoadPanel(QFrame):
         self._open = False
         self._pending = ""
         self._queued: tuple[str | None, str | None] | None = None
+        self._warnings_folded = False
         self._worker = Worker("plan_load", self)
         self._worker.done.connect(self._job_done)
         self._worker.failed.connect(self._job_failed)
@@ -130,6 +136,16 @@ class PlanLoadPanel(QFrame):
         self._guards = QVBoxLayout()
         self._guards.setSpacing(SPACING["xs"])
         right.addLayout(self._guards)
+        self._warnings_box = components.named(QWidget(), "planLoadWarnings")
+        self._warnings_box.setAccessibleName("Warnings to review")
+        warn = QVBoxLayout(self._warnings_box)
+        warn.setContentsMargins(0, 0, 0, 0)
+        warn.setSpacing(SPACING["xs"])
+        warn.addWidget(components.label("Warnings to review", "planLoadWarningsTitle", "muted"))
+        self._warnings = QVBoxLayout()
+        self._warnings.setSpacing(2)
+        warn.addLayout(self._warnings)
+        right.addWidget(self._warnings_box)
         self._approve = components.named(QWidget(), "planLoadApprove")
         approve = QVBoxLayout(self._approve)
         approve.setContentsMargins(0, 0, 0, 0)
@@ -168,6 +184,7 @@ class PlanLoadPanel(QFrame):
     def open_hand_off(self, handed: HandOff) -> None:
         """Validate's clean rows and mapping version, planned here."""
         self._typed.clear()
+        self._warnings_folded = False
         self._open = True
         try:
             reached = self._presenter.plan_validated(
@@ -274,6 +291,9 @@ class PlanLoadPanel(QFrame):
             elif pending == "run" and isinstance(outcome, str):
                 self._presenter.ran(outcome)
                 said = outcome
+                ran = self._presenter.job
+                if ran is not None:
+                    self.ran.emit(ran.header.id)
         except DataLoaderError as error:
             said = str(error)
         self._settle(said)
@@ -303,6 +323,20 @@ class PlanLoadPanel(QFrame):
         except DataLoaderError as error:
             self.message.emit(str(error))
         self.refresh()
+
+    def _toggle_warnings(self) -> None:
+        self._warnings_folded = not self._warnings_folded
+        self._warnings_box.setVisible(not self._warnings_folded)
+        if not self._warnings_folded:
+            self._scroll_to(self._warnings_box)
+
+    def _scroll_to(self, widget: QWidget) -> None:
+        parent = self.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                parent.ensureWidgetVisible(widget)
+                return
+            parent = parent.parentWidget()
 
     # -- painting -------------------------------------------------------------------------
 
@@ -350,10 +384,22 @@ class PlanLoadPanel(QFrame):
         self._accept_button.setVisible(awaiting)
         self._accept_button.setEnabled(awaiting and self._accept.isChecked())
         _clear(self._guards)
+        warnings = approval.warnings if approval is not None else ()
         for index, guard in enumerate(approval.safeguards if approval is not None else ()):
-            chip = components.label(guard.text, f"planLoadGuard_{index}")
+            chip: QWidget
+            if warnings and guard.text.endswith(WARNINGS_CHIP):
+                # INT-098: the warnings chip folds and opens the list under the chips.
+                chip = components.button(guard.text, "planLoadWarningsChip")
+                chip.setToolTip("Show or hide the warnings")
+                chip.clicked.connect(self._toggle_warnings)
+            else:
+                chip = components.label(guard.text, f"planLoadGuard_{index}")
             chip.setProperty("chip", TONE_NAMES[guard.tone])
             self._guards.addWidget(chip, 0, Qt.AlignmentFlag.AlignLeft)
+        _clear(self._warnings)
+        for index, text in enumerate(warnings):
+            self._warnings.addWidget(_label(text, f"planLoadWarning_{index}", "small"))
+        self._warnings_box.setVisible(bool(warnings) and not self._warnings_folded)
         self._approve.setVisible(approval is not None)
         if approval is not None:
             self._type_line.setText(f"Type {approval.phrase} to approve")

@@ -779,6 +779,17 @@ class JobsPage(QWidget):
         self._show_list()
         self._show_detail()
 
+    def show_job(self, job_id: str) -> None:
+        """Read the journal again and open ``job_id`` (INT-098): after a run on the Load step,
+        Job history lists the new job and its counts and errors show at once."""
+        self.presenter.refresh()
+        try:
+            self.presenter.select(job_id)
+        except DataLoaderError as error:
+            self.message.emit(str(error))
+        self._show_list()
+        self._show_detail()
+
     def _show_list(self) -> None:
         p = self.presenter
         choice = str(self._filter.currentData() or "all")

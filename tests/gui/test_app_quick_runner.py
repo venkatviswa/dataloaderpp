@@ -42,7 +42,9 @@ class FakeSender:
         active_client: str | None,
     ) -> Any:
         self.calls.append(("send", (workspace_id, job_id, describe, sinks, current, active_client)))
-        return SimpleNamespace(line=lambda: "2 rows by REST Collections: 2 saved, 0 failed.")
+        return SimpleNamespace(
+            line=lambda: "2 rows by REST Collections: 2 saved, 0 failed.", failed=0
+        )
 
 
 def test_quick_load_page_has_a_runner(tmp_path: Path) -> None:
@@ -155,3 +157,53 @@ def test_bulk_uploads_refuse_when_the_environment_was_never_bound(
     with pytest.raises(ReconcileInputError) as raised:
         port.rebuild_bulk("ws_1", "job_1", active_client=None)
     assert str(raised.value) == app.NO_SAVED_SCHEMA
+
+
+def test_a_failed_run_names_its_top_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """INT-098: the runner's line ends with the top error and field when rows failed."""
+    from dataloaderpp.core.load_settings import Adapter
+    from dataloaderpp.core.reconcile import ErrorGroup
+
+    asked: list[tuple[str, str]] = []
+
+    class FailingSender(FakeSender):
+        def send(self, *args: Any, **kwargs: Any) -> Any:
+            super().send(*args, **kwargs)
+            return SimpleNamespace(
+                line=lambda: "100 rows by REST Collections: 0 saved, 100 failed.",
+                failed=100,
+                adapter=Adapter.COLLECTIONS,
+            )
+
+    def errors(workspace_id: str, job_id: str, **_: Any) -> tuple[ErrorGroup, ...]:
+        asked.append((workspace_id, job_id))
+        return (
+            ErrorGroup(
+                field="BillingState", code="FIELD_INTEGRITY_EXCEPTION", rows=100, first_rows=(1,)
+            ),
+        )
+
+    @contextmanager
+    def fake_loads(environ: Mapping[str, str]) -> Iterator[Any]:
+        yield SimpleNamespace(sender=FailingSender(), reconciler=SimpleNamespace(errors=errors))
+
+    reads = SimpleNamespace(
+        schema=SimpleNamespace(describe=lambda name: name),
+        identity=SimpleNamespace(org_id="00D000000000001AAA"),
+        binding=SimpleNamespace(id="bind_1", profile_id="prof_1", api_version="66.0"),
+    )
+    monkeypatch.setattr(app, "load_services", fake_loads)
+    monkeypatch.setattr(
+        app, "open_connected_load", lambda environ, env: SimpleNamespace(reads=reads, writes=None)
+    )
+    monkeypatch.setattr(app, "request_now", lambda plan, **now: object())
+    job = SimpleNamespace(header=SimpleNamespace(id="job_" + "b" * 32))
+
+    line = app.load_runner({})("ws_1", job, active_client=None)  # type: ignore[arg-type]
+
+    assert line == (
+        "100 rows by REST Collections: 0 saved, 100 failed. "
+        "All 100 failed with FIELD_INTEGRITY_EXCEPTION on BillingState. "
+        "Review errors in Job history shows each row."
+    )
+    assert asked == [("ws_1", "job_" + "b" * 32)]

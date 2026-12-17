@@ -937,6 +937,7 @@ class MainWindow(QMainWindow):
             panel = PlanLoadPanel(self._plan_load)
             panel.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
             panel.changed.connect(self._step_changed)
+            panel.ran.connect(page.show_job)
             p = self._presenter
             environment_id, label, _production = self._query_target
             panel.set_environment(environment_id, label)

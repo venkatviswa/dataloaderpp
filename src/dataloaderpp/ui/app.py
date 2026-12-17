@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication
 
 from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
-from dataloaderpp.application.jobs import SendService
+from dataloaderpp.application.jobs import SendResult, SendService
 from dataloaderpp.application.plans import TargetPlan
 from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.application.routing import RoutingService
@@ -47,10 +47,13 @@ from dataloaderpp.bootstrap import (
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.connections import ConnectionProfile
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobRecord
+from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.plans import request_now
 from dataloaderpp.core.quick_load import BoundOrg
-from dataloaderpp.core.reconcile import ReconcileInputError
+from dataloaderpp.core.reconcile import ErrorGroup, ReconcileInputError
+from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.branding import name_the_app
 from dataloaderpp.ui.connect_dialog import ConnectionController
@@ -68,6 +71,7 @@ from dataloaderpp.ui.quick_load_view import (
     QuickLoadPresenter,
     QuickPort,
     QuickSession,
+    failure_line,
 )
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.shell import MainWindow
@@ -213,9 +217,42 @@ def load_runner(environ: Mapping[str, str]) -> LoadRunner:
                 current=current,
                 active_client=active_client,
             )
-        return result.line()
+            line = result.line()
+            if result.failed:
+                why = failure_line(
+                    _top_errors(
+                        loads, workspace_id, job.header.id, result, describe, active_client
+                    ),
+                    result.failed,
+                )
+                line = f"{line} {why}"
+        return line
 
     return run
+
+
+def _top_errors(
+    loads: LoadServices,
+    workspace_id: str,
+    job_id: str,
+    result: SendResult,
+    describe: ObjectDescribe,
+    active_client: str | None,
+) -> tuple[ErrorGroup, ...]:
+    """The failed rows grouped as Jobs groups them (INT-098). A Bulk job's results are read
+    back with the target and upload rebuilt from its plan; any trouble leaves the line as it
+    was, since Job history still shows each row."""
+    try:
+        if result.adapter is Adapter.BULK2:
+            target, upload = loads.sender.rebuild_bulk(
+                workspace_id, job_id, lambda _name: describe, active_client=active_client
+            )
+            return loads.reconciler.errors(
+                workspace_id, job_id, target=target, upload=upload, active_client=active_client
+            )
+        return loads.reconciler.errors(workspace_id, job_id, active_client=active_client)
+    except DataLoaderError:
+        return ()
 
 
 #: The Jobs page's note when a Bulk job's environment has no saved sign-in (INT-071).

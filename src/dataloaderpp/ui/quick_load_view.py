@@ -50,6 +50,7 @@ from dataloaderpp.core.quick_load import (
     QuickLoadStrictPrivacyError,
     QuickTarget,
 )
+from dataloaderpp.core.reconcile import ErrorGroup
 from dataloaderpp.core.routing import BudgetState, estimate_cost
 from dataloaderpp.core.schema import GlobalDescribe, ObjectDescribe
 from dataloaderpp.ui.mapping_view import FINDING_WORDS
@@ -116,6 +117,27 @@ RUN_MOVED: Final = (
 def stale_checks(newest: int) -> str:
     """A plan opened from Validate whose mapping has a newer saved version (INT-097)."""
     return f"Mapping v{newest} was saved after these checks. Run the checks again on Validate."
+
+
+REVIEW_ERRORS: Final = "Review errors in Job history shows each row."
+
+
+def failure_line(groups: Sequence[ErrorGroup], failed: int) -> str:
+    """A failed run's top error and field (INT-098): the largest group, as Jobs groups
+    them, so the reason shows without `dlpp job errors`. Empty when nothing failed."""
+    if failed <= 0:
+        return ""
+    if not groups:
+        return REVIEW_ERRORS
+    top = groups[0]
+    what = f"with {top.code}" if top.code else "with no error code"
+    where = f" on {top.field}" if top.field else ""
+    if top.rows >= failed:
+        return f"All {failed:,} failed {what}{where}. {REVIEW_ERRORS}"
+    if top.rows * 2 > failed:
+        count = "row" if top.rows == 1 else "rows"
+        return f"Most failed {what}{where} ({top.rows:,} {count}). {REVIEW_ERRORS}"
+    return f"{top.rows:,} of {failed:,} failed {what}{where}, the largest group. {REVIEW_ERRORS}"
 
 
 class StepIndex(IntEnum):
@@ -1029,6 +1051,7 @@ __all__ = [
     "OPERATIONS",
     "PRODUCTION_TEXT",
     "PRODUCTION_TITLE",
+    "REVIEW_ERRORS",
     "SENT_NOTE",
     "STEP_NAMES",
     "STRICT_TEXT",
@@ -1052,5 +1075,6 @@ __all__ = [
     "Tile",
     "Tone",
     "approver",
+    "failure_line",
     "operation_choices",
 ]
