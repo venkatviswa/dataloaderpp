@@ -268,7 +268,7 @@ def test_load_fields_needs_an_environment_and_a_binding(bench: Workbench) -> Non
     presenter = MappingPresenter(bench.mappings, Tables(bench), Org().port)
     presenter.set_workspace(bench.ws, bench.cid)
     assert presenter.can_load_fields() == NO_ENVIRONMENT
-    with pytest.raises(DataLoaderError, match="Pick a target environment"):
+    with pytest.raises(DataLoaderError, match="Connect an org to read its fields"):
         presenter.load_fields()
     unbound = _org_presenter(bench, Org(bound=False))
     with pytest.raises(DataLoaderError, match="isn't connected to an org yet"):

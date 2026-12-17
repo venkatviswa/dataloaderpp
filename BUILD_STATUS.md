@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 105 of 113
+- **MVP intents done:** 105 of 114
 - **Done on Linux, Windows and macOS run owed:** none
 - **Closed on local checks, CI run owed:** none
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (54 of 62 done)
+## 0.4.0 MVP loader (54 of 63 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -141,3 +141,4 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 60 | INT-111 Warn about two passes only for a self-lookup the load fills | In progress |  |  |  |
 | 61 | INT-112 Import stays reachable after an import, with Replace this file; the rail follows the step | In progress |  |  |  |
 | 62 | INT-113 One visible line under the step strip says what the step is for | In progress |  |  |  |
+| 63 | INT-114 Map's line with no org says what the Connect card says | In progress |  |  |  |

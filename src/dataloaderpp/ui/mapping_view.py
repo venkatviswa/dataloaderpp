@@ -45,7 +45,10 @@ from dataloaderpp.ui.data_view import table_label
 NOT_MAPPED: Final = "Not mapped"
 NO_WORKSPACE: Final = "Open a workspace to map one of its tables."
 NO_TABLE: Final = "Pick a table to map."
-NO_ENVIRONMENT: Final = "Pick a target environment in the left panel to read its fields."
+#: INT-114: the Environment Manager is a page (INT-058), and the Connect card says the same.
+NO_ENVIRONMENT: Final = (
+    "Connect an org to read its fields. Pick one in the Environment Manager and connect it."
+)
 REVIEW_NOTE: Final = (
     "Suggestions are never applied without your review. Every change is saved in the "
     "mapping version history."
