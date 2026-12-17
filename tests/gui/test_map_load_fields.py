@@ -69,8 +69,8 @@ def test_load_fields_fills_the_object_list_and_the_fields(qtbot: QtBot, bench: W
     assert page._banner.text() == "Mapping to Account on Northwind sandbox, from saved fields."
     assert page._suggest.isEnabled()
     assert page._status.text().startswith("Account fields saved on this computer")
-    assert not page._load_fields.isEnabled()
-    assert page._load_fields.toolTip() == "Account's fields are already saved on this computer."
+    assert page._load_fields.isEnabled()
+    assert page._load_fields.text() == "Refresh fields"
 
 
 def test_the_fetch_runs_off_the_window_thread(qtbot: QtBot, bench: Workbench) -> None:
@@ -89,7 +89,7 @@ def test_the_fetch_runs_off_the_window_thread(qtbot: QtBot, bench: Workbench) ->
     assert not page._load_fields.isEnabled()
     qtbot.waitUntil(lambda: not page.busy, timeout=5000)
     assert seen == [False]
-    assert page._load_fields.text() == "Load fields"
+    assert page._load_fields.text() == "Refresh fields"
 
 
 def test_a_failed_load_is_reported_and_can_be_tried_again(qtbot: QtBot, bench: Workbench) -> None:

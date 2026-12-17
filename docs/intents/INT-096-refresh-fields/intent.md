@@ -4,7 +4,7 @@
 - **SPEC IDs:** §9.2, MAP-01, CON-04, CON-08, GUI-01
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; a bug fix to Map's Load fields (INT-078)
 
 ## Why
@@ -44,7 +44,8 @@ Venkat's hand test, Dec 17 (02:16Z): "Load fields is disabled. Another bug?" He 
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_map_load_fields.py::test_load_fields_fills_the_object_list_and_the_fields` and `::test_the_fetch_runs_off_the_window_thread` expected the button off, or reading Load fields, after a load; they now expect Refresh fields, on.
+- The test fakes in `tests/unit/test_mapping_view.py` gained `refresh=` and `age()` to match `SchemaPort`.
 
 ## Tests first
 
@@ -56,7 +57,11 @@ Venkat's hand test, Dec 17 (02:16Z): "Load fields is disabled. Another bug?" He 
 
 ## Done when
 
-- [ ] Refresh fields fetches a saved object again and keeps the links
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Refresh fields fetches a saved object again and keeps the links
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- The message lists up to three new field names, then "and N more". Fields that disappeared aren't named; a link to one shows in the mapping's checks, as before.

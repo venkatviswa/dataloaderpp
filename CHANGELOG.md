@@ -127,6 +127,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Fixed
 
+- Map can fetch an object's fields again (INT-096). Once they are saved, Load fields reads "Refresh fields" instead of turning off; it fetches the object's fields again, read-only, names any new ones and keeps every link. Its tooltip and the line under the columns say how old the saved copy is.
 - Map can keep every suggestion in one press (INT-095). After Auto-suggest, "Keep all 14 suggestions" sits beside it, with "Keep 11 high only" when some are below High confidence; before, each column had to be picked and kept one by one. Continue to Validate now names that next move, and Save's reason says "Keep or change". Save stays your press.
 - Prepare is optional again (INT-094). With no recipe steps, Continue to Map is on and Map gets the imported table as it is; steps that haven't been replayed still ask for Replay all. Map opened any way picks the workspace's newest table instead of an empty box, and the box reads "Table" while the workspace has none.
 - The Import step can import (INT-093). An empty workspace's Import page showed only a blank table box; it now has an Import file button, and Cmd+I (Ctrl+I) and a file dropped on the window add the table to the open workspace instead of making a new one. With no workspace open they still make one, and Home's Quick import card always does.

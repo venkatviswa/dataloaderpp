@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -43,11 +43,14 @@ class Schema:
             )
         )
 
-    def describe(self, object_name: str) -> ObjectDescribe:
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
         self.asked.append(object_name)
         if not self.cached:
             raise SchemaNotCachedError()
         return ACCOUNT
+
+    def age(self, object_name: str) -> timedelta | None:
+        return None
 
 
 class Tables:
@@ -147,6 +150,9 @@ class Org:
         self.saved: set[str] = set() if saved is None else saved
         self.bound = bound
         self.sign_ins = 0
+        self.refreshed: list[str] = []
+        self.ages: dict[str, timedelta] = {}
+        self.describes: dict[str, ObjectDescribe] = {}
 
     def port(self, environment_id: str, sign_in: bool) -> TargetSession | None:
         if not self.bound:
@@ -166,10 +172,13 @@ class _Saved:
             raise SchemaNotCachedError()
         return Schema().objects()
 
-    def describe(self, object_name: str) -> ObjectDescribe:
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
         if object_name not in self.org.saved:
             raise SchemaNotCachedError()
-        return ACCOUNT
+        return self.org.describes.get(object_name, ACCOUNT)
+
+    def age(self, object_name: str) -> timedelta | None:
+        return self.org.ages.get(object_name) if object_name in self.org.saved else None
 
 
 class _Live(_Saved):
@@ -177,8 +186,11 @@ class _Live(_Saved):
         self.org.saved.add("objects")
         return super().objects()
 
-    def describe(self, object_name: str) -> ObjectDescribe:
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
+        if refresh:
+            self.org.refreshed.append(object_name)
         self.org.saved.add(object_name)
+        self.org.ages[object_name] = timedelta(0)
         return super().describe(object_name)
 
 
@@ -204,7 +216,8 @@ def test_load_fields_fetches_the_object_and_its_list_then_reads_the_cache(
     assert presenter.describe is ACCOUNT
     assert presenter.objects() == ("Account", "Contact")
     assert presenter.banner() == "Mapping to Account on Northwind sandbox, from saved fields."
-    assert presenter.can_load_fields() == "Account's fields are already saved on this computer."
+    assert presenter.can_load_fields() is None
+    assert presenter.fields_saved
 
 
 def test_load_fields_with_no_object_lists_the_objects(bench: Workbench) -> None:
@@ -397,3 +410,57 @@ def test_keep_high_only_leaves_the_rest_to_review(bench: Workbench) -> None:
     assert presenter.to_review() == 1
     assert presenter.suggestion_counts() == (1, 0)
     assert (presenter.can_save() or "") == "Keep or change the 1 suggested field first."
+
+
+# -- INT-096: Refresh fields ------------------------------------------------------------
+
+
+def _with_region() -> ObjectDescribe:
+    region = ACCOUNT.fields[0].model_copy(
+        update={"name": "Region__c", "label": "Region", "custom": True}
+    )
+    return ACCOUNT.model_copy(update={"fields": (*ACCOUNT.fields, region)})
+
+
+def test_saved_fields_can_be_fetched_again(bench: Workbench) -> None:
+    org = Org({"objects", "Account"})
+    org.ages["Account"] = timedelta(days=3)
+    presenter = _org_presenter(bench, org)
+    presenter.set_object("Account", Operation.INSERT)
+    assert presenter.fields_saved
+    assert presenter.can_load_fields() is None
+    assert presenter.fields_age_words() == "3 days ago"
+    org.describes["Account"] = _with_region()
+    words = presenter.load_fields()
+    assert org.refreshed == ["Account"]
+    fields = len(ACCOUNT.fields) + 1
+    assert words == (
+        f"Refreshed Account's {fields} fields from Northwind sandbox. 1 new: Region__c."
+    )
+    assert any(f.name == "Region__c" for f in presenter.describe.fields)  # type: ignore[union-attr]
+    assert presenter.fields_age_words() == "just now"
+
+
+def test_a_refresh_keeps_the_links(bench: Workbench) -> None:
+    org = Org({"objects", "Account"})
+    presenter = _org_presenter(bench, org)
+    presenter.choose_table(bench.table.id)
+    presenter.set_object("Account", Operation.INSERT)
+    presenter.auto_suggest()
+    presenter.keep_suggestions()
+    before = presenter.rows
+    assert presenter.load_fields() == (
+        f"Refreshed Account's {len(ACCOUNT.fields)} fields from Northwind sandbox. No new fields."
+    )
+    assert presenter.rows == before
+
+
+def test_age_words_read_plainly() -> None:
+    from dataloaderpp.ui.mapping_view import age_words
+
+    assert age_words(None) == ""
+    assert age_words(timedelta(seconds=20)) == "just now"
+    assert age_words(timedelta(minutes=1)) == "1 minute ago"
+    assert age_words(timedelta(minutes=45)) == "45 minutes ago"
+    assert age_words(timedelta(hours=5)) == "5 hours ago"
+    assert age_words(timedelta(days=1)) == "1 day ago"

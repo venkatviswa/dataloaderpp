@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Final, Protocol
@@ -154,7 +155,22 @@ class TargetField:
 
 class SchemaPort(Protocol):
     def objects(self) -> GlobalDescribe: ...
-    def describe(self, object_name: str) -> ObjectDescribe: ...
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe: ...
+    def age(self, object_name: str) -> timedelta | None: ...
+
+
+def age_words(age: timedelta | None) -> str:
+    """How old a saved copy is, in plain words (INT-096); empty when unknown."""
+    if age is None:
+        return ""
+    seconds = int(age.total_seconds())
+    if seconds < 60:
+        return "just now"
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            count = seconds // size
+            return f"{count} {unit}{'' if count == 1 else 's'} ago"
+    return "just now"
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,9 +432,22 @@ class MappingPresenter:
             return None
         if not state.object_name:
             return "Pick an object to load its fields."
-        if state.describe is not None:
-            return f"{state.object_name}'s fields are already saved on this computer."
         return None
+
+    @property
+    def fields_saved(self) -> bool:
+        """Whether the picked object's fields are saved, so Load fields refreshes them."""
+        return self._state.describe is not None
+
+    def fields_age_words(self) -> str:
+        """How old the picked object's saved fields are (INT-096); empty when unknown."""
+        state = self._state
+        if state.target is None or state.describe is None or not state.object_name:
+            return ""
+        try:
+            return age_words(state.target.schema.age(state.object_name))
+        except DataLoaderError:
+            return ""
 
     def load_fields(self) -> str:
         """Fetch the object list and the picked object's fields, read-only, through the
@@ -436,6 +465,9 @@ class MappingPresenter:
         if not self._objects_saved():
             described = session.schema.objects().objects
             listed = sum(1 for o in described if o.createable or o.updateable)
+        before = state.describe
+        if before is not None and object_name:
+            return self._refreshed(session, before, label)
         fields = len(session.schema.describe(object_name).fields) if object_name else None
         state.target, state.target_error = self._target(environment_id, False), None
         self._describe()
@@ -447,6 +479,26 @@ class MappingPresenter:
         loaded = " and ".join(parts) if parts else "nothing new"
         pick = " Pick an object." if not object_name else ""
         return f"Loaded {loaded} from {label}.{pick}"
+
+    def _refreshed(self, session: TargetSession, before: ObjectDescribe, label: str) -> str:
+        """INT-096: fetch saved fields again and name the new ones. The mapping's rows
+        are left as they are, so every link stays."""
+        state = self._state
+        known = {f.name.lower() for f in before.fields}
+        fresh = session.schema.describe(state.object_name, refresh=True)
+        new = [f.name for f in fresh.fields if f.name.lower() not in known]
+        environment_id = state.environment_id
+        if environment_id is not None:
+            state.target, state.target_error = self._target(environment_id, False), None
+        self._describe()
+        if not new:
+            found = "No new fields."
+        else:
+            shown = ", ".join(new[:3])
+            more = f" and {len(new) - 3} more" if len(new) > 3 else ""
+            found = f"{len(new)} new: {shown}{more}."
+        count = len(fresh.fields)
+        return f"Refreshed {state.object_name}'s {count:,} fields from {label}. {found}"
 
     @property
     def object_name(self) -> str:

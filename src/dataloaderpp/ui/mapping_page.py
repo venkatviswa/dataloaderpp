@@ -73,6 +73,7 @@ _TARGET_COLUMN: Final = 1
 _INSPECTOR_WIDTH: Final = 300
 _JOIN_SECONDS: Final = 5.0
 LOAD_FIELDS: Final = "Load fields"
+REFRESH_FIELDS: Final = "Refresh fields"
 _READINESS_WORDS: Final = {
     Readiness.PASS_LOCAL: "The mapping passes its checks.",
     Readiness.WARNING: "The mapping has warnings.",
@@ -514,8 +515,17 @@ class MappingPage(QWidget):
             button.setEnabled(False)
             return
         reason = presenter.can_load_fields()
-        button.setText(LOAD_FIELDS)
         button.setEnabled(reason is None)
+        if presenter.fields_saved:
+            button.setText(REFRESH_FIELDS)
+            age = presenter.fields_age_words()
+            saved = f" The saved copy is from {age}." if age else ""
+            button.setToolTip(
+                f"Fetches {presenter.object_name}'s fields again from "
+                f"{presenter.environment_label}, read-only.{saved}"
+            )
+            return
+        button.setText(LOAD_FIELDS)
         button.setToolTip(reason or "Fetches the object list and this object's fields, read-only.")
 
     def show_table(self, artifact_id: str) -> None:
@@ -665,7 +675,8 @@ class MappingPage(QWidget):
         p = self._presenter
         parts = []
         if p.describe is not None:
-            parts.append(f"{p.object_name} fields saved on this computer")
+            age = p.fields_age_words()
+            parts.append(f"{p.object_name} fields saved on this computer {age}".rstrip())
         status = p.status()
         if status:
             parts.append(status)
