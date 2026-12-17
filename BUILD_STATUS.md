@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 105 of 108
+- **MVP intents done:** 105 of 109
 - **Done on Linux, Windows and macOS run owed:** none
 - **Closed on local checks, CI run owed:** none
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (54 of 57 done)
+## 0.4.0 MVP loader (54 of 58 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -136,3 +136,4 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 55 | INT-106 Validate before any check has run | Done | 2026-12-17 | 3f37af1 |  |
 | 56 | INT-107 Step tips: what each step is for and whether it is required | Done | 2026-12-17 | 94fd283 |  |
 | 57 | INT-108 Connect wording: which steps need an org, and Connect or Reconnect | Done | 2026-12-17 | e7b39be |  |
+| 58 | INT-109 Opening a workspace takes you to its next step | In progress |  |  |  |

@@ -135,13 +135,13 @@ def test_opening_says_which_workspace_opened(
     table.selectRow(row)
     qtbot.keyClick(table, Qt.Key.Key_Return)
     QApplication.processEvents()
-    assert window.statusBar().currentMessage() == "Opened First"
+    assert window.statusBar().currentMessage() == "Opened First. Next step: Import."
 
 
 def test_the_lists_say_how_to_open(window: MainWindow, presenter: ShellPresenter) -> None:
     _two_recent(window, presenter)
     _unassigned(window, presenter)
-    hint = "Double-click a workspace or press Enter to open it."
+    hint = "Double-click a workspace or press Enter to open it at its next step."
     assert _recent(window).toolTip() == hint
     assert _loose(window).toolTip() == hint
 

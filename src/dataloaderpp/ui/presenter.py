@@ -172,6 +172,10 @@ class WorkspaceDetails:
     progress: str = ""
     #: The newest table's kind, rows and columns (INT-057).
     table: str = ""
+    #: The steps themselves, for where opening it goes (INT-109).
+    steps: Progress | None = None
+    #: Whether it is the open workspace (INT-109).
+    is_open: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -364,6 +368,7 @@ class ShellPresenter:
         workspace, scope = self._scope(workspace_id)
         opened = self._last_opened(workspace.id, scope)
         artifacts = self._workspaces.list_artifacts(workspace.id, active_client=scope)
+        steps = self._progress(workspace.id, scope, artifacts)
         return WorkspaceDetails(
             workspace_id=workspace.id,
             name=workspace.display_name,
@@ -371,8 +376,10 @@ class ShellPresenter:
             datasets=len(artifacts),
             retention=_RETENTION[workspace.retention],
             opened="Never" if opened is None else self._when(opened),
-            progress=progress_text(self._progress(workspace.id, scope, artifacts)),
+            progress=progress_text(steps),
             table=self._table_line(workspace.id, scope, artifacts),
+            steps=steps,
+            is_open=workspace.id == self.open_workspace_id,
         )
 
     def continue_card(self) -> ContinueCard | None:

@@ -334,3 +334,38 @@ class ContinueCard:
     client: str
     table_line: str
     progress: Progress
+
+
+# Opening a workspace goes to its next step (INT-109)
+
+
+def open_label(found: Progress | None, *, is_open: bool) -> str:
+    """The details panel's button: "Open" for another workspace; for the open one, the step
+    it goes on to, so pressing it always does something you can see."""
+    if not is_open:
+        return "Open"
+    current = found.current if found is not None else None
+    return f"Continue: {current.value}" if current is not None else "Continue: Review loads"
+
+
+def _where(found: Progress | None) -> str:
+    current = found.current if found is not None else None
+    if current is None:
+        return "its loads. Every step is done"
+    return f"its next step, {current.value}"
+
+
+def open_tip(name: str, found: Progress | None, *, is_open: bool) -> str:
+    """The button's tooltip: where pressing it takes you."""
+    if is_open:
+        return f"{name} is open. Goes on to {_where(found)}."
+    return f"Opens {name} and goes to {_where(found)}."
+
+
+def opened_message(name: str, found: Progress | None, *, was_open: bool) -> str:
+    """The status bar after opening: what happened and what comes next."""
+    start = f"{name} is open." if was_open else f"Opened {name}."
+    current = found.current if found is not None else None
+    if current is None:
+        return f"{start} Every step is done, so here are its loads."
+    return f"{start} Next step: {current.value}."

@@ -94,6 +94,9 @@ from dataloaderpp.ui.home_view import (
     STEPS,
     Progress,
     Step,
+    open_label,
+    open_tip,
+    opened_message,
     step_name,
     step_tip,
 )
@@ -187,7 +190,7 @@ _COLUMNS: Final = ("Workspace", "Last opened", "Datasets", "State")
 #: The recent list shows about four rows before it scrolls (INT-057).
 _RECENT_MIN: Final = 168
 #: Home's lists say how to open without the Open button (INT-082).
-_OPEN_HINT: Final = "Double-click a workspace or press Enter to open it."
+_OPEN_HINT: Final = "Double-click a workspace or press Enter to open it at its next step."
 #: Rows the recent list shows before it scrolls.
 _RECENT_ROWS: Final = 8
 #: The unassigned list: room for its empty-state words or about four workspaces.
@@ -1676,9 +1679,9 @@ class MainWindow(QMainWindow):
         if self._continue_target is None:
             return
         workspace_id, page = self._continue_target
-        if self._presenter.open_workspace_id != workspace_id:
-            self._open(workspace_id)
-        self.go(page)
+        self._open(workspace_id)
+        if self._presenter.open_workspace_id == workspace_id:
+            self.go(page)
 
     def _fill_recent(self, rows: list[WorkspaceRow]) -> None:
         self._recent.blockSignals(True)
@@ -1751,7 +1754,16 @@ class MainWindow(QMainWindow):
             self._details_name.setText("No workspace selected")
             for value in self._details.values():
                 value.setText("—")
+            self._details_open.setText("Open")
+            self._details_open.setToolTip("")
             return
+        # INT-109: the open workspace's button names the step it goes on to.
+        label = open_label(details.steps, is_open=details.is_open)
+        self._details_open.setText(label)
+        self._details_open.setAccessibleName(label)
+        self._details_open.setToolTip(
+            open_tip(details.name, details.steps, is_open=details.is_open)
+        )
         self._details_name.setText(details.name)
         self._details["Client"].setText(details.client)
         self._details["Datasets"].setText(str(details.datasets))
@@ -1873,12 +1885,26 @@ class MainWindow(QMainWindow):
             self._context.setCurrentIndex(0)
 
     def _open(self, workspace_id: str) -> None:
+        """Open a workspace and go to its next step (INT-109). The open workspace is not
+        opened again; the window just goes on to its next step, so opening always shows
+        something."""
         self._selected = workspace_id
-        opened: list[str] = []
-        if self._guard(lambda: opened.append(self._presenter.open_workspace(workspace_id).name)):
-            self.statusBar().showMessage(f"Opened {opened[0]}", 5000)
+        was_open = self._presenter.open_workspace_id == workspace_id
+        opened = was_open or self._guard(lambda: self._presenter.open_workspace(workspace_id))
         self._context.setCurrentIndex(0)
         self.refresh()
+        if not opened:
+            return
+        try:
+            details = self._presenter.details(workspace_id)
+        except DataLoaderError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            return
+        if details.steps is not None:
+            self.go(details.steps.resume_page)
+        self.statusBar().showMessage(
+            opened_message(details.name, details.steps, was_open=was_open), 8000
+        )
 
     def _open_item(self, item: QTableWidgetItem | QListWidgetItem) -> None:
         """A double-clicked or Entered row opens its workspace (INT-082)."""
