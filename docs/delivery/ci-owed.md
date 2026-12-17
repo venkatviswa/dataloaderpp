@@ -90,13 +90,17 @@ without a run as owing CI.
 | INT-090 | 2026-12-16 | 0c3018d | Run 49929229585 on d467968, green on Linux, Windows and macOS |
 | INT-091 | 2026-12-16 | 0443d7b | Run 49929229585 on d467968, green on Linux, Windows and macOS |
 | INT-092 | 2026-12-16 | 4f61ebc | Run 49929229585 on d467968, green on Linux, Windows and macOS |
-| INT-093 | 2026-12-17 | 987555c |  |
-| INT-094 | 2026-12-17 | fa0967f |  |
-| INT-095 | 2026-12-17 | fea8b3c |  |
-| INT-096 | 2026-12-17 | 09e4cb5 |  |
-| INT-097 | 2026-12-17 | ece6e15 |  |
-| INT-098 | 2026-12-17 | 028b135 |  |
-| INT-099 | 2026-12-17 | 1f1c10b |  |
-| INT-100 | 2026-12-17 | 91ad5fd |  |
-| INT-101 | 2026-12-17 | 0e4eaef |  |
-| INT-102 | 2026-12-17 | f51ecc1 |  |
+| INT-093 | 2026-12-17 | 987555c | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-094 | 2026-12-17 | fa0967f | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-095 | 2026-12-17 | fea8b3c | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-096 | 2026-12-17 | 09e4cb5 | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-097 | 2026-12-17 | ece6e15 | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-098 | 2026-12-17 | 028b135 | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-099 | 2026-12-17 | 1f1c10b | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-100 | 2026-12-17 | 91ad5fd | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-101 | 2026-12-17 | 0e4eaef | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-102 | 2026-12-17 | f51ecc1 | Run 50035025982 on 5eb8b19, green on Linux, Windows and macOS |
+| INT-103 | 2026-12-17 | e4e1ef9 |  |
+| INT-104 | 2026-12-17 | 1c08b53 |  |
+| INT-105 | 2026-12-17 | 557d462 |  |
+| INT-106 | 2026-12-17 | 3f37af1 |  |

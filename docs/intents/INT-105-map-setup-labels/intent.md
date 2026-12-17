@@ -63,7 +63,7 @@ Venkat's hand test, Dec 17, on Map: the setup row was four boxes with no labels,
 ## Done when
 
 - [x] The page matches board 22, and the tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] Screenshots of the page in the four skins in `evidence/screenshots/`
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

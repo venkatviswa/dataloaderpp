@@ -65,7 +65,7 @@ Venkat's hand test, Dec 17, after importing the clean accounts file: the Column 
 ## Done when
 
 - [x] The page matches board 21, and the tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
 - [x] Red run saved in `evidence/` and quoted in the report
 - [x] Screenshots of the page in the four skins in `evidence/screenshots/`
 - [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
