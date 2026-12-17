@@ -6,7 +6,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
 - **MVP intents done:** 112 of 115
-- **Done on Linux, Windows and macOS run owed:** INT-109, INT-110, INT-111, INT-112, INT-113, INT-114, INT-115
+- **Done on Linux, Windows and macOS run owed:** none
 - **Closed on local checks, CI run owed:** none
 
 ## 0.1.0 Foundation (9 of 9 done)
