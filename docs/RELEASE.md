@@ -29,6 +29,7 @@ Run on a real display, on each supported OS, for every release from the 0.4.0 pr
 1. Install the Windows build, or open the DMG and copy the `.app` on macOS.
 2. PATH step. Windows installer (V1): check that the install option to add the `bin` folder to the user's PATH is on by default, then open a new terminal and confirm `dlpp` resolves; after uninstall, confirm the PATH entry is gone. Windows MVP preview zip: how `dlpp.exe` reaches the PATH is TBC (INT-002), so run it by its full path. macOS: run `dlpp` from `Contents/MacOS/dlpp` inside the `.app`, then, where the build has it, use the opt-in "Install command-line tool" action and confirm `~/.local/bin/dlpp` runs.
 3. Launch the app; open the synthetic demo workspace.
+   On macOS, while it runs, Cmd-Tab and the menu bar both show the name DataLoader++ with the DL++ icon, not Python (INT-089; a run from source with `uv run dataloaderpp-gui` still shows Python, which is expected). Check the bundle's names too: `/usr/libexec/PlistBuddy -c 'Print :CFBundleName' DataLoaderPP.app/Contents/Info.plist` and the same with `:CFBundleDisplayName` each print `DataLoader++`.
 4. Run one offline recipe and check its row count.
 5. Quit cleanly.
 6. Run `dlpp --version` and one offline command from the installed console executable, and confirm on Windows that output appears in the terminal.
