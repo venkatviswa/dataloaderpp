@@ -4,7 +4,7 @@
 - **SPEC IDs:** PREP-01, MAP-01, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** in progress
+- **Status:** done
 - **Mockup:** none; bug fixes to the step flow drawn in "Step flow (Dec 16)"
 
 ## Why
@@ -46,7 +46,7 @@ Venkat's hand test, Dec 17. On Prepare with no steps (02:05Z): "If I don't want 
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_steps_lead_on.py::test_prepare_leads_to_map_with_the_prepared_table` checked that Continue to Map was off on a Prepare page with no steps. It now checks that it is off once a step is applied and not replayed, which is the INT-086 behaviour INT-094 keeps.
 
 ## Tests first
 
@@ -60,7 +60,11 @@ Venkat's hand test, Dec 17. On Prepare with no steps (02:05Z): "If I don't want 
 
 ## Done when
 
-- [ ] Prepare with no steps leads to Map; Map picks the table
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Prepare with no steps leads to Map; Map picks the table
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+
+## What changed from the plan
+
+- A step still being drafted in the editor (added, not applied) doesn't count as a step: Continue stays on until Apply puts it in the recipe.

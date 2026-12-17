@@ -290,6 +290,7 @@ class MappingPage(QWidget):
         top.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
         top.setSpacing(SPACING["s"])
         self._table = _combo("mapTable", "Table to map")
+        self._table.setPlaceholderText("Table")
         self._table.setMinimumContentsLength(16)
         self._table.activated.connect(self._table_chosen)
         self._object = _searchable(_combo("mapObject", "Target object"), "Object")
@@ -524,7 +525,10 @@ class MappingPage(QWidget):
 
     def refresh(self) -> None:
         """Show what the presenter holds now, then tell the window so the step footer can
-        follow (INT-086)."""
+        follow (INT-086). With no table chosen, the newest is picked first (INT-094)."""
+        error = self._presenter.pick_newest_table()
+        if error:
+            self.message.emit(error)
         self._show_now()
         self.changed.emit()
 

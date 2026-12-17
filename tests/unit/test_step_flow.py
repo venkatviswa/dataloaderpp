@@ -129,3 +129,19 @@ def test_a_step_skipped_on_the_way_still_leads_on() -> None:
     prepare = lead(Step.PREPARE, skipped)
     assert prepare is not None
     assert prepare.enabled
+
+
+def test_prepare_with_no_steps_leads_on_with_the_imported_table() -> None:
+    """INT-094: Prepare is optional, so with no steps Map gets the imported table."""
+    found = lead(Step.PREPARE, _progress(Step.IMPORT), PageFacts(recipe_steps=0))
+    assert found is not None
+    assert found.enabled
+    assert found.reason == "Opens Map with the imported table."
+
+
+def test_prepare_with_steps_not_replayed_stays_off() -> None:
+    """INT-094 keeps INT-086's message once there are steps to replay."""
+    found = lead(Step.PREPARE, _progress(Step.IMPORT), PageFacts(recipe_steps=2))
+    assert found is not None
+    assert not found.enabled
+    assert found.reason == "Replay all first, so Map gets the prepared rows."

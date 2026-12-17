@@ -328,6 +328,15 @@ class MappingPresenter:
     def table_id(self) -> str | None:
         return self._state.table_id
 
+    def pick_newest_table(self) -> str | None:
+        """With no table chosen, choose the workspace's newest (the prepared table after
+        Replay all, otherwise the imported one), so Map never opens on an empty box
+        (INT-094). Returns an error's words, or None."""
+        if self._state.table_id is not None:
+            return None
+        found = self.tables()
+        return self.choose_table(found[0][0]) if found else None
+
     def choose_table(self, artifact_id: str | None) -> str | None:
         """Read the table's columns; every column starts as not mapped. Returns an error's
         words, or None."""

@@ -725,7 +725,10 @@ class MainWindow(QMainWindow):
         self._show_step_footer(step, card.progress)
 
     def _page_facts(self, step: Step) -> PageFacts:
-        """What Map and Validate hold on screen now that the stored progress doesn't."""
+        """What Prepare, Map and Validate hold on screen now that the stored progress
+        doesn't."""
+        if step is Step.PREPARE and self._prepare_page is not None:
+            return PageFacts(recipe_steps=len(self._prepare_page.presenter.steps()))
         if step is Step.MAP and self._mapping_page is not None:
             mapping = self._mapping_page.presenter
             return PageFacts(unsaved=mapping.unsaved, to_review=mapping.to_review())

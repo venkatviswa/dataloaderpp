@@ -30,6 +30,9 @@ _ON: Final = {
     Step.VALIDATE: "Opens Load to plan the load.",
 }
 
+#: Prepare's Continue with no recipe steps (INT-094).
+NO_RECIPE: Final = "Opens Map with the imported table."
+
 #: What is left, when Continue is off for a reason the stored progress shows.
 _OFF: Final = {
     Step.IMPORT: "Import a table first.",
@@ -53,11 +56,13 @@ class PageFacts:
     """What the open step page knows that the stored progress doesn't.
 
     ``unsaved`` and ``to_review`` are Map's; ``blocked`` is Validate's blocked rows in the
-    last run, None before a run."""
+    last run, None before a run; ``recipe_steps`` is how many steps Prepare shows, None when
+    the page doesn't say (INT-094)."""
 
     unsaved: bool = False
     to_review: int = 0
     blocked: int | None = None
+    recipe_steps: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +132,9 @@ def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead
         reason = _map_reason(progress, facts)
     elif step is Step.VALIDATE:
         reason = _validate_reason(facts)
+    elif step is Step.PREPARE and facts.recipe_steps == 0 and _past(progress, Step.IMPORT):
+        # Prepare is optional (INT-094): with no steps, Map gets the imported table as is.
+        return Lead(target=target, enabled=True, reason=NO_RECIPE)
     else:
         reason = None if _past(progress, step) else _OFF[step]
     if reason is None:

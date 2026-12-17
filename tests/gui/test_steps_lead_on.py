@@ -160,8 +160,6 @@ def test_prepare_leads_to_map_with_the_prepared_table(window: MainWindow) -> Non
     assert page.findChild(QPushButton, "continueToMapButton") is None
     button = _continue(window)
     assert button.text() == "Continue to Map"
-    assert not button.isEnabled()
-    assert button.toolTip() == "Replay all first, so Map gets the prepared rows."
     page.add_step("trim")
     field = page.findChild(ColumnList, "field_columns")
     assert field is not None
@@ -169,6 +167,9 @@ def test_prepare_leads_to_map_with_the_prepared_table(window: MainWindow) -> Non
     apply = page.findChild(QPushButton, "applyButton")
     assert apply is not None
     apply.click()
+    # With a step on screen, Map waits for Replay all (with none, INT-094 leads on).
+    assert not button.isEnabled()
+    assert button.toolTip() == "Replay all first, so Map gets the prepared rows."
     replay = page.findChild(QPushButton, "replayButton")
     assert replay is not None
     replay.click()
