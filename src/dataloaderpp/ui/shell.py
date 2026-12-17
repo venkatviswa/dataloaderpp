@@ -341,6 +341,9 @@ class MainWindow(QMainWindow):
         #: The environment the Query page reads: (id, breadcrumb, production). The page
         #: connects only when it is shown, so a click in the tree never signs in.
         self._query_target: tuple[str | None, str, bool] = (None, "", False)
+        #: INT-108: Connect on Map's card opened the Environment Manager; a passed sign-in
+        #: to the picked environment goes back to Map. Going anywhere else forgets it.
+        self._back_to_map = False
         self._current = "home"
         self._environments = environments or EnvironmentPresenter(
             cast(EnvironmentRegistryPort, presenter.registry)
@@ -359,6 +362,7 @@ class MainWindow(QMainWindow):
         self._env_dock.select(self._presenter.active_client or UNASSIGNED_KEY, quiet=True)
         if connections is not None:
             connections.changed.connect(self._connection_changed)
+            connections.finished.connect(self._signed_in)
             self._show_connection_status()
         self.apply_skin()
         self._restore_window()
@@ -984,6 +988,7 @@ class MainWindow(QMainWindow):
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         page.saved.connect(self._mapping_saved)
         page.changed.connect(self._step_changed)
+        page.connectRequested.connect(self._connect_from_map)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._mapping_page = page
@@ -1016,6 +1021,24 @@ class MainWindow(QMainWindow):
             return
         self.go("map")
         self._mapping_page.show_table(table_id)
+
+    def _connect_from_map(self) -> None:
+        """Map's Connect card (INT-108): open the Environment Manager on the picked
+        environment, and come back once a sign-in to it passes."""
+        self.go("environments")
+        self._back_to_map = True
+
+    def _signed_in(self, environment_id: str, ok: bool) -> None:
+        """A sign-in or Reconnect finished. Back to Map when Map asked for it, the sign-in
+        was to the picked environment and this session verified its org (INT-108)."""
+        if not self._back_to_map or not ok or self._connections is None:
+            return
+        if environment_id != self._query_target[0]:
+            return
+        book = self._connections.presenter.book
+        if book.state(environment_id) is not ConnectionState.VERIFIED:
+            return
+        self.go("map")
 
     def _mapping_saved(self, _mapping_id: str) -> None:
         if self._validation_page is not None:
@@ -1520,6 +1543,8 @@ class MainWindow(QMainWindow):
         self._import_file(path)
 
     def go(self, key: str) -> None:
+        if key != "environments":
+            self._back_to_map = False
         if key == "environments" and self._current != "environments":
             self._before_environments = self._current
         self._pages.setCurrentIndex(self._page_index[key])

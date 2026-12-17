@@ -1,7 +1,7 @@
 """Connect, verify, switch and rebind, without Qt (INT-023, mockup 04; GUI-01).
 
 ``ConnectionBook`` is the window's memory of each environment leaf this session: its
-connection state (ENV-06), the last checks a sign-in or Test connection made (CON-04), and
+connection state (ENV-06), the last checks a sign-in or Reconnect made (CON-04), and
 whether its org changed so a rebind is needed (ENV-12). Nothing here signs in by itself; a
 state changes only when the person connects, tests, rebinds or disconnects. After a restart a
 leaf with a saved sign-in shows Disconnected until it is used again.
@@ -296,7 +296,7 @@ class ConnectionBook:
 
     def tested(self, test: ConnectionTest) -> None:
         if test.passed:
-            message = "Test passed: every check matches."
+            message = "Connected: every check matches."
             state = ConnectionState.VERIFIED
         elif test.rebind_needed:
             message = (
@@ -305,7 +305,7 @@ class ConnectionBook:
             )
             state = ConnectionState.IDENTITY_MISMATCH
         else:
-            message = "Test failed: a check doesn't match, so this sign-in won't be used."
+            message = "Not connected: a check doesn't match, so this sign-in won't be used."
             state = ConnectionState.IDENTITY_MISMATCH
         self._leaves[test.environment_id] = LeafState(
             state,

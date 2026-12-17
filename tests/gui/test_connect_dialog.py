@@ -389,7 +389,7 @@ def test_test_connection_fills_the_last_verification(qtbot: QtBot, rig: Rig) -> 
         assert _child(details, QLabel, f"check_{row}_detail").width() <= details.width()
     assert rig.window.minimumSizeHint().height() <= 900  # the pane scrolls, the window fits
     assert _child(details, QLabel, "connectionMessage").text() == (
-        "Test passed: every check matches."
+        "Connected: every check matches."
     )
     assert _child(details, QPushButton, "addProfileButton").isEnabled()
 

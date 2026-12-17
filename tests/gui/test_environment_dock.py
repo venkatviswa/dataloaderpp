@@ -209,7 +209,7 @@ def test_menu_shows_leaf_actions_only_on_environments(window: MainWindow) -> Non
     assert texts == [
         "Connect…",
         "Disconnect",
-        "Test connection",
+        "Reconnect",
         "Refresh metadata",
         "View org details",
         "Set as source",

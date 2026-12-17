@@ -146,11 +146,23 @@ def step_need(step: Step) -> str:
     return _STEP_NEED[step]
 
 
+#: INT-108: the steps that need a connected org. Map reads the object's fields from it and
+#: Load sends the rows to it; Validate checks the rows here from the fields Map saved.
+_NEEDS_ORG: Final = frozenset({Step.MAP, Step.LOAD})
+
+
+def step_needs_org(step: Step) -> bool:
+    """Whether ``step`` needs a connected Salesforce org (INT-108)."""
+    return step in _NEEDS_ORG
+
+
 def step_tip(step: Step) -> str:
     """The one tooltip a step has everywhere (INT-087, INT-107), in three short lines: its
-    place with Required or Optional, what it is for, and what comes of it or how to skip it."""
+    place with Required or Optional (and, since INT-108, whether it needs a connected org),
+    what it is for, and what comes of it or how to skip it."""
     does, then = _STEP_DOES[step]
-    return f"{step_name(step)} · {step_need(step)}\n{does}\n{then}"
+    org = " · Needs a connected org" if step_needs_org(step) else ""
+    return f"{step_name(step)} · {step_need(step)}{org}\n{does}\n{then}"
 
 
 def _reached(step: str) -> Step | None:

@@ -81,6 +81,16 @@ START_TEXT: Final = (
     "Your {count:,} columns are ready. Pick the object they load into, and Map suggests"
     " a field for each one."
 )
+#: Map with a table and no connected org (INT-108).
+CONNECT_TITLE: Final = "Connect an org to see its fields"
+CONNECT_TEXT: Final = (
+    "{label} isn't connected yet. Connect it in the Environment Manager, and Map opens"
+    " again once the sign-in passes."
+)
+CONNECT_PICK_TEXT: Final = (
+    "Map reads the object's fields from a Salesforce org. Pick or add one in the"
+    " Environment Manager and connect it, and Map opens again once the sign-in passes."
+)
 NO_OBJECT_YET: Final = "An External ID field, after the object"
 _READINESS_WORDS: Final = {
     Readiness.PASS_LOCAL: "The mapping passes its checks.",
@@ -235,6 +245,8 @@ class MappingPage(QWidget):
     changed = Signal()
     #: A mapping version was saved: its ID (the Validate page lists it).
     saved = Signal(str)
+    #: Connect on the no-org card (INT-108): the window opens the Environment Manager.
+    connectRequested = Signal()
 
     def __init__(self, presenter: MappingPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -423,6 +435,7 @@ class MappingPage(QWidget):
         mark = _icon_label("mapStartMark", "arrow-left-right", mark=True)
         hint.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
         title = components.label(START_TITLE, "mapStartTitle", "heading")
+        self._start_title = title
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.addWidget(title)
         self._start_text = _label("", "mapStartText", "muted")
@@ -438,6 +451,11 @@ class MappingPage(QWidget):
         self._pick_button = components.button("Pick an object", "mapPickObject", icon="search")
         self._pick_button.clicked.connect(self._pick_object)
         hint.addWidget(self._pick_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        self._connect_button = components.button(
+            "Connect", "mapConnect", icon="key-round", accessible="Connect an org"
+        )
+        self._connect_button.clicked.connect(self.connectRequested.emit)
+        hint.addWidget(self._connect_button, 0, Qt.AlignmentFlag.AlignHCenter)
         hint.addStretch(1)
         row.addLayout(hint, 1)
         return start
@@ -451,12 +469,18 @@ class MappingPage(QWidget):
         inspector (INT-105)."""
         p = self._presenter
         starting = p.table_id is not None and not p.object_name
-        # One primary action at a time: Pick an object while starting, Save after.
-        self._pick_button.setProperty("primary", starting)
+        # INT-108: with no connected org the start panel is one Connect card. A saved
+        # mapping opened with its object still shows its rows, under the banner.
+        connect = starting and p.needs_org
+        # One primary action at a time: Connect, or Pick an object while starting, Save after.
+        self._connect_button.setProperty("primary", connect)
+        self._pick_button.setProperty("primary", starting and not connect)
         self._save.setProperty("primary", not starting)
-        self._object.setProperty("start", starting)
-        for widget in (self._object, self._pick_button, self._save):
+        self._object.setProperty("start", starting and not connect)
+        for widget in (self._object, self._pick_button, self._connect_button, self._save):
             _repolish(widget)
+        self._connect_button.setVisible(connect)
+        self._pick_button.setVisible(not connect)
         self._views.setVisible(not starting)
         self._chips.setVisible(not starting)
         self._inspector.setVisible(not starting)
@@ -465,7 +489,17 @@ class MappingPage(QWidget):
             self._start_columns.clear()
             self._start_columns.addItems(sources)
             self._start_count.setText(f"Your columns · {len(sources):,}")
-            self._start_text.setText(START_TEXT.format(count=len(sources)))
+            if connect:
+                self._start_title.setText(CONNECT_TITLE)
+                label = p.environment_label
+                self._start_text.setText(
+                    CONNECT_TEXT.format(label=label)
+                    if p.environment_id is not None
+                    else CONNECT_PICK_TEXT
+                )
+            else:
+                self._start_title.setText(START_TITLE)
+                self._start_text.setText(START_TEXT.format(count=len(sources)))
             self._stack.setCurrentWidget(self._start)
         else:
             self._stack.setCurrentIndex(self._views.currentIndex())

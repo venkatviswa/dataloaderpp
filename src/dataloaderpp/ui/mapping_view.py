@@ -312,7 +312,9 @@ class MappingPresenter:
     def set_environment(self, environment_id: str | None, label: str) -> None:
         """Read the environment's cached metadata; nothing is fetched."""
         state = self._state
-        if environment_id == state.environment_id:
+        # INT-108: the same environment with no binding yet is read again, so a sign-in on
+        # the Environment Manager shows here without picking another environment first.
+        if environment_id == state.environment_id and not self.needs_org:
             state.label = label
             return
         state.environment_id, state.label = environment_id, label
@@ -335,6 +337,14 @@ class MappingPresenter:
     @property
     def environment_id(self) -> str | None:
         return self._state.environment_id
+
+    @property
+    def needs_org(self) -> bool:
+        """Whether Map has no connected org to read fields from (INT-108): no environment
+        picked, or one never bound. A bound one with nothing saved yet is connected; Load
+        fields fetches what it lacks."""
+        state = self._state
+        return state.environment_id is None or (state.target is None and not state.target_error)
 
     @property
     def environment_label(self) -> str:
@@ -1113,7 +1123,7 @@ class MappingPresenter:
 
 
 def _unbound(label: str) -> str:
-    return f"{label} isn't bound to an org yet. Verify it in Environments first."
+    return f"{label} isn't connected to an org yet. Connect it in the Environment Manager first."
 
 
 def _facts(info: FieldInfo) -> tuple[tuple[str, str], ...]:

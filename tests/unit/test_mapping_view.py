@@ -137,9 +137,35 @@ def test_no_environment_bound_says_to_verify_it(bench: Workbench) -> None:
     presenter.set_workspace(bench.ws, bench.cid)
     presenter.set_environment("env-1", "Northwind sandbox")
     assert presenter.banner() == (
-        "Northwind sandbox isn't bound to an org yet. Verify it in Environments first."
+        "Northwind sandbox isn't connected to an org yet. Connect it in the Environment Manager first."
     )
     assert presenter.can_load_fields() is None
+
+
+def test_map_needs_an_org_until_the_environment_is_bound(bench: Workbench) -> None:
+    """INT-108: with no environment, or one never bound, Map asks for a connected org; a
+    bound one with nothing saved yet does not (Load fields fetches it)."""
+    unbound = MappingPresenter(bench.mappings, Tables(bench), lambda e, s: None)
+    unbound.set_workspace(bench.ws, bench.cid)
+    assert unbound.needs_org
+    unbound.set_environment("env-1", "Northwind sandbox")
+    assert unbound.needs_org
+    bound = _presenter(bench)
+    bound.set_environment("env-1", "Northwind sandbox")
+    assert not bound.needs_org
+
+
+def test_picking_the_same_environment_again_reads_a_new_binding(bench: Workbench) -> None:
+    """INT-108: after a sign-in on the Environment Manager, Map reads the environment
+    again, so the card goes away without picking another environment first."""
+    sessions: list[TargetSession | None] = [None]
+    presenter = MappingPresenter(bench.mappings, Tables(bench), lambda e, s: sessions[-1])
+    presenter.set_workspace(bench.ws, bench.cid)
+    presenter.set_environment("env-1", "Northwind sandbox")
+    assert presenter.needs_org
+    sessions.append(TargetSession(schema=Schema()))
+    presenter.set_environment("env-1", "Northwind sandbox")
+    assert not presenter.needs_org
 
 
 class Org:
@@ -245,7 +271,7 @@ def test_load_fields_needs_an_environment_and_a_binding(bench: Workbench) -> Non
     with pytest.raises(DataLoaderError, match="Pick a target environment"):
         presenter.load_fields()
     unbound = _org_presenter(bench, Org(bound=False))
-    with pytest.raises(DataLoaderError, match="isn't bound to an org yet"):
+    with pytest.raises(DataLoaderError, match="isn't connected to an org yet"):
         unbound.load_fields()
 
 

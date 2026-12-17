@@ -211,6 +211,8 @@ class NodeDetails:
     secondary: tuple[str, ...] = ()
     profile: ProfileCard | None = None
     note: str = ""
+    #: INT-108: what pressing the main button does, in one line under it.
+    main_hint: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,11 +265,18 @@ class EnvironmentRegistryPort(Protocol):
     def set_expanded_nodes(self, node_ids: Iterable[str]) -> None: ...
 
 
+#: INT-108: one line under the main button saying what pressing it does. Before any sign-in
+#: it opens the sign-in; after one, it signs in with the saved sign-in ("Test connection"
+#: until INT-108, though it always signed in) and checks the org.
+CONNECT_HINT: Final = "Opens the Salesforce sign-in, then checks that it reaches the right org."
+SAVED_HINT: Final = "Signs in with the saved sign-in, then checks that it reaches the right org."
+RECONNECT_HINT: Final = "Signs in again with the saved sign-in and checks the org once more."
+
 # Actions, in menu order (ENV-04). Keys are what the dock passes back.
 _ENVIRONMENT_ACTIONS: Final[tuple[tuple[str, str, bool], ...]] = (
     ("connect", "Connect…", False),
     ("disconnect", "Disconnect", False),
-    ("test", "Test connection", False),
+    ("test", "Reconnect", False),
     ("refresh", "Refresh metadata", False),
     ("view_org", "View org details", False),
     ("set_source", "Set as source", True),
@@ -499,8 +508,14 @@ class EnvironmentPresenter:
             and not archived
             and bool(self._book.profiles(node_id))
         )
+        verified = (
+            has_profile
+            and self._book is not None
+            and (self._book.state(node_id) is ConnectionState.VERIFIED)
+        )
         result: list[ActionState] = []
         for key, label, works_offline in specs:
+            label = _label_for(key, label, has_profile=has_profile, verified=verified)
             if archived:
                 result.append(ActionState(key, label, enabled=False, reason=ARCHIVED_REASON))
             elif works_offline:
@@ -609,6 +624,7 @@ class EnvironmentPresenter:
             secondary=() if archived else _SECONDARY_BUTTONS,
             profile=self._profile_card(env.id),
             note=_note(env),
+            main_hint="" if archived else self._hint_for(env.id),
         )
 
     def _chips(self, env: Environment, *, archived: bool) -> tuple[Chip, ...]:
@@ -638,10 +654,19 @@ class EnvironmentPresenter:
         return ProfileCard(profile.display_name, method, words, _STATE_TONES.get(state, "neutral"))
 
     def _main_for(self, environment_id: str) -> str:
-        """Connect until the environment has a sign-in profile, then Test connection."""
+        """Connect… until the environment has a sign-in profile, then the saved sign-in
+        (Connect, or Reconnect once verified this session; INT-108)."""
         if self._book is not None and self._book.profiles(environment_id):
             return "test"
         return "connect"
+
+    def _hint_for(self, environment_id: str) -> str:
+        """What the main button does, in one line (INT-108)."""
+        if self._book is None or not self._book.profiles(environment_id):
+            return CONNECT_HINT
+        if self._book.state(environment_id) is ConnectionState.VERIFIED:
+            return RECONNECT_HINT
+        return SAVED_HINT
 
     # Adding, editing and archiving (ENV-01, ENV-02, ENV-10)
 
@@ -803,6 +828,17 @@ def _production_marker(env: Environment) -> str:
     if env.access_policy is AccessPolicy.READ_ONLY:
         return "■ Production · read-only"
     return "■ Production · writes allowed"
+
+
+def _label_for(key: str, label: str, *, has_profile: bool, verified: bool) -> str:
+    """INT-108: the saved sign-in reads Connect until this session verified the org and
+    Reconnect after; once a profile exists the first sign-in reads New sign-in…, so two
+    buttons never both say Connect."""
+    if key == "test" and has_profile and not verified:
+        return "Connect"
+    if key == "connect" and has_profile:
+        return "New sign-in…"
+    return label
 
 
 def _note(env: Environment) -> str:

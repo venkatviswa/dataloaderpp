@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QPoint
 from PySide6.QtGui import QHelpEvent
 from PySide6.QtWidgets import QApplication, QToolTip
 
-from dataloaderpp.ui.home_view import STEPS, Step, step_need, step_tip
+from dataloaderpp.ui.home_view import STEPS, Step, step_need, step_needs_org, step_tip
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.step_strip import StepStrip
 from tests.gui.test_jobs_page import Bench, bench  # noqa: F401 - the bench fixture
@@ -29,11 +29,24 @@ ENFORCED = {
 }
 
 
+#: INT-108: Map reads the object's fields from a connected org and Load sends the rows to
+#: it; Validate checks the rows on this computer from the fields Map saved.
+NEEDS_ORG = {Step.MAP, Step.LOAD}
+
+
 def test_each_step_says_whether_it_is_required() -> None:
     for number, step in enumerate(STEPS, start=1):
         first = step_tip(step).splitlines()[0]
-        assert first == f"Step {number} of 6: {step.value} · {ENFORCED[step]}", step
+        org = " · Needs a connected org" if step in NEEDS_ORG else ""
+        assert first == f"Step {number} of 6: {step.value} · {ENFORCED[step]}{org}", step
         assert step_need(step) == ENFORCED[step]
+
+
+def test_map_and_load_say_they_need_a_connected_org() -> None:
+    """INT-108, Venkat, Dec 17: "Also mention which step required them to connect." """
+    assert {step for step in STEPS if step_needs_org(step)} == NEEDS_ORG
+    for step in STEPS:
+        assert ("connected org" in step_tip(step)) is (step in NEEDS_ORG), step
 
 
 def test_profile_and_prepare_are_the_optional_steps() -> None:

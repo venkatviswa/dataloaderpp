@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 104 of 107
+- **MVP intents done:** 104 of 108
 - **Done on Linux, Windows and macOS run owed:** INT-107
 - **Closed on local checks, CI run owed:** none
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (53 of 56 done)
+## 0.4.0 MVP loader (53 of 57 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -135,3 +135,4 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 54 | INT-105 Map setup with labels and an empty start | Done | 2026-12-17 | 557d462 |  |
 | 55 | INT-106 Validate before any check has run | Done | 2026-12-17 | 3f37af1 |  |
 | 56 | INT-107 Step tips: what each step is for and whether it is required | Done | 2026-12-17 | 94fd283 |  |
+| 57 | INT-108 Connect wording: which steps need an org, and Connect or Reconnect | In progress |  |  |  |

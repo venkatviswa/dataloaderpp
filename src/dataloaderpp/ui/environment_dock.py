@@ -6,7 +6,7 @@ keeps the parents of matches (ENV-03), the toolbar, filter, context menu and foo
 details panel for the context pane, and the add and edit dialog. Widgets show what the
 `EnvironmentPresenter` returns and pass clicks to it; no rule lives here (GUI-01).
 
-With a ``ConnectionController`` (INT-023) Connect, Disconnect, Test connection, View org
+With a ``ConnectionController`` (INT-023) Connect, Disconnect, Reconnect, View org
 details and Open query editor work; each sign-in runs on the controller's worker and the
 tree redraws when a leaf's state changes. Selecting a node never changes the source or the
 target (GUI-04).
@@ -763,7 +763,7 @@ class EnvironmentDock(QWidget):
 
     def _test(self, _kind: NodeKind, environment_id: str) -> None:
         if self._controller is not None and self._controller.test(environment_id):
-            self._say("Testing the connection…")
+            self._say("Signing in with the saved sign-in…")
 
     def _view_org(self, _kind: NodeKind, environment_id: str) -> None:
         self.select(environment_id)
@@ -917,7 +917,7 @@ def _check_row(index: int, name: str, expected: str, found: str, result: str) ->
 
 
 #: The icon on the details panel's main button, by action (INT-058).
-_MAIN_ICONS: Final = {"test": "play", "connect": "key-round", "add_family": "plus"}
+_MAIN_ICONS: Final = {"test": "key-round", "connect": "key-round", "add_family": "plus"}
 #: The details panel's own buttons beside the main one (INT-058).
 _SECONDARY: Final = {
     "set_source": ("detailSource", "arrow-up"),
@@ -1042,7 +1042,7 @@ class EnvironmentDetails(QWidget):
         self._check_rows.setContentsMargins(0, 0, 0, 0)
         self._check_rows.setSpacing(SPACING["s"])
         self._history_empty = _label(
-            "No connection test in this session yet. Test connection fills this in.",
+            "No sign-in checked in this session yet. Connect fills this in.",
             "historyEmpty",
             "muted",
         )
@@ -1166,8 +1166,15 @@ class EnvironmentDetails(QWidget):
         row.addStretch(1)
         holder = QWidget()
         holder.setObjectName("detailActions")
-        holder.setLayout(row)
-        row.setContentsMargins(0, SPACING["s"], 0, 0)
+        column = QVBoxLayout(holder)
+        column.setContentsMargins(0, SPACING["s"], 0, 0)
+        column.setSpacing(SPACING["xs"])
+        column.addLayout(row)
+        if main is not None and details.main_hint:
+            # INT-108: what pressing the main button does, in one line under it.
+            hint = _label(details.main_hint, "detailMainHint", "muted")
+            hint.setAccessibleName(details.main_hint)
+            column.addWidget(hint)
         return holder
 
     @staticmethod

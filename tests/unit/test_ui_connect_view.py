@@ -42,6 +42,9 @@ from dataloaderpp.ui.connect_view import (
     same_org,
 )
 from dataloaderpp.ui.environments import (
+    CONNECT_HINT,
+    RECONNECT_HINT,
+    SAVED_HINT,
     Chip,
     ConnectionState,
     EnvironmentPresenter,
@@ -229,7 +232,7 @@ def test_test_connection_passes_with_four_checks(
     presenter.book.tested(presenter.test(leaf.id))
     state = presenter.book.leaf(leaf.id)
     assert state.state is ConnectionState.VERIFIED
-    assert state.message == "Test passed: every check matches."
+    assert state.message == "Connected: every check matches."
     assert [c.name for c in state.checks] == ["Org ID", "Org type", "User", "API version"]
 
 
@@ -398,7 +401,7 @@ def test_details_show_the_verified_org_and_last_checks(
     assert [c[0] for c in details.checks] == ["Org ID", "Org type", "User", "API version"]
     assert details.checks[0][3] == "✓ Match"
     assert details.can_add_profile is True
-    assert details.message == "Test passed: every check matches."
+    assert details.message == "Connected: every check matches."
 
 
 def test_details_show_the_active_profile_and_a_verified_chip(
@@ -435,3 +438,55 @@ def test_choosing_a_node_never_changes_source_or_target(
     assert (environments.source, environments.target) == before
     _connect_sf(presenter, uat.id)
     assert f"org {ORG_ID} ✓ Verified" in environments.target_text()
+
+
+# INT-108: the main button says what it does (Venkat, Dec 17: "it just says test connection
+# the button label. It doesn't mean that will be the actual connection which is what it is.")
+
+
+def _main(environments: EnvironmentPresenter, leaf_id: str) -> tuple[str | None, str, str]:
+    details = environments.details(NodeKind.ENVIRONMENT, leaf_id)
+    labels = {b.key: b.label for b in details.buttons}
+    assert "Test connection" not in labels.values()
+    return details.main, labels.get(details.main or "", ""), details.main_hint
+
+
+def test_before_any_sign_in_the_main_button_opens_the_sign_in(
+    port: FilePort, environments: EnvironmentPresenter
+) -> None:
+    leaf = port.leaf()
+    assert _main(environments, leaf.id) == ("connect", "Connect…", CONNECT_HINT)
+
+
+def test_a_saved_sign_in_not_checked_this_session_reads_connect(
+    port: FilePort, presenter: ConnectPresenter
+) -> None:
+    leaf = port.leaf()
+    _connect_sf(presenter, leaf.id)
+    store = SqliteRegistry.open(port.path)
+    try:
+        after_restart = EnvironmentPresenter(RegistryService(store), ConnectionBook(port))
+        assert _main(after_restart, leaf.id) == ("test", "Connect", SAVED_HINT)
+        labels = {a.key: a.label for a in after_restart.actions(NodeKind.ENVIRONMENT, leaf.id)}
+        assert labels["connect"] == "New sign-in…"
+    finally:
+        store.close()
+
+
+def test_once_verified_this_session_it_reads_reconnect(
+    port: FilePort, presenter: ConnectPresenter, environments: EnvironmentPresenter
+) -> None:
+    leaf = port.leaf()
+    _connect_sf(presenter, leaf.id)
+    assert _main(environments, leaf.id) == ("test", "Reconnect", RECONNECT_HINT)
+    presenter.book.tested(presenter.test(leaf.id))
+    assert presenter.book.leaf(leaf.id).message == "Connected: every check matches."
+
+
+def test_each_line_says_what_pressing_does_in_one_short_line() -> None:
+    for hint in (CONNECT_HINT, SAVED_HINT, RECONNECT_HINT):
+        assert hint.endswith(".")
+        assert len(hint) < 80
+    assert "sign-in" in CONNECT_HINT
+    assert "saved sign-in" in SAVED_HINT
+    assert "again" in RECONNECT_HINT
