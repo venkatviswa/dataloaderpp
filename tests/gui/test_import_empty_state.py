@@ -86,7 +86,8 @@ def test_choose_a_file_adds_a_table_and_the_tools_show(
     assert _tables(fake_services, presenter, opened) == 1
     assert _shown(window, "importDropArea") is False
     assert _shown(window, "afterImportStrip") is False
-    for name in ("searchBox", "addFilterButton", "dataGrid", "openPrepareButton"):
+    # Open in Prepare waits for the profile (INT-104).
+    for name in ("searchBox", "addFilterButton", "dataGrid", "titleProfileButton"):
         assert _shown(window, name), name
     assert _find(window, QPushButton, "chooseFileButton").property("primary") is False
 

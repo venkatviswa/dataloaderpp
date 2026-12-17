@@ -91,7 +91,9 @@ def test_the_button_adds_the_file_to_the_open_workspace(
     assert window.statusBar().currentMessage() == "Imported 2 rows into ws2."
     chooser = window.findChild(QComboBox, "tableCombo")
     assert chooser is not None
-    assert chooser.isVisible()
+    # INT-104: with one table the chooser stays hidden; the title names the table.
+    assert chooser.isVisible() is False
+    assert chooser.count() == 1
     assert _button(window).property("primary") is False
 
 

@@ -498,6 +498,7 @@ QScrollArea#railScroll {{ border: none; border-right: {width} solid {t.border}; 
 QFrame[panel="true"] {{
     background: {panel}; border: {width} solid {t.border}; border-radius: {card};
 }}
+QFrame[skeleton="true"] {{ background: {t.border}; border: none; border-radius: 5px; }}
 QFrame[dropArea="true"] {{
     background: {panel}; border: 2px dashed {t.control_border}; border-radius: {card};
 }}

@@ -116,6 +116,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Changed
 
+- The Profile page before the profile has run (INT-104). The Column profile listed its figures' labels with no values, and Profile now sat at the foot of the panel, cut off. It now shows a No profile yet card with Profile now and grey bars where the counts will go; Profile now also leads beside the title. The findings, the fix buttons and Open in Prepare show once the table is profiled, and the table chooser shows only when the workspace has two or more tables.
 - The Import screen before a table is in (INT-103). An empty workspace showed the search box, Filter, Sort, Columns and More greyed out with nothing behind them. It now shows one drop area, with Choose a file, the shortcut and the file types it takes, and a line on the next three steps; the table tools appear once a table is in. The step mark sits beside the title.
 - New colors in every screen (INT-056): Standard and Dark use a calmer slate-and-blue palette, controls are 36 pixels tall with 8-pixel corners, and each skin has its own green and red for good and bad states. Only the Data page has the new layout so far.
 - Recipe runs stream big tables (INT-053): each step reads and writes the table in pieces instead of holding it whole, and exact duplicates are worked out in DuckDB, which spills to disk. A 5M row x 50 column recipe run now finishes in about 17 seconds at 1.4 GB, where it was stopped by the system at 13.6 GB; at 1M x 30 it takes 3.4 seconds instead of 12.8, and half the memory.

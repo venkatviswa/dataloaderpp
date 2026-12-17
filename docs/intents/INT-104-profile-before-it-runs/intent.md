@@ -4,7 +4,7 @@
 - **SPEC IDs:** EXP-02, EXP-05, GUI-01, GUI-05
 - **ADRs touched:** none
 - **Size:** half a day
-- **Status:** planned
+- **Status:** done
 - **Mockup:** board 21 "Profile: before the profile has run, cleaned up" on the mockup canvas, page "Screen cleanup (Dec 17)"; Venkat, Dec 17: "Good with mockups"
 
 ## Why
@@ -49,7 +49,9 @@ Venkat's hand test, Dec 17, after importing the clean accounts file: the Column 
 
 ## Departures
 
-- None yet.
+- `tests/gui/test_import_into_workspace.py`: after the first import the table chooser now stays hidden (one table), where INT-093's test expected it to show.
+- `tests/gui/test_import_empty_state.py`: INT-103's test no longer expects Open in Prepare right after an import; it waits for the profile.
+- `tests/unit/test_ui_data_view.py`: the no-profile note is now the card's line on what Profile now does.
 
 ## Tests first
 
@@ -62,12 +64,14 @@ Venkat's hand test, Dec 17, after importing the clean accounts file: the Column 
 
 ## Done when
 
-- [ ] The page matches board 21, and the tests above pass
+- [x] The page matches board 21, and the tests above pass
 - [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots of the page in the four skins in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots of the page in the four skins in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 
 ## What changed from the plan
 
-- Nothing yet.
+- Open in Prepare shows once the table is profiled, as on board 21; the footer's Continue to Prepare already waited for the profile (INT-087).
+- The card's line leaves out the board's "It takes a few seconds for this table", which the page can't promise for every table.
+- Import file reads Import another file once the workspace has a table.

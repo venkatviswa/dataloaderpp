@@ -227,7 +227,10 @@ def test_headers_show_the_inferred_type_once_profiled(data: DataPresenter) -> No
 
 def test_profile_now_profiles_the_open_table(data: DataPresenter, profiles: FakeProfiles) -> None:
     assert data.has_profile() is False
-    assert data.profile_note() == "No profile yet. Profile this table to see formats and issues."
+    assert data.profile_note() == (
+        "Profile now counts filled, missing, unique and duplicate values in every column and "
+        "finds their formats and issues."
+    )
     data.profile_now()
     assert profiles.calls == [("wsp_1", "art_new", ProfileOptions(), "cli_1")]
     assert data.has_profile() is True

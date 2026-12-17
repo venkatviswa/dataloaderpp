@@ -92,6 +92,15 @@ _NEXT_STEPS: Final = (
 )
 _KEPT_NOTE: Final = "Your file is copied into this workspace; the original isn't changed."
 
+#: Before the profile, where its counts will go (INT-104): the label and a bar's width.
+_PREVIEW_ROWS: Final = (
+    ("Filled", 46),
+    ("Missing", 30),
+    ("Unique", 40),
+    ("Duplicates", 24),
+    ("Formats", 52),
+)
+
 _FILTER_OPS: Final = (
     (FilterOp.CONTAINS, "contains"),
     (FilterOp.EQUALS, "equals"),
@@ -272,6 +281,10 @@ class DataPage(QWidget):
         self._import.setToolTip("Add a CSV, Excel or Parquet file to this workspace (Ctrl+I)")
         self._import.clicked.connect(self.importRequested.emit)
         row.addWidget(self._import, 0, Qt.AlignmentFlag.AlignTop)
+        # INT-104: Profile now leads beside the title until the table is profiled.
+        self._title_profile = _button("Profile now", "titleProfileButton", "chart-column")
+        self._title_profile.clicked.connect(lambda: self._act(self._presenter.profile_now))
+        row.addWidget(self._title_profile, 0, Qt.AlignmentFlag.AlignTop)
         self._open_prepare = _button("Open in Prepare", "openPrepareButton", "arrow-right")
         self._open_prepare.setProperty("primary", True)
         # The arrow follows the words, as in the concept.
@@ -495,6 +508,15 @@ class DataPage(QWidget):
         column.addWidget(self._kind)
         self._quality = _named(MetricBar(), "columnQuality", "Column quality")
         column.addWidget(self._quality)
+        # INT-104: before the profile, a card that says what Profile now does and grey
+        # bars where the counts will go, in place of labels without values.
+        column.addWidget(self._build_no_profile())
+        self._profiled = _named(QWidget(), "profiledBlock")
+        outer = column
+        column = QVBoxLayout(self._profiled)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACE.component)
+        outer.addWidget(self._profiled)
         column.addSpacing(SPACE.tight)
         stats = QGridLayout()
         stats.setHorizontalSpacing(SPACE.component)
@@ -558,15 +580,51 @@ class DataPage(QWidget):
         row.addWidget(self._add_fix)
         row.addWidget(self._exclude)
         column.addLayout(row)
-        column.addWidget(_separator())
-        self._profile_note = _label("", "profileNote", "muted")
+        outer.addStretch(1)
+        return panel
+
+    def _build_no_profile(self) -> QWidget:
+        """The panel before the table is profiled (INT-104, board 21)."""
+        block = QWidget()
+        column = QVBoxLayout(block)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(SPACE.section - 4)
+        self._no_profile = _named(QFrame(), "noProfileCard", "No profile yet")
+        self._no_profile.setProperty("panel", True)
+        card = QVBoxLayout(self._no_profile)
+        card.setContentsMargins(SPACE.section, SPACE.section, SPACE.section, SPACE.section)
+        card.setSpacing(SPACE.component)
+        mark = _named(QLabel(), "noProfileIcon")
+        mark.setProperty("pageMark", True)
+        mark.setProperty(components.ICON_PROPERTY, "chart-column")
+        mark.setFixedSize(40, 40)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = _label("No profile yet", "noProfileTitle", "heading")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card.addWidget(title)
+        self._profile_note = _label("", "profileNote", "supporting")
+        self._profile_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._profile_note.setWordWrap(True)
-        column.addWidget(self._profile_note)
+        card.addWidget(self._profile_note)
         self._profile_now = _button("Profile now", "profileNowButton", "chart-column")
         self._profile_now.clicked.connect(lambda: self._act(self._presenter.profile_now))
-        column.addWidget(self._profile_now)
-        column.addStretch(1)
-        return panel
+        card.addWidget(self._profile_now, 0, Qt.AlignmentFlag.AlignHCenter)
+        column.addWidget(self._no_profile)
+        self._preview = _named(QWidget(), "profilePreview", "What you'll see here")
+        rows = QGridLayout(self._preview)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setHorizontalSpacing(SPACE.component)
+        rows.setVerticalSpacing(SPACE.component)
+        rows.addWidget(_label("What you'll see here", "previewTitle", "overline"), 0, 0, 1, 2)
+        for index, (text, width) in enumerate(_PREVIEW_ROWS, start=1):
+            rows.addWidget(_label(text, f"preview_{index}", "muted"), index, 0)
+            bar = _named(QFrame(), f"previewBar_{index}")
+            bar.setProperty("skeleton", True)
+            bar.setFixedSize(width, 10)
+            rows.addWidget(bar, index, 1, Qt.AlignmentFlag.AlignRight)
+        column.addWidget(self._preview)
+        return block
 
     # Showing
 
@@ -602,8 +660,9 @@ class DataPage(QWidget):
             self._tables.clear()
             self._tables.addItems(p.table_labels())
             self._tables.setCurrentIndex(p.table_index if p.table_labels() else -1)
-            # An empty chooser drew as a blank pill under the title (INT-093).
-            self._tables.setVisible(bool(p.table_labels()))
+            # An empty chooser drew as a blank pill under the title (INT-093), and one
+            # with a single table named it twice (INT-104).
+            self._tables.setVisible(len(p.table_labels()) > 1)
             self._fill_columns_menu()
         finally:
             self._syncing = False
@@ -622,7 +681,8 @@ class DataPage(QWidget):
         self._title.setText(p.title_text() or "Import")
         # Import file leads until the workspace has a table, then Open in Prepare does.
         self._import.setVisible(p.workspace_id is not None)
-        self._open_prepare.setVisible(has_tables)
+        self._import.setText("Import another file" if has_tables else "Import file")
+        self._import.setAccessibleName(self._import.text())
         self._set_primary(self._import, not has_tables)
         self._set_primary(self._choose, dropping)
         self._set_primary(self._open_prepare, has_tables)
@@ -723,11 +783,19 @@ class DataPage(QWidget):
             item.setData(COLUMN_ROLE, issue.column)
             self._issues.addItem(item)
         self._fit_list(self._issues)
-        note = p.profile_note()
-        self._profile_note.setText(note)
-        self._profile_note.setVisible(bool(note))
-        self._profile_now.setVisible(p.page is not None)
-        self._profile_now.setText("Profile again" if p.has_profile() else "Profile now")
+        self._profile_note.setText(p.profile_note())
+        table = p.page is not None
+        profiled = table and p.has_profile()
+        # INT-104: the counts, findings and fixes once profiled; before, the card.
+        self._no_profile.setVisible(table and not profiled)
+        self._preview.setVisible(table and not profiled)
+        self._profiled.setVisible(profiled)
+        self._set_primary(self._profile_now, table and not profiled)
+        self._title_profile.setVisible(table)
+        self._title_profile.setText("Profile again" if profiled else "Profile now")
+        self._title_profile.setAccessibleName(self._title_profile.text())
+        self._set_primary(self._title_profile, table and not profiled)
+        self._open_prepare.setVisible(profiled)
         self._show_issue_buttons()
 
     def resizeEvent(self, event: QResizeEvent) -> None:

@@ -43,7 +43,10 @@ REIMPORT_REASON: Final = (
 )
 NO_WORKSPACE: Final = "Open a workspace to see its tables."
 NO_TABLES: Final = "This workspace has no tables yet. Import a file first."
-NO_PROFILE: Final = "No profile yet. Profile this table to see formats and issues."
+NO_PROFILE: Final = (
+    "Profile now counts filled, missing, unique and duplicate values in every column and "
+    "finds their formats and issues."
+)
 ADVICE: Final = (
     "Excluding an empty or constant column is only advice: it can be a required field or an "
     "explicit clear."
