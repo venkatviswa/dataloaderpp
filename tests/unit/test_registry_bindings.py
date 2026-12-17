@@ -104,7 +104,7 @@ def _binding(
 
 
 def test_schema_version_5_added_bindings(store: SqliteRegistry, path: Path) -> None:
-    assert store.schema_version() == SCHEMA_VERSION == 6
+    assert store.schema_version() == SCHEMA_VERSION >= 6  # INT-115 added version 7
     with closing(sqlite3.connect(path)) as raw, raw:
         columns = [row[1] for row in raw.execute("PRAGMA table_info(environment_bindings)")]
         profile_columns = [row[1] for row in raw.execute("PRAGMA table_info(connection_profiles)")]

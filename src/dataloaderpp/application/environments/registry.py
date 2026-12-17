@@ -262,6 +262,18 @@ class RegistryService:
         state = parse_contract(TreeState, {"expanded": list(node_ids)})
         self._repo.set_expanded_nodes(state.expanded)
 
+    # The client picked last (INT-115)
+
+    def last_client_key(self) -> str | None:
+        """The client picked last: its ID, '' for Unassigned, None when none was picked."""
+        return self._repo.last_client()
+
+    def remember_client(self, client_id: str | None) -> None:
+        """Keep the pick so the app starts on it; an unknown client is refused."""
+        if client_id is not None:
+            self._repo.get_client(client_id)
+        self._repo.set_last_client(client_id or "")
+
     # Recents (STO-08)
 
     def remember_recents(self) -> bool:

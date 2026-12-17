@@ -207,6 +207,14 @@ V6: Final[tuple[str, ...]] = (
     "AND consumer_key NOT GLOB '*[^0-9A-Za-z._-]*' AND substr(consumer_key, 1, 1) <> '-'))",
 )
 
+# INT-115: the client picked last, so the app starts on it. An ID only (ADR-017 keeps IDs
+# out of preferences.toml); '' is Unassigned and NULL means nothing picked yet.
+V7: Final[tuple[str, ...]] = (
+    "ALTER TABLE app_settings ADD COLUMN last_client TEXT CHECK (last_client IS NULL "
+    "OR last_client = '' OR (length(last_client) = 39 AND substr(last_client, 1, 7) = 'client_' "
+    "AND substr(last_client, 8) NOT GLOB '*[^0-9a-f]*'))",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

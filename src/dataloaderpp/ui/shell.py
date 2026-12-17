@@ -191,6 +191,8 @@ _COLUMNS: Final = ("Workspace", "Last opened", "Datasets", "State")
 #: The recent list shows about four rows before it scrolls (INT-057).
 _RECENT_MIN: Final = 168
 #: Home's lists say how to open without the Open button (INT-082).
+#: The picker's last entry (INT-115); choosing it asks for a new client's name.
+_ADD_CLIENT_ITEM: Final = "Add client…"
 _OPEN_HINT: Final = "Double-click a workspace or press Enter to open it at its next step."
 #: Rows the recent list shows before it scrolls.
 _RECENT_ROWS: Final = 8
@@ -1161,6 +1163,7 @@ class MainWindow(QMainWindow):
         names.addWidget(_label("Workspaces", "homeTitle", "pageTitle"))
         self._home_subtitle = _label("", "homeSubtitle", "supporting")
         names.addWidget(self._home_subtitle)
+        names.addWidget(self._build_client_picker())
         row.addLayout(names, 1)
         actions = _named(QWidget(), "homeActions")
         line = QHBoxLayout(actions)
@@ -1177,6 +1180,61 @@ class MainWindow(QMainWindow):
             line.addWidget(button)
         row.addWidget(actions, 0, Qt.AlignmentFlag.AlignTop)
         return row
+
+    def _build_client_picker(self) -> QWidget:
+        """INT-115: which client's workspaces Home lists, in step with the Environment
+        Manager tree; Add client… sits at the end of the list."""
+        holder = self._client_row = _named(QWidget(), "homeClientRow")
+        line = QHBoxLayout(holder)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(SPACE.component)
+        line.addWidget(_label("Client", "homeClientLabel", "supporting"))
+        self._client_picker = _named(QComboBox(), "homeClientPicker", "Client")
+        self._client_picker.setToolTip(
+            "Show this client's workspaces; the Environment Manager follows the pick"
+        )
+        self._client_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._client_picker.currentIndexChanged.connect(self._client_picked)
+        line.addWidget(self._client_picker)
+        line.addStretch(1)
+        return holder
+
+    def _fill_client_picker(self) -> None:
+        picker = self._client_picker
+        p = self._presenter
+        picker.blockSignals(True)
+        try:
+            picker.clear()
+            for choice in p.clients():
+                picker.addItem(choice.label, choice.client_id)
+            picker.insertSeparator(picker.count())
+            picker.addItem(_ADD_CLIENT_ITEM, _ADD_CLIENT_ITEM)
+            picker.setCurrentIndex(max(picker.findData(p.active_client), 0))
+        finally:
+            picker.blockSignals(False)
+
+    def _client_picked(self, index: int) -> None:
+        picker = self._client_picker
+        if picker.signalsBlocked() or index < 0:
+            return
+        data = picker.itemData(index)
+        if data == _ADD_CLIENT_ITEM:
+            self._add_client_from_home()
+            # A cancelled add leaves the pick as it was.
+            self._fill_client_picker()
+            return
+        client_id = data if isinstance(data, str) else None
+        if client_id == self._presenter.active_client:
+            return
+        # The tree's selection is what sets the client (ENV-08), so pick there and both follow.
+        self._env_dock.select(client_id or UNASSIGNED_KEY)
+        if self._presenter.active_client != client_id:
+            # The tree did not move (the node is hidden): set the client here.
+            self._selected = None
+            if self._guard(lambda: self._presenter.select_client(client_id)):
+                self.refresh()
+            else:
+                self._fill_client_picker()
 
     def _build_continue_card(self) -> QFrame:
         card = components.card("continueCard", "Continue working")
@@ -1615,6 +1673,7 @@ class MainWindow(QMainWindow):
         self._show_breadcrumb()
         self._recent_title.setText(f"Recent in {p.active_label()}")
         self._home_subtitle.setText(p.active_label())
+        self._fill_client_picker()
         self._disk.setText(disk_text(p.disk_state))
         self._disk.setProperty("role", "warning" if "Warning" in self._disk.text() else None)
         self._disk.style().polish(self._disk)
@@ -1653,6 +1712,9 @@ class MainWindow(QMainWindow):
         """Home's add-client button and the short recent hint, as the estate stands."""
         has_clients = self._environments.has_clients()
         self._home_add_client.setHidden(has_clients)
+        # INT-115: with clients, the picker names the client, so the subtitle steps aside.
+        self._client_row.setHidden(not has_clients)
+        self._home_subtitle.setHidden(has_clients)
         # One primary action in the header: Add client while there is none, else New.
         if bool(self._new_button.property("primary")) != has_clients:
             self._new_button.setProperty("primary", has_clients)

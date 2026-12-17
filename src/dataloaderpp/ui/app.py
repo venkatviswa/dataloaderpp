@@ -408,8 +408,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             tables=services.mappings,
             imports=services.imports,
         )
-        clients = presenter.clients()
-        presenter.select_client(clients[0].client_id)
+        # INT-115: start on the client picked last, not always the first by name.
+        presenter.select_client(presenter.start_client())
         connections = connection_controller(environ, services)
         target = target_connector(environ)
         window = MainWindow(

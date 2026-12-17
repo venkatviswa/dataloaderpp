@@ -512,6 +512,16 @@ class SqliteRegistry:
                 {"enabled": int(enabled)},
             )
 
+    def last_client(self) -> str | None:
+        """The client picked last (INT-115): its ID, '' for Unassigned, None for none yet."""
+        with self._lock:
+            row = self._db.execute("SELECT last_client FROM app_settings WHERE id = 1").fetchone()
+        return None if row[0] is None else str(row[0])
+
+    def set_last_client(self, key: str) -> None:
+        with self._transaction() as db:
+            db.execute("UPDATE app_settings SET last_client = :key WHERE id = 1", {"key": key})
+
     # Environment Manager tree state (INT-013, ENV-03)
 
     def expanded_nodes(self) -> frozenset[str]:

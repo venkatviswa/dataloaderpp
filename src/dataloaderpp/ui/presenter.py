@@ -59,6 +59,8 @@ class RegistryPort(Protocol):
     def clear_all_recents(self) -> int: ...
     def remember_recents(self) -> bool: ...
     def set_remember_recents(self, *, enabled: bool) -> None: ...
+    def last_client_key(self) -> str | None: ...
+    def remember_client(self, client_id: str | None) -> None: ...
 
 
 class WorkspacePort(Protocol):
@@ -238,6 +240,19 @@ class ShellPresenter:
         if client_id != self._active:
             self._location = (None, None)
         self._active = client_id
+        # INT-115: the next start opens on this client.
+        self._registry.remember_client(client_id)
+
+    def start_client(self) -> str | None:
+        """The client to start on (INT-115): the one picked last while it is still active,
+        else the first by name."""
+        choices = self.clients()
+        key = self._registry.last_client_key()
+        if key is not None:
+            picked = key or None
+            if any(choice.client_id == picked for choice in choices):
+                return picked
+        return choices[0].client_id
 
     def set_location(self, family: str | None, environment: str | None) -> None:
         """What the Environment Manager has selected under the active client (ENV-08: it
