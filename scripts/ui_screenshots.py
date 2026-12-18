@@ -170,7 +170,7 @@ def render_explorer(
             presenter = DataPresenter(services.previews, services.profiles)
             window = MainWindow(shell, data=presenter)
             window.show()
-            window.go("data")
+            window.go("profile")
             page = window.findChild(DataPage)
             assert page is not None  # noqa: S101 - a script, not a check
             if not presenter.has_profile():

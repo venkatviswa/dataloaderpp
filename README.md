@@ -94,6 +94,8 @@ The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Ma
 | Home: pick up a workspace where you left it. | Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
 | ![Validate with the checks' results and the rows they found](docs/assets/screenshots/validate.png) | ![Load with Plan this load checked and the approval code typed](docs/assets/screenshots/load.png) | ![Quick Load at its approve and run step](docs/assets/screenshots/quick-load.png) |
 | Validate: local checks before anything is sent. | Load: plan the validated table, type the code, then Run. | Quick Load: one simple file, start to finish. |
+| ![The SOQL workbench with a read-only query and its results](docs/assets/screenshots/query.png) | ![Load Advisor with the load order, API plan and risks](docs/assets/screenshots/advisor.png) | |
+| Query: read-only SOQL, keep a result as a workspace table. | Advisor: load order, API and risks; nothing is written. | |
 
 More pictures, and how they're made, are in [docs/assets/screenshots](docs/assets/screenshots/README.md).
 
