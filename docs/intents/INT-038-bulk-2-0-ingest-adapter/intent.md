@@ -35,7 +35,7 @@ Large loads go through Bulk API 2.0: create a job, upload one CSV, mark the uplo
 ## Out of scope
 
 - Matching result rows to input rows, the error workbench and retry plans (INT-040). The result files are kept exactly as Salesforce sends them.
-- A plan that needs more than one Bulk job (over the records or bytes per job): refused here with a clear error; splitting one plan across several jobs goes to the backlog.
+- A plan that needs more than one Bulk job (over the records or bytes per job): refused here with a clear error; splitting one plan across several jobs goes to the backlog. (Built later by INT-119.)
 - Cancelling a running job at the user's request (INT-045 and the Jobs screen), and Bulk delete and hard delete (V1).
 - The HTTP transport behind the sign-in (INT-021) and `dlpp run` (INT-045).
 

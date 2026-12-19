@@ -12,12 +12,20 @@ before the first request, come the final checks (the Dec 15 review's execution b
 folded in here): the plan and its approval are checked again against the request rebuilt
 from the binding the session holds now (identity, environment policy, plan hash); the
 artifact's bytes are hashed again and must still give the checksum the plan froze; the job is still Approved, the
-mapping is the one approved, the describe is for the mapping's object, the operation is a
-write this release sends, and a Bulk load fits one Bulk job. Then the exact requests are
+mapping is the one approved, the describe is for the mapping's object and the operation is a
+write this release sends. Then the exact requests are
 built and bound to the job as its payload (row identities, target and a hash of every
 request body); a job binds one payload, so a later send must build the same one. The
 runners (INT-037, INT-038) write ``begin_submit`` before the first request, so a job is
 never sent twice whatever happens to the lock.
+
+A Bulk load too big for one Bulk job (INT-119) is split on row boundaries by the plan's own
+``load.bulk_*_per_job`` settings, so the split is fixed by what the plan's hash covers. The
+job then binds the whole load as its payload, opens one job per part and runs the parts
+one after another, each bound and journaled like any Bulk job. A cancel of the plan's job
+aborts the part that is running and starts no more; a part that ends Unknown or never
+reached Salesforce stops the run too. The rows of parts never started are kept as the
+plan's job's own unprocessed file, and the job's counts are the sum of its parts'.
 
 The sinks are given by the caller over one verified session; this module makes no request
 itself. Logs carry IDs, counts and codes only.
@@ -39,12 +47,26 @@ from dataloaderpp.application.jobs.service import JobService
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.workspaces import WorkspaceService
-from dataloaderpp.core.bulk_ingest import BulkIngestSink, IngestPolicy, IngestTarget, IngestUpload
-from dataloaderpp.core.collections import CollectionsRequest, CollectionsSink, CollectionsTarget
+from dataloaderpp.core.bulk_ingest import (
+    BulkIngestSink,
+    IngestPolicy,
+    IngestTarget,
+    IngestUpload,
+    join_uploads,
+)
+from dataloaderpp.core.collections import (
+    CollectionsRequest,
+    CollectionsSink,
+    CollectionsTarget,
+    unprocessed_csv,
+)
 from dataloaderpp.core.journal import (
+    PARTS_HANDLE_PREFIX,
     JobApi,
     JobNotSendableError,
     JobPayload,
+    JobRecord,
+    ResultKind,
     SendRefusal,
 )
 from dataloaderpp.core.load_settings import Adapter, LoadSettings, bulk_job_properties
@@ -89,6 +111,32 @@ class LoadSinks(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class PartResult:
+    """How one part of a split Bulk load ended (INT-119); ``state`` is None for a part that
+    was never started."""
+
+    part: int
+    job_id: str
+    rows: int
+    state: JobState | None
+    succeeded: int = 0
+    failed: int = 0
+    unprocessed: int = 0
+
+
+def parts_line(parts: Iterable[PartResult]) -> str:
+    """The parts in one sentence, like "In 3 Bulk jobs: part 1 Succeeded, part 2 Partial,
+    part 3 not started."; empty for a load sent as one Bulk job."""
+    listed = tuple(parts)
+    if not listed:
+        return ""
+    words = ", ".join(
+        f"part {part.part} {part.state.value if part.state else 'not started'}" for part in listed
+    )
+    return f"In {len(listed)} Bulk jobs: {words}."
+
+
+@dataclass(frozen=True, slots=True)
 class SendResult:
     """How a send ended: the job as the journal has it now and the row counts.
     ``unknown`` rows are ones whose outcome no answer told; ``stopped_by`` is the code that
@@ -102,6 +150,7 @@ class SendResult:
     unprocessed: int
     unknown: int
     stopped_by: str | None
+    parts: tuple[PartResult, ...] = ()
 
     def line(self) -> str:
         """One line for the person: what went, by which API, and how it ended."""
@@ -111,10 +160,12 @@ class SendResult:
         if self.unknown:
             parts.append(f"{self.unknown} not known yet")
         rows = "row" if self.rows == 1 else "rows"
-        return (
+        line = (
             f"{self.rows} {rows} by {_API_WORDS[self.adapter]}: {', '.join(parts)}. "
             f"Job {self.job.id} is {self.job.state.value}."
         )
+        split = parts_line(self.parts)
+        return f"{line} {split}" if split else line
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +173,7 @@ class _Prepared:
     plan: ExecutionPlan
     adapter: Adapter
     collections: tuple[CollectionsTarget, tuple[CollectionsRequest, ...]] | None = None
-    bulk: tuple[IngestTarget, IngestUpload] | None = None
+    bulk: tuple[IngestTarget, tuple[IngestUpload, ...]] | None = None
 
 
 def _digest(chunks: Iterable[bytes]) -> str:
@@ -227,6 +278,8 @@ class SendService:
     ) -> _Prepared:
         """Every check and the serialized requests, with no request sent and nothing written."""
         record = self._jobs.get(workspace_id, job_id, active_client=active_client)
+        if record.header.is_part:
+            raise JobNotSendableError(SendRefusal.PART)
         if record.last.state is not JobState.APPROVED:
             raise JobNotSendableError(SendRefusal.NOT_APPROVED)
         plan = self._plans.show(
@@ -259,11 +312,11 @@ class SendService:
             )
             return _Prepared(plan=plan, adapter=adapter, collections=(target, requests))
         parts = bulk_parts(table, mapping, describe, settings, owners)
-        if len(parts) != 1:
-            raise JobNotSendableError(SendRefusal.BULK_TOO_BIG)
+        if not parts:
+            raise JobNotSendableError(SendRefusal.NO_BULK_ROWS)
         ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))
-        upload = IngestUpload(lineage=parts[0].lineage, data=parts[0].data)
-        return _Prepared(plan=plan, adapter=adapter, bulk=(ingest, upload))
+        uploads = tuple(IngestUpload(lineage=part.lineage, data=part.data) for part in parts)
+        return _Prepared(plan=plan, adapter=adapter, bulk=(ingest, uploads))
 
     # Rebuilding
 
@@ -279,7 +332,11 @@ class SendService:
         send's own serialization, so its result files can be matched to rows (INT-071).
         They must give the payload the job bound before its first request: the target, the
         row identities in order and the uploaded bytes. ``describe_of`` reads the mapping's
-        object; nothing is sent and nothing is written."""
+        object; nothing is sent and nothing is written.
+
+        For a load sent in parts (INT-119) a part gets its own upload back, and the plan's
+        job gets every part joined into one upload in part order, which its reconciliation
+        reads part by part."""
         record = self._jobs.get(workspace_id, job_id, active_client=active_client)
         if record.header.api is not JobApi.BULK_INGEST:
             raise ReconcileInputError(
@@ -302,14 +359,21 @@ class SendService:
         )
         owners = self.owners_of(workspace_id, plan, mapping, active_client=active_client)
         parts = bulk_parts(table, mapping, describe_of(mapping.object), settings, owners)
-        if len(parts) != 1:
-            raise ReconcileUploadChangedError
         ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))
-        upload = IngestUpload(lineage=parts[0].lineage, data=parts[0].data)
-        rebuilt = _Prepared(plan=plan, adapter=adapter_of(plan), bulk=(ingest, upload))
+        uploads = tuple(IngestUpload(lineage=part.lineage, data=part.data) for part in parts)
+        header = record.header
+        if header.is_part:
+            if len(uploads) != header.parts:
+                raise ReconcileUploadChangedError
+            uploads = (uploads[header.part - 1],)
+        elif len(uploads) != max(
+            len(self._jobs.parts(workspace_id, job_id, active_client=active_client)), 1
+        ):
+            raise ReconcileUploadChangedError
+        rebuilt = _Prepared(plan=plan, adapter=adapter_of(plan), bulk=(ingest, uploads))
         if not bound.same_as(self._payload(job_id, rebuilt)):
             raise ReconcileUploadChangedError
-        return ingest, upload
+        return ingest, join_uploads(uploads)
 
     # Sending
 
@@ -367,9 +431,9 @@ class SendService:
             bodies = [request.body for request in requests]
             target_json = target.model_dump_json()
         elif prepared.bulk is not None:
-            ingest, upload = prepared.bulk
-            lineage = list(upload.lineage)
-            bodies = [upload.data]
+            ingest, uploads = prepared.bulk
+            lineage = [row for upload in uploads for row in upload.lineage]
+            bodies = [upload.data for upload in uploads]
             target_json = ingest.model_dump_json()
         else:  # pragma: no cover - prepare always fills one
             raise JobNotSendableError(SendRefusal.NO_ROUTE)
@@ -409,16 +473,13 @@ class SendService:
             )
         if prepared.bulk is None:  # pragma: no cover - prepare always fills one
             raise JobNotSendableError(SendRefusal.NO_ROUTE)
-        ingest, upload = prepared.bulk
-        bulk = BulkIngestRun(
-            self._jobs,
-            self._plans,
-            sinks.bulk,
-            policy=self._policy,
-            sleep=self._sleep,
-            clock=self._clock,
-            logger=self._logger,
-        ).run(workspace_id, job_id, ingest, upload, active_client=active_client)
+        ingest, uploads = prepared.bulk
+        if len(uploads) > 1:
+            return self._run_parts(workspace_id, job_id, prepared, sinks, active_client)
+        upload = uploads[0]
+        bulk = self._bulk_run(sinks).run(
+            workspace_id, job_id, ingest, upload, active_client=active_client
+        )
         rows = len(upload.lineage)
         known = bulk.succeeded + bulk.failed + bulk.unprocessed
         return SendResult(
@@ -432,11 +493,151 @@ class SendService:
             stopped_by=bulk.stopped_by,
         )
 
+    def _bulk_run(self, sinks: LoadSinks) -> BulkIngestRun:
+        return BulkIngestRun(
+            self._jobs,
+            self._plans,
+            sinks.bulk,
+            policy=self._policy,
+            sleep=self._sleep,
+            clock=self._clock,
+            logger=self._logger,
+        )
+
+    def _cancel_asked(self, workspace_id: str, job_id: str, active_client: str | None) -> bool:
+        record = self._jobs.get(workspace_id, job_id, active_client=active_client)
+        return any(event.state is JobState.CANCEL_REQUESTED for event in record.events)
+
+    def _run_parts(
+        self,
+        workspace_id: str,
+        job_id: str,
+        prepared: _Prepared,
+        sinks: LoadSinks,
+        active_client: str | None,
+    ) -> SendResult:
+        """Run a load too big for one Bulk job as parts, in order (INT-119)."""
+        assert prepared.bulk is not None  # noqa: S101 - _run checked it
+        ingest, uploads = prepared.bulk
+        opened = self._jobs.open_parts(
+            workspace_id,
+            job_id,
+            [len(upload.lineage) for upload in uploads],
+            active_client=active_client,
+        )
+        self._jobs.begin_submit(workspace_id, job_id, active_client=active_client)
+        self._jobs.submitted(
+            workspace_id, job_id, f"{PARTS_HANDLE_PREFIX}{len(opened)}", active_client=active_client
+        )
+        runner = self._bulk_run(sinks)
+        ran: list[PartResult] = []
+        stopped_by: str | None = None
+        for part, upload in zip(opened, uploads, strict=True):
+            if self._cancel_asked(workspace_id, job_id, active_client):
+                break
+            part_id = part.header.id
+            one = _Prepared(plan=prepared.plan, adapter=prepared.adapter, bulk=(ingest, (upload,)))
+            self._jobs.bind_payload(
+                workspace_id, self._payload(part_id, one), active_client=active_client
+            )
+            log_event(
+                self._logger,
+                logging.INFO,
+                "job.part_started",
+                workspace_id=workspace_id,
+                job_id=job_id,
+                part_job_id=part_id,
+                part=part.header.part,
+                parts=part.header.parts,
+            )
+            done = runner.run(workspace_id, part_id, ingest, upload, active_client=active_client)
+            ran.append(
+                PartResult(
+                    part=part.header.part,
+                    job_id=part_id,
+                    rows=len(upload.lineage),
+                    state=done.job.state,
+                    succeeded=done.succeeded,
+                    failed=done.failed,
+                    unprocessed=done.unprocessed,
+                )
+            )
+            if (
+                done.stopped_by is not None
+                or done.job.state is JobState.UNKNOWN
+                or self._cancel_asked(workspace_id, part_id, active_client)
+            ):
+                stopped_by = done.stopped_by
+                break
+        return self._finish_parts(
+            workspace_id, job_id, prepared, opened, uploads, ran, stopped_by, active_client
+        )
+
+    def _finish_parts(
+        self,
+        workspace_id: str,
+        job_id: str,
+        prepared: _Prepared,
+        opened: tuple[JobRecord, ...],
+        uploads: tuple[IngestUpload, ...],
+        ran: list[PartResult],
+        stopped_by: str | None,
+        active_client: str | None,
+    ) -> SendResult:
+        """Collect the plan's job: its parts' counts added up, and the rows of parts never
+        started kept as its own unprocessed file."""
+        self._jobs.collecting(workspace_id, job_id, active_client=active_client)
+        left = tuple(row for upload in uploads[len(ran) :] for row in upload.lineage)
+        if left:
+            self._jobs.store_result(
+                workspace_id,
+                job_id,
+                ResultKind.UNPROCESSED,
+                unprocessed_csv(left),
+                rows=len(left),
+                active_client=active_client,
+            )
+        succeeded = sum(part.succeeded for part in ran)
+        failed = sum(part.failed for part in ran)
+        unprocessed = sum(part.unprocessed for part in ran) + len(left)
+        record = self._jobs.finish(
+            workspace_id,
+            job_id,
+            succeeded=succeeded,
+            failed=failed,
+            unprocessed=unprocessed,
+            active_client=active_client,
+        )
+        not_started = tuple(
+            PartResult(
+                part=part.header.part,
+                job_id=part.header.id,
+                rows=len(upload.lineage),
+                state=None,
+            )
+            for part, upload in zip(opened[len(ran) :], uploads[len(ran) :], strict=True)
+        )
+        rows = sum(len(upload.lineage) for upload in uploads)
+        known = succeeded + failed + unprocessed
+        return SendResult(
+            job=record.job,
+            adapter=prepared.adapter,
+            rows=rows,
+            succeeded=succeeded,
+            failed=failed,
+            unprocessed=unprocessed,
+            unknown=max(rows - known, 0) if record.job.state is JobState.UNKNOWN else 0,
+            stopped_by=stopped_by,
+            parts=(*ran, *not_started),
+        )
+
 
 __all__ = [
     "LoadSinks",
+    "PartResult",
     "SendResult",
     "SendService",
     "adapter_of",
     "job_api_of",
+    "parts_line",
 ]

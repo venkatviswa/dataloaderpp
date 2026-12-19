@@ -48,6 +48,16 @@ def _summary(record: JobRecord) -> dict[str, object]:
     }
 
 
+def part_lines(parts: tuple[JobRecord, ...]) -> list[str]:
+    """One line per part of a load sent as several Bulk jobs (INT-119)."""
+    return [
+        f"  Part {p.header.part} of {p.header.parts}: {p.header.id}  {p.job.state.value}  "
+        f"{_counts(p)}"
+        + (f"  (Salesforce job {p.job.remote_job_id})" if p.job.remote_job_id else "")
+        for p in parts
+    ]
+
+
 def _counts(record: JobRecord) -> str:
     job = record.job
     return (
@@ -66,11 +76,18 @@ def list_jobs(
     """List the workspace's jobs with their state and counts."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         records = services.jobs.list(workspace.id, active_client=client)
+        counts = {
+            r.header.id: len(services.jobs.parts(workspace.id, r.header.id, active_client=client))
+            for r in records
+        }
     lines = [
-        f"{r.header.id}  {r.header.api.value}  {r.job.state.value}  {_counts(r)}" for r in records
+        f"{r.header.id}  {r.header.api.value}  {r.job.state.value}  {_counts(r)}"
+        + (f"  in {counts[r.header.id]} parts" if counts[r.header.id] else "")
+        for r in records
     ]
     text = "\n".join(lines) if lines else "No jobs in this workspace."
-    emit_result(ctx, {"jobs": [_summary(r) for r in records]}, text=text)
+    jobs = [_summary(r) | {"parts": counts[r.header.id]} for r in records]
+    emit_result(ctx, {"jobs": jobs}, text=text)
 
 
 @app.command("show")
@@ -81,16 +98,23 @@ def show(
     client_ref: ClientOpt = None,
     unassigned: UnassignedOpt = False,
 ) -> None:
-    """Show a job: its plan, state, counts, steps and result files."""
+    """Show a job: its plan, state, counts, parts, steps and result files."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         record = services.jobs.get(workspace.id, job_id, active_client=client)
+        parts = services.jobs.parts(workspace.id, job_id, active_client=client)
     job = record.job
+    header = record.header
     lines = [
-        f"Job {job.id} ({record.header.api.value}) for plan {job.plan_id}",
+        f"Job {job.id} ({header.api.value}) for plan {job.plan_id}",
         f"  State: {job.state.value}",
         f"  Rows: {_counts(record)}",
     ]
-    if job.remote_job_id:
+    if header.parent_id is not None:
+        lines.append(f"  Part {header.part} of {header.parts} of job {header.parent_id}")
+    if parts:
+        lines.append(f"  Sent as {len(parts)} Bulk jobs, one after another:")
+        lines.extend(part_lines(parts))
+    elif job.remote_job_id:
         lines.append(f"  Salesforce job: {job.remote_job_id}")
     lines.extend(
         f"  Step {e.seq}: {e.state.value} ({e.reason.value}) at {e.at.isoformat()}"
@@ -105,6 +129,7 @@ def show(
         "job": job.model_dump(mode="json"),
         "events": [e.model_dump(mode="json") for e in record.events],
         "results": [r.model_dump(mode="json") for r in record.results],
+        "parts": [_summary(p) | {"part": p.header.part} for p in parts],
     }
     emit_result(ctx, result, text="\n".join(lines))
 

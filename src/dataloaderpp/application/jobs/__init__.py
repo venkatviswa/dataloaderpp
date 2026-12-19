@@ -16,10 +16,12 @@ from dataloaderpp.application.jobs.reconcile import (
 )
 from dataloaderpp.application.jobs.send import (
     LoadSinks,
+    PartResult,
     SendResult,
     SendService,
     adapter_of,
     job_api_of,
+    parts_line,
 )
 from dataloaderpp.application.jobs.service import JobService, RecoveryItem
 
@@ -32,6 +34,7 @@ __all__ = [
     "IngestRunResult",
     "JobService",
     "LoadSinks",
+    "PartResult",
     "ReconcileService",
     "RecoveryItem",
     "RetryTable",
@@ -40,4 +43,5 @@ __all__ = [
     "SendService",
     "adapter_of",
     "job_api_of",
+    "parts_line",
 ]

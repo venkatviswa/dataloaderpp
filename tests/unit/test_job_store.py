@@ -129,8 +129,11 @@ def test_schema_10_adds_the_journal_tables(store: FileWorkspaceStore, folder: st
             table: [row[1] for row in raw.execute(f"PRAGMA table_info({table})")]
             for table in ("jobs", "job_events", "job_results")
         }
+    # Schema 12 (INT-119) adds the part columns at the end; a job that is no part keeps
+    # part 0 of 0 and no parent.
     assert columns["jobs"] == [
         "id", "plan_id", "plan_hash", "approval_id", "api", "expected", "created_at",
+        "parent_id", "part", "parts",
     ]  # fmt: skip
     assert columns["job_events"] == [
         "job_id", "seq", "state", "reason", "remote_job_id", "submitted", "succeeded",

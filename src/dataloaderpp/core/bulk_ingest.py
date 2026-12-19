@@ -14,7 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Protocol, Self
 
@@ -222,6 +222,23 @@ class IngestUpload(_Contract):
         return value
 
 
+def join_uploads(uploads: Sequence[IngestUpload]) -> IngestUpload:
+    """The parts of one load (INT-119) as one upload: the first part whole, then every
+    later part without its header line, so the rows read as one CSV in part order. Every
+    part starts with the same header; the joined upload is only read, never sent."""
+    if not uploads:
+        raise IngestInputError("There are no parts to join.")
+    first = uploads[0]
+    header = first.data.split(b"\n", 1)[0] + b"\n"
+    rest: list[bytes] = []
+    for upload in uploads[1:]:
+        if not upload.data.startswith(header):
+            raise IngestInputError("The parts do not share one header.")
+        rest.append(upload.data[len(header) :])
+    lineage = tuple(row for upload in uploads for row in upload.lineage)
+    return IngestUpload(lineage=lineage, data=first.data + b"".join(rest))
+
+
 class IngestPolicy(_Contract):
     first_poll_seconds: Annotated[float, Field(gt=0, le=60)] = 2
     max_poll_seconds: Annotated[float, Field(gt=0, le=300)] = 30
@@ -275,8 +292,8 @@ def check_upload(target: IngestTarget, upload: IngestUpload) -> None:
     """Refuse an upload that one job cannot take or that does not fit its target."""
     if len(upload.data) > MAX_UPLOAD_BYTES:
         raise IngestInputError(
-            "The upload is larger than one Bulk job takes; a plan that needs more than one "
-            "job is not supported in this release."
+            "The upload is larger than one Bulk job takes; the plan splits it into parts "
+            "that each fit."
         )
     try:
         text = upload.data.decode("utf-8")
@@ -336,4 +353,5 @@ __all__ = [
     "check_upload",
     "count_records",
     "ingest_delays",
+    "join_uploads",
 ]

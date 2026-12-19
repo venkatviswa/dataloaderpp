@@ -487,26 +487,75 @@ def reconcile_bulk(
     rebuilt from the same frozen plan. ``None`` stands for a file that was not kept because
     it had no rows. The unprocessed file may be the app's own, written when the job never
     started; it is read by row number."""
-    delimiter = DELIMITER_CHARS[target.column_delimiter]
-    keys, index, blank = _upload_keys(target, upload, delimiter)
-    ambiguous = blank | {row for rows in index.values() if len(rows) > 1 for row in rows}
-    hits: dict[int, list[RowResult]] = defaultdict(list)
+    files = BulkPartFiles(
+        rows=upload.lineage, success=success, failure=failure, unprocessed=unprocessed
+    )
+    return reconcile_bulk_parts(target, upload, (files,))
+
+
+class BulkPartFiles(_Contract):
+    """One part of a load sent as several Bulk jobs (INT-119): the input rows it sent and
+    its three result files (``None`` for a file not kept)."""
+
+    rows: tuple[Row, ...]
+    success: bytes | None = None
+    failure: bytes | None = None
+    unprocessed: bytes | None = None
+
+
+def _add_files(
+    part: BulkPartFiles,
+    keys: _Keys,
+    index: Mapping[tuple[str, ...], list[int]],
+    delimiter: str,
+    hits: dict[int, list[RowResult]],
+) -> int:
     unmatched = 0
     files = (
-        (RowOutcome.COMMITTED, success),
-        (RowOutcome.FAILED, failure),
-        (RowOutcome.UNPROCESSED, unprocessed),
+        (RowOutcome.COMMITTED, part.success),
+        (RowOutcome.FAILED, part.failure),
+        (RowOutcome.UNPROCESSED, part.unprocessed),
     )
     for kind, content in files:
         if content is None:
             continue
         own = content.split(b"\n", 1)[0].rstrip(b"\r") == _OWN_HEADER
         if kind is RowOutcome.UNPROCESSED and own:
-            unmatched += _add_own(content, set(upload.lineage), hits)
+            unmatched += _add_own(content, set(part.rows), hits)
             continue
         records = _records(content, delimiter)
         if records:
             unmatched += _add_bulk(kind, records, keys, index, hits)
+    return unmatched
+
+
+def reconcile_bulk_parts(
+    target: IngestTarget, upload: IngestUpload, parts: Sequence[BulkPartFiles]
+) -> Reconciliation:
+    """Reconcile a load sent as one or more Bulk jobs (INT-038, INT-119). ``upload`` holds
+    every row the load planned, the parts joined in order; each part's files are matched
+    by key to that part's rows only, since each part was its own Salesforce job. A key
+    shared by two rows of one part is ambiguous; the same key in two parts is not. Rows no
+    part answers stay Unknown."""
+    delimiter = DELIMITER_CHARS[target.column_delimiter]
+    keys, index, blank = _upload_keys(target, upload, delimiter)
+    planned = set(upload.lineage)
+    covered: set[int] = set()
+    hits: dict[int, list[RowResult]] = defaultdict(list)
+    ambiguous: set[int] = set()
+    unmatched = 0
+    for part in parts:
+        rows = set(part.rows)
+        if not rows <= planned or rows & covered:
+            raise ReconcileInputError("The parts do not cover the upload's rows once each.")
+        covered |= rows
+        part_index = {
+            key: mine for key, found in index.items() if (mine := [r for r in found if r in rows])
+        }
+        ambiguous |= (blank & rows) | {
+            row for found in part_index.values() if len(found) > 1 for row in found
+        }
+        unmatched += _add_files(part, keys, part_index, delimiter, hits)
     return _settle(upload.lineage, hits, ambiguous, unmatched)
 
 
@@ -574,6 +623,7 @@ __all__ = [
     "ID_KEY_CHARS",
     "MAX_FIRST_ROWS",
     "RETRY_STEP",
+    "BulkPartFiles",
     "ErrorGroup",
     "HoldReason",
     "ReconcileFileError",
@@ -591,6 +641,7 @@ __all__ = [
     "group_errors",
     "parse_sf_error",
     "reconcile_bulk",
+    "reconcile_bulk_parts",
     "reconcile_collections",
     "retry_rows",
 ]

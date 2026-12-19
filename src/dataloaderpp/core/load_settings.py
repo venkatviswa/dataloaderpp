@@ -292,7 +292,8 @@ class LoadSettings(_Contract):
             f"Collections: up to {self.collections_batch_size} records per request.",
             f"Bulk CSV: {self.column_delimiter.value.lower()} delimiter, "
             f"{self.line_ending.value} line endings; up to {self.bulk_records_per_job:,} records "
-            f"and {self.bulk_bytes_per_job:,} bytes per job.",
+            f"and {self.bulk_bytes_per_job:,} bytes per job; a bigger load goes as parts, "
+            "one Bulk job each, one after another.",
         )
 
 

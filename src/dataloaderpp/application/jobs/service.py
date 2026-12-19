@@ -6,6 +6,11 @@ next thing, so an adapter (INT-037, INT-038) calls ``begin_submit`` before it se
 request and ``submitted`` once it holds the remote handle. ``begin_submit`` works only on
 a job that has never left Approved: nothing ever submits a job twice.
 
+A Bulk plan too big for one Bulk job (INT-119) keeps its own job as the parent and
+opens one job per part with ``open_parts`` while the parent is still Approved. Each part
+has its own journal, payload and result files and is sent like any Bulk job; ``list``
+shows the parents only and ``parts`` gives a parent's parts in order.
+
 ``recover`` runs after the workspace opens. A job left in Submitting may or may not have
 reached Salesforce, so it becomes Unknown and is listed for reconciliation; Running,
 CancelRequested and Collecting jobs are listed so monitoring resumes with their handle.
@@ -21,13 +26,14 @@ import builtins
 import contextlib
 import hashlib
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
 
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.bulk_ingest import IngestInputError
 from dataloaderpp.core.journal import (
     ApprovalUsedError,
     JobAlreadySubmittedError,
@@ -35,6 +41,7 @@ from dataloaderpp.core.journal import (
     JobEvent,
     JobHeader,
     JobNotFoundError,
+    JobNotSendableError,
     JobPayload,
     JobReason,
     JobRecord,
@@ -45,6 +52,7 @@ from dataloaderpp.core.journal import (
     ResultKind,
     ResultNotCollectingError,
     RunLocks,
+    SendRefusal,
     may_submit,
     outcome,
     recovery_action,
@@ -205,6 +213,78 @@ class JobService:
             if artifact.id == artifact_id:
                 return artifact
         raise ArtifactNotFoundError
+
+    def open_parts(
+        self,
+        workspace_id: str,
+        job_id: str,
+        part_rows: Sequence[int],
+        *,
+        active_client: str | None,
+    ) -> tuple[JobRecord, ...]:
+        """Open one job per part under a plan's job that has never left Approved (INT-119).
+        ``part_rows`` holds each part's row count in order; together they are every row the
+        job expects. The parts share the parent's plan and approval, so the one approval
+        covers them all. Opening again returns the parts already opened, which must have
+        the same row counts."""
+        workspace = self._active(workspace_id, active_client)
+        record = self._record(workspace, job_id)
+        if record.header.is_part:
+            raise JobNotSendableError(SendRefusal.PART)
+        if not may_submit(record):
+            raise JobAlreadySubmittedError
+        rows = tuple(part_rows)
+        opened = self._parts(workspace, job_id)
+        if opened:
+            if tuple(part.header.expected for part in opened) != rows:
+                raise PayloadChangedError
+            return opened
+        if len(rows) < 2 or min(rows) < 1 or sum(rows) != record.header.expected:
+            raise IngestInputError("The parts do not cover every planned row exactly once.")
+        at = self._now()
+        made: builtins.list[JobRecord] = []
+        for number, count in enumerate(rows, start=1):
+            header = record.header.model_copy(
+                update={
+                    "id": new_id("job"),
+                    "expected": count,
+                    "created_at": at,
+                    "parent_id": job_id,
+                    "part": number,
+                    "parts": len(rows),
+                }
+            )
+            header = JobHeader.model_validate(header.model_dump())
+            first = JobEvent(
+                job_id=header.id, seq=1, state=_S.APPROVED, reason=JobReason.APPROVED, at=at
+            )
+            self._store.create_job(workspace.folder, header, first)
+            made.append(JobRecord(header=header, events=(first,)))
+        log_event(
+            self._logger,
+            logging.INFO,
+            "job.parts_opened",
+            workspace_id=workspace.id,
+            job_id=job_id,
+            parts=len(rows),
+        )
+        return tuple(made)
+
+    def _parts(self, workspace: Workspace, job_id: str) -> tuple[JobRecord, ...]:
+        found = [
+            record
+            for record in self._store.list_jobs(workspace.folder)
+            if record.header.parent_id == job_id
+        ]
+        return tuple(sorted(found, key=lambda record: record.header.part))
+
+    def parts(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[JobRecord, ...]:
+        """A plan's job's parts in order (INT-119); none for a job sent as one Bulk job."""
+        workspace = self._workspace(workspace_id, active_client)
+        self._record(workspace, job_id)
+        return self._parts(workspace, job_id)
 
     def begin_submit(
         self, workspace_id: str, job_id: str, *, active_client: str | None
@@ -407,7 +487,11 @@ class JobService:
         items: builtins.list[RecoveryItem] = []
         for found in self._store.list_jobs(workspace.folder):
             record = found
-            if self._locks is not None and self._locks.held(workspace.folder, record.header.id):
+            if self._locks is not None and any(
+                self._locks.held(workspace.folder, held)
+                for held in (record.header.id, record.header.parent_id)
+                if held is not None
+            ):
                 continue
             if record.last.state is _S.SUBMITTING:
                 record = self._move(workspace, record, _S.UNKNOWN, JobReason.INTERRUPTED)
@@ -444,7 +528,9 @@ class JobService:
         return self._record(self._workspace(workspace_id, active_client), job_id)
 
     def list(self, workspace_id: str, *, active_client: str | None) -> builtins.list[JobRecord]:
-        return self._store.list_jobs(self._workspace(workspace_id, active_client).folder)
+        """The workspace's jobs; a part is shown under its plan's job (``parts``), not here."""
+        found = self._store.list_jobs(self._workspace(workspace_id, active_client).folder)
+        return [record for record in found if not record.header.is_part]
 
 
 __all__ = ["RESULT_STEP", "JobService", "RecoveryItem"]

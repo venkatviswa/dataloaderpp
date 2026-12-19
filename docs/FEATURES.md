@@ -91,6 +91,7 @@ In the app there are two ways to send rows. Quick Load takes one simple file thr
 | Feature | App | CLI |
 |---|---|---|
 | Job journal that survives a crash or a closed window | Jobs | `dlpp job list`, `dlpp job show` |
+| A load too big for one Bulk job sent as parts, one Bulk job each, under one approval | Jobs (parts listed) | `dlpp job show`, `dlpp plan show` |
 | Cancel a running Bulk API 2.0 job | Jobs | – |
 | Results matched back to source rows by key | Jobs | – |
 | Errors grouped by field and cause | Jobs | `dlpp job errors` (REST Collections jobs) |

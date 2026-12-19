@@ -267,16 +267,6 @@ def test_a_bulk_job_creates_uploads_closes_and_collects(setup: SendSetup) -> Non
     assert "by Bulk API 2.0" in result.line()
 
 
-def test_a_bulk_load_over_one_job_is_refused_before_anything_goes(setup: SendSetup) -> None:
-    job = setup.started(preferred=Adapter.BULK2, settings=LoadSettings(bulk_records_per_job=1))
-    fake = sinks()
-    with pytest.raises(JobNotSendableError) as raised:
-        setup.send(job, ACCOUNT, fake)
-    assert raised.value.reason is SendRefusal.BULK_TOO_BIG
-    assert fake.bulk.calls == []
-    assert setup.state(job) is JobState.APPROVED
-
-
 # Refused before sending
 
 

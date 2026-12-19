@@ -67,6 +67,7 @@ def test_header_and_event_hold_ids_counts_and_times_only() -> None:
         "id", "plan_id", "plan_hash", "approval_id", "api", "expected", "created_at",
         "job_id", "seq", "state", "reason", "remote_job_id", "submitted", "succeeded",
         "failed", "unprocessed", "at", "kind", "artifact_id", "rows",
+        "parent_id", "part", "parts",
     }  # fmt: skip
 
 
@@ -284,3 +285,25 @@ def test_record_refuses_another_jobs_result() -> None:
     )
     with pytest.raises(ValueError, match="JobRecord"):
         JobRecord(header=header(), events=(first(),), results=(other,))
+
+
+# INT-119: parts of a load too big for one Bulk job
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"part": 1, "parts": 2},
+        {"parent_id": new_id("job"), "part": 0, "parts": 2},
+        {"parent_id": new_id("job"), "part": 3, "parts": 2},
+        {"parent_id": JOB, "part": 1, "parts": 2},
+    ],
+)
+def test_a_part_names_its_parent_and_a_number_within_its_parts(changes: dict[str, Any]) -> None:
+    with pytest.raises(ContractError):
+        header(**changes)
+
+
+def test_a_part_header_is_a_part_and_any_other_job_is_not() -> None:
+    assert not header().is_part
+    assert header(parent_id=new_id("job"), part=2, parts=2).is_part

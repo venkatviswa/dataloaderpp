@@ -671,7 +671,9 @@ class FileWorkspaceStore:
     # The job journal (INT-036). Never deleted or updated; an event must take the next
     # sequence number, so two processes cannot both move one job.
 
-    _JOB_COLUMNS: Final = "id, plan_id, plan_hash, approval_id, api, expected, created_at"
+    _JOB_COLUMNS: Final = (
+        "id, plan_id, plan_hash, approval_id, api, expected, created_at, parent_id, part, parts"
+    )
     _EVENT_COLUMNS: Final = (
         "job_id, seq, state, reason, remote_job_id, submitted, succeeded, failed, unprocessed, at"
     )

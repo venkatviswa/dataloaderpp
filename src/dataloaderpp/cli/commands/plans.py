@@ -40,6 +40,7 @@ from dataloaderpp.cli.commands._shared import (
     offline,
     read_limited,
 )
+from dataloaderpp.cli.commands.jobs import part_lines
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import emit_findings, emit_result, plural, state_of, write_error
 from dataloaderpp.core.load_settings import Adapter
@@ -280,7 +281,30 @@ def show(
     """Show a frozen plan, its approvals and the phrase that approves it."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         view = services.plans.show(workspace.id, plan_id, active_client=client)
-    emit_result(ctx, _view(view), text=_text(view))
+        jobs = [
+            (record, services.jobs.parts(workspace.id, record.header.id, active_client=client))
+            for record in services.jobs.list(workspace.id, active_client=client)
+            if record.header.plan_id == plan_id
+        ]
+    lines = [_text(view)]
+    for record, parts in jobs:
+        words = f" in {len(parts)} Bulk jobs" if parts else ""
+        lines.append(f"  Job {record.header.id}: {record.job.state.value}{words}")
+        lines.extend(f"  {line}" for line in part_lines(parts))
+    document = _view(view) | {
+        "jobs": [
+            {
+                "id": record.header.id,
+                "state": record.job.state.value,
+                "parts": [
+                    {"part": p.header.part, "id": p.header.id, "state": p.job.state.value}
+                    for p in parts
+                ],
+            }
+            for record, parts in jobs
+        ]
+    }
+    emit_result(ctx, document, text="\n".join(lines))
 
 
 def _refuse_without_terminal(ctx: typer.Context) -> None:

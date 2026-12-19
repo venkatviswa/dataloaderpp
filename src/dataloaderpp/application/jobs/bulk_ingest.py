@@ -13,7 +13,7 @@ saved; both are then reconciled at once from what is known to be saved, which is
 
 Once the upload is marked complete the job is watched: its status is read with growing
 waits until Salesforce finishes it. When the journal says Cancel requested (the Jobs page,
-INT-042), the Salesforce job is aborted once, at the next check, and then watched until it
+INT-042), for the job or, for a part (INT-119), for its plan's job, the Salesforce job is aborted once, at the next check, and then watched until it
 ends; rows Salesforce already processed stay processed, and the job is collected as usual.
 An abort that fails is logged and the job is simply watched to its end. When the wait runs out or a status read gets no answer
 the job stays Running in the journal and the error is raised; ``resume`` picks it up later.
@@ -259,7 +259,18 @@ class BulkIngestRun:
     ) -> Callable[[], bool]:
         def cancelled() -> bool:
             record = self._jobs.get(workspace_id, job_id, active_client=active_client)
-            return record.last.state is JobState.CANCEL_REQUESTED
+            if record.last.state is JobState.CANCEL_REQUESTED:
+                return True
+            parent_id = record.header.parent_id
+            if parent_id is None or record.last.state is not JobState.RUNNING:
+                return False
+            # A part (INT-119) is cancelled when its plan's job is: the cancel is written
+            # to the part too, so its own journal says why it was aborted.
+            parent = self._jobs.get(workspace_id, parent_id, active_client=active_client)
+            if parent.last.state is not JobState.CANCEL_REQUESTED:
+                return False
+            self._jobs.request_cancel(workspace_id, job_id, active_client=active_client)
+            return True
 
         return cancelled
 

@@ -16,6 +16,11 @@ matches. The detail leads with the outcome and its counts, and carries the quali
 segments, the stages the job reached with their times, the journal as timeline lines, the
 stored result files and the reconciled rows: row, outcome, Salesforce ID and error codes,
 never a field value.
+
+INT-119: a load too big for one Bulk job runs as parts, one Bulk job each. The list shows
+the plan's job with its part count, never the parts as jobs of their own; the detail lists
+each part with its state, counts and Salesforce job, and the reconciled rows join every
+part's result files.
 """
 
 from __future__ import annotations
@@ -221,6 +226,9 @@ class JobsPort(Protocol):
     def request_cancel(
         self, workspace_id: str, job_id: str, *, active_client: str | None
     ) -> JobRecord: ...
+    def parts(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[JobRecord, ...]: ...
 
 
 class PlansPort(Protocol):
@@ -405,6 +413,22 @@ class JobDetail:
     artifacts: tuple[ArtifactLine, ...] = ()
     records: tuple[RecordLine, ...] = ()
     records_note: str = ""
+    #: INT-119: a heading and one line per part when the load went as several Bulk jobs.
+    parts_heading: str = ""
+    parts: tuple[str, ...] = ()
+
+
+def part_line(part: JobRecord) -> str:
+    """One part of a load sent as several Bulk jobs, in words (INT-119)."""
+    header, job = part.header, part.job
+    if job.state is S.APPROVED:
+        rows = "row" if header.expected == 1 else "rows"
+        return f"Part {header.part} of {header.parts}: not started · {header.expected:,} {rows}"
+    words = (
+        f"Part {header.part} of {header.parts}: {job.state.value} · {job.succeeded:,} "
+        f"committed, {job.failed:,} failed, {job.unprocessed:,} not sent of {header.expected:,}"
+    )
+    return words + (f" · Salesforce job {job.remote_job_id}" if job.remote_job_id else "")
 
 
 def _state_text(record: JobRecord) -> str:
@@ -668,6 +692,8 @@ class JobsPresenter:
         except DataLoaderError:
             title, environment = "Job", ""
         state = record.last.state
+        api = _API_SHORT[record.header.api]
+        count = len(self._parts(record))
         return JobRow(
             job_id=record.header.id,
             title=title,
@@ -679,8 +705,16 @@ class JobsPresenter:
             state_word=_state_word(record),
             icon=STATE_ICONS.get(state, "circle-dashed"),
             chip=_CHIPS.get(state, "neutral"),
-            api=_API_SHORT[record.header.api],
+            api=f"{api} · {count} parts" if count else api,
         )
+
+    def _parts(self, record: JobRecord) -> tuple[JobRecord, ...]:
+        if self._workspace is None or record.header.api is not JobApi.BULK_INGEST:
+            return ()
+        try:
+            return self._jobs.parts(self._workspace, record.header.id, active_client=self._client)
+        except DataLoaderError:
+            return ()
 
     # Detail
 
@@ -699,6 +733,7 @@ class JobsPresenter:
         live = state in LIVE
         reconciliation, note = self._reconciliation(record)
         counts = self._counts(record, reconciliation)
+        parts = self._parts(record)
         groups: tuple[GroupView, ...] = ()
         if reconciliation is not None:
             groups = tuple(
@@ -755,8 +790,19 @@ class JobsPresenter:
             artifacts=_artifacts(record),
             records=_records(reconciliation),
             records_note=records_note,
+            parts_heading=self._parts_heading(record, parts),
+            parts=tuple(part_line(part) for part in parts),
         )
         return self.detail
+
+    @staticmethod
+    def _parts_heading(record: JobRecord, parts: tuple[JobRecord, ...]) -> str:
+        header = record.header
+        if parts:
+            return f"Sent as {len(parts)} Bulk jobs, one after another"
+        if header.parent_id is not None:
+            return f"Part {header.part} of {header.parts} of a larger load"
+        return ""
 
     def _reconciliation(self, record: JobRecord) -> tuple[Reconciliation | None, str]:
         if record.last.state not in _ENDED:

@@ -273,6 +273,16 @@ V11: Final[tuple[str, ...]] = (
     ),
 )
 
+V12: Final[tuple[str, ...]] = (
+    # INT-119: a Bulk plan too big for one Bulk job runs as parts. The plan's job is the
+    # parent; each part is a job of its own that names its parent, its number and how many
+    # parts there are. A job that is not a part keeps part 0 of 0 and no parent.
+    "ALTER TABLE jobs ADD COLUMN parent_id TEXT REFERENCES jobs (id)",
+    "ALTER TABLE jobs ADD COLUMN part INTEGER NOT NULL DEFAULT 0 CHECK (part >= 0)",
+    "ALTER TABLE jobs ADD COLUMN parts INTEGER NOT NULL DEFAULT 0 CHECK (parts >= 0)",
+    "CREATE INDEX jobs_by_parent ON jobs (parent_id)",
+)
+
 MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V1,
     V2,
@@ -285,5 +295,6 @@ MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V9,
     V10,
     V11,
+    V12,
 )
 SCHEMA_VERSION: Final = len(MIGRATIONS)

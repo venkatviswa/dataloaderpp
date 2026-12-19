@@ -39,6 +39,10 @@ JOB_END_STATES: Final[frozenset[JobState]] = frozenset(
     {JobState.SUCCEEDED, JobState.PARTIAL, JobState.FAILED}
 )
 
+#: The local handle of a plan's job whose rows go out as several Bulk jobs (INT-119): the
+#: prefix and the number of parts, like ``parts-3``. Each part keeps its own Salesforce job.
+PARTS_HANDLE_PREFIX: Final = "parts-"
+
 
 class JobApi(StrEnum):
     """Which adapter runs the job."""
@@ -91,6 +95,26 @@ class JobHeader(_Contract):
     api: JobApi
     expected: Count
     created_at: AwareDatetime
+    #: INT-119: a part of a plan too big for one Bulk job names the plan's job, its own
+    #: number from 1 and how many parts there are. Any other job is part 0 of 0.
+    parent_id: EntityId | None = None
+    part: Count = 0
+    parts: Count = 0
+
+    @model_validator(mode="after")
+    def _check_part(self) -> Self:
+        if self.parent_id is None:
+            if self.part or self.parts:
+                msg = "only a part names a part number"
+                raise ValueError(msg)
+        elif not 1 <= self.part <= self.parts or self.parent_id == self.id:
+            msg = "a part is numbered from 1 up to the number of parts, under another job"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def is_part(self) -> bool:
+        return self.parent_id is not None
 
 
 class JobEvent(_Contract):
@@ -370,8 +394,9 @@ class SendRefusal(StrEnum):
     NO_ROUTE = "no_route"
     MAPPING_MISSING = "mapping_missing"
     DESCRIBE = "describe"
-    BULK_TOO_BIG = "bulk_too_big"
+    NO_BULK_ROWS = "no_bulk_rows"
     OWNERS_CHANGED = "owners_changed"
+    PART = "part"
 
 
 _SEND_REFUSALS: Final = {
@@ -385,13 +410,14 @@ _SEND_REFUSALS: Final = {
         "plan again from the saved mapping."
     ),
     SendRefusal.DESCRIBE: "The object's description is not for the mapping's object.",
-    SendRefusal.BULK_TOO_BIG: (
-        "This load needs more than one Bulk job, and one approved plan sends one Bulk job "
-        "in this release. Split the table, or lower the rows per load."
-    ),
+    SendRefusal.NO_BULK_ROWS: "The plan's table has no rows to send by Bulk.",
     SendRefusal.OWNERS_CHANGED: (
         "The owner matches this plan approved are no longer saved, or owners were checked "
         "again since. Validate again and create the plan again."
+    ),
+    SendRefusal.PART: (
+        "This job is one part of a larger load. Parts are sent with the plan's own job, "
+        "in order; look at that job instead."
     ),
 }
 
@@ -406,6 +432,7 @@ class JobNotSendableError(DataLoaderError):
 
 __all__ = [
     "JOB_END_STATES",
+    "PARTS_HANDLE_PREFIX",
     "ApprovalUsedError",
     "JobAlreadySubmittedError",
     "JobApi",

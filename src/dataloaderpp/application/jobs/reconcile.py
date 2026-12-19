@@ -5,7 +5,9 @@ through the workspace service, which checks their checksums, and the planned row
 input row numbers of the plan's table. A Collections job is reconciled from its own files.
 A Bulk job also needs the target and the upload rebuilt from the same frozen plan, because
 Salesforce's files are matched to input rows by key; the upload's rows must be the plan
-table's rows and its operation the plan's.
+table's rows and its operation the plan's. A load sent in parts (INT-119) is reconciled
+as one job: each part's files are matched to that part's rows, and the rows of parts never
+started come from the plan's job's own unprocessed file.
 
 A retry makes a table, never a plan or a job: a new ``DERIVED_RESTRICTED`` artifact whose
 parent is the plan's table, holding only the rows certainly not in Salesforce, with their
@@ -35,6 +37,7 @@ from dataloaderpp.core.journal import JobApi, JobRecord, ResultKind
 from dataloaderpp.core.models import Artifact, Classification, JobState, new_id, sha256_file
 from dataloaderpp.core.reconcile import (
     RETRY_STEP,
+    BulkPartFiles,
     ErrorGroup,
     ReconcileFileError,
     ReconcileInputError,
@@ -46,6 +49,7 @@ from dataloaderpp.core.reconcile import (
     RowOutcome,
     group_errors,
     reconcile_bulk,
+    reconcile_bulk_parts,
     reconcile_collections,
     retry_rows,
 )
@@ -141,6 +145,42 @@ class ReconcileService:
             )
         return files
 
+    def _part_files(
+        self,
+        workspace: Workspace,
+        split: tuple[JobRecord, ...],
+        upload: IngestUpload,
+        own: dict[ResultKind, bytes],
+        active_client: str | None,
+    ) -> tuple[BulkPartFiles, ...]:
+        """Each part's rows and files for a load sent in parts (INT-119). The joined upload
+        holds the parts in order, so each part's rows are its slice of the upload; the
+        rows of parts never started are in the plan's job's own unprocessed file."""
+        if sum(part.header.expected for part in split) != len(upload.lineage):
+            raise ReconcileInputError("The upload's rows are not the rows of the job's parts.")
+        found: list[BulkPartFiles] = []
+        never: list[int] = []
+        start = 0
+        for part in split:
+            rows = upload.lineage[start : start + part.header.expected]
+            start += part.header.expected
+            if part.last.state is JobState.APPROVED:
+                never.extend(rows)
+                continue
+            files = self._files(workspace, part, active_client)
+            found.append(
+                BulkPartFiles(
+                    rows=rows,
+                    success=files.get(ResultKind.SUCCESS),
+                    failure=files.get(ResultKind.FAILURE),
+                    unprocessed=files.get(ResultKind.UNPROCESSED),
+                )
+            )
+        if never:
+            unprocessed = own.get(ResultKind.UNPROCESSED)
+            found.append(BulkPartFiles(rows=tuple(never), unprocessed=unprocessed))
+        return tuple(found)
+
     def _load(
         self,
         workspace_id: str,
@@ -178,7 +218,13 @@ class ReconcileService:
                 raise ReconcileInputError("The write operation is not the one the plan approved.")
             if sorted(upload.lineage) != sorted(planned):
                 raise ReconcileInputError("The upload's rows are not the rows of the plan's table.")
-            reconciliation = reconcile_bulk(target, upload, *parts)
+            split = self._jobs.parts(workspace.id, job_id, active_client=active_client)
+            if split:
+                reconciliation = reconcile_bulk_parts(
+                    target, upload, self._part_files(workspace, split, upload, files, active_client)
+                )
+            else:
+                reconciliation = reconcile_bulk(target, upload, *parts)
         self._log_done(workspace, record, reconciliation)
         return _Loaded(workspace, record, table, reconciliation)
 

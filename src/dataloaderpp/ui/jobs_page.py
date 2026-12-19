@@ -605,6 +605,14 @@ class JobsPage(QWidget):
         )
         column.addWidget(self._distribution)
         column.addWidget(self._build_stages())
+        parts, parts_layout = _card("jobParts", "Parts of this load")
+        self._parts_heading = components.label("", "jobPartsHeading", "small")
+        self._parts = _label("", "jobPartLines", "muted")
+        parts_layout.addWidget(self._parts_heading)
+        parts_layout.addWidget(self._parts)
+        self._parts_card = parts
+        parts.setVisible(False)
+        column.addWidget(parts)
         column.addStretch(1)
         return page
 
@@ -894,6 +902,7 @@ class JobsPage(QWidget):
             self._artifacts.setRowCount(0)
             self._retention.setText("")
             self._retention.setVisible(False)
+            self._show_parts(detail)
             return
         self._title.setText(detail.title)
         self._state.setText(detail.state_text)
@@ -933,6 +942,13 @@ class JobsPage(QWidget):
         self._fill_artifacts(detail)
         self._retention.setText(detail.retention_note)
         self._retention.setVisible(bool(detail.retention_note))
+        self._show_parts(detail)
+
+    def _show_parts(self, detail: JobDetail | None) -> None:
+        heading = detail.parts_heading if detail is not None else ""
+        self._parts_heading.setText(heading)
+        self._parts.setText("\n".join(detail.parts) if detail is not None else "")
+        self._parts_card.setVisible(bool(heading))
 
     @staticmethod
     def _review_words(detail: JobDetail | None) -> str:
