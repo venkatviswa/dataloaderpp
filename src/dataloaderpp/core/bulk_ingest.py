@@ -14,8 +14,9 @@ from __future__ import annotations
 import csv
 import io
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated, ClassVar, Final, Protocol, Self
 
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -322,6 +323,24 @@ def count_records(content: bytes, target: IngestTarget) -> int:
     return max(len(rows) - 1, 0)
 
 
+def count_record_lines(lines: Iterable[str], target: IngestTarget) -> int:
+    """``count_records`` over a result file read line by line (INT-122), so a large file is
+    never held whole. Open the file with ``newline=""`` so quoted line breaks stay inside
+    their value.
+
+    Raises ``IngestNoAnswerError`` when the file cannot be read as CSV.
+    """
+    reader = csv.reader(lines, delimiter=DELIMITER_CHARS[target.column_delimiter], strict=True)
+    rows = 0
+    try:
+        for row in reader:
+            if row:
+                rows += 1
+    except UnicodeDecodeError, csv.Error:
+        raise IngestNoAnswerError("A Bulk result file could not be read as CSV.") from None
+    return max(rows - 1, 0)
+
+
 class BulkIngestSink(Protocol):
     """One Salesforce ingest job's steps. Each raises one of the errors above."""
 
@@ -330,7 +349,7 @@ class BulkIngestSink(Protocol):
     def close(self, job_id: str) -> IngestJob: ...
     def abort(self, job_id: str) -> IngestJob: ...
     def status(self, job_id: str) -> IngestJob: ...
-    def results(self, job_id: str, kind: ResultKind) -> bytes: ...
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None: ...
 
 
 __all__ = [
@@ -351,6 +370,7 @@ __all__ = [
     "IngestTarget",
     "IngestUpload",
     "check_upload",
+    "count_record_lines",
     "count_records",
     "ingest_delays",
     "join_uploads",

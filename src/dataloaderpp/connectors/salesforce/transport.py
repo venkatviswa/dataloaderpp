@@ -14,14 +14,16 @@ import base64
 import http.client
 import re
 import ssl
+import zlib
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final, Protocol
 from urllib.parse import unquote, urlsplit
 
-from dataloaderpp.connectors.salesforce.schema.client import HttpReply
+from dataloaderpp.connectors.salesforce.schema.client import BinaryOut, HttpReply
 from dataloaderpp.core.signin import (
     SalesforceHostError,
     SalesforceReplyError,
+    SalesforceReplyTooLargeError,
     SalesforceUnreachableError,
 )
 
@@ -29,6 +31,11 @@ from dataloaderpp.core.signin import (
 #: other domain is refused (government and other clouds are in the backlog).
 SALESFORCE_DOMAINS: Final = (".salesforce.com", ".force.com", ".cloudforce.com")
 MAX_REPLY_BYTES: Final = 64 * 1024 * 1024
+#: A streamed download (INT-122) is read in pieces of this size, and an answer that is
+#: not a success keeps at most ``ERROR_BODY_BYTES`` of its body.
+DOWNLOAD_CHUNK_BYTES: Final = 1024 * 1024
+ERROR_BODY_BYTES: Final = 64 * 1024
+_GZIP_WBITS: Final = 16 + zlib.MAX_WBITS
 TIMEOUT_SECONDS: Final = 120.0
 PATH_MAX: Final = 16384
 _PATH: Final = re.compile(r"/services/[!-~]*")
@@ -192,6 +199,47 @@ class SalesforceHttp:
     def patch(self, path: str, body: bytes, *, content_type: str) -> HttpReply:
         return self._request("PATCH", path, body, (("Content-Type", content_type),))
 
+    # HttpDownload
+
+    def download(self, path: str, out: BinaryOut, *, accept: str, max_bytes: int) -> HttpReply:
+        """Stream a GET answer into ``out`` in pieces, asking for gzip and unpacking it on
+        the way (INT-122). ``max_bytes`` is the ceiling on the unpacked answer, set by the
+        caller in place of the reply cap; past it the download stops with
+        ``SalesforceReplyError``, and the caller removes what was written."""
+        if max_bytes < 1:
+            msg = "A download needs a ceiling of at least one byte."
+            raise ValueError(msg)
+        checked = _checked_path(path)
+        extra = (("Accept", accept), ("Accept-Encoding", "gzip"))
+        reply = self._stream(checked, extra, self._tokens.current(), out, max_bytes)
+        if reply.status == http.HTTPStatus.UNAUTHORIZED:
+            reply = self._stream(checked, extra, self._tokens.refresh(), out, max_bytes)
+        return reply
+
+    def _stream(
+        self,
+        path: str,
+        extra: Sequence[tuple[str, str]],
+        token: str,
+        out: BinaryOut,
+        max_bytes: int,
+    ) -> HttpReply:
+        headers = {"User-Agent": self._agent, **dict(extra), "Authorization": f"Bearer {token}"}
+        connection = self._connect()
+        try:
+            connection.request("GET", path, None, headers)
+            response = connection.getresponse()
+            answer_headers = dict(response.getheaders())
+            if not 200 <= response.status < 300:
+                return HttpReply(response.status, response.read(ERROR_BODY_BYTES), answer_headers)
+            _copy(response, out, max_bytes, _gzipped(answer_headers))
+            return HttpReply(response.status, b"", answer_headers)
+        except http.client.HTTPException:
+            msg = "Salesforce's answer could not be read."
+            raise ConnectionError(msg) from None
+        finally:
+            connection.close()
+
     # HttpWrite
 
     def send(
@@ -258,3 +306,35 @@ class SalesforceHttp:
             msg = f"Salesforce sent an answer larger than {self._max} bytes, so it was not read."
             raise SalesforceReplyError(msg)
         return answer
+
+
+def _gzipped(headers: Mapping[str, str]) -> bool:
+    for name, value in headers.items():
+        if name.lower() == "content-encoding":
+            return value.strip().lower() == "gzip"
+    return False
+
+
+def _copy(response: _Response, out: BinaryOut, max_bytes: int, gzipped: bool) -> None:
+    """Copy the answer's body to ``out`` one piece at a time; refuse past ``max_bytes``."""
+    unpack = zlib.decompressobj(_GZIP_WBITS) if gzipped else None
+    written = 0
+    while piece := response.read(DOWNLOAD_CHUNK_BYTES):
+        if unpack is not None:
+            try:
+                # Unpack at most one byte past the ceiling, so a small packed answer can't
+                # unpack into a very large one in memory.
+                piece = unpack.decompress(piece, max_bytes - written + 1)
+            except zlib.error:
+                msg = "Salesforce sent a packed answer that could not be unpacked."
+                raise SalesforceReplyError(msg) from None
+            if unpack.unconsumed_tail:
+                written = max_bytes + 1
+        written += len(piece)
+        if written > max_bytes:
+            msg = f"Salesforce sent an answer larger than {max_bytes} bytes, so it was not kept."
+            raise SalesforceReplyTooLargeError(msg)
+        out.write(piece)
+    if unpack is not None and not unpack.eof:
+        msg = "Salesforce's packed answer ended early, so it was not kept."
+        raise SalesforceReplyError(msg)

@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import format_datetime
-from typing import Final, Protocol
+from typing import Final, Protocol, runtime_checkable
 
 from dataloaderpp.connectors.salesforce.schema.parse import (
     parse_global_describe,
@@ -51,6 +51,22 @@ class HttpReply:
             if key.lower() == wanted:
                 return value
         return None
+
+
+class BinaryOut(Protocol):
+    """Where a streamed answer goes: an open file or a buffer (INT-122)."""
+
+    def write(self, data: bytes, /) -> int: ...
+
+
+@runtime_checkable
+class HttpDownload(Protocol):
+    """Stream one GET answer into ``out`` (INT-122). A 2xx answer's body goes to ``out``
+    and the reply's body is empty; any other answer comes back with a short body and
+    nothing written. More than ``max_bytes`` raises ``SalesforceReplyError``; no answer
+    raises ``OSError``."""
+
+    def download(self, path: str, out: BinaryOut, *, accept: str, max_bytes: int) -> HttpReply: ...
 
 
 class HttpGet(Protocol):

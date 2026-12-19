@@ -14,14 +14,16 @@ body, a value or a Salesforce message.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Final
 
 from pydantic import ValidationError
 
 from dataloaderpp.connectors.salesforce.collections import HttpWrite
-from dataloaderpp.connectors.salesforce.schema.client import HttpReply
+from dataloaderpp.connectors.salesforce.schema.client import HttpDownload, HttpReply
 from dataloaderpp.core.bulk_ingest import (
     MAX_RESULT_BYTES,
     IngestAccessDeniedError,
@@ -37,6 +39,7 @@ from dataloaderpp.core.bulk_query import JOB_ID_PATTERN
 from dataloaderpp.core.collections import ERROR_CODE_PATTERN
 from dataloaderpp.core.journal import ResultKind
 from dataloaderpp.core.schema import MIN_API_VERSION, ApiVersion, UnsupportedApiVersionError
+from dataloaderpp.core.signin import SalesforceReplyError, SalesforceReplyTooLargeError
 
 JSON: Final = "application/json"
 CSV: Final = "text/csv"
@@ -163,12 +166,39 @@ class BulkIngestClient:
     def status(self, job_id: str) -> IngestJob:
         return self._job("GET", f"{self._base}/{_checked_id(job_id)}")
 
-    def results(self, job_id: str, kind: ResultKind) -> bytes:
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
+        """Stream one result file to ``dest``, a new owner-only file (INT-122). With a
+        transport that streams, nothing is held in memory but one piece at a time; a
+        transport that only sends whole answers keeps the old bounded read. A failed
+        download leaves no file."""
         path = f"{self._base}/{_checked_id(job_id)}/{_RESULT_PATHS[kind]}"
-        content = self._send("GET", path, b"", JSON, CSV)
-        if len(content) > self._max_result_bytes:
-            raise IngestResultTooLargeError
-        return content
+        descriptor = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        kept = False
+        try:
+            with os.fdopen(descriptor, "wb") as out:
+                if isinstance(self._http, HttpDownload):
+                    reply = self._http.download(
+                        path, out, accept=CSV, max_bytes=self._max_result_bytes
+                    )
+                    self._read(reply)
+                else:
+                    # A transport that only sends whole answers: the old bounded read.
+                    content = self._send("GET", path, b"", JSON, CSV)
+                    if len(content) > self._max_result_bytes:
+                        raise IngestResultTooLargeError
+                    out.write(content)
+            kept = True
+        except SalesforceReplyTooLargeError:
+            raise IngestResultTooLargeError from None
+        except SalesforceReplyError:
+            raise IngestNoAnswerError("A Bulk result file could not be read.") from None
+        except OSError:
+            raise IngestNoAnswerError(
+                "No answer came back from Salesforce for the Bulk result file."
+            ) from None
+        finally:
+            if not kept:
+                dest.unlink(missing_ok=True)
 
 
 __all__ = ["BulkIngestClient", "parse_job"]

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated, Final, Protocol, Self
 
 from pydantic import AwareDatetime, Field, model_validator
@@ -296,6 +297,10 @@ class JobStore(Protocol):
     def list_jobs(self, folder: str) -> list[JobRecord]: ...
     def bind_payload(self, folder: str, payload: JobPayload) -> None: ...
     def get_payload(self, folder: str, job_id: str) -> JobPayload | None: ...
+    def scratch(self, folder: str) -> Path:
+        """The workspace's ``tmp/`` folder, where a result file is written before it is
+        stored (INT-122)."""
+        ...
 
 
 class RunLocks(Protocol):

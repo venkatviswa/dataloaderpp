@@ -19,11 +19,11 @@ When a query is too big for the Query tool, the app already says "run larger rea
 - New `cli/commands/query.py` and `cli/main.py`: `dlpp query "<SOQL>" --workspace W --client C [--all] [--bulk] [--out FILE]`, saving the result as a workspace table or a CSV.
 - `application/bulk_query/service.py`: called from both entry points (already built in INT-039).
 - The row cap message in `core/soql.py` and `ui/query_view.py` points at the new action by name.
+- Moved here from INT-122 (Dec 19, 2026): query result pages past 64 MB. INT-122 streams ingest result files only, because `tests/security/test_bulk_query_read_only.py` allows the query connector to call only `get`, `post` and `patch`, and that test must not be weakened. Wire the query client with a transport whose reply cap fits a page (up to 1 GB), or ask Venkat to change that test, and prove a 300 MB synthetic page.
 
 ## Out of scope
 
 - Parallel result pages (INT-129, 0.6.0).
-- Streaming past 64 MB (INT-122, which this intent assumes is done first).
 - Saved SOQL (separate undrawn detail).
 
 ## Constraints

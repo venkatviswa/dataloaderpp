@@ -29,6 +29,7 @@ import logging
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Final
 
 from dataloaderpp.application.plans import PlanService
@@ -61,12 +62,13 @@ from dataloaderpp.core.models import Artifact, Classification, Job, JobState, ne
 from dataloaderpp.core.plans import PlanRequest
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
-from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace
+from dataloaderpp.core.workspace import ArtifactNotFoundError, StagedArtifact, Workspace
 
 _LOGGER = logging.getLogger("dataloaderpp.jobs")
 
 #: The step version of a result artifact.
 RESULT_STEP: Final = "job-result/1"
+_HASH_PIECE_BYTES: Final = 1024 * 1024
 
 _S = JobState
 
@@ -390,21 +392,9 @@ class JobService:
     ) -> Artifact:
         """Keep a result file as a restricted artifact, linked to the job."""
         workspace = self._active(workspace_id, active_client)
-        record = self._record(workspace, job_id)
-        if record.last.state is not _S.COLLECTING:
-            raise ResultNotCollectingError
-        plan = self._plans.show(workspace_id, record.header.plan_id, active_client=active_client)
         header_line = content.split(b"\n", 1)[0].rstrip(b"\r")
-        artifact = Artifact(
-            id=new_id("art"),
-            dataset_id=new_id("ds"),
-            classification=Classification.RAW_RESTRICTED,
-            sha256=hashlib.sha256(content).hexdigest(),
-            schema_hash=hashlib.sha256(header_line).hexdigest(),
-            row_count=rows,
-            parent_id=plan.plan.artifact_id,
-            step_version=RESULT_STEP,
-            created_at=self._now(),
+        artifact = self._result_artifact(
+            workspace, job_id, hashlib.sha256(content).hexdigest(), header_line, rows, active_client
         )
         self._workspaces.add_artifact(
             workspace.id,
@@ -413,6 +403,80 @@ class JobService:
             active_client=active_client,
             records=(JobResult(job_id=job_id, kind=kind, artifact_id=artifact.id, rows=rows),),
         )
+        return self._stored(workspace, job_id, kind, artifact, rows)
+
+    @contextlib.contextmanager
+    def result_file(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> Iterator[Path]:
+        """A new path in the workspace's ``tmp/`` folder for one result file (INT-122). The
+        file is removed afterwards unless ``store_result_file`` kept it."""
+        workspace = self._active(workspace_id, active_client)
+        self._record(workspace, job_id)
+        path = self._store.scratch(workspace.folder) / f"{new_id('res')}.csv"
+        try:
+            yield path
+        finally:
+            path.unlink(missing_ok=True)
+
+    def store_result_file(
+        self,
+        workspace_id: str,
+        job_id: str,
+        kind: ResultKind,
+        path: Path,
+        *,
+        rows: int,
+        active_client: str | None,
+    ) -> Artifact:
+        """Keep a result file written to the workspace's ``tmp/`` folder as a restricted
+        artifact, moved, not read into memory (INT-122)."""
+        workspace = self._active(workspace_id, active_client)
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            header_line = source.readline().rstrip(b"\n").rstrip(b"\r")
+            source.seek(0)
+            while piece := source.read(_HASH_PIECE_BYTES):
+                digest.update(piece)
+        artifact = self._result_artifact(
+            workspace, job_id, digest.hexdigest(), header_line, rows, active_client
+        )
+        self._workspaces.add_artifacts(
+            workspace.id,
+            (StagedArtifact(artifact, path),),
+            (JobResult(job_id=job_id, kind=kind, artifact_id=artifact.id, rows=rows),),
+            active_client=active_client,
+        )
+        return self._stored(workspace, job_id, kind, artifact, rows)
+
+    def _result_artifact(
+        self,
+        workspace: Workspace,
+        job_id: str,
+        sha256: str,
+        header_line: bytes,
+        rows: int,
+        active_client: str | None,
+    ) -> Artifact:
+        record = self._record(workspace, job_id)
+        if record.last.state is not _S.COLLECTING:
+            raise ResultNotCollectingError
+        plan = self._plans.show(workspace.id, record.header.plan_id, active_client=active_client)
+        return Artifact(
+            id=new_id("art"),
+            dataset_id=new_id("ds"),
+            classification=Classification.RAW_RESTRICTED,
+            sha256=sha256,
+            schema_hash=hashlib.sha256(header_line).hexdigest(),
+            row_count=rows,
+            parent_id=plan.plan.artifact_id,
+            step_version=RESULT_STEP,
+            created_at=self._now(),
+        )
+
+    def _stored(
+        self, workspace: Workspace, job_id: str, kind: ResultKind, artifact: Artifact, rows: int
+    ) -> Artifact:
         log_event(
             self._logger,
             logging.INFO,

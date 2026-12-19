@@ -103,7 +103,10 @@ class FakeBulk:
         self.calls.append("status")
         return IngestJob(id=REMOTE, state=R.JOB_COMPLETE, processed=2, failed=0)
 
-    def results(self, job_id: str, kind: ResultKind) -> bytes:
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
+        dest.write_bytes(self._result(job_id, kind))
+
+    def _result(self, job_id: str, kind: ResultKind) -> bytes:
         self.calls.append(f"results:{kind.value}")
         return {
             ResultKind.SUCCESS: SUCCESS,

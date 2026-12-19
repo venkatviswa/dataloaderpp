@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import logging
+import tracemalloc
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from dataloaderpp.core.bulk_ingest import (
 from dataloaderpp.core.journal import JobAlreadySubmittedError, JobApi, JobReason, ResultKind
 from dataloaderpp.core.models import JobState
 from dataloaderpp.core.redaction import Redactor, configure_logging
-from dataloaderpp.infrastructure.workspace.store import ARTIFACTS
+from dataloaderpp.infrastructure.workspace.store import ARTIFACTS, TMP
 from tests.plan_setup import PlanSetup
 
 S = JobState
@@ -126,7 +127,10 @@ class FakeSink:
         assert isinstance(answer, IngestJob)
         return answer
 
-    def results(self, job_id: str, kind: ResultKind) -> bytes:
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
+        dest.write_bytes(self._result(job_id, kind))
+
+    def _result(self, job_id: str, kind: ResultKind) -> bytes:
         self.calls.append(("results", kind))
         answer = self.files[kind].pop(0)
         if isinstance(answer, Exception):
@@ -619,3 +623,81 @@ def test_log_events_carry_ids_states_and_counts(
     assert finished["fields"]["state"] == S.PARTIAL.value
     assert finished["fields"]["succeeded"] == 4
     assert finished["fields"]["remote_job_id"] == REMOTE
+
+
+# Result files stream to the workspace and are stored from disk (INT-122)
+
+
+def _tmp_files(setup: RunSetup) -> list[Path]:
+    return sorted((Path(setup.workspace.folder) / TMP).glob("*"))
+
+
+def test_result_files_are_stored_from_disk_and_leave_no_scratch(
+    setup: RunSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("A Bulk result file was stored from memory.")
+
+    monkeypatch.setattr(JobService, "store_result", refuse)
+    sink = FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)])
+    job_id = setup.start()
+    setup.run(sink, job_id)
+    assert setup.stored(job_id) == {ResultKind.SUCCESS: SUCCESS, ResultKind.FAILURE: FAILED}
+    assert _tmp_files(setup) == []
+
+
+def test_an_unreadable_result_file_leaves_no_scratch(setup: RunSetup) -> None:
+    sink = FakeSink(
+        results={
+            ResultKind.SUCCESS: [b'a,b\nx,"open\n'],
+            ResultKind.FAILURE: [],
+            ResultKind.UNPROCESSED: [],
+        }
+    )
+    job_id = setup.start()
+    with pytest.raises(IngestNoAnswerError):
+        setup.run(sink, job_id)
+    assert _tmp_files(setup) == []
+
+
+class StreamingSink(FakeSink):
+    """Writes a large success file in pieces, so the test itself holds little in memory."""
+
+    def __init__(self, rows: int) -> None:
+        super().__init__(status=[job(R.JOB_COMPLETE, 5)])
+        self.rows = rows
+
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
+        self.calls.append(("results", kind))
+        with dest.open("wb") as out:
+            if kind is ResultKind.SUCCESS:
+                out.write(b'"sf__Id","sf__Created",LastName,Email\r\n')
+                row = b'"003000000000001AAA","true",Synthetic,synthetic@example.invalid\r\n'
+                for _ in range(self.rows // 10_000):
+                    out.write(row * 10_000)
+            elif kind is ResultKind.FAILURE:
+                out.write(b'"sf__Id","sf__Error",LastName,Email\r\n')
+            else:
+                out.write(b"LastName,Email\r\n")
+
+
+def test_an_80_mb_result_file_is_kept_with_flat_memory(setup: RunSetup) -> None:
+    rows = 1_200_000  # about 80 MB, past the 64 MiB reply cap
+    sink = StreamingSink(rows)
+    job_id = setup.start()
+    tracemalloc.start()
+    try:
+        setup.run(sink, job_id)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    kept = {r.kind: r.rows for r in setup.record(job_id).results}
+    assert kept == {ResultKind.SUCCESS: rows}
+    size = (
+        (Path(setup.workspace.folder) / ARTIFACTS / setup.record(job_id).results[0].artifact_id)
+        .stat()
+        .st_size
+    )
+    assert size > 64 * 1024 * 1024
+    assert peak < 50 * 1024 * 1024
+    assert _tmp_files(setup) == []

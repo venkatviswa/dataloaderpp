@@ -128,6 +128,12 @@ class SalesforceReplyError(DataLoaderError):
     code: ClassVar[str] = "salesforce_reply_invalid"
 
 
+class SalesforceReplyTooLargeError(SalesforceReplyError):
+    """A streamed download passed the ceiling its caller set (INT-122)."""
+
+    code: ClassVar[str] = "salesforce_reply_too_large"
+
+
 class SalesforceAuthError(DataLoaderError):
     code: ClassVar[str] = "salesforce_auth_failed"
 

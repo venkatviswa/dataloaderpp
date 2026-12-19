@@ -50,7 +50,7 @@ from dataloaderpp.core.bulk_ingest import (
     IngestTarget,
     IngestUpload,
     check_upload,
-    count_records,
+    count_record_lines,
     ingest_delays,
 )
 from dataloaderpp.core.collections import unprocessed_csv
@@ -334,16 +334,34 @@ class BulkIngestRun:
             if kind in kept:
                 counts[kind] = kept[kind]
                 continue
-            content = self._sink.results(remote_id, kind)
-            rows = count_records(content, target)
-            if rows:
-                self._jobs.store_result(
-                    workspace_id, job_id, kind, content, rows=rows, active_client=active_client
-                )
-            counts[kind] = rows
+            counts[kind] = self._keep_result(
+                workspace_id, job_id, remote_id, kind, target, active_client
+            )
         return self._finish(
             workspace_id, job_id, counts, remote_id, remote_state, None, active_client
         )
+
+    def _keep_result(
+        self,
+        workspace_id: str,
+        job_id: str,
+        remote_id: str,
+        kind: ResultKind,
+        target: IngestTarget,
+        active_client: str | None,
+    ) -> int:
+        """Stream one result file to the workspace's ``tmp/`` folder, count its records
+        from the file and store it when it has any (INT-122): no result file is held whole
+        in memory on the way in."""
+        with self._jobs.result_file(workspace_id, job_id, active_client=active_client) as path:
+            self._sink.results(remote_id, kind, path)
+            with path.open(encoding="utf-8", newline="") as lines:
+                rows = count_record_lines(lines, target)
+            if rows:
+                self._jobs.store_result_file(
+                    workspace_id, job_id, kind, path, rows=rows, active_client=active_client
+                )
+        return rows
 
     def _finish(
         self,

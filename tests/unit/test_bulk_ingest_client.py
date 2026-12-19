@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from dataloaderpp.connectors.salesforce.bulk_ingest import BulkIngestClient
-from dataloaderpp.connectors.salesforce.schema.client import HttpReply
+from dataloaderpp.connectors.salesforce.schema.client import BinaryOut, HttpReply
 from dataloaderpp.core.bulk_ingest import (
     IngestAccessDeniedError,
     IngestInputError,
@@ -21,6 +21,7 @@ from dataloaderpp.core.bulk_ingest import (
 )
 from dataloaderpp.core.journal import ResultKind
 from dataloaderpp.core.schema import UnsupportedApiVersionError
+from dataloaderpp.core.signin import SalesforceReplyError, SalesforceReplyTooLargeError
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "bulk_ingest"
 JOB_ID = "7505g00000ABCDEAAA"
@@ -50,6 +51,20 @@ class FakeHttp:
         if isinstance(reply, BaseException):
             raise reply
         return reply
+
+    def download(self, path: str, out: BinaryOut, *, accept: str, max_bytes: int) -> HttpReply:
+        """The transport's streamed download (INT-122): a 2xx body goes to ``out``."""
+        self.calls.append(("GET", path, b"", {"Accept": accept}))
+        reply = self.replies.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        if not 200 <= reply.status < 300:
+            return reply
+        if len(reply.body) > max_bytes:
+            out.write(reply.body[:max_bytes])
+            raise SalesforceReplyTooLargeError("too large")
+        out.write(reply.body)
+        return HttpReply(reply.status, b"", reply.headers)
 
 
 def _fixture(name: str) -> bytes:
@@ -117,20 +132,70 @@ def test_status_reads_the_counts() -> None:
         (ResultKind.UNPROCESSED, "unprocessedrecords/"),
     ],
 )
-def test_results_are_read_as_sent(kind: ResultKind, suffix: str) -> None:
+def test_results_are_read_as_sent(kind: ResultKind, suffix: str, tmp_path: Path) -> None:
     content = _fixture("success.csv")
     client, http = _client(HttpReply(200, content))
-    assert client.results(JOB_ID, kind) == content
+    dest = tmp_path / "result.csv"
+    client.results(JOB_ID, kind, dest)
+    assert dest.read_bytes() == content
+    assert dest.stat().st_mode & 0o777 == 0o600
     method, path, _, headers = http.calls[0]
     assert (method, path) == ("GET", f"{BASE}/{JOB_ID}/{suffix}")
     assert headers["Accept"] == "text/csv"
 
 
-def test_result_larger_than_the_limit_is_refused() -> None:
+def test_result_larger_than_the_limit_is_refused(tmp_path: Path) -> None:
     http = FakeHttp(HttpReply(200, b"x" * 11))
     client = BulkIngestClient(http, "62.0", max_result_bytes=10)
+    dest = tmp_path / "result.csv"
     with pytest.raises(IngestResultTooLargeError):
-        client.results(JOB_ID, ResultKind.SUCCESS)
+        client.results(JOB_ID, ResultKind.SUCCESS, dest)
+    assert not dest.exists()
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (HttpReply(404, b'[{"errorCode":"NOT_FOUND"}]'), IngestRefusedError),
+        (HttpReply(500, b""), IngestNoAnswerError),
+        (TimeoutError("timed out"), IngestNoAnswerError),
+        (SalesforceReplyError("cut short"), IngestNoAnswerError),
+    ],
+)
+def test_a_failed_result_download_leaves_no_file(
+    answer: HttpReply | BaseException, error: type[Exception], tmp_path: Path
+) -> None:
+    client, _ = _client(answer)
+    dest = tmp_path / "result.csv"
+    with pytest.raises(error):
+        client.results(JOB_ID, ResultKind.SUCCESS, dest)
+    assert not dest.exists()
+
+
+def test_result_file_streams_past_the_reply_cap(tmp_path: Path) -> None:
+    """The 64 MiB reply cap no longer stops a result file: through the real transport an
+    80 MB success file streams to disk whole (before INT-122 the client read it with one
+    capped GET and failed)."""
+    import ssl
+
+    from dataloaderpp.connectors.salesforce.transport import SalesforceHttp
+    from tests.unit._signin_fakes import INSTANCE_URL, FakeConnectionFactory, FakeTokens
+    from tests.unit.test_transport_download import StreamReply
+
+    header = b'"sf__Id","sf__Created","LastName"\r\n'
+    row = b'"003000000000001AAA","true","Synthetic"\r\n'
+    body = header + row * (80 * 1024 * 1024 // len(row))
+    factory = FakeConnectionFactory([StreamReply(200, body)])  # type: ignore[list-item]
+    transport = SalesforceHttp(
+        INSTANCE_URL,
+        FakeTokens(),
+        ssl.create_default_context(),
+        connection_factory=factory,
+        environ={},
+    )
+    dest = tmp_path / "success.csv"
+    BulkIngestClient(transport, "62.0").results(JOB_ID, ResultKind.SUCCESS, dest)
+    assert dest.stat().st_size == len(body)
 
 
 @pytest.mark.parametrize("job_id", ["001000000000001AAA", "750/../x", ""])
@@ -142,8 +207,9 @@ def test_job_id_checked_before_a_path(job_id: str) -> None:
     with pytest.raises(IngestInputError):
         client.upload(job_id, b"a\n")
     with pytest.raises(IngestInputError):
-        client.results(job_id, ResultKind.SUCCESS)
+        client.results(job_id, ResultKind.SUCCESS, Path("unused.csv"))
     assert http.calls == []
+    assert not Path("unused.csv").exists()
 
 
 def test_old_api_version_refused() -> None:
@@ -210,10 +276,10 @@ def test_upload_without_an_answer_is_never_retried() -> None:
     assert len(http.calls) == 1
 
 
-def test_results_without_an_answer() -> None:
+def test_results_without_an_answer(tmp_path: Path) -> None:
     client, _ = _client(HttpReply(500, b""))
     with pytest.raises(IngestNoAnswerError):
-        client.results(JOB_ID, ResultKind.FAILURE)
+        client.results(JOB_ID, ResultKind.FAILURE, tmp_path / "failed.csv")
 
 
 def test_answer_too_long_to_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -221,3 +287,32 @@ def test_answer_too_long_to_read(monkeypatch: pytest.MonkeyPatch) -> None:
     client, _ = _client(HttpReply(200, _fixture("job-open.json")))
     with pytest.raises(IngestNoAnswerError):
         client.status(JOB_ID)
+
+
+class SendOnlyHttp:
+    """A transport with no streamed download: the client keeps the old bounded read."""
+
+    def __init__(self, reply: HttpReply) -> None:
+        self.reply = reply
+
+    def send(
+        self, method: str, path: str, body: bytes, *, headers: Sequence[tuple[str, str]]
+    ) -> HttpReply:
+        return self.reply
+
+
+def test_send_only_transport_still_writes_the_file(tmp_path: Path) -> None:
+    dest = tmp_path / "success.csv"
+    BulkIngestClient(SendOnlyHttp(HttpReply(200, b"sf__Id\n1\n")), "62.0").results(
+        JOB_ID, ResultKind.SUCCESS, dest
+    )
+    assert dest.read_bytes() == b"sf__Id\n1\n"
+    assert dest.stat().st_mode & 0o777 == 0o600
+
+
+def test_send_only_transport_keeps_the_ceiling(tmp_path: Path) -> None:
+    dest = tmp_path / "success.csv"
+    client = BulkIngestClient(SendOnlyHttp(HttpReply(200, b"x" * 11)), "62.0", max_result_bytes=10)
+    with pytest.raises(IngestResultTooLargeError):
+        client.results(JOB_ID, ResultKind.SUCCESS, dest)
+    assert not dest.exists()

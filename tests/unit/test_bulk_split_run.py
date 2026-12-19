@@ -100,7 +100,10 @@ class SplitBulk(FakeBulk):
         failures = 1 if self.outcomes[number - 1] == "failed" else 0
         return IngestJob(id=job_id, state=R.JOB_COMPLETE, processed=1, failed=failures)
 
-    def results(self, job_id: str, kind: ResultKind) -> bytes:
+    def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
+        dest.write_bytes(self._result(job_id, kind))
+
+    def _result(self, job_id: str, kind: ResultKind) -> bytes:
         self.calls.append(f"results:{job_id[-3:]}:{kind.value}")
         number = int(job_id[-3:])
         if job_id in self.aborted:

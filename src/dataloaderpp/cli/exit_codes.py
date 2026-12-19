@@ -183,6 +183,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "sf_cli_failed": ExitCode.REFUSED,
     "salesforce_host_refused": ExitCode.REFUSED,
     "salesforce_reply_invalid": ExitCode.REFUSED,
+    "salesforce_reply_too_large": ExitCode.REFUSED,
     "salesforce_auth_failed": ExitCode.REFUSED,
     "salesforce_unreachable": ExitCode.REFUSED,
     # INT-022: browser sign-in (PKCE)

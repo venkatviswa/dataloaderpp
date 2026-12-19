@@ -14,6 +14,7 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Added
 
+- Bulk loads keep result files of any size up to 512 MB (INT-122). Success, failure and unprocessed files are streamed to disk in pieces, gzip-compressed on the wire, instead of being refused over 64 MB, so a full 100 MB part reconciles. Memory stays flat while a file is downloaded, counted and stored.
 - Importing a file no longer holds the window (INT-121). Quick offline import, Import file, Replace this file and Add another table read the file in the background, with a bar above the page that names the file and a Cancel button. Cancel stores nothing: a quick import leaves no workspace, and Replace keeps the old table.
 - `dlpp job errors` and `dlpp job retry` work on Bulk jobs (INT-120), including a load sent as parts. They match the job's stored results to the plan's rows the same way the Jobs page does, using the schema saved on this computer for the plan's target. Retry makes a new table and sends nothing. A Bulk job whose result files are gone is refused, and nothing changes.
 - A big Bulk load goes as parts (INT-119). When a table is over the records or bytes allowed per Bulk job, the approved plan sends it as several Bulk jobs, one after another, each under the limit. One approval covers them all. Cancel starts no more parts and the result says which parts ran. The results of every part come back as one set, so errors and Create retry table work across parts. Jobs, `dlpp job show` and `dlpp plan show` list each part.
