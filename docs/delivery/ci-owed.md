@@ -113,10 +113,10 @@ without a run as owing CI.
 | INT-113 | 2026-12-17 | 18a86de | Run 50133811761 on 5c369c5, green on Linux, Windows and macOS (run 50128625295 on 16b8e01 green except the headless job, fixed in 5c369c5) |
 | INT-114 | 2026-12-17 | 0a09125 | Run 50133811761 on 5c369c5, green on Linux, Windows and macOS (run 50128625295 on 16b8e01 green except the headless job, fixed in 5c369c5) |
 | INT-115 | 2026-12-17 | eeb7779 | Run 50133811761 on 5c369c5, green on Linux, Windows and macOS (run 50128625295 on 16b8e01 green except the headless job, fixed in 5c369c5) |
-| INT-116 | 2026-12-19 | ce0016d |  |
-| INT-117 | 2026-12-19 | a0f9b57 |  |
-| INT-118 | 2026-12-19 | 0a1a141 |  |
-| INT-119 | 2026-12-19 | f955c7c |  |
-| INT-120 | 2026-12-19 | 53ed3ba |  |
-| INT-121 | 2026-12-19 | fdaf47f |  |
-| INT-122 | 2026-12-19 | 214544a |  |
+| INT-116 | 2026-12-19 | ce0016d | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-117 | 2026-12-19 | a0f9b57 | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-118 | 2026-12-19 | 0a1a141 | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-119 | 2026-12-19 | f955c7c | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-120 | 2026-12-19 | 53ed3ba | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-121 | 2026-12-19 | fdaf47f | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-122 | 2026-12-19 | 214544a | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
