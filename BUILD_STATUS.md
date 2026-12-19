@@ -7,7 +7,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 - **Working on release:** 0.4.0 MVP loader
 - **MVP intents done:** 116 of 121
 - **Done on Linux, Windows and macOS run owed:** INT-116, INT-117, INT-118, INT-119
-- **Closed on local checks, CI run owed:** INT-116, INT-117, INT-118
+- **Closed on local checks, CI run owed:** INT-116, INT-117, INT-118, INT-119
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -146,6 +146,6 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 65 | INT-116 Link a lookup to its parent by a key on Map and Quick Load, polymorphic fields included | Done | 2026-12-19 | ce0016d |  |
 | 66 | INT-117 Take a saved mapping out of its workspace | Done | 2026-12-19 | a0f9b57 |  |
 | 67 | INT-118 Owner translation and the default owner on Map and Validate | Done | 2026-12-19 | 0a1a141 |  |
-| 68 | INT-119 Split one plan across several Bulk jobs | Done |  | — |  |
+| 68 | INT-119 Split one plan across several Bulk jobs | Done | 2026-12-19 | f955c7c |  |
 | 69 | INT-120 Errors and retry for Bulk jobs from the CLI | Not started |  |  |  |
 | 70 | INT-121 Import a large file without freezing the window | Not started |  |  |  |
