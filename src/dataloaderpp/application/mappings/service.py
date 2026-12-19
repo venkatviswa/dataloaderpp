@@ -52,12 +52,27 @@ from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.workspace import Workspace
+from dataloaderpp.core.xref import (
+    ReferenceReader,
+    UserMatchTable,
+    XrefStatus,
+    parse_user_match,
+    user_match_bytes,
+)
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.load_values import as_text
 from dataloaderpp.engines.mapping import check_mapping, prefer_code_fields, suggest_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
 from dataloaderpp.engines.sdl_export import ExportFormat, LeftOut, export_sdl
 from dataloaderpp.engines.sdl_import import parse_sdl
+from dataloaderpp.engines.user_match import (
+    UserMatchCounts,
+    build_user_match,
+    pick_tables,
+    unmatched_keys,
+    user_match_counts,
+    user_match_fields,
+)
 
 SAMPLE_ROWS: Final = 200
 _LOGGER: Final = logging.getLogger("dataloaderpp.mappings")
@@ -79,6 +94,13 @@ class MappingExport:
     entries: int
     left_out: tuple[LeftOut, ...] = ()
     guessed: tuple[str, ...] = ()
+
+
+class UserMatchNotSetError(DataLoaderError):
+    code = "user_match_not_set"
+
+    def __init__(self) -> None:
+        super().__init__("That field is not set to match owners by email, username or ID.")
 
 
 class MappingService:
@@ -280,6 +302,107 @@ class MappingService:
         finally:
             partial.unlink(missing_ok=True)
 
+    # Owner matching (INT-118)
+
+    def check_owners(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        mapping: Mapping,
+        target: str,
+        reader: ReferenceReader,
+        *,
+        org_id: str,
+        active_client: str | None,
+    ) -> UserMatchTable:
+        """Match the distinct values of the column mapped to ``target`` to the org's users,
+        by the entry's key, and save the table in the workspace. Read-only at the org: one
+        bounded query per batch of values, plus one for the default owner."""
+        entry = next(
+            (item for item in user_match_fields(mapping) if item.target.lower() == target.lower()),
+            None,
+        )
+        if entry is None or entry.source is None:
+            raise UserMatchNotSetError
+        path = self._workspaces.artifact_path(
+            workspace_id, artifact_id, active_client=active_client
+        )
+        values = (
+            pl.scan_parquet(path).select(pl.col(entry.source).cast(pl.String)).unique().collect()
+        )
+        table = build_user_match(
+            values.to_series().to_list(),
+            entry,
+            reader,
+            target_org_id=org_id,
+            default_owner=mapping.default_owner,
+            built_at=self._now(),
+        )
+        return self.save_user_match(workspace_id, table, active_client=active_client)
+
+    def owner_counts(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        column: str,
+        table: UserMatchTable,
+        *,
+        active_client: str | None,
+    ) -> tuple[UserMatchCounts, tuple[tuple[str, XrefStatus | None, int], ...]]:
+        """How the table's column comes out with ``table``: the counts the Map page shows
+        and the values that didn't match one active user, with their rows."""
+        path = self._workspaces.artifact_path(
+            workspace_id, artifact_id, active_client=active_client
+        )
+        values = pl.scan_parquet(path).select(pl.col(column).cast(pl.String)).collect()
+        series = values.to_series()
+        return user_match_counts(series, table), unmatched_keys(series, table)
+
+    def save_user_match(
+        self, workspace_id: str, table: UserMatchTable, *, active_client: str | None
+    ) -> UserMatchTable:
+        """Keep ``table`` in the workspace's owner-only ``user-matches`` folder."""
+        workspace = self._active(workspace_id, active_client)
+        with self._store.database(workspace.folder):
+            self._store.save_user_match(
+                workspace.folder, table.version, user_match_bytes(table).decode("utf-8")
+            )
+        log_event(
+            self._logger,
+            logging.INFO,
+            "user_match.saved",
+            workspace_id=workspace.id,
+            keys=len(table.entries),
+            version=Safe(table.version),
+        )
+        return table
+
+    def user_matches(self, workspace_id: str, *, active_client: str | None) -> list[UserMatchTable]:
+        """The workspace's saved owner match tables, newest first; a file that doesn't read
+        as a table is left out."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        found: list[UserMatchTable] = []
+        for text in self._store.list_user_matches(workspace.folder):
+            try:
+                found.append(parse_user_match(text.encode("utf-8")))
+            except DataLoaderError:
+                continue
+        return sorted(found, key=lambda table: table.built_at, reverse=True)
+
+    def tables_for(
+        self,
+        workspace_id: str,
+        mapping: Mapping,
+        *,
+        active_client: str | None,
+        org_id: str | None = None,
+    ) -> dict[str, UserMatchTable]:
+        """The newest saved table for each of the mapping's owner-matching entries."""
+        if not user_match_fields(mapping):
+            return {}
+        tables = self.user_matches(workspace_id, active_client=active_client)
+        return pick_tables(tables, mapping, org_id=org_id)
+
     # Suggestions, checks and imports (no workspace needed)
 
     @staticmethod
@@ -349,4 +472,4 @@ class MappingService:
         return read_mapping_sheet(source, options, headers=headers)
 
 
-__all__ = ["MappingExport", "MappingService"]
+__all__ = ["MappingExport", "MappingService", "UserMatchNotSetError"]

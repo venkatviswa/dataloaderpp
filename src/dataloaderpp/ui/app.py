@@ -113,14 +113,17 @@ def query_connector(
 def target_connector(environ: Mapping[str, str]) -> Callable[[str, bool], TargetSession | None]:
     """The Mapping and Validate pages' port (INT-031). Offline it reads the environment's
     cached metadata with no request; with ``sign_in`` it opens the environment's saved
-    sign-in (checked against its binding) for the parent lookups, read-only. None when the
-    environment was never bound."""
+    sign-in (checked against its binding) for the parent lookups and Check owners (INT-118),
+    read-only. None when the environment was never bound."""
 
     def target(environment_id: str, sign_in: bool) -> TargetSession | None:
         if sign_in:
             reads = open_connected_reads(environ, environment_id)
             return TargetSession(
-                schema=reads.schema, finder=reads.records, org_id=reads.identity.org_id
+                schema=reads.schema,
+                finder=reads.records,
+                org_id=reads.identity.org_id,
+                references=reads.references,
             )
         schema = cached_schema(environ, environment_id)
         return None if schema is None else TargetSession(schema=schema)
@@ -173,7 +176,7 @@ def quick_connector(environ: Mapping[str, str]) -> QuickPort:
                 routing=reads.routing,
                 advisor=AdvisorService(describes=reads.schema, limits=reads.limits),
                 bound=bound,
-                finder=TargetChecks(finder=reads.records),
+                finder=TargetChecks(finder=reads.records, org_id=reads.identity.org_id),
             )
         schema = cached_schema(environ, environment_id)
         if schema is None:

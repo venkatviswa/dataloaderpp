@@ -52,6 +52,7 @@ from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.routing import ROUTE_PREFIX, route_settings
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.workspace import ArtifactNotFoundError
+from dataloaderpp.core.xref import DEFAULT_OWNER_SETTING, user_match_version
 
 _LOGGER = logging.getLogger("dataloaderpp.quick_load")
 
@@ -265,6 +266,12 @@ class QuickLoadService:
                 source_time_zone=chosen.source_time_zone, date_order=chosen.date_order
             ),
         )
+        owners = self._mappings.tables_for(
+            workspace_id,
+            mapping,
+            active_client=active_client,
+            org_id=finder.org_id if finder else None,
+        )
         records = self._artifact(workspace_id, artifact_id, active_client).row_count
         assessment = routing.assess(records, mapping.object, chosen, preferred=preferred)
         scenario = Scenario(
@@ -290,6 +297,7 @@ class QuickLoadService:
             advice=advice,
             settings_lines=chosen.summary_lines(),
             mapping_version=saved,
+            owner_version=user_match_version(owners.values()),
         )
 
     def _artifact(self, workspace_id: str, artifact_id: str, active_client: str | None) -> Artifact:
@@ -317,6 +325,8 @@ class QuickLoadService:
         chosen = settings if settings is not None else LoadSettings()
         pairs = dict(chosen.to_plan_settings())
         pairs.update(route_settings(check.route))
+        if mapping.default_owner is not None:
+            pairs[DEFAULT_OWNER_SETTING] = mapping.default_owner
         return parse_contract(
             PlanRequest,
             {
@@ -329,6 +339,7 @@ class QuickLoadService:
                 "operation": target.operation.value,
                 "api_version": bound.api_version,
                 "settings": pairs,
+                "translation_version": check.owner_version,
             },
         )
 

@@ -76,6 +76,9 @@ class _Checked:
     field: FieldInfo
     column: str
     clear: bool
+    #: Values are users' emails, usernames or federation IDs that a user match table turns
+    #: into user IDs (INT-118), so the field's own value checks don't apply to them.
+    translated: bool = False
 
 
 def _blank(column: str) -> pl.Expr:
@@ -335,7 +338,12 @@ def _work_frame(
         else:
             continue
         columns[column] = series
-        checked[name] = _Checked(field=field, column=column, clear=entry.clear)
+        checked[name] = _Checked(
+            field=field,
+            column=column,
+            clear=entry.clear,
+            translated=entry.match_user_by is not None,
+        )
     work = pl.DataFrame(columns)
     default = options.default_record_type[:15] if options.default_record_type else None
     record_type = checked.get("recordtypeid")
@@ -369,8 +377,9 @@ def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
             run.check_keys(item)
         elif operation in (Operation.INSERT, Operation.UPSERT) and _required(item.field):
             run.flag(item.field.name, "required_blank", blank)
-        for code, mask in _value_checks(item.field, item.column, run.describe, run.options):
-            run.flag(item.field.name, code, ~blank & mask)
+        if not item.translated:
+            for code, mask in _value_checks(item.field, item.column, run.describe, run.options):
+                run.flag(item.field.name, code, ~blank & mask)
         if item.field.type in _PICKLIST_TYPES:
             passed[name] = run.check_picklist(item)
     _address_checks(run, checked)

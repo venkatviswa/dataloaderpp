@@ -371,6 +371,7 @@ class SendRefusal(StrEnum):
     MAPPING_MISSING = "mapping_missing"
     DESCRIBE = "describe"
     BULK_TOO_BIG = "bulk_too_big"
+    OWNERS_CHANGED = "owners_changed"
 
 
 _SEND_REFUSALS: Final = {
@@ -387,6 +388,10 @@ _SEND_REFUSALS: Final = {
     SendRefusal.BULK_TOO_BIG: (
         "This load needs more than one Bulk job, and one approved plan sends one Bulk job "
         "in this release. Split the table, or lower the rows per load."
+    ),
+    SendRefusal.OWNERS_CHANGED: (
+        "The owner matches this plan approved are no longer saved, or owners were checked "
+        "again since. Validate again and create the plan again."
     ),
 }
 

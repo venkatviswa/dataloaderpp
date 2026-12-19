@@ -13,6 +13,7 @@ reads the cache again.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -33,6 +34,7 @@ from dataloaderpp.core.mapping import (
     Readiness,
     SourceColumn,
     Suggestion,
+    UserMatchKey,
     parse_mapping,
 )
 from dataloaderpp.core.mapping_import import MappingImport
@@ -45,6 +47,7 @@ from dataloaderpp.core.schema import (
     SchemaNotCachedError,
 )
 from dataloaderpp.core.workspace import Workspace
+from dataloaderpp.core.xref import ReferenceReader, UserMatchTable, XrefStatus
 from dataloaderpp.engines.parent_keys import (
     RECORD_ID,
     ParentKey,
@@ -54,6 +57,7 @@ from dataloaderpp.engines.parent_keys import (
     suggest_parent_key,
 )
 from dataloaderpp.engines.sdl_export import SUFFIXES, ExportFormat, left_out_words
+from dataloaderpp.engines.user_match import UserMatchCounts
 from dataloaderpp.ui.data_view import table_label
 
 NOT_MAPPED: Final = "Not mapped"
@@ -114,6 +118,7 @@ class MapStatus(StrEnum):
     REVIEW = "Review"
     KEY = "Upsert key"
     LOOKUP = "Lookup"
+    TRANSLATION = "Translation"
     MAPPED = "Mapped"
     EXCLUDED = "Excluded"
 
@@ -123,6 +128,7 @@ STATUS_TONES: Final = {
     MapStatus.REVIEW: "warning",
     MapStatus.KEY: "info",
     MapStatus.LOOKUP: "info",
+    MapStatus.TRANSLATION: "info",
     MapStatus.MAPPED: "success",
     MapStatus.EXCLUDED: "neutral",
 }
@@ -136,6 +142,10 @@ _KIND_WORDS: Final = {
         "updates that record, and the others are inserted."
     ),
     MapStatus.MAPPED: "The column's values fill this field.",
+    MapStatus.TRANSLATION: (
+        "Each value is a user's email, username or federation ID. Check owners matches it "
+        "to one active user in the org, and the load sends that user's ID."
+    ),
     MapStatus.EXCLUDED: "This column is left out of the load. Pick a field to map it.",
 }
 
@@ -204,11 +214,72 @@ def age_words(age: timedelta | None) -> str:
 
 @dataclass(frozen=True, slots=True)
 class TargetSession:
-    """One environment's metadata, and a record finder when signed in."""
+    """One environment's metadata, and a record finder and a reference reader when signed
+    in (the reader lets Check owners read the org's users, INT-118)."""
 
     schema: SchemaPort
     finder: RecordFinder | None = None
     org_id: str = ""
+    references: ReferenceReader | None = None
+
+
+#: Match owner by, in the picker's order (INT-118): record IDs, or one of the user keys.
+OWNER_MATCH_WORDS: Final = ("Record ID", "Email", "Username", "Federation ID")
+#: The mapping file's word for each user key in the picker.
+OWNER_MATCH_KEYS: Final = {
+    "Email": "email",
+    "Username": "username",
+    "Federation ID": "federation_id",
+}
+_OWNER_KEY_WORDS: Final = {key: words for words, key in OWNER_MATCH_KEYS.items()}
+_OWNER_FIELD: Final = {
+    "email": "Email",
+    "username": "Username",
+    "federation_id": "FederationIdentifier",
+}
+_OWNER_PLURAL: Final = {
+    "email": "emails",
+    "username": "usernames",
+    "federation_id": "federation IDs",
+}
+_UNMATCHED_WORDS: Final = {
+    XrefStatus.AMBIGUOUS: "Matches 2+ users",
+    XrefStatus.INACTIVE: "Only an inactive user",
+    XrefStatus.MISSING: "No user found",
+}
+#: For values that don't match: Block, or a default user or queue (DEC-12, board 06).
+DEFAULT_OWNER_KINDS: Final = ("block", "user", "queue")
+DEFAULT_OWNER_WORDS: Final = {
+    "block": "Block those rows in Validate",
+    "user": "Use this user (username)",
+    "queue": "Use this queue (API name)",
+}
+_OWNER_KEY_TEXT: Final = re.compile(r"^\S{1,255}$")
+NEEDS_OWNER_MATCH: Final = "Pick Match owner by first: Email, Username or Federation ID."
+OWNER_HINT: Final = (
+    "Check owners reads the org's users, read-only, and counts how each value matches."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class OwnerView:
+    """The inspector's owner translation for a row (board 06): the counts after Check
+    owners, the chip, when the user list was read and whether rows will block."""
+
+    heading: str
+    lines: tuple[tuple[str, str], ...] = ()
+    chip: str = ""
+    checked: str = ""
+    hint: str = ""
+    unresolved: int = 0
+    blocks: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _OwnerCheck:
+    table: UserMatchTable
+    counts: UserMatchCounts
+    unmatched: tuple[tuple[str, XrefStatus | None, int], ...]
 
 
 #: (environment ID, sign in) -> the session, or None when the environment was never bound.
@@ -277,6 +348,34 @@ class MappingsPort(Protocol):
         describe: ObjectDescribe | None = None,
     ) -> MappingExport: ...
     def write_export(self, path: Path, text: str, *, replace: bool = False) -> None: ...
+    def check_owners(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        mapping: Mapping,
+        target: str,
+        reader: ReferenceReader,
+        *,
+        org_id: str,
+        active_client: str | None,
+    ) -> UserMatchTable: ...
+    def tables_for(
+        self,
+        workspace_id: str,
+        mapping: Mapping,
+        *,
+        active_client: str | None,
+        org_id: str | None = None,
+    ) -> dict[str, UserMatchTable]: ...
+    def owner_counts(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        column: str,
+        table: UserMatchTable,
+        *,
+        active_client: str | None,
+    ) -> tuple[UserMatchCounts, tuple[tuple[str, XrefStatus | None, int], ...]]: ...
 
 
 class TablesPort(Protocol):
@@ -310,6 +409,8 @@ class MapRow:
     lookup: Lookup | None = None
     #: True once Match parent by was chosen for this row, Record ID included (INT-116).
     parent_picked: bool = False
+    #: INT-118: the user key an owner column holds; None means record IDs.
+    match_user_by: UserMatchKey | None = None
 
     @property
     def match(self) -> str:
@@ -346,6 +447,10 @@ class _State:
     samples: dict[str, tuple[str, ...]] | None = None
     #: Parents' describes read from the cache, None where the cache has none (INT-116).
     parents: dict[str, ObjectDescribe | None] = field(default_factory=dict)
+    #: INT-118: the plan's default owner, ``user:<username>`` or ``queue:<name>``.
+    default_owner: str | None = None
+    #: INT-118: owner checks by (table, field, column, key, default owner); None = none saved.
+    owners: dict[tuple[str, str, str, str, str], _OwnerCheck | None] = field(default_factory=dict)
 
 
 def mapping_id_for(object_name: str, operation: Operation) -> str:
@@ -721,7 +826,7 @@ class MappingPresenter:
             del rows[index]
         else:
             row.target, row.reason, row.score, row.note = None, "", None, ""
-            row.lookup, row.parent_picked = None, False
+            row.lookup, row.parent_picked, row.match_user_by = None, False, None
         self._state.dirty = True
 
     def set_row_target(self, index: int, target: str | None) -> None:
@@ -741,7 +846,7 @@ class MappingPresenter:
         if taken is not None:
             self._drop_row(taken)
         row.target, row.reason, row.score, row.note = chosen, "", None, ""
-        row.lookup, row.parent_picked = None, False
+        row.lookup, row.parent_picked, row.match_user_by = None, False, None
         self._state.dirty = True
 
     def row_index_of_target(self, target: str) -> int | None:
@@ -767,7 +872,7 @@ class MappingPresenter:
         if len(mine) == 1 and rows[mine[0]].target is None:
             row = rows[mine[0]]
             row.target, row.reason, row.score, row.note = target, "", None, ""
-            row.lookup, row.parent_picked = None, False
+            row.lookup, row.parent_picked, row.match_user_by = None, False, None
         else:
             rows.insert(mine[-1] + 1, MapRow(source, target))
         self._state.dirty = True
@@ -924,8 +1029,8 @@ class MappingPresenter:
             return
         row = self._state.rows[index]
         lookup = None if key.lower() == RECORD_ID.lower() else Lookup(object=parent, field=key)
-        if lookup != row.lookup or not row.parent_picked:
-            row.lookup, row.parent_picked = lookup, True
+        if lookup != row.lookup or not row.parent_picked or row.match_user_by is not None:
+            row.lookup, row.parent_picked, row.match_user_by = lookup, True, None
             self._state.dirty = True
 
     def _needs_parent_pick(self, index: int) -> bool:
@@ -940,6 +1045,9 @@ class MappingPresenter:
         if self._reference_at(index) is None:
             return ""
         lookup = self._state.rows[index].lookup
+        matched = self._state.rows[index].match_user_by
+        if matched is not None:
+            return f"{_OWNER_KEY_WORDS[matched]} (User)"
         if lookup is None:
             return PICK_PARENT if self._needs_parent_pick(index) else RECORD_ID_WORDS
         choices = self.parent_key_choices_at(index, lookup.object)
@@ -982,6 +1090,210 @@ class MappingPresenter:
             added += 1
         return added
 
+    # -- owners matched by email, username or federation ID (INT-118, board 06) ------------
+
+    def is_owner_at(self, index: int) -> bool:
+        """True when grid row ``index`` fills a lookup that can point at users, so Match
+        owner by applies."""
+        info = self._reference_at(index)
+        return info is not None and any(name == "User" for name in info.reference_to)
+
+    def owner_match_at(self, index: int) -> UserMatchKey | None:
+        """The user key row ``index``'s values hold, or None for record IDs."""
+        rows = self._state.rows
+        return rows[index].match_user_by if self.is_owner_at(index) else None
+
+    def set_owner_match(self, index: int, key: UserMatchKey | None) -> None:
+        """Match row ``index``'s owners by ``key`` ("email", "username", "federation_id"),
+        or by record ID with None."""
+        if not self.is_owner_at(index):
+            return
+        row = self._state.rows[index]
+        if row.match_user_by != key or row.lookup is not None or not row.parent_picked:
+            row.match_user_by, row.lookup, row.parent_picked = key, None, True
+            self._state.dirty = True
+
+    def default_owner_choice(self) -> tuple[str, str]:
+        """("block", "") or ("user" | "queue", the username or queue API name)."""
+        value = self._state.default_owner
+        if value is None:
+            return "block", ""
+        kind, _, key = value.partition(":")
+        return kind, key
+
+    def set_default_owner(self, kind: str, key: str) -> None:
+        """What happens to owners that don't match one active user: "block" leaves those
+        rows blocked in Validate; "user" or "queue" sends them to that owner (DEC-12)."""
+        if kind not in DEFAULT_OWNER_KINDS:
+            raise DataLoaderError("Pick Block, a default user or a default queue.")
+        value = None
+        if kind != "block":
+            key = key.strip()
+            if not _OWNER_KEY_TEXT.fullmatch(key):
+                raise DataLoaderError(
+                    "Type the default owner's username or queue name, with no spaces."
+                )
+            value = f"{kind}:{key}"
+        if value != self._state.default_owner:
+            self._state.default_owner = value
+            self._state.dirty = True
+
+    def _owner_key(self, row: MapRow) -> tuple[str, str, str, str, str]:
+        state = self._state
+        return (
+            state.table_id or "",
+            (row.target or "").lower(),
+            row.source,
+            row.match_user_by or "",
+            state.default_owner or "",
+        )
+
+    def _owner_check(self, index: int) -> _OwnerCheck | None:
+        """The saved check for row ``index``'s column, key and default owner, read once."""
+        state = self._state
+        row = state.rows[index]
+        if row.match_user_by is None or state.workspace_id is None or state.table_id is None:
+            return None
+        key = self._owner_key(row)
+        if key not in state.owners:
+            found: _OwnerCheck | None = None
+            try:
+                tables = self._mappings.tables_for(
+                    state.workspace_id,
+                    self.mapping(),
+                    active_client=state.client_id,
+                    org_id=(state.target.org_id if state.target else "") or None,
+                )
+                table = tables.get(key[1])
+                if table is not None:
+                    found = self._counted(table, row.source)
+            except DataLoaderError:
+                found = None
+            state.owners[key] = found
+        return state.owners[key]
+
+    def _counted(self, table: UserMatchTable, column: str) -> _OwnerCheck:
+        state = self._state
+        counts, unmatched = self._mappings.owner_counts(
+            state.workspace_id or "",
+            state.table_id or "",
+            column,
+            table,
+            active_client=state.client_id,
+        )
+        return _OwnerCheck(table=table, counts=counts, unmatched=unmatched)
+
+    def check_owners_at(self, index: int) -> str:
+        """Read the org's users that have row ``index``'s values, read-only, through the
+        environment's saved sign-in, and save the match in the workspace. Blocking, so the
+        page calls it off the window's thread."""
+        state = self._state
+        if not 0 <= index < len(state.rows) or self.owner_match_at(index) is None:
+            raise DataLoaderError(NEEDS_OWNER_MATCH)
+        if state.workspace_id is None:
+            raise DataLoaderError(NO_WORKSPACE)
+        if state.table_id is None:
+            raise DataLoaderError(NO_TABLE)
+        if state.environment_id is None:
+            raise DataLoaderError(NO_ENVIRONMENT)
+        session = self._target(state.environment_id, True)
+        if session is None:
+            raise DataLoaderError(_unbound(state.label))
+        if session.references is None or not session.org_id:
+            raise DataLoaderError(
+                f"Sign in to {state.label} to check owners: it reads the org's users."
+            )
+        row = state.rows[index]
+        table = self._mappings.check_owners(
+            state.workspace_id,
+            state.table_id,
+            self.mapping(),
+            row.target or "",
+            session.references,
+            org_id=session.org_id,
+            active_client=state.client_id,
+        )
+        checked = self._counted(table, row.source)
+        state.owners[self._owner_key(row)] = checked
+        matched = sum(e.status is XrefStatus.MATCHED for e in table.entries)
+        plural = _OWNER_PLURAL[row.match_user_by or "email"]
+        return (
+            f"Matched {matched:,} of {len(table.entries):,} owners' {plural} to one active "
+            f"user in {state.label}."
+        )
+
+    def owner_view_at(self, index: int) -> OwnerView | None:
+        """The inspector's owner translation for row ``index``, or None when the row doesn't
+        match owners by a user key."""
+        key = self.owner_match_at(index) if 0 <= index < len(self._state.rows) else None
+        if key is None:
+            return None
+        heading = f"Translation: User.{_OWNER_FIELD[key]}"
+        checked = self._owner_check(index)
+        if checked is None:
+            return OwnerView(heading=heading, hint=OWNER_HINT)
+        counts, table = checked.counts, checked.table
+        lines = [("Matched one user", _plural(counts.matched_rows, "row"))]
+        if counts.ambiguous_keys:
+            lines.append(("Matched 2+ users", _plural(counts.ambiguous_keys, "value")))
+        if counts.inactive_keys:
+            lines.append(("No active user", _plural(counts.inactive_keys, "value")))
+        if counts.missing_keys:
+            lines.append(("No user found", _plural(counts.missing_keys, "value")))
+        if counts.defaulted_rows:
+            kind = "queue" if (table.default_owner or "").startswith("queue:") else "user"
+            lines.append((f"Go to the default {kind}", _plural(counts.defaulted_rows, "row")))
+        chip = ", ".join(
+            f"{number:,} {words}"
+            for number, words in (
+                (counts.ambiguous_keys, "ambiguous"),
+                (counts.inactive_keys, "inactive"),
+                (counts.missing_keys, "not found"),
+            )
+            if number
+        )
+        unresolved = 0 if table.default_owner_id else counts.unmatched_keys
+        read_at = table.built_at.astimezone().strftime("%I:%M %p").lstrip("0")
+        return OwnerView(
+            heading=heading,
+            lines=tuple(lines),
+            chip=chip,
+            checked=(
+                f"User list read from {self._state.label} at {read_at}. "
+                "Rows that still don't resolve are blocked in Validate."
+            ),
+            unresolved=unresolved,
+            blocks=unresolved > 0,
+        )
+
+    def unmatched_at(self, index: int) -> tuple[tuple[str, str, int], ...]:
+        """The values of row ``index`` that didn't match one active user: the value as the
+        file has it (trimmed, in lower case), why, and how many rows hold it."""
+        if self.owner_match_at(index) is None:
+            return ()
+        checked = self._owner_check(index)
+        if checked is None:
+            return ()
+        return tuple(
+            (
+                value,
+                _UNMATCHED_WORDS.get(status, "Not in the user list")
+                if status
+                else "Not in the user list",
+                rows,
+            )
+            for value, status, rows in checked.unmatched
+        )
+
+    def owners_to_resolve(self) -> int:
+        """Owner values, over every checked owner row, that will block in Validate."""
+        total = 0
+        for index in range(len(self._state.rows)):
+            view = self.owner_view_at(index)
+            if view is not None:
+                total += view.unresolved
+        return total
+
     # -- statuses and summary (INT-062) ----------------------------------------------------
 
     def _row(self, source: str) -> MapRow | None:
@@ -995,6 +1307,8 @@ class MappingPresenter:
             return MapStatus.REVIEW
         if state.operation is Operation.UPSERT and row.target == state.external_id:
             return MapStatus.KEY
+        if row.match_user_by is not None:
+            return MapStatus.TRANSLATION
         info = self._field(row.target)
         if info is not None and info.type == "reference":
             return MapStatus.LOOKUP
@@ -1147,7 +1461,12 @@ class MappingPresenter:
         """The mapping as the grid shows it; raises when no column is mapped."""
         state = self._state
         fields = [
-            FieldEntry(target=r.target, source=r.source, lookup=r.lookup)
+            FieldEntry(
+                target=r.target,
+                source=r.source,
+                lookup=r.lookup,
+                match_user_by=r.match_user_by if r.lookup is None else None,
+            )
             for r in state.rows
             if r.target
         ]
@@ -1160,6 +1479,7 @@ class MappingPresenter:
             external_id_field=state.external_id if state.operation is Operation.UPSERT else None,
             fields=fields,
             excluded_sources=[r.source for r in state.rows if not r.target],
+            default_owner=state.default_owner if any(f.match_user_by for f in fields) else None,
         )
 
     def check_lines(self) -> tuple[Readiness, tuple[str, ...]]:
@@ -1359,11 +1679,14 @@ class MappingPresenter:
         """Show a mapping's links; a column that fills several fields keeps them all."""
         by_source: dict[str, list[str]] = {}
         lookups: dict[tuple[str, str], Lookup | None] = {}
+        users: dict[tuple[str, str], UserMatchKey | None] = {}
         for entry in mapping.fields:
             if entry.source:
                 by_source.setdefault(entry.source, []).append(entry.target)
                 lookups[(entry.source, entry.target)] = entry.lookup
+                users[(entry.source, entry.target)] = entry.match_user_by
         state = self._state
+        state.default_owner = mapping.default_owner
         rows: list[MapRow] = []
         matched = 0
         for name in dict.fromkeys(r.source for r in state.rows):
@@ -1379,6 +1702,7 @@ class MappingPresenter:
                     note="From file",
                     lookup=lookups.get((name, target)),
                     parent_picked=True,
+                    match_user_by=users.get((name, target)),
                 )
                 for target in targets
             )
@@ -1454,6 +1778,10 @@ def parent_choice_words(choice: ParentKey) -> str:
     if choice.is_record_id:
         return RECORD_ID_WORDS
     return f"{choice.label} ({choice.field})"
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count:,} {word}{'' if count == 1 else 's'}"
 
 
 def _unbound(label: str) -> str:

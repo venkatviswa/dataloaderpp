@@ -23,6 +23,7 @@ from typing import Annotated, Any, ClassVar, Final, Literal, Protocol, Self
 from pydantic import (
     AwareDatetime,
     Field,
+    PrivateAttr,
     ValidationError,
     computed_field,
     field_validator,
@@ -522,6 +523,127 @@ class DefaultOwnerNotAllowedError(DataLoaderError):
         )
 
 
+# Users matched by a key in the file (INT-118)
+
+#: The file's key kinds, as the mapping names them, to the user key they match on.
+USER_MATCH_KEYS: Final[dict[str, UserKey]] = {
+    "email": UserKey.EMAIL,
+    "username": UserKey.USERNAME,
+    "federation_id": UserKey.FEDERATION_ID,
+}
+
+
+def user_match_key(value: str) -> str:
+    """How a file's value is compared with a user's key: spaces trimmed, case ignored."""
+    return value.strip().lower()
+
+
+class UserMatchEntry(_Contract):
+    """One distinct key from the file, the target user it matched and how. Inactive and
+    matched entries carry the user; missing and ambiguous ones carry none."""
+
+    key: Key
+    target_id: SalesforceId | None = None
+    status: Literal[
+        XrefStatus.MATCHED, XrefStatus.AMBIGUOUS, XrefStatus.MISSING, XrefStatus.INACTIVE
+    ]
+
+    @model_validator(mode="after")
+    def _target_fits(self) -> Self:
+        needs = self.status in (XrefStatus.MATCHED, XrefStatus.INACTIVE)
+        if needs != (self.target_id is not None):
+            raise ValueError("an entry's target does not fit its status")
+        return self
+
+
+class UserMatchTable(_Checked):
+    """A column of users' emails, usernames or federation IDs matched to the target org's
+    users (INT-118, XREF-01, DEC-12). It holds the file's keys, so it is a restricted
+    artifact kept in the workspace; reports and logs hold counts only. Its ``version`` goes
+    into the plan, so a rebuilt table or another default owner needs a new plan."""
+
+    field: QueryName
+    source_column: Annotated[str, Field(min_length=1, max_length=255)]
+    user_key: UserKey
+    target_org_id: OrgId
+    default_owner: Annotated[str, Field(pattern=r"^(?:user|queue):\S{1,255}$")] | None = None
+    default_owner_id: SalesforceId | None = None
+    entries: tuple[UserMatchEntry, ...] = ()
+    built_at: AwareDatetime
+
+    @field_validator("entries", mode="after")
+    @classmethod
+    def _sorted_keys(cls, entries: tuple[UserMatchEntry, ...]) -> tuple[UserMatchEntry, ...]:
+        ordered = tuple(sorted(entries, key=lambda entry: entry.key))
+        keys = [entry.key for entry in ordered]
+        if len(set(keys)) != len(keys):
+            raise ValueError("each key appears once")
+        return ordered
+
+    @model_validator(mode="after")
+    def _default_owner_pair(self) -> Self:
+        if (self.default_owner is None) != (self.default_owner_id is None):
+            raise ValueError("a default owner comes with its target ID")
+        return self
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def version(self) -> str:
+        """``users-`` and 16 hex digits of the table's canonical JSON, without build time."""
+        bound = self.model_dump(mode="json", exclude={"built_at", "version"})
+        return "users-" + _sha256(bound)[:16]
+
+    _index: dict[str, UserMatchEntry] = PrivateAttr(default_factory=dict)
+
+    def model_post_init(self, context: Any, /) -> None:
+        self._index = {entry.key: entry for entry in self.entries}
+
+    def _by_key(self) -> dict[str, UserMatchEntry]:
+        return self._index
+
+    def outcome(self, value: str | None) -> tuple[str | None, str | None]:
+        """The check code (None when it matched) and the target ID for one file value."""
+        key = user_match_key(value or "")
+        if not key:
+            return None, None
+        found = self._by_key().get(key)
+        if found is None:
+            return "xref_not_in_table", None
+        if found.status is XrefStatus.MATCHED:
+            return None, found.target_id
+        if self.default_owner_id is not None:
+            return "xref_default_owner", self.default_owner_id
+        return f"xref_{found.status.value}", None
+
+
+def user_match_bytes(table: UserMatchTable) -> bytes:
+    """The table as its file holds it: canonical JSON, no computed version."""
+    data = table.model_dump(mode="json", exclude={"version"})
+    return json.dumps(data, sort_keys=True, ensure_ascii=False, indent=1).encode("utf-8")
+
+
+def parse_user_match(raw: bytes) -> UserMatchTable:
+    """A user match table from its file; anything over ``MAX_TABLE_BYTES`` is refused."""
+    if len(raw) > MAX_TABLE_BYTES:
+        raise XrefTableError
+    data = _strict_json(raw, "UserMatchTable")
+    if not isinstance(data, dict):
+        raise XrefTableError
+    data.pop("version", None)
+    return UserMatchTable.model_validate(data)
+
+
+def user_match_version(tables: Iterable[UserMatchTable]) -> str | None:
+    """The one version a plan freezes for its user match tables: the table's own version
+    for one, a hash of the sorted versions for several, None for none."""
+    versions = sorted(table.version for table in tables)
+    if not versions:
+        return None
+    if len(versions) == 1:
+        return versions[0]
+    return "users-" + _sha256(versions)[:16]
+
+
 def status_counts(tables: Sequence[TranslationTable]) -> tuple[XrefStatusCount, ...]:
     """Entries by reference type and status, sorted, zeros left out."""
     counted: dict[tuple[ReferenceType, XrefStatus], int] = {}
@@ -544,6 +666,7 @@ __all__ = [
     "MAX_TABLE_BYTES",
     "QUEUE_PREFIX",
     "USER_KEY_FIELDS",
+    "USER_MATCH_KEYS",
     "USER_PREFIX",
     "XREF_CHECKS",
     "Condition",
@@ -559,6 +682,8 @@ __all__ = [
     "TranslationStaleError",
     "TranslationTable",
     "UserKey",
+    "UserMatchEntry",
+    "UserMatchTable",
     "UsernameRule",
     "XrefAccessDeniedError",
     "XrefEntry",
@@ -581,9 +706,13 @@ __all__ = [
     "parse_default_owner",
     "parse_overrides",
     "parse_table",
+    "parse_user_match",
     "require_current",
     "same_key",
     "status_counts",
     "table_bytes",
     "translation_version",
+    "user_match_bytes",
+    "user_match_key",
+    "user_match_version",
 ]

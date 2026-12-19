@@ -125,9 +125,12 @@ CHECK_WORDS: Final[dict[str, tuple[str, str]]] = {
     ),
     "xref_excluded": ("Translation left out", "The translation table leaves this value out."),
     "xref_inactive": ("Target inactive", "The translated user or queue is inactive."),
-    "xref_missing": ("No translation", "The translation table has no entry for this value."),
+    "xref_missing": ("No translation", "No user or table entry matches this value."),
     "xref_not_in_table": ("Not in the translation table", "Add this value to the table."),
-    "xref_unchecked": ("Translation not checked", "Sign in and re-run to check translations."),
+    "xref_unchecked": (
+        "Translation not checked",
+        "For owners, use Check owners on Map; otherwise sign in and re-run.",
+    ),
     "xref_wrong_type": (
         "Needs a translation table",
         "This field needs a user or queue translation table.",
@@ -475,7 +478,11 @@ class ValidationPresenter:
         describe = session.schema.describe(mapping.object)
         target = None
         if session.finder is not None:
-            target = TargetChecks(finder=session.finder, parents=_parents(session, mapping))
+            target = TargetChecks(
+                finder=session.finder,
+                parents=_parents(session, mapping),
+                org_id=session.org_id or None,
+            )
         state.run = self._validation.run(
             workspace_id,
             table_id,

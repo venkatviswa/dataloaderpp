@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from collections.abc import Mapping as AbcMapping
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -37,6 +38,7 @@ from dataloaderpp.core.load_settings import (
 )
 from dataloaderpp.core.mapping import FieldEntry, Mapping, Operation
 from dataloaderpp.core.schema import FieldInfo, ObjectDescribe
+from dataloaderpp.core.xref import UserMatchTable
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.emails import email_problem
 from dataloaderpp.engines.load_values import (
@@ -48,6 +50,7 @@ from dataloaderpp.engines.load_values import (
     parse_date,
 )
 from dataloaderpp.engines.transforms import payload_excluded
+from dataloaderpp.engines.user_match import apply_user_match
 
 _LENGTH_TYPES: Final = frozenset(
     {
@@ -264,12 +267,32 @@ def _add_entry(
     )
 
 
+def _owner_ids(
+    raw: pl.Series, entry: FieldEntry, owners: AbcMapping[str, UserMatchTable]
+) -> pl.Series:
+    """The target user or queue IDs for a column of owners' emails, usernames or federation
+    IDs (INT-118). Every non-blank value must have matched one active user or taken the
+    plan's default owner; anything else stops the send, since Validate blocks those rows."""
+    table = owners.get(entry.target.lower())
+    if table is None:
+        raise SerializationMappingError(
+            "a column of owners has no owner match table; check owners on Map and validate again"
+        )
+    code, target_id = apply_user_match(raw, table)
+    if code.drop_nulls().filter(code.drop_nulls() != "xref_default_owner").len():
+        raise SerializationMappingError(
+            "some owners did not match one active user; validate again and leave those rows out"
+        )
+    return target_id.alias(raw.name)
+
+
 def _prepare(
     table: Path,
     mapping: Mapping,
     describe: ObjectDescribe,
     settings: LoadSettings,
     adapter: Adapter,
+    owners: AbcMapping[str, UserMatchTable] | None = None,
 ) -> _Prepared:
     if settings.source_time_zone is not None:
         check_time_zone(settings.source_time_zone)
@@ -285,7 +308,10 @@ def _prepare(
         if field is None:
             raise SerializationMappingError("a target field is not on the object")
         name = f"__dlpp_raw{index}"
-        builder.series[name] = _raw_series(entry, field, frame, marks, name)
+        raw = _raw_series(entry, field, frame, marks, name)
+        if entry.match_user_by is not None:
+            raw = _owner_ids(raw, entry, owners or {})
+        builder.series[name] = raw
         columns.append(_add_entry(builder, index, entry, field, adapter))
     work = pl.DataFrame(builder.series)
     _raise_problems(work, builder.checks)
@@ -336,11 +362,16 @@ def _record(object_name: str, columns: tuple[_Out, ...], row: dict[str, object])
 
 
 def collections_batches(
-    table: Path, mapping: Mapping, describe: ObjectDescribe, settings: LoadSettings
+    table: Path,
+    mapping: Mapping,
+    describe: ObjectDescribe,
+    settings: LoadSettings,
+    owners: AbcMapping[str, UserMatchTable] | None = None,
 ) -> tuple[CollectionsBatch, ...]:
     """The sObject Collections requests for ``table``, ``settings.collections_batch_size``
-    records each, in table order."""
-    prepared = _prepare(table, mapping, describe, settings, Adapter.COLLECTIONS)
+    records each, in table order. ``owners`` holds the user match table of each column of
+    owners' emails, by target field in lower case (INT-118)."""
+    prepared = _prepare(table, mapping, describe, settings, Adapter.COLLECTIONS, owners)
     size = settings.collections_batch_size
     rows = prepared.frame.to_dicts()
     batches: list[CollectionsBatch] = []
@@ -377,11 +408,16 @@ class _Lines:
 
 
 def bulk_parts(
-    table: Path, mapping: Mapping, describe: ObjectDescribe, settings: LoadSettings
+    table: Path,
+    mapping: Mapping,
+    describe: ObjectDescribe,
+    settings: LoadSettings,
+    owners: AbcMapping[str, UserMatchTable] | None = None,
 ) -> tuple[BulkPart, ...]:
     """The Bulk 2.0 CSV uploads for ``table``, split so that no part holds more than
-    ``settings.bulk_records_per_job`` records or ``settings.bulk_bytes_per_job`` bytes."""
-    prepared = _prepare(table, mapping, describe, settings, Adapter.BULK2)
+    ``settings.bulk_records_per_job`` records or ``settings.bulk_bytes_per_job`` bytes.
+    ``owners`` is as for ``collections_batches``."""
+    prepared = _prepare(table, mapping, describe, settings, Adapter.BULK2, owners)
     lines = _Lines(settings)
     header = lines.line([column.header for column in prepared.columns])
     limit = settings.bulk_bytes_per_job

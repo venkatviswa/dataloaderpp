@@ -70,21 +70,37 @@ class Lookup(_File):
     field: ApiName
 
 
+#: How a column of people finds its target user (INT-118): by the user's email, username
+#: or federation ID, matched against the target org's active users.
+UserMatchKey = Literal["email", "username", "federation_id"]
+#: The default owner for rows whose user doesn't match (DEC-12): ``user:<username>`` or
+#: ``queue:<DeveloperName>``.
+DefaultOwnerSpec = Annotated[str, Field(pattern=r"^(?:user|queue):\S{1,255}$")]
+#: Keys left out of the canonical hash while unset, so mappings saved before INT-118 keep
+#: their hash.
+_UNSET_DROPPED: Final = ("match_user_by", "default_owner")
+
+
 class FieldEntry(_File):
     """One target field, filled from a column or a constant. ``clear`` marks a blank as
     "set to null" (update and upsert only, LDS-03); otherwise a blank means no change.
-    ``lookup`` says the values are a parent's key, not target record IDs."""
+    ``lookup`` says the values are a parent's key, not target record IDs.
+    ``match_user_by`` says the values are users' emails, usernames or federation IDs, sent
+    as the matched target user's ID (INT-118)."""
 
     target: ApiName
     source: ColumnName | None = None
     constant: str | None = Field(default=None, max_length=MAX_CONSTANT_LENGTH)
     clear: bool = False
     lookup: Lookup | None = None
+    match_user_by: UserMatchKey | None = None
 
     @model_validator(mode="after")
     def _one_input(self) -> Self:
         if (self.source is None) == (self.constant is None):
             raise ValueError("give exactly one of source and constant")
+        if self.match_user_by is not None and (self.source is None or self.lookup is not None):
+            raise ValueError("match_user_by needs a source column and no lookup")
         return self
 
 
@@ -115,6 +131,7 @@ class Mapping(_File):
         AfterValidator(_unique),
     ]
     fingerprints: Fingerprints | None = None
+    default_owner: DefaultOwnerSpec | None = None
 
     @model_validator(mode="after")
     def _upsert_key(self) -> Self:
@@ -199,8 +216,14 @@ def _sha256(value: object) -> str:
 
 
 def mapping_sha256(mapping: Mapping) -> str:
-    """A hash of the mapping's canonical JSON (keys sorted, defaults spelled out)."""
-    return _sha256(mapping.model_dump(mode="json"))
+    """A hash of the mapping's canonical JSON (keys sorted, defaults spelled out; INT-118's
+    keys left out while unset)."""
+    data = mapping.model_dump(mode="json")
+    for holder in (data, *data["fields"]):
+        for key in _UNSET_DROPPED:
+            if key in holder and holder[key] is None:
+                del holder[key]
+    return _sha256(data)
 
 
 def source_fingerprint(columns: list[str]) -> str:
@@ -242,6 +265,7 @@ __all__ = [
     "MAX_CONSTANT_LENGTH",
     "MAX_ENTRIES",
     "MAX_MAPPING_BYTES",
+    "DefaultOwnerSpec",
     "FieldEntry",
     "Fingerprints",
     "Lookup",
@@ -254,6 +278,7 @@ __all__ = [
     "SourceColumn",
     "Suggestion",
     "SuggestionReason",
+    "UserMatchKey",
     "mapping_file_text",
     "mapping_json_schema",
     "mapping_sha256",

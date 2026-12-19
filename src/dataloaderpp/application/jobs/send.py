@@ -55,7 +55,9 @@ from dataloaderpp.core.reconcile import ReconcileInputError, ReconcileUploadChan
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.routing import ROUTE_PREFIX
 from dataloaderpp.core.schema import ObjectDescribe
+from dataloaderpp.core.xref import UserMatchTable, user_match_version
 from dataloaderpp.engines.serialization import bulk_parts, collections_batches
+from dataloaderpp.engines.user_match import pick_tables, user_match_fields
 
 _LOGGER = logging.getLogger("dataloaderpp.jobs.send")
 _SENT_OPERATIONS: Final = frozenset({Operation.INSERT, Operation.UPDATE, Operation.UPSERT})
@@ -192,6 +194,27 @@ class SendService:
                     return mapping
         raise JobNotSendableError(SendRefusal.MAPPING_MISSING)
 
+    def owners_of(
+        self, workspace_id: str, plan: ExecutionPlan, mapping: Mapping, *, active_client: str | None
+    ) -> dict[str, UserMatchTable]:
+        """The owner match tables whose version the plan froze (INT-118), by target field in
+        lower case. Refused when the mapping matches owners and no saved tables give that
+        version; a plan that matches no owners needs none."""
+        entries = user_match_fields(mapping)
+        if not entries:
+            return {}
+        saved = self._mappings.user_matches(workspace_id, active_client=active_client)
+        picked = pick_tables(saved, mapping)
+        if plan.translation_version is not None and len(entries) == 1:
+            exact = [table for table in saved if table.version == plan.translation_version]
+            if exact:
+                picked = {entries[0].target.lower(): exact[0]}
+        if len(picked) != len(entries) or user_match_version(picked.values()) != (
+            plan.translation_version
+        ):
+            raise JobNotSendableError(SendRefusal.OWNERS_CHANGED)
+        return picked
+
     # Preparing
 
     def prepare(
@@ -223,8 +246,9 @@ class SendService:
         table = self._workspaces.artifact_path(
             workspace_id, plan.artifact_id, active_client=active_client
         )
+        owners = self.owners_of(workspace_id, plan, mapping, active_client=active_client)
         if adapter is Adapter.COLLECTIONS:
-            batches = collections_batches(table, mapping, describe, settings)
+            batches = collections_batches(table, mapping, describe, settings, owners)
             requests = tuple(
                 CollectionsRequest(lineage=batch.lineage, body=batch.body)
                 for batch in batches
@@ -234,7 +258,7 @@ class SendService:
                 mapping.object, plan.operation, mapping.external_id_field, settings
             )
             return _Prepared(plan=plan, adapter=adapter, collections=(target, requests))
-        parts = bulk_parts(table, mapping, describe, settings)
+        parts = bulk_parts(table, mapping, describe, settings, owners)
         if len(parts) != 1:
             raise JobNotSendableError(SendRefusal.BULK_TOO_BIG)
         ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))
@@ -276,7 +300,8 @@ class SendService:
         table = self._workspaces.artifact_path(
             workspace_id, plan.artifact_id, active_client=active_client
         )
-        parts = bulk_parts(table, mapping, describe_of(mapping.object), settings)
+        owners = self.owners_of(workspace_id, plan, mapping, active_client=active_client)
+        parts = bulk_parts(table, mapping, describe_of(mapping.object), settings, owners)
         if len(parts) != 1:
             raise ReconcileUploadChangedError
         ingest = IngestTarget.from_properties(bulk_job_properties(mapping, settings))

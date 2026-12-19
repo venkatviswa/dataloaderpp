@@ -74,6 +74,10 @@ ARTIFACTS: Final = "artifacts"
 RECIPES: Final = "recipes"
 MAPPINGS: Final = "mappings"
 VALIDATION: Final = "validation"
+USER_MATCHES: Final = "user-matches"
+#: Saved owner match tables a workspace lists; older ones are left on disk, unread.
+MAX_USER_MATCH_FILES: Final = 200
+_USER_MATCH: Final = re.compile(r"^users-[0-9a-f]{16}$")
 _RECIPE_SUFFIX: Final = ".json"
 _VERSION_FILE: Final = re.compile(r"^v(\d{4})\.json$")
 _MANIFEST_SUFFIX: Final = ".manifest.json"
@@ -501,6 +505,34 @@ class FileWorkspaceStore:
             and _SLUG.fullmatch(path.name)
             and self.list_mapping_versions(folder, path.name)
         )
+
+    # User match tables (INT-118): restricted, owner-only, written once.
+
+    def save_user_match(self, folder: str, version: str, text: str) -> None:
+        """Write ``user-matches/<version>.json`` once. The version comes from the table's
+        content, so a table that is already there is the same table and is kept."""
+        self._state_path(folder)
+        if not _USER_MATCH.fullmatch(version):
+            raise ArtifactNotFoundError
+        target = Path(folder) / USER_MATCHES / f"{version}.json"
+        _owner_only_dir(target.parent)
+        if target.exists():
+            return
+        self._write_new(target, text, ArtifactExistsError)
+
+    def list_user_matches(self, folder: str) -> list[str]:
+        """The saved tables' files, newest first, at most ``MAX_USER_MATCH_FILES``."""
+        self._state_path(folder)
+        root = Path(folder) / USER_MATCHES
+        if not root.is_dir():
+            return []
+        found = [
+            path
+            for path in root.iterdir()
+            if path.suffix == ".json" and path.is_file() and _USER_MATCH.fullmatch(path.stem)
+        ]
+        found.sort(key=lambda path: path.stat().st_mtime_ns, reverse=True)
+        return [path.read_text(encoding="utf-8") for path in found[:MAX_USER_MATCH_FILES]]
 
     def save_manifest(self, folder: str, artifact_id: str, text: str) -> None:
         """Write ``validation/<artifact_id>.manifest.json`` once (INT-031): the rows a

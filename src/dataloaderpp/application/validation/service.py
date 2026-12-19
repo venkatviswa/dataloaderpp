@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable, Sequence
 from collections.abc import Mapping as AbcMapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Final
 
 import polars as pl
@@ -31,7 +32,7 @@ from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.lookups import LookupAccessDeniedError, RecordFinder
-from dataloaderpp.core.mapping import Mapping, Readiness, mapping_sha256, worst
+from dataloaderpp.core.mapping import FieldEntry, Mapping, Readiness, mapping_sha256, worst
 from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
 from dataloaderpp.core.preflight import CheckCount, PreflightOptions
 from dataloaderpp.core.redaction import log_event
@@ -51,11 +52,12 @@ from dataloaderpp.core.validation_runs import (
     readiness_of,
 )
 from dataloaderpp.core.workspace import StagedArtifact, Workspace
-from dataloaderpp.core.xref import ReferenceType, TranslationTable
+from dataloaderpp.core.xref import ReferenceType, TranslationTable, UserMatchTable
 from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.lookups import check_lookups
 from dataloaderpp.engines.preflight import run_preflight
 from dataloaderpp.engines.transforms import PAYLOAD_EXCLUDED_KEY, payload_excluded, schema_hash
+from dataloaderpp.engines.user_match import apply_user_match, user_match_fields
 from dataloaderpp.engines.xref import translate, translation_fields
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.validation")
@@ -92,6 +94,8 @@ class TargetChecks:
     parents: AbcMapping[str, ObjectDescribe] = field(default_factory=dict)
     tables: AbcMapping[ReferenceType, TranslationTable] = field(default_factory=dict)
     default_owner_id: str | None = None
+    #: The target org, so owner match tables built against another org are not used.
+    org_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +200,33 @@ def _summarize(
     )
 
 
+def _owner_findings(
+    source: Path,
+    entries: Sequence[FieldEntry],
+    describe: ObjectDescribe,
+    tables: AbcMapping[str, UserMatchTable],
+) -> pl.DataFrame:
+    """One finding per row whose owner email, username or federation ID didn't match one
+    active user (INT-118): the user match table's codes, or unchecked with no table."""
+    names = {info.name.lower(): info.name for info in describe.fields}
+    columns = [entry.source for entry in entries if entry.source is not None]
+    frame = pl.read_parquet(source, columns=[LINEAGE_COLUMN, *dict.fromkeys(columns)])
+    parts: list[pl.DataFrame] = []
+    for entry in entries:
+        if entry.source is None or entry.source not in frame.columns:
+            continue
+        code, _ = apply_user_match(frame[entry.source], tables.get(entry.target.lower()))
+        found = pl.DataFrame(
+            {
+                LINEAGE_COLUMN: frame[LINEAGE_COLUMN],
+                "field": [names.get(entry.target.lower(), entry.target)] * frame.height,
+                "code": code,
+            }
+        )
+        parts.append(found.filter(pl.col("code").is_not_null()))
+    return pl.concat(parts) if parts else _empty_findings().drop("readiness")
+
+
 def _issues_column(columns: Sequence[str]) -> str:
     taken = {name.casefold() for name in columns}
     name, number = ISSUES_COLUMN, 1
@@ -268,6 +299,17 @@ class ValidationService:
         translated = frozenset(
             item.target.lower() for item in translation_fields(mapping, describe)
         )
+        matched = user_match_fields(mapping)
+        owner_tables = (
+            self._mappings.tables_for(
+                workspace.id,
+                mapping,
+                active_client=active_client,
+                org_id=target.org_id if target else None,
+            )
+            if matched
+            else {}
+        )
         with self._store.database(workspace.folder):
             source = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
@@ -289,9 +331,11 @@ class ValidationService:
                     target.finder if target else _OfflineFinder(),
                     diagnostics=paths[2],
                     resolved=paths[3],
-                    skip_fields=translated,
+                    skip_fields=translated | {entry.target.lower() for entry in matched},
                 )
                 frames = [pl.read_parquet(paths[0]), pl.read_parquet(paths[2])]
+                if matched:
+                    frames.append(_owner_findings(source, matched, describe, owner_tables))
                 if translated:
                     translate(
                         source,

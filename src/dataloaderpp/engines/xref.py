@@ -119,7 +119,8 @@ def _kind(reference_to: Sequence[str]) -> XrefKind | None:
 
 def translation_fields(mapping: Mapping, describe: ObjectDescribe) -> tuple[XrefField, ...]:
     """The mapped columns that hold users, queues, record types, price books or products.
-    Lookups by key and constants are not translated; a delete sends only IDs."""
+    Lookups by key, constants and columns matched to users by email, username or federation
+    ID (INT-118) are not translated here; a delete sends only IDs."""
     if mapping.operation is Operation.DELETE:
         return ()
     by_name = {info.name.lower(): info for info in describe.fields}
@@ -128,6 +129,8 @@ def translation_fields(mapping: Mapping, describe: ObjectDescribe) -> tuple[Xref
     for entry in mapping.fields:
         info = by_name.get(entry.target.lower())
         if info is None or entry.source is None or entry.lookup is not None:
+            continue
+        if entry.match_user_by is not None:  # a user match table carries it (INT-118)
             continue
         kind = _kind(info.reference_to)
         if kind is None or info.name.lower() in seen:

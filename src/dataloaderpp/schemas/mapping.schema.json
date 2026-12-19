@@ -2,7 +2,7 @@
   "$defs": {
     "FieldEntry": {
       "additionalProperties": false,
-      "description": "One target field, filled from a column or a constant. ``clear`` marks a blank as\n\"set to null\" (update and upsert only, LDS-03); otherwise a blank means no change.\n``lookup`` says the values are a parent's key, not target record IDs.",
+      "description": "One target field, filled from a column or a constant. ``clear`` marks a blank as\n\"set to null\" (update and upsert only, LDS-03); otherwise a blank means no change.\n``lookup`` says the values are a parent's key, not target record IDs.\n``match_user_by`` says the values are users' emails, usernames or federation IDs, sent\nas the matched target user's ID (INT-118).",
       "properties": {
         "clear": {
           "default": false,
@@ -32,6 +32,23 @@
             }
           ],
           "default": null
+        },
+        "match_user_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "email",
+                "username",
+                "federation_id"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match User By"
         },
         "source": {
           "anyOf": [
@@ -129,6 +146,19 @@
   "additionalProperties": false,
   "description": "A mapping file (CLI-15).",
   "properties": {
+    "default_owner": {
+      "anyOf": [
+        {
+          "pattern": "^(?:user|queue):\\S{1,255}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Owner"
+    },
     "description": {
       "anyOf": [
         {

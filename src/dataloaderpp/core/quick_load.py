@@ -216,6 +216,9 @@ class QuickCheck:
     settings_lines: tuple[str, ...]
     #: The saved mapping version the check used; the plan freezes its hash (INT-068).
     mapping_version: MappingVersion
+    #: The version of the owner match tables the check used (INT-118); the plan freezes it,
+    #: and the send uses only tables that give it.
+    owner_version: str | None = None
 
     @property
     def blocking_reasons(self) -> tuple[str, ...]:

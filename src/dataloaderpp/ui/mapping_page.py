@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import Final, override
+from typing import Final, get_args, override
 
 from PySide6.QtCore import (
     QModelIndex,
@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListWidget,
     QMessageBox,
     QScrollArea,
@@ -55,15 +56,19 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.mapping import Readiness
+from dataloaderpp.core.mapping import Readiness, UserMatchKey
 from dataloaderpp.engines.sdl_export import ExportFormat
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.connect_view import failure_text
 from dataloaderpp.ui.mapping_canvas import FIELDS_HINT, Link, MapCanvas
 from dataloaderpp.ui.mapping_view import (
+    DEFAULT_OWNER_KINDS,
+    DEFAULT_OWNER_WORDS,
     NOT_MAPPED,
     OPERATIONS,
+    OWNER_MATCH_KEYS,
+    OWNER_MATCH_WORDS,
     PICK_PARENT,
     REVIEW_NOTE,
     STATUS_TONES,
@@ -103,6 +108,21 @@ CONNECT_PICK_TEXT: Final = (
     " Environment Manager and connect it, and Map opens again once the sign-in passes."
 )
 NO_OBJECT_YET: Final = "An External ID field, after the object"
+#: Owner rows (INT-118, board 06): the picker's words and what each value is sent as.
+MATCH_OWNER_BY: Final = "Match owner by"
+MATCH_PARENT_BY: Final = "Match parent by"
+OWNER_PICK_HINT: Final = (
+    "Record ID sends the values as they are. Email, Username or Federation ID finds each"
+    " owner among the org's active users."
+)
+SENT_NOTE: Final = "Bulk API column header"
+OWNER_SENT_NOTE: Final = "Bulk API column header; each value is sent as the matched user's ID"
+CHECK_OWNERS: Final = "Check owners"
+CHECK_OWNERS_AGAIN: Final = "Check owners again"
+CHECKING_OWNERS: Final = "Checking owners…"
+_OWNER_NAME_HINTS: Final = {"user": "The user's username", "queue": "The queue's API name"}
+_FIELDS_WORKER: Final = "map-fields"
+_OWNERS_WORKER: Final = "map-owners"
 _READINESS_WORDS: Final = {
     Readiness.PASS_LOCAL: "The mapping passes its checks.",
     Readiness.WARNING: "The mapping has warnings.",
@@ -275,6 +295,12 @@ class MappingPage(QWidget):
         self._bridge = _Bridge(self)
         self._bridge.done.connect(self._load_done)
         self._bridge.failed.connect(self._load_failed)
+        self._owner_bridge = _Bridge(self)
+        self._owner_bridge.done.connect(self._load_done)
+        self._owner_bridge.failed.connect(self._load_failed)
+        #: A default user or queue picked whose name isn't typed yet (INT-118).
+        self._owner_kind: str | None = None
+        self._owner_values_open = False
         self._build()
         self.refresh()
 
@@ -567,6 +593,7 @@ class MappingPage(QWidget):
         self._kind = _label("", "mapKind")
         layout.addWidget(self._kind)
         layout.addWidget(self._build_parent_picker())
+        layout.addWidget(self._build_owner_panel())
         facts_host = components.named(QWidget(), "mapFactsForm", "Field facts")
         self._facts = QFormLayout(facts_host)
         self._facts.setContentsMargins(0, SPACING["xs"], 0, 0)
@@ -598,7 +625,8 @@ class MappingPage(QWidget):
         self._parent_object = _combo("mapParentObject", "Object this lookup points to")
         self._parent_object.activated.connect(lambda _i: self._parent_object_chosen())
         box.addWidget(self._parent_object)
-        box.addWidget(components.label("Match parent by", "mapParentKeyLabel"))
+        self._parent_key_label = components.label(MATCH_PARENT_BY, "mapParentKeyLabel")
+        box.addWidget(self._parent_key_label)
         self._parent_key = _combo("mapParentKey", "How each value finds its parent")
         self._parent_key.activated.connect(lambda _i: self._parent_key_chosen())
         box.addWidget(self._parent_key)
@@ -608,7 +636,8 @@ class MappingPage(QWidget):
         self._sent = _label("", "mapSentHeader")
         self._sent.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self._sent)
-        box.addWidget(_label("Bulk API column header", "mapSentNote", "small"))
+        self._sent_note = _label(SENT_NOTE, "mapSentNote", "small")
+        box.addWidget(self._sent_note)
         self._parent_box = host
         host.setVisible(False)
         return host
@@ -619,6 +648,11 @@ class MappingPage(QWidget):
             self._parent_box.setVisible(False)
             return
         self._parent_box.setVisible(True)
+        if p.is_owner_at(index):
+            self._show_owner_picker(index)
+            return
+        self._parent_key_label.setText(MATCH_PARENT_BY)
+        self._sent_note.setText(SENT_NOTE)
         objects = p.parent_objects_at(index)
         parent = p.parent_object_at(index) or ""
         many = len(objects) > 1
@@ -638,6 +672,181 @@ class MappingPage(QWidget):
         self._parent_hint.setText(p.parent_hint_at(index))
         self._sent.setText(p.sent_header_at(index))
 
+    def _show_owner_picker(self, index: int) -> None:
+        """An owner row's picker: Record ID or one of the user keys (INT-118, board 06)."""
+        p = self._presenter
+        self._parent_key_label.setText(MATCH_OWNER_BY)
+        self._parent_object_label.setVisible(False)
+        self._parent_object.setVisible(False)
+        self._parent_key.clear()
+        for words in OWNER_MATCH_WORDS:
+            self._parent_key.addItem(words, OWNER_MATCH_KEYS.get(words, "Id"))
+        key = p.owner_match_at(index)
+        if key is None and p.parent_words_at(index) == PICK_PARENT:
+            self._parent_key.setCurrentIndex(-1)
+            self._parent_key.setPlaceholderText(PICK_PARENT)
+        else:
+            self._parent_key.setCurrentIndex(self._parent_key.findData(key or "Id"))
+        self._parent_hint.setText(OWNER_PICK_HINT)
+        self._sent.setText(p.sent_header_at(index))
+        self._sent_note.setText(OWNER_SENT_NOTE if key else SENT_NOTE)
+
+    def _build_owner_panel(self) -> QWidget:
+        """Board 06's translation box for an owner row matched by a user key (INT-118): the
+        counts after Check owners, what happens to values that don't match, and the list of
+        those values with their row counts."""
+        host = components.named(QWidget(), "mapOwnerPanel", "Owner translation")
+        box = QVBoxLayout(host)
+        box.setContentsMargins(0, SPACING["s"], 0, 0)
+        box.setSpacing(SPACING["xs"])
+        self._owner_heading = components.label("", "mapOwnerHeading", "heading")
+        box.addWidget(self._owner_heading)
+        self._owner_hint = _label("", "mapOwnerHint", "small")
+        box.addWidget(self._owner_hint)
+        self._owner_counts = _label("", "mapOwnerCounts")
+        box.addWidget(self._owner_counts)
+        self._owner_chip = components.label("", "mapOwnerChip")
+        self._owner_chip.setProperty("chip", "warning")
+        box.addWidget(self._owner_chip, 0, Qt.AlignmentFlag.AlignLeft)
+        self._check_owners = components.button(
+            CHECK_OWNERS,
+            "mapCheckOwners",
+            icon="users",
+            accessible="Read the org's users and match the owners, read-only",
+        )
+        self._check_owners.clicked.connect(self.check_owners)
+        box.addWidget(self._check_owners, 0, Qt.AlignmentFlag.AlignLeft)
+        box.addWidget(components.label("For values that don't match", "mapDefaultOwnerLabel"))
+        self._default_owner = _combo("mapDefaultOwner", "For owner values that don't match")
+        for kind in DEFAULT_OWNER_KINDS:
+            self._default_owner.addItem(DEFAULT_OWNER_WORDS[kind], kind)
+        self._default_owner.activated.connect(lambda _i: self._default_owner_chosen())
+        box.addWidget(self._default_owner)
+        self._default_owner_name = components.named(
+            QLineEdit(), "mapDefaultOwnerName", "Default owner's username or queue name"
+        )
+        self._default_owner_name.editingFinished.connect(self._default_owner_typed)
+        box.addWidget(self._default_owner_name)
+        self._owner_values = components.button("", "mapOwnerValues", flat=True)
+        self._owner_values.clicked.connect(self._toggle_owner_values)
+        box.addWidget(self._owner_values, 0, Qt.AlignmentFlag.AlignLeft)
+        self._owner_list = _label("", "mapOwnerValueList", "small")
+        box.addWidget(self._owner_list)
+        self._owner_checked = _label("", "mapOwnerChecked", "small")
+        box.addWidget(self._owner_checked)
+        self._owner_box = host
+        host.setVisible(False)
+        return host
+
+    def _show_owner_panel(self, index: int | None) -> None:
+        p = self._presenter
+        view = p.owner_view_at(index) if index is not None else None
+        if index is None or view is None:
+            self._owner_box.setVisible(False)
+            return
+        self._owner_box.setVisible(True)
+        self._owner_heading.setText(view.heading)
+        self._owner_hint.setText(view.hint)
+        self._owner_hint.setVisible(bool(view.hint))
+        self._owner_counts.setText("\n".join(f"{label}: {value}" for label, value in view.lines))
+        self._owner_counts.setVisible(bool(view.lines))
+        self._owner_chip.setText(view.chip)
+        self._owner_chip.setVisible(bool(view.chip))
+        _repolish(self._owner_chip)
+        checking = self.busy and self._worker is not None and self._worker.name == _OWNERS_WORKER
+        self._check_owners.setEnabled(not self.busy)
+        self._check_owners.setText(
+            CHECKING_OWNERS if checking else CHECK_OWNERS_AGAIN if view.checked else CHECK_OWNERS
+        )
+        kind, name = p.default_owner_choice()
+        if kind == "block" and self._owner_kind is not None:
+            kind = self._owner_kind
+        self._default_owner.setCurrentIndex(self._default_owner.findData(kind))
+        typed = kind != "block"
+        self._default_owner_name.setVisible(typed)
+        if typed:
+            self._default_owner_name.setPlaceholderText(_OWNER_NAME_HINTS[kind])
+            if not self._default_owner_name.hasFocus():
+                self._default_owner_name.setText(name)
+        values = p.unmatched_at(index)
+        self._owner_values.setVisible(bool(values))
+        self._owner_values.setText(
+            f"See the {len(values):,} value{'' if len(values) == 1 else 's'} and their rows"
+            if not self._owner_values_open
+            else "Hide the values"
+        )
+        self._owner_list.setVisible(bool(values) and self._owner_values_open)
+        self._owner_list.setText(
+            "\n".join(
+                f"{value}\n    {why} · {count:,} row{'' if count == 1 else 's'}"
+                for value, why, count in values
+            )
+        )
+        self._owner_checked.setText(view.checked)
+        self._owner_checked.setVisible(bool(view.checked))
+
+    def _toggle_owner_values(self) -> None:
+        self._owner_values_open = not self._owner_values_open
+        self._show_owner_panel(self._picked_index())
+
+    def _default_owner_chosen(self) -> None:
+        if self._filling:
+            return
+        kind = self._default_owner.currentData()
+        if not isinstance(kind, str):
+            return
+        if kind == "block":
+            self._owner_kind = None
+            self._apply_default_owner("block", "")
+            return
+        self._owner_kind = kind
+        name = self._default_owner_name.text().strip()
+        if name:
+            self._apply_default_owner(kind, name)
+        else:
+            self._show_owner_panel(self._picked_index())
+            self._default_owner_name.setFocus()
+
+    def _default_owner_typed(self) -> None:
+        if self._filling:
+            return
+        kind = self._default_owner.currentData()
+        if not isinstance(kind, str) or kind == "block":
+            return
+        self._apply_default_owner(kind, self._default_owner_name.text())
+
+    def _apply_default_owner(self, kind: str, name: str) -> None:
+        try:
+            self._presenter.set_default_owner(kind, name)
+        except DataLoaderError as error:
+            self.message.emit(failure_text(error))
+            return
+        self._owner_kind = None
+        self.refresh()
+
+    def check_owners(self) -> None:
+        """Check owners (INT-118): read the org's users that hold the picked row's values,
+        read-only, on a worker thread, and save the match in the workspace."""
+        index = self._picked_index()
+        if self.busy or index is None:
+            return
+        presenter, bridge = self._presenter, self._owner_bridge
+        label = presenter.environment_label
+
+        def work() -> None:
+            try:
+                words = presenter.check_owners_at(index)
+            except BaseException as error:  # noqa: BLE001 - worded below
+                bridge.failed.emit(error)
+                return
+            bridge.done.emit(words)
+
+        self._worker = threading.Thread(target=work, name=_OWNERS_WORKER, daemon=True)
+        self._worker.start()
+        self._show_load_button()
+        self._show_owner_panel(index)
+        self.message.emit(f"Reading users from {label}, read-only…")
+
     def _parent_object_chosen(self) -> None:
         index = self._picked_index()
         if self._filling or index is None:
@@ -653,6 +862,11 @@ class MappingPage(QWidget):
         index = self._picked_index()
         key = self._parent_key.currentData()
         if self._filling or index is None or not isinstance(key, str):
+            return
+        if self._presenter.is_owner_at(index):
+            match = next((k for k in get_args(UserMatchKey) if k == key), None)
+            self._presenter.set_owner_match(index, match)
+            self.refresh()
             return
         parent = self._presenter.parent_object_at(index)
         if parent is None:
@@ -709,14 +923,18 @@ class MappingPage(QWidget):
                 return
             bridge.done.emit(words)
 
-        self._worker = threading.Thread(target=work, name="map-fields", daemon=True)
+        self._worker = threading.Thread(target=work, name=_FIELDS_WORKER, daemon=True)
         self._worker.start()
         self._show_load_button()
         self.message.emit(f"Loading fields from {label}, read-only…")
 
     def _load_done(self, words: object) -> None:
+        owners = self._worker is not None and self._worker.name == _OWNERS_WORKER
         self._join()
         self.refresh()
+        if owners and self._owner_box.isVisible():
+            # The counts sit under the picker: bring them into view (board 06).
+            self._inspector_host.verticalScrollBar().setValue(self._owner_box.y())
         self.message.emit(str(words))
 
     def _load_failed(self, error: object) -> None:
@@ -743,7 +961,9 @@ class MappingPage(QWidget):
         button, presenter = self._load_fields, self._presenter
         button.setVisible(presenter.environment_id is not None)
         if self.busy:
-            button.setText("Loading…")
+            worker = self._worker
+            if worker is not None and worker.name == _FIELDS_WORKER:
+                button.setText("Loading…")
             button.setEnabled(False)
             return
         reason = presenter.can_load_fields()
@@ -1007,6 +1227,7 @@ class MappingPage(QWidget):
             self._kind.setText("")
             self._show_facts(())
             self._show_parent_picker(None)
+            self._show_owner_panel(None)
             return
         self._kind_chip.setText(view.status.value)
         self._kind_chip.setProperty("chip", view.tone)
@@ -1025,6 +1246,7 @@ class MappingPage(QWidget):
             self._target.addItems(list(p.target_choices()))
             self._target.setCurrentText(row.target if row and row.target else NOT_MAPPED)
             self._show_parent_picker(index)
+            self._show_owner_panel(index)
         finally:
             self._filling = False
 

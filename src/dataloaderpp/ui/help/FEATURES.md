@@ -58,6 +58,7 @@ Recipe steps: trim, collapse whitespace, change case, replace, regex replace, sp
 | Check a mapping against the org's fields | Map | `dlpp mapping check` |
 | Export a saved mapping, or open one from another workspace | Map | `dlpp mapping export` |
 | Translation tables to carry record IDs between orgs | – | `dlpp xref build` |
+| Match owners by email, username or federation ID, with a default owner | Map (Check owners), Validate | uses what Map saved |
 
 ## Validation
 
