@@ -762,7 +762,11 @@ class MainWindow(QMainWindow):
             return PageFacts(recipe_steps=len(self._prepare_page.presenter.steps()))
         if step is Step.MAP and self._mapping_page is not None:
             mapping = self._mapping_page.presenter
-            return PageFacts(unsaved=mapping.unsaved, to_review=mapping.to_review())
+            return PageFacts(
+                unsaved=mapping.unsaved,
+                to_review=mapping.to_review(),
+                parents_to_pick=mapping.parents_to_pick(),
+            )
         if step is Step.VALIDATE and self._validation_page is not None:
             validation = self._validation_page.presenter
             run = validation.run_result

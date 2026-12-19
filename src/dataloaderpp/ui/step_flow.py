@@ -60,13 +60,15 @@ class PageFacts:
     ``unsaved`` and ``to_review`` are Map's; ``blocked`` is Validate's blocked rows in the
     last run, None before a run; ``recipe_steps`` is how many steps Prepare shows, None when
     the page doesn't say (INT-094); ``stale`` is True when Validate's last run was made with
-    an older mapping version than the newest saved (INT-097)."""
+    an older mapping version than the newest saved (INT-097); ``parents_to_pick`` is Map's
+    lookup rows whose values are keys with no Match parent by yet (INT-116)."""
 
     unsaved: bool = False
     to_review: int = 0
     blocked: int | None = None
     recipe_steps: int | None = None
     stale: bool = False
+    parents_to_pick: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +119,9 @@ def _map_reason(progress: Progress, facts: PageFacts) -> str | None:
             f"Review the {facts.to_review:,} suggested columns first: press Keep all "
             "suggestions, or pick each and press Enter."
         )
+    if facts.parents_to_pick:
+        rows = _plural(facts.parents_to_pick, "lookup row still needs", "lookup rows still need")
+        return f"{rows} Match parent by: pick Record ID or the parent's key."
     if facts.unsaved or not _done(progress, Step.MAP):
         return _OFF[Step.MAP]
     return None

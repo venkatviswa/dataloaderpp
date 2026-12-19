@@ -187,9 +187,16 @@ class _Builder:
 
 def _reference(field: FieldInfo, entry: FieldEntry, adapter: Adapter) -> tuple[str, str] | None:
     """The relationship name and parent key for a lookup by a parent's key, else None."""
-    if entry.lookup is None or entry.lookup.field.lower() == "id":
+    if entry.lookup is None:
         return None
-    if field.relationship_name is None or (adapter is Adapter.BULK2 and field.polymorphic):
+    parents = {name.lower() for name in field.reference_to}
+    if parents and entry.lookup.object.lower() not in parents:
+        raise SerializationMappingError(
+            f"{field.name} cannot point at {entry.lookup.object}; pick one of its parent objects"
+        )
+    if entry.lookup.field.lower() == "id":
+        return None
+    if field.relationship_name is None:
         raise ReferenceUnsupportedError(field.name)
     if entry.clear:
         raise SerializationMappingError(
@@ -242,8 +249,12 @@ def _add_entry(
         return _Out(field.name, field.name, _kind(field, entry), value, clear)
     relationship, parent_key = reference
     parent = entry.lookup.object if entry.lookup else ""
+    header = f"{relationship}.{parent_key}"
+    if field.polymorphic:
+        # INT-116: Bulk 2.0 names the parent's object in front (ObjectType:Relationship.Key).
+        header = f"{parent}:{header}"
     return _Out(
-        f"{relationship}.{parent_key}",
+        header,
         relationship,
         _Kind.TEXT,
         value,

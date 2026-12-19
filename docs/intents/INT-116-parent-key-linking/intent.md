@@ -4,8 +4,8 @@
 - **SPEC IDs:** XREF-07, VAL-04, VAL-06, ADV-03, QL-03
 - **ADRs touched:** none
 - **Size:** two to three days part-time
-- **Status:** planned (after Venkat's Dec 18 hand tests)
-- **Mockup:** one board on the canvas before the build: a lookup row with its Match parent by picker, and a polymorphic row with its parent object
+- **Status:** done
+- **Mockup:** boards 24 and 25 on the canvas page "Parent keys (Dec 18)", approved by Venkat on Dec 18 ("Build it")
 
 ## Why
 
@@ -26,7 +26,7 @@ What is missing:
 - Bulk 2.0: a polymorphic lookup by key is written as `ObjectType:Relationship.Field` (object API name, API 57.0 or later); the refusal is removed for that case.
 - Validate: confirm INT-028's parent check covers a key picked on Map and a polymorphic parent; a row whose parent is missing stays blocked before anything is sent.
 - Quick Load: the mapping step gets the same picker.
-- Load Advisor: its parent-linking advice (ADV-03) names the key; "Use this key" fills the picker on Map.
+- Load Advisor: its parent-linking advice (ADV-03) names the key; Map marks that same key "Advisor suggests" in its picker (decided while drawing board 24: no button on the Advisor page, since it has no Map row to fill).
 - CLI: `dlpp mapping` shows the parent key per lookup in its text output.
 
 ## Out of scope
@@ -43,9 +43,15 @@ What is missing:
 
 - Venkat asked for this in the build on Dec 18. SPEC DEC-14 had placed XREF-07 (B1) in V1; this brings it into the MVP.
 
+## Decisions made while building
+
+- "Pick how" shows on a lookup row only when its sampled values don't look like record IDs (15 or 18 letters and digits); a column of IDs reads Record ID with no pick.
+- Quick Load has one box per lookup row whose entries read "Object: Key" (Record ID first), so a polymorphic field's object and key are one choice there; Map keeps the two pickers board 25 shows.
+- Load Advisor and Map read one External ID order from `core/schema.external_id_fields`, so the marked key is the one the Advisor names.
+
 ## Open questions
 
-- None yet; the mockup board comes first.
+- None.
 
 ## Files that change
 
@@ -53,7 +59,11 @@ What is missing:
 - src/dataloaderpp/ui/mapping_view.py
 - src/dataloaderpp/ui/quick_load_page.py
 - src/dataloaderpp/ui/quick_load_view.py
-- src/dataloaderpp/ui/advisor_view.py
+- src/dataloaderpp/ui/step_flow.py
+- src/dataloaderpp/ui/shell.py
+- src/dataloaderpp/engines/parent_keys.py
+- src/dataloaderpp/core/schema.py
+- src/dataloaderpp/core/advisor.py
 - src/dataloaderpp/engines/serialization.py
 - src/dataloaderpp/engines/mapping.py
 - src/dataloaderpp/core/load_settings.py
@@ -79,9 +89,9 @@ What is missing:
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] Screenshots in `evidence/screenshots/`
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] Screenshots in `evidence/screenshots/`
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
 - [ ] Venkat's hand check: 02 Contacts linked by `Account.DLPP_Key__c` from the Map page, and from Quick Load

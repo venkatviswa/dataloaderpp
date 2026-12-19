@@ -166,8 +166,8 @@ class ReferenceUnsupportedError(DataLoaderError):
     def __init__(self, field: str) -> None:
         self.field = field
         super().__init__(
-            f"{field} looks its parent up by a key this adapter cannot send (a polymorphic "
-            "reference on Bulk 2.0, or a field with no relationship name)."
+            f"{field} looks its parent up by a key, but its describe gives no relationship "
+            "name to send the key under."
         )
 
 

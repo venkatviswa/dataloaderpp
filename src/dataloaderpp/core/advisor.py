@@ -39,7 +39,7 @@ from dataloaderpp.core.routing import (
     estimate_cost,
     recommend,
 )
-from dataloaderpp.core.schema import ApiName, ObjectDescribe
+from dataloaderpp.core.schema import ApiName, ObjectDescribe, external_id_fields
 
 SCENARIO_VERSION: Final = 1
 MAX_SCENARIO_BYTES: Final = 1024 * 1024
@@ -577,11 +577,7 @@ class _Builder:
         parent = rel.parent
         describe = self.describes.get(parent.lower()) if self.describes is not None else None
         if describe is not None:
-            fields = sorted(
-                (item for item in describe.fields if item.external_id),
-                key=lambda item: (not item.unique, item.name.lower()),
-            )
-            candidates = [(item.name, item.unique) for item in fields]
+            candidates = [(item.name, item.unique) for item in external_id_fields(describe)]
             source = _src("ADV-03", f"describe {parent}")
         else:
             declared = sorted(

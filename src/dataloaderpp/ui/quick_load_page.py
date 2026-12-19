@@ -266,8 +266,8 @@ class QuickLoadPage(QWidget):
         frame, layout = _panel("qlMappingCard", "Mapping")
         self._map_summary = _label("", "qlMapSummary", "muted")
         layout.addWidget(self._map_summary)
-        self._map = components.named(QTableWidget(0, 2), "qlMap", "Columns and fields")
-        self._map.setHorizontalHeaderLabels(["Column in file", "Fills field"])
+        self._map = components.named(QTableWidget(0, 3), "qlMap", "Columns and fields")
+        self._map.setHorizontalHeaderLabels(["Column in file", "Fills field", "Match parent by"])
         self._map.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self._map.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         components.style_table(self._map)
@@ -277,6 +277,7 @@ class QuickLoadPage(QWidget):
         header = self._map.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self._map, 1)
         return frame
 
@@ -709,6 +710,29 @@ class QuickLoadPage(QWidget):
                 lambda _text, s=row.source, b=box: self._field_chosen(s, b)
             )
             self._map.setCellWidget(index, 1, box)
+            self._fill_parent(index, row.source)
+
+    def _fill_parent(self, index: int, source: str) -> None:
+        """The Match parent by box on a lookup row; a dash elsewhere (INT-116)."""
+        choices = self._presenter.parent_choices(source)
+        if not choices:
+            self._map.removeCellWidget(index, 2)
+            dash = QTableWidgetItem("\u2013")
+            dash.setToolTip("Only a lookup field matches a parent")
+            self._map.setItem(index, 2, dash)
+            return
+        box = components.named(QComboBox(), f"qlParent_{index}", f"How {source} finds its parent")
+        for words, value in choices:
+            box.addItem(words, value)
+        box.setCurrentIndex(max(0, box.findData(self._presenter.parent_value(source))))
+        box.currentIndexChanged.connect(lambda _i, s=source, b=box: self._parent_chosen(s, b))
+        self._map.setCellWidget(index, 2, box)
+
+    def _parent_chosen(self, source: str, box: QComboBox) -> None:
+        value = box.currentData()
+        if isinstance(value, str):
+            self._presenter.set_parent_key(source, value)
+        self.refresh()
 
     def _fill_check(self) -> None:
         p = self._presenter

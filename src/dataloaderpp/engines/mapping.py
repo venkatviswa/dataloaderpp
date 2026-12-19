@@ -87,6 +87,8 @@ READINESS: Final[dict[str, Readiness]] = {
     "clear_not_allowed": Readiness.BLOCKED,
     "stale_source": Readiness.BLOCKED,
     "stale_target": Readiness.BLOCKED,
+    "lookup_not_reference": Readiness.BLOCKED,
+    "parent_object_invalid": Readiness.BLOCKED,
     "access_unknown": Readiness.UNKNOWN,
     "type_unknown": Readiness.UNKNOWN,
     "unmapped_source": Readiness.WARNING,
@@ -274,7 +276,15 @@ def _check_field(
             findings.add(access, target=field.name)
     if field.type not in KNOWN_FIELD_TYPES:
         findings.add("type_unknown", target=field.name)
-    if field.polymorphic:
+    lookup = entry.lookup
+    if lookup is not None and field.type != "reference":
+        findings.add("lookup_not_reference", target=field.name)
+    elif lookup is not None and lookup.object.lower() not in {
+        name.lower() for name in field.reference_to
+    }:
+        findings.add("parent_object_invalid", target=field.name)
+    elif field.polymorphic and lookup is None:
+        # INT-116: a key with its parent object picked says which object it points at.
         findings.add("polymorphic_lookup", target=field.name)
 
 

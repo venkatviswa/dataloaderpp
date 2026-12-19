@@ -195,6 +195,48 @@ def test_mapping_check_blocks_a_missing_column(
     assert any(f["readiness"] == "BLOCKED" for f in document["result"]["findings"])
 
 
+def test_mapping_check_names_how_each_lookup_finds_its_parent(
+    env: dict[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """INT-116: a lookup by the parent's key shows its Bulk header; made-up values only."""
+    table = _table(env, capsys, tmp_path / "kids.csv", "Company,Parent Key\nAcme Two,K1\n")
+    mapping = tmp_path / "kids.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "mapping_id": "kids",
+                "object": "Account",
+                "operation": "insert",
+                "fields": [
+                    {"target": "Name", "source": "Company"},
+                    {
+                        "target": "ParentId",
+                        "source": "Parent Key",
+                        "lookup": {"object": "Account", "field": "Legacy_Key__c"},
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert main(
+        ["--json", "mapping", "check", str(mapping), *UAT, *SCOPE, "--table", table], environ=env
+    ) in (ExitCode.SUCCESS, ExitCode.FINDINGS)
+    parents = json.loads(capsys.readouterr().out)["result"]["parents"]
+    assert parents == [
+        {
+            "field": "ParentId",
+            "parent": "Account",
+            "match_by": "Legacy_Key__c",
+            "header": "Parent.Legacy_Key__c",
+        }
+    ]
+    main(["mapping", "check", str(mapping), *UAT, *SCOPE, "--table", table], environ=env)
+    out = capsys.readouterr().out
+    assert "ParentId: matches Account by Legacy_Key__c (Bulk header Parent.Legacy_Key__c)" in out
+
+
 # xref build
 
 

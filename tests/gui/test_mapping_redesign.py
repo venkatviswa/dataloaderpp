@@ -92,7 +92,13 @@ def test_the_target_sits_on_one_line_in_a_card(page: MappingPage) -> None:
 
 def test_the_grid_has_the_studio_columns(page: MappingPage) -> None:
     grid = page._grid
-    assert HEADERS == ("Source column", "Salesforce field", "Confidence", "Status")
+    assert HEADERS == (
+        "Source column",
+        "Salesforce field",
+        "Match parent by",
+        "Confidence",
+        "Status",
+    )
     assert [grid.horizontalHeaderItem(i).text() for i in range(grid.columnCount())] == list(HEADERS)
     card = find(page, QFrame, "mapGridCard")
     for name in ("mapGridTitle", "mapSuggest", "mapChips", "mapGrid", "mapReviewNote"):
@@ -103,15 +109,15 @@ def test_the_grid_has_the_studio_columns(page: MappingPage) -> None:
 def test_each_row_carries_a_status_chip_and_its_confidence(page: MappingPage) -> None:
     grid = page._grid
     tier = _row(page, "Tier")
-    assert grid.item(tier, 3).text() == "Review"
-    assert grid.item(tier, 3).data(TONE_ROLE) == "warning"
-    assert grid.item(tier, 2).text() == "High · 100%"
-    assert grid.item(tier, 3).toolTip() == "Suggested: review it"
+    assert grid.item(tier, 4).text() == "Review"
+    assert grid.item(tier, 4).data(TONE_ROLE) == "warning"
+    assert grid.item(tier, 3).text() == "High · 100%"
+    assert grid.item(tier, 4).toolTip() == "Suggested: review it"
     fax = _row(page, "Fax")
     assert grid.item(fax, 1).text() == "Not mapped"
-    assert grid.item(fax, 3).text() == "Excluded"
-    assert grid.item(fax, 3).data(TONE_ROLE) == "neutral"
-    assert grid.item(fax, 2).text() == ""
+    assert grid.item(fax, 4).text() == "Excluded"
+    assert grid.item(fax, 4).data(TONE_ROLE) == "neutral"
+    assert grid.item(fax, 3).text() == ""
 
 
 def test_the_summary_line_counts_and_names_what_is_missing(page: MappingPage) -> None:
@@ -157,7 +163,7 @@ def test_a_lookup_row_says_what_it_points_to(page: MappingPage) -> None:
     page._target.setCurrentText("ParentId")
     page._target.activated.emit(0)
     row = _row(page, "Parent Key")
-    assert page._grid.item(row, 3).text() == "Lookup"
+    assert page._grid.item(row, 4).text() == "Lookup"
     page._grid.selectRow(row)
     assert "Account" in find(page, QLabel, "mapKind").text()
 

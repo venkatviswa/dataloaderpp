@@ -5,8 +5,8 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 112 of 121
-- **Done on Linux, Windows and macOS run owed:** none
+- **MVP intents done:** 113 of 121
+- **Done on Linux, Windows and macOS run owed:** INT-116
 - **Closed on local checks, CI run owed:** none
 
 ## 0.1.0 Foundation (9 of 9 done)
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (61 of 70 done)
+## 0.4.0 MVP loader (62 of 70 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -143,7 +143,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 62 | INT-113 One visible line under the step strip says what the step is for | Done | 2026-12-17 | 18a86de |  |
 | 63 | INT-114 Map's line with no org says what the Connect card says | Done | 2026-12-17 | 0a09125 |  |
 | 64 | INT-115 A client picker on Home, in step with the Environment Manager, that the app starts on | Done | 2026-12-17 | eeb7779 |  |
-| 65 | INT-116 Link a lookup to its parent by a key on Map and Quick Load, polymorphic fields included | Not started |  |  |  |
+| 65 | INT-116 Link a lookup to its parent by a key on Map and Quick Load, polymorphic fields included | Done |  | — |  |
 | 66 | INT-117 Take a saved mapping out of its workspace | Not started |  |  |  |
 | 67 | INT-118 Owner translation and the default owner on Map and Validate | Not started |  |  |  |
 | 68 | INT-119 Split one plan across several Bulk jobs | Not started |  |  |  |

@@ -35,7 +35,7 @@ from dataloaderpp.core.advisor import LineState
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.core.load_settings import Adapter, LoadSettings
-from dataloaderpp.core.mapping import FieldEntry, Mapping, Readiness
+from dataloaderpp.core.mapping import FieldEntry, Lookup, Mapping, Readiness
 from dataloaderpp.core.models import Artifact, Operation
 from dataloaderpp.core.plans import (
     EnvironmentReadOnlyError,
@@ -52,7 +52,12 @@ from dataloaderpp.core.quick_load import (
 )
 from dataloaderpp.core.reconcile import ErrorGroup
 from dataloaderpp.core.routing import BudgetState, estimate_cost
-from dataloaderpp.core.schema import GlobalDescribe, ObjectDescribe
+from dataloaderpp.core.schema import FieldInfo, GlobalDescribe, ObjectDescribe
+from dataloaderpp.engines.parent_keys import (
+    RECORD_ID,
+    parent_key_choices,
+    suggest_parent_key,
+)
 from dataloaderpp.ui.mapping_view import FINDING_WORDS
 
 #: The five steps' names, in order (QL-01).
@@ -239,6 +244,9 @@ class MapRow:
     source: str
     target: str
     mapped: bool
+    #: INT-116: how a lookup row finds its parent ("Record ID", "Account: Legacy Key");
+    #: empty on a row that isn't a lookup.
+    parent: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,6 +349,8 @@ class QuickLoadPresenter:
         self._client: str | None = None
         self._tree: tuple[str | None, str] = (None, "")
         self._s = _State()
+        #: Parents' cached describes for Match parent by, None where the cache has none.
+        self._parents: dict[str, ObjectDescribe | None] = {}
 
     # -- where -------------------------------------------------------------------------
 
@@ -596,6 +606,8 @@ class QuickLoadPresenter:
         s.mapping = self._service.suggest(
             self._workspace_id, table.id, s.target, s.describe, active_client=self._client
         )
+        self._parents = {}
+        s.mapping = self._with_parent_keys(s.mapping)
         s.columns = self._service.columns(self._workspace_id, table.id, active_client=self._client)
         s.mapping_version = None
         s.step = StepIndex.MAP
@@ -613,11 +625,117 @@ class QuickLoadPresenter:
         mapping = self._s.mapping
         if mapping is None:
             return ()
-        by_source = {e.source: e.target for e in mapping.fields if e.source is not None}
-        return tuple(
-            MapRow(column, by_source.get(column, NOT_MAPPED), column in by_source)
-            for column in self._s.columns
-        )
+        by_source = {e.source: e for e in mapping.fields if e.source is not None}
+        rows: list[MapRow] = []
+        for column in self._s.columns:
+            entry = by_source.get(column)
+            if entry is None:
+                rows.append(MapRow(column, NOT_MAPPED, False))
+                continue
+            rows.append(MapRow(column, entry.target, True, self._parent_words(entry)))
+        return tuple(rows)
+
+    # -- Match parent by (INT-116) --------------------------------------------------------
+
+    def _reference(self, target: str) -> FieldInfo | None:
+        describe = self._s.describe
+        if describe is None:
+            return None
+        found = next((f for f in describe.fields if f.name.lower() == target.lower()), None)
+        return found if found is not None and found.type == "reference" else None
+
+    def _parent(self, name: str) -> ObjectDescribe | None:
+        key = name.lower()
+        if key not in self._parents:
+            try:
+                self._parents[key] = self._offline().schema.describe(name)
+            except DataLoaderError:
+                self._parents[key] = None
+        return self._parents[key]
+
+    def _parent_words(self, entry: FieldEntry) -> str:
+        info = self._reference(entry.target)
+        if info is None:
+            return ""
+        lookup = entry.lookup
+        if lookup is None:
+            return "Record ID"
+        described = self._parent(lookup.object)
+        label = lookup.field
+        if described is not None:
+            label = next(
+                (c.label for c in parent_key_choices(described) if c.field == lookup.field),
+                lookup.field,
+            )
+        return f"{lookup.object}: {label}"
+
+    def parent_choices(self, source: str) -> tuple[tuple[str, str], ...]:
+        """(words, value) for a lookup row's Match parent by box: Record ID, then each parent
+        object's External ID and ID lookup fields as "Object: Field label". The value is
+        "Id" or "Object.Field". Empty when the row isn't a lookup."""
+        mapping = self._s.mapping
+        entry = next((e for e in mapping.fields if e.source == source), None) if mapping else None
+        info = self._reference(entry.target) if entry is not None else None
+        if info is None:
+            return ()
+        found: list[tuple[str, str]] = [("Record ID", RECORD_ID)]
+        for name in info.reference_to:
+            described = self._parent(name)
+            if described is None:
+                continue
+            for choice in parent_key_choices(described):
+                if choice.is_record_id:
+                    continue
+                words = f"{choice.object}: {choice.label}"
+                if choice.advised:
+                    words += " · Advisor suggests"
+                found.append((words, f"{choice.object}.{choice.field}"))
+        return tuple(found)
+
+    def parent_value(self, source: str) -> str:
+        """The picked value in ``parent_choices`` for ``source``."""
+        mapping = self._s.mapping
+        entry = next((e for e in mapping.fields if e.source == source), None) if mapping else None
+        if entry is None or entry.lookup is None:
+            return RECORD_ID
+        return f"{entry.lookup.object}.{entry.lookup.field}"
+
+    def set_parent_key(self, source: str, value: str) -> None:
+        """Match ``source``'s parent by ``value``: "Id" or "Object.Field" (INT-116)."""
+        s = self._s
+        if s.mapping is None:
+            return
+        lookup = None
+        if value != RECORD_ID:
+            parent, _dot, key = value.partition(".")
+            if not key:
+                return
+            lookup = Lookup(object=parent, field=key)
+        entries = [
+            e.model_copy(update={"lookup": lookup})
+            if e.source == source and self._reference(e.target) is not None
+            else e
+            for e in s.mapping.fields
+        ]
+        s.mapping = s.mapping.model_copy(update={"fields": entries})
+        s.mapping_version = None
+
+    def _with_parent_keys(self, mapping: Mapping) -> Mapping:
+        """Auto-suggest a parent key where one External ID fits the column's name."""
+        entries: list[FieldEntry] = []
+        for entry in mapping.fields:
+            info = self._reference(entry.target)
+            if entry.source is None or entry.lookup is not None or info is None:
+                entries.append(entry)
+                continue
+            parents = {
+                name.lower(): described
+                for name in info.reference_to
+                if (described := self._parent(name)) is not None
+            }
+            lookup = suggest_parent_key(entry.source, info, parents)
+            entries.append(entry if lookup is None else entry.model_copy(update={"lookup": lookup}))
+        return mapping.model_copy(update={"fields": entries})
 
     def map_summary(self) -> str:
         rows = self.map_rows()
@@ -644,10 +762,13 @@ class QuickLoadPresenter:
         s = self._s
         if s.mapping is None or source not in s.columns:
             return
+        before = next((e for e in s.mapping.fields if e.source == source), None)
         entries = [e for e in s.mapping.fields if e.source != source]
         if target is not None:
             entries = [e for e in entries if e.target.lower() != target.lower()]
-            entries.append(FieldEntry(target=target, source=source))
+            same = before is not None and before.target.lower() == target.lower()
+            lookup = before.lookup if same and before is not None else None
+            entries.append(FieldEntry(target=target, source=source, lookup=lookup))
         used = {e.source for e in entries}
         if not entries:
             raise QuickLoadUiError("Map at least one column.")

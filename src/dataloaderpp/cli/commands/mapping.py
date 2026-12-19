@@ -49,8 +49,10 @@ from dataloaderpp.core.mapping_import import (
     parse_header_map,
 )
 from dataloaderpp.core.plans import PlanNotATableError
+from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.engines.mapping import check_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
+from dataloaderpp.engines.parent_keys import reference_header
 from dataloaderpp.engines.sdl_import import parse_sdl
 
 app = typer.Typer(help="Work with mapping files.", no_args_is_help=True)
@@ -102,6 +104,38 @@ def _text(done: MappingImport, out: Path) -> str:
         lines.append(f"Left out {plural(len(done.problems), 'line')} with problems:")
         lines += [f"  line {p.line}: {p.code}" for p in done.problems]
     return "\n".join(lines)
+
+
+def _parents(mapping: Mapping, describe: ObjectDescribe) -> list[dict[str, str]]:
+    """How each lookup in the mapping finds its parent (INT-116): Record ID, or a key on
+    the parent object, with the header a Bulk file sends it under."""
+    by_name = {item.name.lower(): item for item in describe.fields}
+    found: list[dict[str, str]] = []
+    for entry in mapping.fields:
+        info = by_name.get(entry.target.lower())
+        if info is None or info.type != "reference":
+            continue
+        if entry.lookup is None:
+            found.append({"field": info.name, "match_by": "Id", "header": info.name})
+            continue
+        found.append(
+            {
+                "field": info.name,
+                "parent": entry.lookup.object,
+                "match_by": entry.lookup.field,
+                "header": reference_header(info, entry.lookup),
+            }
+        )
+    return found
+
+
+def _parent_line(parent: dict[str, str]) -> str:
+    if parent["match_by"] == "Id":
+        return f"  {parent['field']}: matches its parent by record ID"
+    return (
+        f"  {parent['field']}: matches {parent['parent']} by {parent['match_by']} "
+        f"(Bulk header {parent['header']})"
+    )
 
 
 @app.command("import")
@@ -216,6 +250,7 @@ def check(
         for entry in mapping.fields
         if entry.source is not None and entry.source in present
     ]
+    parents = _parents(mapping, describe)
     result = {
         "environment_id": leaf.id,
         "object": describe.name,
@@ -225,6 +260,7 @@ def check(
         "unmapped_columns": report.unmapped,
         "excluded_columns": report.excluded,
         "findings": [finding.model_dump(mode="json") for finding in report.findings],
+        "parents": parents,
     }
     lines = [
         f"{describe.name}: {report.readiness.value}. "
@@ -240,6 +276,7 @@ def check(
         )
         for finding in report.findings
     ]
+    lines += [_parent_line(parent) for parent in parents]
     text = "\n".join(lines)
     if report.readiness is Readiness.PASS_LOCAL:
         emit_result(ctx, result, text=text)

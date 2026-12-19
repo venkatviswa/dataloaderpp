@@ -24,6 +24,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.mapping import (
     FieldEntry,
+    Lookup,
     Mapping,
     MappingReport,
     Operation,
@@ -39,6 +40,14 @@ from dataloaderpp.core.schema import (
     GlobalDescribe,
     ObjectDescribe,
     SchemaNotCachedError,
+)
+from dataloaderpp.engines.parent_keys import (
+    RECORD_ID,
+    ParentKey,
+    looks_like_record_ids,
+    parent_key_choices,
+    reference_header,
+    suggest_parent_key,
 )
 from dataloaderpp.ui.data_view import table_label
 
@@ -59,7 +68,13 @@ _REASONS: Final = {
     "label": "Label",
     "alias": "Alias",
     "similar": "Similar name",
+    "parent_key": "Parent key",
 }
+#: INT-116, board 24: a lookup row whose column holds keys, not record IDs, and no key yet.
+PICK_PARENT: Final = "Pick how"
+RECORD_ID_WORDS: Final = "Record ID"
+#: A suggested parent key reads as Medium: one External ID whose name fits the column.
+PARENT_KEY_SCORE: Final = 0.9
 FINDING_WORDS: Final = {
     "required_missing": "A required field has no column",
     "external_id_unmapped": "The upsert key has no column",
@@ -79,6 +94,8 @@ FINDING_WORDS: Final = {
     "type_unknown": "A field type this version doesn't know",
     "stale_source": "The table changed since the mapping was saved",
     "stale_target": "The object changed since the mapping was saved",
+    "lookup_not_reference": "Only a lookup field can match its parent by a key",
+    "parent_object_invalid": "This lookup can't point at the picked parent object",
 }
 
 
@@ -254,6 +271,10 @@ class MapRow:
     reason: str = ""
     score: float | None = None
     note: str = ""
+    #: INT-116: the parent key a lookup column holds; None means record IDs.
+    lookup: Lookup | None = None
+    #: True once Match parent by was chosen for this row, Record ID included (INT-116).
+    parent_picked: bool = False
 
     @property
     def match(self) -> str:
@@ -286,6 +307,10 @@ class _State:
     rows: list[MapRow] = field(default_factory=list)
     version: int | None = None
     dirty: bool = False
+    #: A few values per column, read once per table for the parent-key checks (INT-116).
+    samples: dict[str, tuple[str, ...]] | None = None
+    #: Parents' describes read from the cache, None where the cache has none (INT-116).
+    parents: dict[str, ObjectDescribe | None] = field(default_factory=dict)
 
 
 def mapping_id_for(object_name: str, operation: Operation) -> str:
@@ -322,6 +347,7 @@ class MappingPresenter:
             return
         state.environment_id, state.label = environment_id, label
         state.target, state.target_error = None, None
+        state.parents = {}
         if environment_id is not None:
             try:
                 state.target = self._target(environment_id, False)
@@ -382,7 +408,7 @@ class MappingPresenter:
         words, or None."""
         state = self._state
         state.table_id, state.columns, state.rows = artifact_id, (), []
-        state.version, state.dirty = None, False
+        state.version, state.dirty, state.samples = None, False, None
         if artifact_id is None or state.workspace_id is None:
             return None
         try:
@@ -595,14 +621,7 @@ class MappingPresenter:
         state = self._state
         if state.describe is None:
             return self.banner()
-        samples: dict[str, tuple[str, ...]] | None = None
-        if state.workspace_id is not None and state.table_id is not None:
-            try:
-                samples = self._mappings.samples(
-                    state.workspace_id, state.table_id, active_client=state.client_id
-                )
-            except DataLoaderError:
-                samples = None
+        samples = self._samples() or None
         found = self._mappings.suggest(
             [SourceColumn(name=r.source) for r in state.rows],
             state.describe,
@@ -624,6 +643,7 @@ class MappingPresenter:
             row.note = "Suggested: review it"
             taken.add(suggestion.target)
             added += 1
+        added += self._suggest_parent_keys()
         state.dirty = state.dirty or added > 0
         if not added:
             return "No new suggestions."
@@ -666,6 +686,7 @@ class MappingPresenter:
             del rows[index]
         else:
             row.target, row.reason, row.score, row.note = None, "", None, ""
+            row.lookup, row.parent_picked = None, False
         self._state.dirty = True
 
     def set_row_target(self, index: int, target: str | None) -> None:
@@ -685,6 +706,7 @@ class MappingPresenter:
         if taken is not None:
             self._drop_row(taken)
         row.target, row.reason, row.score, row.note = chosen, "", None, ""
+        row.lookup, row.parent_picked = None, False
         self._state.dirty = True
 
     def row_index_of_target(self, target: str) -> int | None:
@@ -710,6 +732,7 @@ class MappingPresenter:
         if len(mine) == 1 and rows[mine[0]].target is None:
             row = rows[mine[0]]
             row.target, row.reason, row.score, row.note = target, "", None, ""
+            row.lookup, row.parent_picked = None, False
         else:
             rows.insert(mine[-1] + 1, MapRow(source, target))
         self._state.dirty = True
@@ -770,6 +793,159 @@ class MappingPresenter:
             else " Save the mapping when it looks right."
         )
         return f"Kept {kept} {which}{'' if kept == 1 else 's'}.{tail}"
+
+    # -- parent keys (INT-116, boards 24 and 25) --------------------------------------------
+
+    def _samples(self) -> dict[str, tuple[str, ...]]:
+        """A few values per column, read once per table; empty when they can't be read."""
+        state = self._state
+        if state.samples is None:
+            state.samples = {}
+            if state.workspace_id is not None and state.table_id is not None:
+                try:
+                    state.samples = dict(
+                        self._mappings.samples(
+                            state.workspace_id, state.table_id, active_client=state.client_id
+                        )
+                    )
+                except DataLoaderError:
+                    state.samples = {}
+        return state.samples
+
+    def _parent(self, name: str) -> ObjectDescribe | None:
+        """A parent object's cached describe, or None when the cache has none."""
+        state = self._state
+        key = name.lower()
+        if key not in state.parents:
+            found: ObjectDescribe | None = None
+            if state.target is not None:
+                try:
+                    found = state.target.schema.describe(name)
+                except SchemaNotCachedError, DataLoaderError:
+                    found = None
+            state.parents[key] = found
+        return state.parents[key]
+
+    def _reference_at(self, index: int) -> FieldInfo | None:
+        rows = self._state.rows
+        if not 0 <= index < len(rows) or rows[index].target is None:
+            return None
+        info = self._field(rows[index].target or "")
+        return info if info is not None and info.type == "reference" else None
+
+    def is_lookup_at(self, index: int) -> bool:
+        """True when grid row ``index`` fills a lookup field, so Match parent by applies."""
+        return self._reference_at(index) is not None
+
+    def parent_objects_at(self, index: int) -> tuple[str, ...]:
+        """The objects row ``index``'s lookup can point at; more than one is polymorphic."""
+        info = self._reference_at(index)
+        return tuple(info.reference_to) if info is not None else ()
+
+    def parent_key_choices_at(self, index: int, parent: str | None = None) -> tuple[ParentKey, ...]:
+        """Record ID, then the parent's External IDs, then its other ID lookup fields. With
+        no ``parent``, the row's picked object or the lookup's first one is used."""
+        objects = self.parent_objects_at(index)
+        if not objects:
+            return ()
+        row = self._state.rows[index]
+        chosen = parent or (row.lookup.object if row.lookup else objects[0])
+        described = self._parent(chosen)
+        if described is None:
+            return (ParentKey(chosen, RECORD_ID, RECORD_ID_WORDS, "id", unique=True),)
+        return parent_key_choices(described)
+
+    def parent_object_at(self, index: int) -> str | None:
+        """The parent object row ``index`` matches against: the picked one, or the first."""
+        objects = self.parent_objects_at(index)
+        if not objects:
+            return None
+        lookup = self._state.rows[index].lookup
+        return lookup.object if lookup is not None else objects[0]
+
+    def parent_key_at(self, index: int) -> str:
+        """The field row ``index`` matches its parent by: "Id" for Record ID."""
+        lookup = self._state.rows[index].lookup if self.is_lookup_at(index) else None
+        return lookup.field if lookup is not None else RECORD_ID
+
+    def parent_hint_at(self, index: int) -> str:
+        """The line under the Match parent by picker (board 24 and 25)."""
+        parent = self.parent_object_at(index)
+        if parent is None:
+            return ""
+        if self._parent(parent) is None:
+            return f"Load {parent}'s fields to list its keys; Record ID works without them."
+        words = f"Only External ID and ID-lookup fields on {parent} are listed."
+        advised = next((c for c in self.parent_key_choices_at(index, parent) if c.advised), None)
+        if advised is not None:
+            words = f"Advisor suggests {advised.label}. {words}"
+        if len(self.parent_objects_at(index)) > 1:
+            words = f"One column can point to one object type. {words}"
+        return words
+
+    def set_parent_key(self, index: int, parent: str, key: str) -> None:
+        """Match row ``index``'s parent by ``key`` on ``parent``; "Id" means record IDs."""
+        if self._reference_at(index) is None:
+            return
+        row = self._state.rows[index]
+        lookup = None if key.lower() == RECORD_ID.lower() else Lookup(object=parent, field=key)
+        if lookup != row.lookup or not row.parent_picked:
+            row.lookup, row.parent_picked = lookup, True
+            self._state.dirty = True
+
+    def _needs_parent_pick(self, index: int) -> bool:
+        row = self._state.rows[index]
+        if row.lookup is not None or row.parent_picked or self._reference_at(index) is None:
+            return False
+        return looks_like_record_ids(self._samples().get(row.source, ())) is False
+
+    def parent_words_at(self, index: int) -> str:
+        """What the Match parent by column shows: "Record ID", "<key label> (<Object>)",
+        "Pick how" for keys that still need a pick, or "" for a row that isn't a lookup."""
+        if self._reference_at(index) is None:
+            return ""
+        lookup = self._state.rows[index].lookup
+        if lookup is None:
+            return PICK_PARENT if self._needs_parent_pick(index) else RECORD_ID_WORDS
+        choices = self.parent_key_choices_at(index, lookup.object)
+        label = next((c.label for c in choices if c.field == lookup.field), lookup.field)
+        return f"{label} ({lookup.object})"
+
+    def sent_header_at(self, index: int) -> str:
+        """The column header the Bulk file gets for row ``index``, as board 24 shows it."""
+        info = self._reference_at(index)
+        row = self._state.rows[index] if 0 <= index < len(self._state.rows) else None
+        if row is None or row.target is None:
+            return ""
+        if info is None or row.lookup is None:
+            return row.target
+        return reference_header(info, row.lookup)
+
+    def parents_to_pick(self) -> int:
+        """Lookup rows whose values look like keys and still have no Match parent by."""
+        return sum(self._needs_parent_pick(i) for i in range(len(self._state.rows)))
+
+    def _suggest_parent_keys(self) -> int:
+        """Suggest a parent key on lookup rows that have none (Auto-suggest, INT-116)."""
+        added = 0
+        for index, row in enumerate(self._state.rows):
+            info = self._reference_at(index)
+            if info is None or row.lookup is not None or info.polymorphic:
+                continue
+            if looks_like_record_ids(self._samples().get(row.source, ())) is True:
+                continue
+            parents = {
+                name.lower(): described
+                for name in info.reference_to
+                if (described := self._parent(name)) is not None
+            }
+            lookup = suggest_parent_key(row.source, info, parents)
+            if lookup is None:
+                continue
+            row.lookup = lookup
+            row.reason, row.score, row.note = "parent_key", PARENT_KEY_SCORE, "Suggested: review it"
+            added += 1
+        return added
 
     # -- statuses and summary (INT-062) ----------------------------------------------------
 
@@ -891,8 +1067,8 @@ class MappingPresenter:
             info = self._field(row.target or "")
             points = ", ".join(info.reference_to) if info and info.reference_to else "a record"
             kind = (
-                f"A lookup to {points}. The column must hold the record IDs; matching on "
-                "another key isn't set on this page yet."
+                f"A lookup to {points}. Match parent by says how each value finds its "
+                "parent: by record ID, or by a key the parent already has."
             )
         else:
             kind = _KIND_WORDS[status]
@@ -935,7 +1111,11 @@ class MappingPresenter:
     def mapping(self) -> Mapping:
         """The mapping as the grid shows it; raises when no column is mapped."""
         state = self._state
-        fields = [FieldEntry(target=r.target, source=r.source) for r in state.rows if r.target]
+        fields = [
+            FieldEntry(target=r.target, source=r.source, lookup=r.lookup)
+            for r in state.rows
+            if r.target
+        ]
         if not fields:
             raise DataLoaderError("Map at least one column first.")
         return Mapping(
@@ -1050,9 +1230,11 @@ class MappingPresenter:
     def _apply(self, mapping: Mapping) -> int:
         """Show a mapping's links; a column that fills several fields keeps them all."""
         by_source: dict[str, list[str]] = {}
+        lookups: dict[tuple[str, str], Lookup | None] = {}
         for entry in mapping.fields:
             if entry.source:
                 by_source.setdefault(entry.source, []).append(entry.target)
+                lookups[(entry.source, entry.target)] = entry.lookup
         state = self._state
         rows: list[MapRow] = []
         matched = 0
@@ -1062,7 +1244,16 @@ class MappingPresenter:
                 rows.append(MapRow(name))
                 continue
             matched += 1
-            rows.extend(MapRow(name, target, note="From file") for target in targets)
+            rows.extend(
+                MapRow(
+                    name,
+                    target,
+                    note="From file",
+                    lookup=lookups.get((name, target)),
+                    parent_picked=True,
+                )
+                for target in targets
+            )
         state.rows = rows
         return matched
 
@@ -1125,6 +1316,13 @@ class MappingPresenter:
         return f"Target: {state.label}. Pick an object."
 
 
+def parent_choice_words(choice: ParentKey) -> str:
+    """How the Match parent by picker lists one choice (board 24)."""
+    if choice.is_record_id:
+        return RECORD_ID_WORDS
+    return f"{choice.label} ({choice.field})"
+
+
 def _unbound(label: str) -> str:
     return f"{label} isn't connected to an org yet. Connect it in the Environment Manager first."
 
@@ -1152,6 +1350,8 @@ def _first_line(error: Exception) -> str:
 __all__ = [
     "NOT_MAPPED",
     "OPERATIONS",
+    "PICK_PARENT",
+    "RECORD_ID_WORDS",
     "REVIEW_NOTE",
     "STATUS_TONES",
     "InspectorView",
@@ -1166,4 +1366,5 @@ __all__ = [
     "TargetSession",
     "confidence_words",
     "mapping_id_for",
+    "parent_choice_words",
 ]

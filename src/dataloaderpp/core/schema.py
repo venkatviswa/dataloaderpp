@@ -387,6 +387,14 @@ def dependent_values(
     )
 
 
+def external_id_fields(describe: ObjectDescribe) -> list[FieldInfo]:
+    """An object's External ID fields, unique ones first, then by name. Load Advisor links
+    a parent by the first one (ADV-03), and Map marks the same one "Advisor suggests"
+    (INT-116), so both read this order."""
+    found = [item for item in describe.fields if item.external_id]
+    return sorted(found, key=lambda item: (not item.unique, item.name.lower()))
+
+
 def unknown_metadata(describe: ObjectDescribe) -> list[SchemaWarning]:
     """VAL-06 warnings: unknown access, unknown field types and polymorphic lookups."""
     warnings: list[SchemaWarning] = []
@@ -486,5 +494,6 @@ __all__ = [
     "choose_api_version",
     "decode_valid_for",
     "dependent_values",
+    "external_id_fields",
     "unknown_metadata",
 ]

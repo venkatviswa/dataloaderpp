@@ -18,7 +18,6 @@ from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.load_settings import (
     LoadSettings,
     PayloadColumnExcludedError,
-    ReferenceUnsupportedError,
     RowTooLargeForJobError,
     SerializationMappingError,
     SerializationTableError,
@@ -341,7 +340,7 @@ def test_columns_kept_out_of_the_payload_are_refused(tmp_path: Path) -> None:
         collections_batches(table, NAME_ONLY, ACCOUNT, LoadSettings())
 
 
-def test_polymorphic_parent_key_works_on_collections_only(tmp_path: Path) -> None:
+def test_polymorphic_parent_key_works_on_both_adapters(tmp_path: Path) -> None:
     mapping = Mapping.model_validate(
         {
             "mapping_id": "m",
@@ -362,8 +361,8 @@ def test_polymorphic_parent_key_works_on_collections_only(tmp_path: Path) -> Non
     assert batch.body is not None
     record = json.loads(batch.body)["records"][0]
     assert record["Owner"] == {"attributes": {"type": "User"}, "Username": "u@example.invalid"}
-    with pytest.raises(ReferenceUnsupportedError):
-        bulk_parts(table, mapping, CASE, LoadSettings())
+    (part,) = bulk_parts(table, mapping, CASE, LoadSettings())
+    assert part.data.decode().splitlines()[0] == "Subject,User:Owner.Username"  # INT-116
 
 
 def test_a_parent_id_lookup_is_sent_as_the_id(tmp_path: Path) -> None:

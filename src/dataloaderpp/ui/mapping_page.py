@@ -35,10 +35,12 @@ from PySide6.QtWidgets import (
     QCompleter,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QListWidget,
+    QScrollArea,
     QSplitter,
     QStackedWidget,
     QStyleOptionViewItem,
@@ -58,14 +60,19 @@ from dataloaderpp.ui.mapping_canvas import FIELDS_HINT, Link, MapCanvas
 from dataloaderpp.ui.mapping_view import (
     NOT_MAPPED,
     OPERATIONS,
+    PICK_PARENT,
     REVIEW_NOTE,
     STATUS_TONES,
     MappingPresenter,
     confidence_words,
+    parent_choice_words,
 )
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
 
-HEADERS: Final = ("Source column", "Salesforce field", "Confidence", "Status")
+HEADERS: Final = ("Source column", "Salesforce field", "Match parent by", "Confidence", "Status")
+#: The Match parent by column (INT-116, board 24): a dash on rows that aren't lookups.
+PARENT_COLUMN: Final = 2
+NO_PARENT: Final = "\u2013"
 #: The status cell's chip tone (``mapping_view.STATUS_TONES``).
 TONE_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 41
 #: A cell drawn in the secondary color: a column that is not mapped.
@@ -274,7 +281,7 @@ class MappingPage(QWidget):
         splitter = components.named(QSplitter(Qt.Orientation.Horizontal), "mapSplitter")
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._build_grid())
-        splitter.addWidget(self._build_inspector())
+        splitter.addWidget(self._inspector_scroll(self._build_inspector()))
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
         splitter.setSizes([840, _INSPECTOR_WIDTH])
@@ -484,6 +491,7 @@ class MappingPage(QWidget):
         self._views.setVisible(not starting)
         self._chips.setVisible(not starting)
         self._inspector.setVisible(not starting)
+        self._inspector_host.setVisible(not starting)
         if starting:
             sources = [row.source for row in p.rows]
             self._start_columns.clear()
@@ -503,6 +511,19 @@ class MappingPage(QWidget):
             self._stack.setCurrentWidget(self._start)
         else:
             self._stack.setCurrentIndex(self._views.currentIndex())
+
+    def _inspector_scroll(self, panel: QWidget) -> QWidget:
+        """The inspector scrolls when a lookup row's parent picker makes it taller than the
+        window (INT-116)."""
+        scroll = components.named(QScrollArea(), "mapInspectorScroll", "Selected column")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(panel)
+        scroll.setMinimumWidth(_INSPECTOR_WIDTH - 20)
+        scroll.setMaximumWidth(_INSPECTOR_WIDTH + 40)
+        self._inspector_host = scroll
+        return scroll
 
     def _build_inspector(self) -> QWidget:
         panel = components.card("mapInspector", "Selected column")
@@ -535,6 +556,7 @@ class MappingPage(QWidget):
         layout.addWidget(self._accept, 0, Qt.AlignmentFlag.AlignLeft)
         self._kind = _label("", "mapKind")
         layout.addWidget(self._kind)
+        layout.addWidget(self._build_parent_picker())
         facts_host = components.named(QWidget(), "mapFactsForm", "Field facts")
         self._facts = QFormLayout(facts_host)
         self._facts.setContentsMargins(0, SPACING["xs"], 0, 0)
@@ -554,6 +576,79 @@ class MappingPage(QWidget):
         panel.setMinimumWidth(_INSPECTOR_WIDTH - 20)
         panel.setMaximumWidth(_INSPECTOR_WIDTH + 40)
         return panel
+
+    def _build_parent_picker(self) -> QWidget:
+        """Parent object, Match parent by and What gets sent, shown on lookup rows (INT-116)."""
+        host = components.named(QWidget(), "mapParentPicker", "Match parent by")
+        box = QVBoxLayout(host)
+        box.setContentsMargins(0, SPACING["xs"], 0, 0)
+        box.setSpacing(SPACING["xs"])
+        self._parent_object_label = components.label("Parent object", "mapParentObjectLabel")
+        box.addWidget(self._parent_object_label)
+        self._parent_object = _combo("mapParentObject", "Object this lookup points to")
+        self._parent_object.activated.connect(lambda _i: self._parent_object_chosen())
+        box.addWidget(self._parent_object)
+        box.addWidget(components.label("Match parent by", "mapParentKeyLabel"))
+        self._parent_key = _combo("mapParentKey", "How each value finds its parent")
+        self._parent_key.activated.connect(lambda _i: self._parent_key_chosen())
+        box.addWidget(self._parent_key)
+        self._parent_hint = _label("", "mapParentHint", "small")
+        box.addWidget(self._parent_hint)
+        box.addWidget(components.label("What gets sent", "mapSentTitle", "heading"))
+        self._sent = _label("", "mapSentHeader")
+        self._sent.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.addWidget(self._sent)
+        box.addWidget(_label("Bulk API column header", "mapSentNote", "small"))
+        self._parent_box = host
+        host.setVisible(False)
+        return host
+
+    def _show_parent_picker(self, index: int | None) -> None:
+        p = self._presenter
+        if index is None or not p.is_lookup_at(index):
+            self._parent_box.setVisible(False)
+            return
+        self._parent_box.setVisible(True)
+        objects = p.parent_objects_at(index)
+        parent = p.parent_object_at(index) or ""
+        many = len(objects) > 1
+        self._parent_object_label.setVisible(many)
+        self._parent_object.setVisible(many)
+        self._parent_object.clear()
+        self._parent_object.addItems(list(objects))
+        self._parent_object.setCurrentText(parent)
+        self._parent_key.clear()
+        for choice in p.parent_key_choices_at(index, parent):
+            self._parent_key.addItem(parent_choice_words(choice), choice.field)
+        if p.parent_words_at(index) == PICK_PARENT:
+            self._parent_key.setCurrentIndex(-1)
+            self._parent_key.setPlaceholderText(PICK_PARENT)
+        else:
+            self._parent_key.setCurrentIndex(self._parent_key.findData(p.parent_key_at(index)))
+        self._parent_hint.setText(p.parent_hint_at(index))
+        self._sent.setText(p.sent_header_at(index))
+
+    def _parent_object_chosen(self) -> None:
+        index = self._picked_index()
+        if self._filling or index is None:
+            return
+        parent = self._parent_object.currentText()
+        choices = self._presenter.parent_key_choices_at(index, parent)
+        advised = next((c for c in choices if c.advised), None)
+        key = advised.field if advised is not None else "Id"
+        self._presenter.set_parent_key(index, parent, key)
+        self.refresh()
+
+    def _parent_key_chosen(self) -> None:
+        index = self._picked_index()
+        key = self._parent_key.currentData()
+        if self._filling or index is None or not isinstance(key, str):
+            return
+        parent = self._presenter.parent_object_at(index)
+        if parent is None:
+            return
+        self._presenter.set_parent_key(index, parent, key)
+        self.refresh()
 
     def set_skin(self, skin: Skin) -> None:
         """Take the window's skin for what the page paints itself: the status chips, the
@@ -742,9 +837,11 @@ class MappingPage(QWidget):
         self._grid.setRowCount(len(rows))
         for index, row in enumerate(rows):
             status = p.status_at(index)
+            parent = p.parent_words_at(index)
             cells = (
                 row.source,
                 row.target or NOT_MAPPED,
+                parent or NO_PARENT,
                 confidence_words(row.score),
                 status.value,
             )
@@ -753,6 +850,13 @@ class MappingPage(QWidget):
                 if col == _TARGET_COLUMN and row.target is None:
                     item.setData(MUTED_ROLE, True)
                     item.setData(Qt.ItemDataRole.ToolTipRole, "Not mapped: left out of the load")
+                if col == PARENT_COLUMN:
+                    if not parent:
+                        item.setData(MUTED_ROLE, True)
+                    else:
+                        item.setToolTip(f"Bulk API column header: {p.sent_header_at(index)}")
+                    if parent == PICK_PARENT:
+                        item.setData(TONE_ROLE, "warning")
                 if col == len(cells) - 1:
                     item.setData(TONE_ROLE, STATUS_TONES[status])
                     if row.note:
@@ -887,6 +991,7 @@ class MappingPage(QWidget):
             self._matched.setVisible(False)
             self._kind.setText("")
             self._show_facts(())
+            self._show_parent_picker(None)
             return
         self._kind_chip.setText(view.status.value)
         self._kind_chip.setProperty("chip", view.tone)
@@ -904,6 +1009,7 @@ class MappingPage(QWidget):
             self._target.clear()
             self._target.addItems(list(p.target_choices()))
             self._target.setCurrentText(row.target if row and row.target else NOT_MAPPED)
+            self._show_parent_picker(index)
         finally:
             self._filling = False
 
@@ -1018,4 +1124,4 @@ class MappingPage(QWidget):
         self.refresh()
 
 
-__all__ = ["HEADERS", "MappingPage"]
+__all__ = ["HEADERS", "NO_PARENT", "PARENT_COLUMN", "MappingPage"]
