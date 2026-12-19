@@ -114,3 +114,4 @@ without a run as owing CI.
 | INT-114 | 2026-12-17 | 0a09125 | Run 50133811761 on 5c369c5, green on Linux, Windows and macOS (run 50128625295 on 16b8e01 green except the headless job, fixed in 5c369c5) |
 | INT-115 | 2026-12-17 | eeb7779 | Run 50133811761 on 5c369c5, green on Linux, Windows and macOS (run 50128625295 on 16b8e01 green except the headless job, fixed in 5c369c5) |
 | INT-116 | 2026-12-19 | ce0016d |  |
+| INT-117 | 2026-12-19 | a0f9b57 |  |
