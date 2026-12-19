@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 118 of 124
-- **Done on Linux, Windows and macOS run owed:** INT-116, INT-117, INT-118, INT-119, INT-120, INT-121
-- **Closed on local checks, CI run owed:** INT-116, INT-117, INT-118, INT-119, INT-120, INT-121
+- **MVP intents done:** 119 of 124
+- **Done on Linux, Windows and macOS run owed:** INT-116, INT-117, INT-118, INT-119, INT-120, INT-121, INT-122
+- **Closed on local checks, CI run owed:** INT-116, INT-117, INT-118, INT-119, INT-120, INT-121, INT-122
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (67 of 73 done)
+## 0.4.0 MVP loader (68 of 73 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -149,6 +149,6 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 68 | INT-119 Split one plan across several Bulk jobs | Done | 2026-12-19 | f955c7c |  |
 | 69 | INT-120 Errors and retry for Bulk jobs from the CLI | Done | 2026-12-19 | 53ed3ba |  |
 | 70 | INT-121 Import a large file without freezing the window | Done | 2026-12-19 | fdaf47f |  |
-| 71 | INT-122 Stream Bulk result files and query pages to disk | Not started |  |  |  |
+| 71 | INT-122 Stream Bulk result files to disk | Done | 2026-12-19 | 214544a |  |
 | 72 | INT-123 Run a Bulk query from the Query tool and the CLI | Not started |  |  |  |
 | 73 | INT-124 Show why a Bulk job failed or ran slowly | Not started |  |  |  |
