@@ -4,6 +4,7 @@ name, email and ID here is made up."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
@@ -135,8 +136,9 @@ def test_check_owners_saves_a_table_in_the_workspace(setup: OwnerSetup) -> None:
     folder = Path(setup.workspace.folder) / "user-matches"
     [file] = list(folder.iterdir())
     assert file.name == f"{saved.version}.json"
-    assert oct(folder.stat().st_mode & 0o777) == "0o700"
-    assert oct(file.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # owner-only modes are POSIX
+        assert oct(folder.stat().st_mode & 0o777) == "0o700"
+        assert oct(file.stat().st_mode & 0o777) == "0o600"
     # The same table again is kept, not written twice.
     setup.check_owners(table_id, mapping)
     assert len(list(folder.iterdir())) == 1

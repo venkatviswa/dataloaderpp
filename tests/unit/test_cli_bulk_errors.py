@@ -149,6 +149,7 @@ def test_a_bulk_job_with_no_stored_results_says_so_and_changes_nothing(cli: Cli)
         path = cli.setup.workspaces.artifact_path(
             cli.setup.ws, result.artifact_id, active_client=cli.setup.cid
         )
+        path.chmod(0o600)  # stored artifacts are read-only; Windows won't unlink them
         path.unlink()
     before = cli.tables()
     for command in ("errors", "retry"):
