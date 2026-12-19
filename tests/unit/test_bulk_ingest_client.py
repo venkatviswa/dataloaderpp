@@ -3,6 +3,7 @@
 Answers are synthetic, in the shape Salesforce documents (tests/fixtures/bulk_ingest)."""
 
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -138,7 +139,8 @@ def test_results_are_read_as_sent(kind: ResultKind, suffix: str, tmp_path: Path)
     dest = tmp_path / "result.csv"
     client.results(JOB_ID, kind, dest)
     assert dest.read_bytes() == content
-    assert dest.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":  # owner-only modes are POSIX
+        assert dest.stat().st_mode & 0o777 == 0o600
     method, path, _, headers = http.calls[0]
     assert (method, path) == ("GET", f"{BASE}/{JOB_ID}/{suffix}")
     assert headers["Accept"] == "text/csv"
@@ -307,7 +309,8 @@ def test_send_only_transport_still_writes_the_file(tmp_path: Path) -> None:
         JOB_ID, ResultKind.SUCCESS, dest
     )
     assert dest.read_bytes() == b"sf__Id\n1\n"
-    assert dest.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":  # owner-only modes are POSIX
+        assert dest.stat().st_mode & 0o777 == 0o600
 
 
 def test_send_only_transport_keeps_the_ceiling(tmp_path: Path) -> None:
