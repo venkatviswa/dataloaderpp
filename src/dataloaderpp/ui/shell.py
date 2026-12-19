@@ -8,9 +8,12 @@ rule lives here (GUI-01). Status is always words, never color alone (GUI-05).
 
 from __future__ import annotations
 
+import dataclasses
 import platform
 import sys
+import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -33,7 +36,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QApplication,
     QButtonGroup,
     QComboBox,
     QDialog,
@@ -51,6 +53,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMenuBar,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -94,6 +97,7 @@ from dataloaderpp.ui.home_view import (
     STEPS,
     Progress,
     Step,
+    import_busy_line,
     open_label,
     open_tip,
     opened_message,
@@ -109,7 +113,13 @@ from dataloaderpp.ui.mapping_view import MappingPresenter
 from dataloaderpp.ui.plan_load_panel import PlanLoadPanel
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
-from dataloaderpp.ui.presenter import QuickImportResult, ShellPresenter, WorkspaceRow, disk_text
+from dataloaderpp.ui.presenter import (
+    ImportRead,
+    ImportTarget,
+    ShellPresenter,
+    WorkspaceRow,
+    disk_text,
+)
 from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.quick_load_page import QuickLoadPage
@@ -121,6 +131,7 @@ from dataloaderpp.ui.step_flow import PageFacts, gap, lead, reopen
 from dataloaderpp.ui.step_strip import StepStrip
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import ValidationPresenter
+from dataloaderpp.ui.workers import Worker
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
 #: The rail from top to bottom (INT-080): Home, the six steps in the order the step strip and
@@ -298,6 +309,23 @@ class _RailButton(QToolButton):
         return QSize(RAIL_BUTTON, RAIL_BUTTON)
 
 
+@dataclass(frozen=True, slots=True)
+class _ImportJob:
+    """One import read on the worker (INT-121): the file, the encoding tried, and where it
+    goes (None for a quick import into a new workspace)."""
+
+    path: Path
+    encoding: Encoding | None = None
+    target: ImportTarget | None = None
+    replace: bool = False
+
+
+#: Said when a file is dropped or picked while another import reads.
+IMPORT_BUSY_MESSAGE: Final = "An import is already running. Wait for it or cancel it first."
+#: Said when an import ends without a table, by Cancel or a refused encoding pick.
+IMPORT_CANCELLED_MESSAGE: Final = "Import cancelled. Nothing was imported."
+
+
 class MainWindow(QMainWindow):
     """The workbench window. Pass presenters; the window never builds services."""
 
@@ -357,6 +385,13 @@ class MainWindow(QMainWindow):
         self._selected: str | None = None
         self._node: tuple[NodeKind, str | None] | None = None
         self._syncing = False
+        #: INT-121: imports read on this worker; Cancel sets the event, which the import
+        #: asks between its steps.
+        self._import_worker = Worker("import", self)
+        self._import_worker.done.connect(self._import_done)
+        self._import_worker.failed.connect(self._import_failed)
+        self._import_cancel = threading.Event()
+        self._import_job: _ImportJob | None = None
         self.skin: Skin
         self.setWindowTitle("DataLoader++")
         self.setObjectName("mainWindow")
@@ -533,6 +568,31 @@ class MainWindow(QMainWindow):
         banner.setHidden(True)
         return banner
 
+    def _build_import_bar(self) -> QFrame:
+        """INT-121: while a file is read on the worker, a bar over the pages names it and
+        offers Cancel; the rest of the window stays usable."""
+        bar = _named(QFrame(), "importBar")
+        bar.setProperty("panel", True)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(SPACING["m"], SPACING["s"], SPACING["m"], SPACING["s"])
+        row.setSpacing(SPACING["s"])
+        self._import_line = _label("", "importBusyLine")
+        self._import_line.setWordWrap(True)
+        progress = _named(QProgressBar(), "importProgress")
+        # The parse can't tell how far it got, so the bar only shows that it is busy.
+        progress.setRange(0, 0)
+        progress.setTextVisible(False)
+        progress.setMaximumWidth(160)
+        progress.setAccessibleName("Import in progress")
+        self._import_cancel_button = _button("Cancel", "importCancelButton")
+        self._import_cancel_button.clicked.connect(self._cancel_import)
+        row.addWidget(self._import_line, 1)
+        row.addWidget(progress)
+        row.addWidget(self._import_cancel_button)
+        bar.setHidden(True)
+        self._import_bar = bar
+        return bar
+
     def _show_rebind_banner(self) -> None:
         controller = self._connections
         waiting = controller.presenter.book.needs_rebind() if controller is not None else []
@@ -613,6 +673,7 @@ class MainWindow(QMainWindow):
         outer.setSpacing(0)
         self._rebind_banner = self._build_rebind_banner()
         outer.addWidget(self._rebind_banner)
+        outer.addWidget(self._build_import_bar())
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         outer.addLayout(row, 1)
@@ -2020,30 +2081,122 @@ class MainWindow(QMainWindow):
 
     def _quick_import(self, dropped: Path | None = None) -> None:
         """Quick offline import (INT-057): a new workspace from one file, opened on the
-        Data page. It runs on this thread under a wait cursor for now (BACKLOG). A file
-        dropped on the window comes in here too (INT-083)."""
+        Data page. A file dropped on the window comes in here too (INT-083). The file is
+        read on the worker (INT-121)."""
+        if self.importing:
+            self.statusBar().showMessage(IMPORT_BUSY_MESSAGE, 8000)
+            return
         path = dropped or self.ask_file()
         if path is None:
             return
-        encoding: Encoding | None = None
-        while True:
-            try:
-                result = self._import_with_wait(path, encoding)
-            except CsvEncodingError as error:
-                # INT-085: a CSV that isn't in the encoding tried asks for one, then tries
-                # again; the reason stays in the status bar while the picker is open.
-                self.statusBar().showMessage(str(error), 8000)
-                encoding = self.ask_encoding(path)
-                if encoding is None:
-                    self.statusBar().showMessage("Import cancelled. Nothing was imported.", 8000)
-                    self.refresh()
-                    return
-                continue
-            except DataLoaderError as error:
-                self.statusBar().showMessage(str(error), 8000)
-                self.refresh()
+        self._start_import(_ImportJob(path))
+
+    def _import_file(self, dropped: Path | None = None, *, replace: bool = False) -> None:
+        """Ctrl+I, a dropped file and the Import page's button (INT-093): into the open
+        workspace when one is open, otherwise a quick import into a new workspace. With
+        ``replace`` (INT-112) the new table takes the old one's place in the steps."""
+        if self._presenter.open_workspace_id is None:
+            self._quick_import(dropped)
+            return
+        if self.importing:
+            self.statusBar().showMessage(IMPORT_BUSY_MESSAGE, 8000)
+            return
+        path = dropped or self.ask_file()
+        if path is None:
+            return
+        try:
+            target = self._presenter.import_target()
+        except DataLoaderError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            return
+        self._start_import(_ImportJob(path, target=target, replace=replace))
+
+    @property
+    def importing(self) -> bool:
+        """Whether a file is being read on the worker (INT-121)."""
+        return self._import_job is not None
+
+    def _start_import(self, job: _ImportJob) -> None:
+        cancel = self._import_cancel
+        cancel.clear()
+        presenter = self._presenter
+        target = job.target
+        work: Callable[[], object]
+        if target is None:
+            work = partial(
+                presenter.read_quick_import, job.path, encoding=job.encoding, cancel=cancel.is_set
+            )
+        else:
+            work = partial(
+                presenter.read_into, target, job.path, encoding=job.encoding, cancel=cancel.is_set
+            )
+        if not self._import_worker.start(work):
+            self._import_bar.setHidden(True)
+            return
+        self._import_job = job
+        try:
+            size = job.path.stat().st_size
+        except OSError:
+            size = 0
+        self._import_line.setText(import_busy_line(job.path.name, size))
+        self._import_cancel_button.setEnabled(True)
+        self._import_bar.setHidden(False)
+
+    def _cancel_import(self) -> None:
+        """Cancel stops the import at its next step; nothing is stored (INT-121)."""
+        job = self._import_job
+        if job is None:
+            return
+        self._import_cancel.set()
+        self._import_cancel_button.setEnabled(False)
+        self._import_line.setText(import_busy_line(job.path.name, 0, cancelling=True))
+
+    def _end_import(self) -> _ImportJob | None:
+        self._import_worker.finish()
+        job, self._import_job = self._import_job, None
+        self._import_bar.setHidden(True)
+        return job
+
+    def _import_failed(self, error: object) -> None:
+        self._import_worker.finish()
+        job = self._import_job
+        if job is None:
+            return
+        if isinstance(error, CsvEncodingError) and not self._import_cancel.is_set():
+            # INT-085: a CSV that isn't in the encoding tried asks for one, then tries
+            # again; the reason stays in the status bar while the picker is open.
+            self.statusBar().showMessage(str(error), 8000)
+            encoding = self.ask_encoding(job.path)
+            if encoding is not None:
+                self._import_job = None
+                self._start_import(dataclasses.replace(job, encoding=encoding))
                 return
-            break
+            message = IMPORT_CANCELLED_MESSAGE
+        elif isinstance(error, DataLoaderError):
+            message = str(error)
+        else:
+            message = "The import stopped unexpectedly. Nothing was imported."
+        self._end_import()
+        self.statusBar().showMessage(message, 8000)
+        if job.target is None:
+            self.refresh()
+
+    def _import_done(self, outcome: object) -> None:
+        job = self._end_import()
+        if job is None:
+            return
+        if isinstance(outcome, ImportRead):
+            self._quick_import_done(outcome)
+        elif isinstance(outcome, int) and job.target is not None:
+            self._imported_into(job.target, outcome, replace=job.replace)
+
+    def _quick_import_done(self, read: ImportRead) -> None:
+        try:
+            result = self._presenter.finish_quick_import(read)
+        except DataLoaderError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            self.refresh()
+            return
         self._selected = result.row.workspace_id
         self._context.setCurrentIndex(0)
         self.refresh()
@@ -2053,41 +2206,20 @@ class MainWindow(QMainWindow):
             f"Imported {rows} into the new workspace {result.row.name}.", 8000
         )
 
-    def _import_file(self, dropped: Path | None = None, *, replace: bool = False) -> None:
-        """Ctrl+I, a dropped file and the Import page's button (INT-093): into the open
-        workspace when one is open, otherwise a quick import into a new workspace. With
-        ``replace`` (INT-112) the new table takes the old one's place in the steps."""
-        if self._presenter.open_workspace_id is None:
-            self._quick_import(dropped)
-            return
-        path = dropped or self.ask_file()
-        if path is None:
-            return
-        encoding: Encoding | None = None
-        while True:
-            try:
-                rows = self._with_wait(
-                    partial(self._presenter.import_into_open, path, encoding=encoding)
-                )
-            except CsvEncodingError as error:
-                self.statusBar().showMessage(str(error), 8000)
-                encoding = self.ask_encoding(path)
-                if encoding is None:
-                    self.statusBar().showMessage("Import cancelled. Nothing was imported.", 8000)
-                    return
-                continue
-            except DataLoaderError as error:
-                self.statusBar().showMessage(str(error), 8000)
-                return
-            break
+    def _imported_into(self, target: ImportTarget, rows: int, *, replace: bool) -> None:
+        noun = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
         self.refresh()
+        if self._presenter.open_workspace_id != target.workspace_id:
+            # Another workspace was opened while the file was read: the table is in the
+            # workspace it was imported into, and the open one stays as it is.
+            self.statusBar().showMessage(f"Imported {noun} into {target.name}.", 8000)
+            return
         if self._data_page is not None:
             self._data_page.reload(
                 self._presenter.open_workspace_id, self._presenter.open_workspace_scope
             )
         # INT-112: the new table shows as its profile, the Profile step.
         self.go("profile")
-        noun = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
         name = self._presenter.open_workspace_name
         if replace:
             self._use_newest_table()
@@ -2109,21 +2241,6 @@ class MainWindow(QMainWindow):
             self._prepare_page.open_table(table_id)
         if self._mapping_page is not None:
             self._mapping_page.show_table(table_id)
-
-    @staticmethod
-    def _with_wait[T](work: Callable[[], T]) -> T:
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            return work()
-        finally:
-            QApplication.restoreOverrideCursor()
-
-    def _import_with_wait(self, path: Path, encoding: Encoding | None) -> QuickImportResult:
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            return self._presenter.quick_import(path, encoding=encoding)
-        finally:
-            QApplication.restoreOverrideCursor()
 
     def _assign_selected(self) -> None:
         item = self._unassigned.currentItem()
@@ -2243,6 +2360,9 @@ class MainWindow(QMainWindow):
             self._plan_panel.shutdown()
         if self._connections is not None:
             self._connections.shutdown()
+        # INT-121: an import still reading is cancelled, so nothing lands after the close.
+        self._import_cancel.set()
+        self._import_worker.shutdown()
         self._presenter.shutdown()
         super().closeEvent(event)
 

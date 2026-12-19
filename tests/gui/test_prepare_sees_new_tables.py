@@ -21,6 +21,7 @@ from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 
 CSV = "Name,City\nNorthwind Traders,Seattle\nContoso,Austin\n"
@@ -96,6 +97,7 @@ def _import(
     button = window.findChild(QPushButton, "importFileButton")
     assert button is not None
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    wait_for_import(qtbot, window)
 
 
 def test_open_in_prepare_shows_the_table_just_imported(

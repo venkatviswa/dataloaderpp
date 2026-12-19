@@ -22,6 +22,7 @@ from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 
 FIRST = "Name,City\nNorthwind Traders,Seattle\nContoso,Austin\n"
@@ -86,6 +87,8 @@ def _click(qtbot: QtBot, window: MainWindow, name: str) -> None:
     assert button is not None, name
     assert button.isVisible(), name
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    # INT-121: an import reads on the worker; other buttons return at once.
+    wait_for_import(qtbot, window)
 
 
 def _rail(window: MainWindow, key: str) -> QToolButton:

@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from pytestqt.qtbot import QtBot
 
 from dataloaderpp.core.preferences import GridDensity
 from dataloaderpp.ui import components
@@ -40,6 +41,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if path.is_relative_to(GUI_ROOT) or path.is_relative_to(E2E_ROOT):
             item.add_marker(pytest.mark.qt_log_level_fail("WARNING"))
             item.add_marker(pytest.mark.qt_log_ignore(*OFFSCREEN_NOTICES))
+
+
+def wait_for_import(qtbot: QtBot, window: object, timeout: int = 10_000) -> None:
+    """INT-121: an import reads on the worker; wait until its outcome reached the window."""
+    qtbot.waitUntil(lambda: not window.importing, timeout=timeout)
 
 
 @pytest.fixture

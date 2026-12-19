@@ -31,6 +31,7 @@ from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.mapping_canvas import MapCanvas
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 from tests.gui.test_advisor_page import _make as make_advisor
 from tests.gui.test_home import presenter  # noqa: F401 - a shell that can import
@@ -257,6 +258,7 @@ def _drop_data(path: Path) -> QMimeData:
 
 @_DRAG_EVENT
 def test_dropping_a_data_file_on_the_window_imports_it(
+    qtbot: QtBot,
     importing: MainWindow,
     presenter: ShellPresenter,  # noqa: F811 - the fixture imported above
     tmp_path: Path,
@@ -283,6 +285,7 @@ def test_dropping_a_data_file_on_the_window_imports_it(
         Qt.KeyboardModifier.NoModifier,
     )
     win.dropEvent(drop)
+    wait_for_import(qtbot, win)
     assert presenter.open_workspace_id not in (None, before)
     assert win.current_page() == "data"
 

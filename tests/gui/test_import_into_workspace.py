@@ -19,6 +19,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import Encoding
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 from tests.gui.test_home import presenter, window  # noqa: F401 - Home with imports
 
@@ -83,6 +84,7 @@ def test_the_button_adds_the_file_to_the_open_workspace(
     before = len(presenter.recents())
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     qtbot.mouseClick(_button(window), Qt.MouseButton.LeftButton)
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id == opened
     assert presenter.open_workspace_name == "ws2"
     assert _tables(fake_services, presenter, opened) == 1
@@ -99,6 +101,7 @@ def test_the_button_adds_the_file_to_the_open_workspace(
 
 
 def test_ctrl_i_adds_the_file_to_the_open_workspace(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     fake_services: FakeServices,
@@ -108,12 +111,14 @@ def test_ctrl_i_adds_the_file_to_the_open_workspace(
 ) -> None:
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     window._quick_import_by_key()
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id == opened
     assert _tables(fake_services, presenter, opened) == 1
 
 
 @pytest.mark.filterwarnings("ignore:Function.*QDropEvent:DeprecationWarning")
 def test_a_dropped_file_goes_into_the_open_workspace(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     fake_services: FakeServices,
@@ -130,11 +135,13 @@ def test_a_dropped_file_goes_into_the_open_workspace(
         Qt.KeyboardModifier.NoModifier,
     )
     window.dropEvent(drop)
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id == opened
     assert _tables(fake_services, presenter, opened) == 1
 
 
 def test_a_csv_that_isnt_utf8_asks_and_goes_into_the_open_workspace(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     fake_services: FakeServices,
@@ -153,12 +160,14 @@ def test_a_csv_that_isnt_utf8_asks_and_goes_into_the_open_workspace(
     monkeypatch.setattr(window, "ask_file", lambda: source)
     monkeypatch.setattr(window, "ask_encoding", pick)
     window._quick_import_by_key()
+    wait_for_import(qtbot, window)
     assert asked == [source]
     assert presenter.open_workspace_id == opened
     assert _tables(fake_services, presenter, opened) == 1
 
 
 def test_a_refused_file_adds_nothing(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     fake_services: FakeServices,
@@ -170,12 +179,14 @@ def test_a_refused_file_adds_nothing(
     empty.write_bytes(b"")
     monkeypatch.setattr(window, "ask_file", lambda: empty)
     window._quick_import_by_key()
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id == opened
     assert _tables(fake_services, presenter, opened) == 0
     assert window.statusBar().currentMessage()
 
 
 def test_with_no_workspace_open_ctrl_i_still_makes_one(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     accounts: Path,
@@ -184,10 +195,12 @@ def test_with_no_workspace_open_ctrl_i_still_makes_one(
     assert presenter.open_workspace_id is None
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     window._quick_import_by_key()
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_name == "01_accounts_clean"
 
 
 def test_homes_quick_import_card_still_makes_a_new_workspace(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811
     presenter: ShellPresenter,  # noqa: F811
     opened: str,
@@ -196,6 +209,7 @@ def test_homes_quick_import_card_still_makes_a_new_workspace(
 ) -> None:
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     window._quick_import()
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id != opened
     assert presenter.open_workspace_name == "01_accounts_clean"
 

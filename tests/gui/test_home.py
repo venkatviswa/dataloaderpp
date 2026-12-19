@@ -25,6 +25,7 @@ from dataloaderpp.ui.home_widgets import StepTracker, TrackerColors
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.skins import SKINS, SkinId, blend, card_muted, card_tint, contrast_ratio
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 
 CSV = "Name;Phone;City\nNorthwind Traders;555-0100;Seattle\nContoso;555-0101;Austin\n"
@@ -105,6 +106,7 @@ def test_quick_offline_import_imports_opens_and_shows_the_data(
     assert button.text() == "Choose file…"
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_name == "Accounts Q4"
     assert window.current_page() == "data"
     assert "Imported 2 rows" in window.statusBar().currentMessage()
@@ -130,6 +132,7 @@ def test_a_refused_file_says_why_and_stays_home(
     empty.write_text("", encoding="utf-8")
     monkeypatch.setattr(window, "ask_file", lambda: empty)
     qtbot.mouseClick(find(window, QPushButton, "quickImportButton"), Qt.MouseButton.LeftButton)
+    wait_for_import(qtbot, window)
     assert window.current_page() == "home"
     assert presenter.open_workspace_id is None
     assert window.statusBar().currentMessage() != ""

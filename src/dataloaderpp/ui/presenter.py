@@ -20,7 +20,13 @@ from typing import Final, Protocol
 
 from dataloaderpp.application.workspaces import CreatedWorkspace, OpenedWorkspace
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.imports import CsvOptions, DelimiterGuess, Encoding, XlsxOptions
+from dataloaderpp.core.imports import (
+    CsvOptions,
+    DelimiterGuess,
+    Encoding,
+    ImportCancelledError,
+    XlsxOptions,
+)
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.preferences import Encoding as FileEncoding
 from dataloaderpp.core.preferences import Preferences, ResolvedSetting, Theme, resolve_setting
@@ -91,7 +97,8 @@ class ImportedLike(Protocol):
 
 
 class ImportsPort(Protocol):
-    """The import service, for Quick offline import (INT-057)."""
+    """The import service, for Quick offline import (INT-057); ``cancel`` is asked between
+    the import's steps (INT-121)."""
 
     def import_csv(
         self,
@@ -100,6 +107,7 @@ class ImportsPort(Protocol):
         options: CsvOptions,
         *,
         active_client: str | None,
+        cancel: Callable[[], bool] | None = None,
     ) -> ImportedLike: ...
     def import_xlsx(
         self,
@@ -108,9 +116,15 @@ class ImportsPort(Protocol):
         options: XlsxOptions,
         *,
         active_client: str | None,
+        cancel: Callable[[], bool] | None = None,
     ) -> ImportedLike: ...
     def import_parquet(
-        self, workspace_id: str, source_path: Path, *, active_client: str | None
+        self,
+        workspace_id: str,
+        source_path: Path,
+        *,
+        active_client: str | None,
+        cancel: Callable[[], bool] | None = None,
     ) -> ImportedLike: ...
     @staticmethod
     def guess_delimiter(source_path: Path, *, encoding: Encoding, quote: str) -> DelimiterGuess: ...
@@ -183,6 +197,24 @@ class WorkspaceDetails:
 @dataclass(frozen=True, slots=True)
 class QuickImportResult:
     row: WorkspaceRow
+    rows: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImportTarget:
+    """The workspace an import goes into, fixed when the read starts (INT-121): the person
+    may open another workspace while the worker reads."""
+
+    workspace_id: str
+    scope: str | None
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class ImportRead:
+    """A quick import read on the worker: the new workspace and its rows, not yet open."""
+
+    workspace_id: str
     rows: int
 
 
@@ -425,33 +457,73 @@ class ShellPresenter:
         return self._imports is not None
 
     def quick_import(
-        self, path: Path, *, encoding: FileEncoding | None = None
+        self,
+        path: Path,
+        *,
+        encoding: FileEncoding | None = None,
+        cancel: Callable[[], bool] | None = None,
     ) -> QuickImportResult:
         """Make a workspace named after the file in the active client (Unassigned when
-        none), import the file into it the way `dlpp import` does, and open it. A refused
-        file leaves no workspace behind: the new one is archived.
+        none), import the file into it the way `dlpp import` does, and open it."""
+        return self.finish_quick_import(
+            self.read_quick_import(path, encoding=encoding, cancel=cancel)
+        )
+
+    def read_quick_import(
+        self,
+        path: Path,
+        *,
+        encoding: FileEncoding | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> ImportRead:
+        """The part of a quick import that reads the file, safe on the worker (INT-121): a
+        new workspace with the file as its table, not yet open. A refused or cancelled file
+        leaves no workspace behind: the new one is archived.
 
         A CSV is read as UTF-8 unless ``encoding`` says otherwise (INT-085). A CSV that
         isn't UTF-8 is refused with ``CsvEncodingError`` before any workspace is made, so
         the window can ask for its encoding and try again."""
         options = self._read_options(path, encoding)
+        if cancel is not None and cancel():
+            raise ImportCancelledError
         created = self._workspaces.create(self._active, path.stem.strip() or "Imported file")
         workspace_id = created.workspace.id
         scope = self._active
         try:
-            rows = self._import_file(workspace_id, scope, path, options)
+            rows = self._import_file(workspace_id, scope, path, options, cancel)
         except DataLoaderError:
             self._workspaces.archive(workspace_id, active_client=scope)
             raise
-        return QuickImportResult(row=self.open_workspace(workspace_id), rows=rows)
+        return ImportRead(workspace_id=workspace_id, rows=rows)
+
+    def finish_quick_import(self, read: ImportRead) -> QuickImportResult:
+        """Open the workspace a quick import made, on the window's thread (INT-121)."""
+        return QuickImportResult(row=self.open_workspace(read.workspace_id), rows=read.rows)
 
     def import_into_open(self, path: Path, *, encoding: FileEncoding | None = None) -> int:
         """Import a file as a new table of the open workspace, read as quick import reads
         it (INT-093), and return its row count. A refused file adds nothing."""
+        return self.read_into(self.import_target(), path, encoding=encoding)
+
+    def import_target(self) -> ImportTarget:
+        """The open workspace, for an import that reads on the worker (INT-121)."""
         if self._open is None:
             raise NoOpenWorkspaceError
         workspace_id, scope = self._open
-        return self._import_file(workspace_id, scope, path, self._read_options(path, encoding))
+        return ImportTarget(workspace_id, scope, self._open_name or "")
+
+    def read_into(
+        self,
+        target: ImportTarget,
+        path: Path,
+        *,
+        encoding: FileEncoding | None = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> int:
+        """Import a file as a new table of ``target``, safe on the worker (INT-121). A
+        refused or cancelled file adds nothing."""
+        options = self._read_options(path, encoding)
+        return self._import_file(target.workspace_id, target.scope, path, options, cancel)
 
     def _read_options(self, path: Path, encoding: FileEncoding | None) -> CsvOptions | None:
         """Check the file's kind and, for a CSV, guess its delimiter in ``encoding`` (UTF-8
@@ -471,20 +543,29 @@ class ShellPresenter:
         return CsvOptions(encoding=read_as.encoding, delimiter=guess.delimiter)
 
     def _import_file(
-        self, workspace_id: str, scope: str | None, path: Path, options: CsvOptions | None
+        self,
+        workspace_id: str,
+        scope: str | None,
+        path: Path,
+        options: CsvOptions | None,
+        cancel: Callable[[], bool] | None = None,
     ) -> int:
         imports = self._imports
         if imports is None:
             raise QuickImportFileError
         try:
             if options is not None:
-                imported = imports.import_csv(workspace_id, path, options, active_client=scope)
+                imported = imports.import_csv(
+                    workspace_id, path, options, active_client=scope, cancel=cancel
+                )
             elif path.suffix.lower() == ".xlsx":
                 imported = imports.import_xlsx(
-                    workspace_id, path, XlsxOptions(), active_client=scope
+                    workspace_id, path, XlsxOptions(), active_client=scope, cancel=cancel
                 )
             else:
-                imported = imports.import_parquet(workspace_id, path, active_client=scope)
+                imported = imports.import_parquet(
+                    workspace_id, path, active_client=scope, cancel=cancel
+                )
         except DataLoaderError:
             raise
         except (OSError, ValueError) as error:

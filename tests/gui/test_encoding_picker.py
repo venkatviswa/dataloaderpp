@@ -21,6 +21,7 @@ from dataloaderpp.ui import encoding_view
 from dataloaderpp.ui.encoding_dialog import EncodingDialog
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 from tests.gui.test_home import presenter, window  # noqa: F401 - Home with imports
 
@@ -165,6 +166,7 @@ def test_the_dialog_says_import_and_cancel(qtbot: QtBot, windows_file: Path) -> 
 
 
 def test_a_file_that_isnt_utf8_asks_for_its_encoding_and_imports(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811 - the fixture imported above
     presenter: ShellPresenter,  # noqa: F811 - the fixture imported above
     windows_file: Path,
@@ -179,6 +181,7 @@ def test_a_file_that_isnt_utf8_asks_for_its_encoding_and_imports(
     monkeypatch.setattr(window, "ask_file", lambda: windows_file)
     monkeypatch.setattr(window, "ask_encoding", pick)
     window._quick_import()
+    wait_for_import(qtbot, window)
     assert asked == [windows_file]
     assert presenter.open_workspace_name == "Accounts cp1252"
     assert window.current_page() == "data"
@@ -186,6 +189,7 @@ def test_a_file_that_isnt_utf8_asks_for_its_encoding_and_imports(
 
 
 def test_a_utf8_file_never_asks(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811 - the fixture imported above
     presenter: ShellPresenter,  # noqa: F811 - the fixture imported above
     utf8_file: Path,
@@ -195,11 +199,13 @@ def test_a_utf8_file_never_asks(
     monkeypatch.setattr(window, "ask_file", lambda: utf8_file)
     monkeypatch.setattr(window, "ask_encoding", lambda path: asked.append(path))
     window._quick_import()
+    wait_for_import(qtbot, window)
     assert asked == []
     assert presenter.open_workspace_name == "Accounts"
 
 
 def test_cancelling_the_picker_imports_nothing(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811 - the fixture imported above
     presenter: ShellPresenter,  # noqa: F811 - the fixture imported above
     windows_file: Path,
@@ -208,6 +214,7 @@ def test_cancelling_the_picker_imports_nothing(
     monkeypatch.setattr(window, "ask_file", lambda: windows_file)
     monkeypatch.setattr(window, "ask_encoding", lambda _path: None)
     window._quick_import()
+    wait_for_import(qtbot, window)
     assert presenter.open_workspace_id is None
     assert presenter.recents() == []
     assert window.current_page() == "home"
@@ -215,6 +222,7 @@ def test_cancelling_the_picker_imports_nothing(
 
 
 def test_a_wrong_pick_asks_again_with_the_reason(
+    qtbot: QtBot,
     window: MainWindow,  # noqa: F811 - the fixture imported above
     presenter: ShellPresenter,  # noqa: F811 - the fixture imported above
     tmp_path: Path,
@@ -233,6 +241,7 @@ def test_a_wrong_pick_asks_again_with_the_reason(
     monkeypatch.setattr(window, "ask_file", lambda: path)
     monkeypatch.setattr(window, "ask_encoding", pick)
     window._quick_import()
+    wait_for_import(qtbot, window)
     assert len(asked) == 2
     assert "utf-16" in asked[1]
     assert presenter.open_workspace_name == "Menu"

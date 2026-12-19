@@ -147,6 +147,15 @@ class CsvEncodingError(DataLoaderError):
         )
 
 
+class ImportCancelledError(DataLoaderError):
+    """The person cancelled the import before it was stored; nothing was kept (INT-121)."""
+
+    code = "import_cancelled"
+
+    def __init__(self) -> None:
+        super().__init__("Import cancelled. Nothing was imported.")
+
+
 class CsvEmptyError(DataLoaderError):
     code = "csv_empty"
 

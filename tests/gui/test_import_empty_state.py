@@ -17,6 +17,7 @@ from pytestqt.qtbot import QtBot
 from dataloaderpp.ui import components
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
+from tests.gui.conftest import wait_for_import
 from tests.gui.harness.services import FakeServices
 from tests.gui.test_home import presenter, window  # noqa: F401 - Home with imports
 from tests.gui.test_import_into_workspace import _tables, accounts, opened  # noqa: F401
@@ -83,6 +84,7 @@ def test_choose_a_file_adds_a_table_and_the_tools_show(
 ) -> None:
     monkeypatch.setattr(window, "ask_file", lambda: accounts)
     qtbot.mouseClick(_find(window, QPushButton, "chooseFileButton"), Qt.MouseButton.LeftButton)
+    wait_for_import(qtbot, window)
     assert _tables(fake_services, presenter, opened) == 1
     assert _shown(window, "importDropArea") is False
     assert _shown(window, "afterImportStrip") is False

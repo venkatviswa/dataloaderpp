@@ -27,6 +27,7 @@ from dataloaderpp.core.imports import (
     CsvOptions,
     DelimiterGuess,
     Encoding,
+    ImportCancelledError,
     ImportRecord,
     ImportStore,
     ParquetImport,
@@ -52,8 +53,20 @@ PARQUET_STEP_VERSION: Final = "parquet_import/1"
 _LOGGER = logging.getLogger("dataloaderpp.imports")
 
 
+#: Asked at each step of an import; True means the person cancelled it (INT-121).
+type CancelCheck = Callable[[], bool]
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _stop_if_cancelled(cancel: CancelCheck | None) -> None:
+    """The parse itself can't be interrupted, so an import asks between its steps: after
+    the copy, after the parse and just before the commit. A cancelled import stores
+    nothing; the caller's ``finally`` removes the scratch files."""
+    if cancel is not None and cancel():
+        raise ImportCancelledError
 
 
 def _schema_hash(columns: tuple[str, ...]) -> str:
@@ -86,15 +99,18 @@ class ImportService:
         options: CsvOptions,
         *,
         active_client: str | None,
+        cancel: CancelCheck | None = None,
     ) -> CsvImport:
         """Parse ``source_path`` with ``options`` and store it in the workspace. A file with
-        malformed lines is refused and nothing is stored, unless ``skip_malformed`` is on."""
+        malformed lines is refused and nothing is stored, unless ``skip_malformed`` is on.
+        When ``cancel`` turns True before the commit, nothing is stored (INT-121)."""
         return self._import_csv(
             workspace_id,
             lambda copy: shutil.copyfile(source_path, copy),
             options,
             active_client=active_client,
             size=source_path.stat().st_size,
+            cancel=cancel,
         )
 
     def import_csv_stream(
@@ -124,6 +140,7 @@ class ImportService:
         *,
         active_client: str | None,
         size: int,
+        cancel: CancelCheck | None = None,
     ) -> CsvImport:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
@@ -139,7 +156,9 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 fill(copy)
+                _stop_if_cancelled(cancel)
                 parsed = parse_csv(con, copy, table_path, options)
+                _stop_if_cancelled(cancel)
                 source, table = self._commit_pair(
                     workspace.id,
                     copy,
@@ -165,6 +184,7 @@ class ImportService:
                         },
                     ),
                     active_client=active_client,
+                    cancel=cancel,
                 )
             finally:
                 copy.unlink(missing_ok=True)
@@ -200,6 +220,7 @@ class ImportService:
         record: Callable[[Artifact, Artifact], object],
         *,
         active_client: str | None,
+        cancel: CancelCheck | None = None,
     ) -> tuple[Artifact, Artifact]:
         """Store the source copy and the parsed table, both staged in the scratch folder,
         as two artifacts of one dataset, with the import record, in one commit."""
@@ -230,6 +251,7 @@ class ImportService:
                 "created_at": self._now(),
             },
         )
+        _stop_if_cancelled(cancel)
         self._workspaces.add_artifacts(
             workspace_id,
             (StagedArtifact(source, copy), StagedArtifact(table, table_path)),
@@ -251,9 +273,10 @@ class ImportService:
         options: XlsxOptions,
         *,
         active_client: str | None,
+        cancel: CancelCheck | None = None,
     ) -> XlsxImport:
         """Read one sheet of the workbook at ``source_path`` and store it in the workspace.
-        A refused workbook stores nothing."""
+        A refused or cancelled workbook stores nothing."""
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
@@ -269,7 +292,9 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 shutil.copyfile(source_path, copy)
+                _stop_if_cancelled(cancel)
                 parsed = parse_xlsx(copy, table_path, options)
+                _stop_if_cancelled(cancel)
                 source, table = self._commit_pair(
                     workspace.id,
                     copy,
@@ -291,6 +316,7 @@ class ImportService:
                         },
                     ),
                     active_client=active_client,
+                    cancel=cancel,
                 )
             finally:
                 copy.unlink(missing_ok=True)
@@ -323,10 +349,15 @@ class ImportService:
         return guess_delimiter(source_path, encoding=encoding, quote=quote)
 
     def import_parquet(
-        self, workspace_id: str, source_path: Path, *, active_client: str | None
+        self,
+        workspace_id: str,
+        source_path: Path,
+        *,
+        active_client: str | None,
+        cancel: CancelCheck | None = None,
     ) -> ParquetImport:
         """Read the Parquet file at ``source_path`` with every value as text and store it in
-        the workspace. A refused file stores nothing."""
+        the workspace. A refused or cancelled file stores nothing."""
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
@@ -342,7 +373,9 @@ class ImportService:
             table_path = scratch / f"{token}.parquet"
             try:
                 shutil.copyfile(source_path, copy)
+                _stop_if_cancelled(cancel)
                 parsed = parse_parquet(con, copy, table_path)
+                _stop_if_cancelled(cancel)
                 source, table = self._commit_pair(
                     workspace.id,
                     copy,
@@ -362,6 +395,7 @@ class ImportService:
                         },
                     ),
                     active_client=active_client,
+                    cancel=cancel,
                 )
             finally:
                 copy.unlink(missing_ok=True)

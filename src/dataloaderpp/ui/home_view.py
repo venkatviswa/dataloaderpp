@@ -297,6 +297,23 @@ def size_text(label: str, rows: int | None, columns: int | None) -> str:
     return " · ".join(parts)
 
 
+def file_size_text(size: int) -> str:
+    """A file's size in KB, MB or GB (decimal), rounded the way a file browser shows it."""
+    if size < 1_000_000:
+        return f"{max(1, round(size / 1_000)):,} KB"
+    if size < 1_000_000_000:
+        return f"{size / 1_000_000:.1f} MB"
+    return f"{size / 1_000_000_000:.1f} GB"
+
+
+def import_busy_line(name: str, size: int, *, cancelling: bool = False) -> str:
+    """The bar over the pages while a file is read on the worker (INT-121). The parse
+    can't tell how far it got, so the line names the file and its size."""
+    if cancelling:
+        return f"Cancelling the import of {name}. Nothing will be saved."
+    return f"Reading {name} ({file_size_text(size)})… The rest of the window still works."
+
+
 def table_label(step: str | None) -> str | None:
     """What made a table, in words (the workspace keeps no file name); None for an
     artifact that is not a table."""

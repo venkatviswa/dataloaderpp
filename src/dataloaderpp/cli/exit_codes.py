@@ -51,6 +51,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "artifact_staging": ExitCode.REFUSED,
     "csv_malformed": ExitCode.REFUSED,
     "csv_encoding": ExitCode.REFUSED,
+    # INT-121: only the window cancels an import; nothing was stored.
+    "import_cancelled": ExitCode.REFUSED,
     "csv_empty": ExitCode.REFUSED,
     "csv_reserved_column": ExitCode.REFUSED,
     "xlsx_invalid": ExitCode.REFUSED,

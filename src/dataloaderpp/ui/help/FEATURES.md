@@ -25,6 +25,8 @@ There is no username and password sign-in. How tokens are kept is in [Security a
 
 In the app, a CSV is read as UTF-8. When it isn't UTF-8, the app asks which encoding it was saved in, shows the first lines as each choice reads them, and imports with the one you pick. Files saved as CSV by Excel on Windows are often Windows (cp1252).
 
+In the app, a file is read in the background. A bar above the page names the file, and the rest of the window keeps working. Cancel stops the import before anything is saved; on Replace this file, the old table stays.
+
 Multi-character delimiters and old `.xls` workbooks are not supported.
 
 ## Explore and prepare
