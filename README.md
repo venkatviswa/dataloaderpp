@@ -136,7 +136,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
 - A Bulk job that was running when the app closed can't yet be reopened and watched from the app.
-- The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only. `dlpp job errors` and `dlpp job retry` handle REST Collections jobs; for Bulk jobs, use the app.
+- The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only.
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Full encryption comes before 1.0.
 - The app's own text is English only. Data in any language is fine.
 - Only one live load has run so far: an insert of 100 made-up Accounts into a Developer Edition org. Updates, upserts and Bulk API 2.0 loads are tested against a stand-in for Salesforce until the full live run.

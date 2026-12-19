@@ -4,28 +4,32 @@ errors and make a retry table.
 Errors and retry read the job's stored result files and give one outcome per planned
 row (INT-040). A retry is a new restricted table of the rows certainly not in
 Salesforce; nothing is sent, and loading it needs a new plan and a new approval. A Bulk
-job's results are matched to rows through its upload, which is rebuilt from the plan with
-the connected schema, so both commands refuse a Bulk job until connecting lands (INT-023).
+job's results are matched to rows through its upload, rebuilt from the plan with the schema
+saved on this computer for the plan's target (INT-120), the same way the Jobs page does; a
+load sent as parts (INT-119) is covered across every part from the plan's job.
 Output holds IDs, counts, row numbers, error codes and field names, never a value.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Final
+from typing import Annotated, Final, NoReturn
 
 import typer
 
-from dataloaderpp.bootstrap import LoadServices
+from dataloaderpp.bootstrap import BulkUploads, LoadServices
 from dataloaderpp.cli.commands._shared import ClientOpt, UnassignedOpt, WorkspaceOpt, loader
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import emit_result, plural, state_of, write_error
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobApi, JobRecord
+from dataloaderpp.core.models import JobState
 from dataloaderpp.core.reconcile import ErrorGroup, RowOutcome, group_errors
 from dataloaderpp.core.workspace import Workspace
 
-BULK_MESSAGE: Final = (
-    "Errors and retry for a Bulk job need its upload rebuilt from the connected schema, "
-    "which comes with connecting to the org; nothing was changed."
+NO_RESULTS_MESSAGE: Final = (
+    "This Bulk job keeps no result files on this computer, so its rows can't be matched to "
+    "what Salesforce answered; nothing was changed."
 )
 
 app = typer.Typer(help="Jobs: list, show, errors and retry.", no_args_is_help=True)
@@ -134,21 +138,57 @@ def show(
     emit_result(ctx, result, text="\n".join(lines))
 
 
-def _collections_only(
+def _bulk_inputs(
     ctx: typer.Context,
     services: LoadServices,
     workspace: Workspace,
     job_id: str,
     client: str | None,
-) -> None:
-    """Refuse a Bulk job: its rows cannot be matched without the connected schema."""
+) -> tuple[IngestTarget | None, IngestUpload | None]:
+    """What reconciling a job needs beyond its journal (INT-120): nothing for a REST job;
+    for a Bulk job, its target and upload rebuilt from its plan with the schema saved on
+    this computer. A part, or a Bulk job that keeps no result files, is refused."""
     record = services.jobs.get(workspace.id, job_id, active_client=client)
-    if record.header.api is not JobApi.BULK_INGEST:
-        return
+    header = record.header
+    if header.api is not JobApi.BULK_INGEST:
+        return None, None
+    if header.parent_id is not None:
+        _refuse(
+            ctx,
+            "job_part",
+            f"Job {job_id} is part {header.part} of {header.parts} of job {header.parent_id}. "
+            f"Errors and retry cover every part from that job: use {header.parent_id}.",
+        )
+    parts = services.jobs.parts(workspace.id, job_id, active_client=client)
+    started = [part for part in parts if part.job.state is not JobState.APPROVED] or [record]
+    if not all(_kept(services, workspace, part, client) for part in started):
+        _refuse(ctx, "results_missing", NO_RESULTS_MESSAGE)
+    return BulkUploads(state_of(ctx).environ, services.sender).rebuild_bulk(
+        workspace.id, job_id, active_client=client
+    )
+
+
+def _kept(
+    services: LoadServices, workspace: Workspace, record: JobRecord, client: str | None
+) -> bool:
+    """Whether the job keeps its result files on this computer."""
+    if not record.results:
+        return False
+    try:
+        for result in record.results:
+            services.workspaces.artifact_path(
+                workspace.id, result.artifact_id, active_client=client
+            )
+    except DataLoaderError:
+        return False
+    return True
+
+
+def _refuse(ctx: typer.Context, error: str, message: str) -> NoReturn:
     write_error(
         exit_code=ExitCode.REFUSED,
-        error="connection_needed",
-        message=BULK_MESSAGE,
+        error=error,
+        message=message,
         json_output=state_of(ctx).json_output,
     )
     raise typer.Exit(ExitCode.REFUSED)
@@ -172,8 +212,10 @@ def errors(
 ) -> None:
     """Group an ended job's failed and rolled-back rows by field and error code."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
-        _collections_only(ctx, services, workspace, job_id, client)
-        rec = services.reconciler.reconcile(workspace.id, job_id, active_client=client)
+        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
+        rec = services.reconciler.reconcile(
+            workspace.id, job_id, target=target, upload=upload, active_client=client
+        )
     groups = group_errors(rec)
     outcomes = {outcome.value: rec.count(outcome) for outcome in RowOutcome}
     summary = ", ".join(f"{count} {name.replace('_', ' ')}" for name, count in outcomes.items())
@@ -206,11 +248,13 @@ def retry(
 ) -> None:
     """Make a new table of the rows certainly not in Salesforce. Nothing is sent."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
-        _collections_only(ctx, services, workspace, job_id, client)
+        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
         made = services.reconciler.create_retry(
             workspace.id,
             job_id,
             codes=frozenset(codes) if codes else None,
+            target=target,
+            upload=upload,
             active_client=client,
         )
     selection = made.selection

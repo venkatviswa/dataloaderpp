@@ -19,7 +19,6 @@ Foundation, offline studio, connected read and the loader are built. A first liv
 ## Also planned, not yet scheduled
 
 - Reopen and keep watching a Bulk job after the app was closed.
-- `dlpp job errors` and `dlpp job retry` for Bulk jobs.
 - A Check for updates button.
 - An Impact card in the Load Advisor: a read-only list of the rules, flows, triggers and duplicate rules a load would touch.
 - Read-only source connectors: SharePoint and OneDrive first, then Google Drive, then SFTP.

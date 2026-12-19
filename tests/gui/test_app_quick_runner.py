@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+import dataloaderpp.bootstrap as bootstrap
 from dataloaderpp.bootstrap import load_services, offline_services
 from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.ui import app
@@ -136,8 +137,8 @@ def test_bulk_uploads_describe_from_the_schema_saved_for_the_plans_target(
         looked.append(environment_id)
         return SimpleNamespace(describe=lambda name: f"cached:{name}")
 
-    monkeypatch.setattr(app, "cached_schema", fake_cached)
-    port = app.BulkUploads({}, sender)  # type: ignore[arg-type]
+    monkeypatch.setattr(bootstrap, "cached_schema", fake_cached)
+    port = bootstrap.BulkUploads({}, sender)  # type: ignore[arg-type]
 
     rebuilt = port.rebuild_bulk("ws_1", "job_1", active_client="cli_1")
 
@@ -152,11 +153,11 @@ def test_bulk_uploads_describe_from_the_schema_saved_for_the_plans_target(
 def test_bulk_uploads_refuse_when_the_environment_was_never_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(app, "cached_schema", lambda environ, environment_id: None)
-    port = app.BulkUploads({}, FakeRebuilder())  # type: ignore[arg-type]
+    monkeypatch.setattr(bootstrap, "cached_schema", lambda environ, environment_id: None)
+    port = bootstrap.BulkUploads({}, FakeRebuilder())  # type: ignore[arg-type]
     with pytest.raises(ReconcileInputError) as raised:
         port.rebuild_bulk("ws_1", "job_1", active_client=None)
-    assert str(raised.value) == app.NO_SAVED_SCHEMA
+    assert str(raised.value) == bootstrap.NO_SAVED_SCHEMA
 
 
 def test_a_failed_run_names_its_top_error(monkeypatch: pytest.MonkeyPatch) -> None:

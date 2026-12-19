@@ -1,6 +1,6 @@
 """INT-045: `dlpp job list`, `show`, `errors` and `retry` (CLI-07, §11.3). Errors and
 retry read the stored result files of an ended job; a Bulk job needs its upload rebuilt
-from the connected schema, so both refuse it until connecting lands (INT-023)."""
+from the schema saved for its target (INT-120; the Bulk cases are in test_cli_bulk_errors)."""
 
 import json
 from collections.abc import Iterator
@@ -176,13 +176,15 @@ def test_nothing_to_retry_is_refused(cli: Cli) -> None:
 
 
 @pytest.mark.parametrize("command", ["errors", "retry"])
-def test_a_bulk_job_needs_a_connection(cli: Cli, command: str) -> None:
+def test_a_bulk_job_needs_the_schema_saved_for_its_target(cli: Cli, command: str) -> None:
+    """INT-120: a Bulk job's errors and retry rebuild its upload from the schema saved on
+    this computer; with none saved, the command says so and changes nothing."""
     job_id = cli.setup.bulk_job()
     code, _, err = cli.run("job", command, job_id, *SCOPE)
     assert code == ExitCode.REFUSED
-    assert "Bulk" in err
+    assert "no saved sign-in" in err
     doc = cli.json("job", command, job_id, *SCOPE, code=ExitCode.REFUSED)
-    assert doc["error"] == "connection_needed"
+    assert doc["error"] == "reconcile_input_invalid"
 
 
 def test_a_bulk_job_can_be_listed_and_shown(cli: Cli) -> None:

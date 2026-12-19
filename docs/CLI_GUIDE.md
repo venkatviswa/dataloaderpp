@@ -58,8 +58,10 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `plan approve` | Approve a plan by typing its phrase at the terminal |
 | `run` | Send an approved plan's rows to Salesforce, once |
 | `job list`, `show` | Jobs with their state, counts, steps and result files |
-| `job errors` | Group an ended job's failed rows by field and cause (REST Collections jobs) |
-| `job retry` | Make a new table of the rows certainly not in Salesforce (REST Collections jobs); nothing is sent |
+| `job errors` | Group an ended job's failed rows by field and cause |
+| `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
+
+For a Bulk job, `job errors` and `job retry` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
 
 ## A load from the command line
 

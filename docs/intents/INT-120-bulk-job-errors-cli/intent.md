@@ -4,7 +4,7 @@
 - **SPEC IDs:** §11.3, §11.4, AC-12
 - **ADRs touched:** none
 - **Size:** one to two days part-time
-- **Status:** planned (after INT-119)
+- **Status:** done (Dec 19, 2026; local commit, CI owed)
 - **Mockup:** none (CLI only)
 
 ## Why
@@ -28,18 +28,28 @@ Venkat, Dec 18: "Add 3 to 6 as intents", from a list of gaps left after INT-116 
 
 ## Open questions
 
-- None yet.
+- None left.
+
+## Decisions made while building
+
+- The window already did this (INT-071): `BulkUploads` rebuilt a Bulk job's target and upload from its plan with the schema saved on this computer, and `ReconcileService` matched the stored results. `BulkUploads` and its message moved from `ui/app.py` to `bootstrap.py`, and the CLI uses the same class, so the CLI and the Jobs page can't disagree. No change to `core/reconcile.py` or the services was needed.
+- Retry covers the rows certainly not in Salesforce: failed (or only the `--code` ones), rolled back and unprocessed, as the Jobs page's Create retry table does. Unprocessed rows were never sent, so they are always in; no separate flag was added.
+- A load sent as parts is reconciled from the plan's job, across every part. Asking for errors or retry on a part is refused with the plan's job to use instead, because a part's rows are only some of the plan's table.
+- A Bulk job that keeps no result files on this computer (none stored, or a stored file is gone) is refused before anything is read, with "nothing was changed". Results are not fetched again from Salesforce.
+- With no schema saved for the plan's target, the command gives the Jobs page's message (connect to the environment once); the old "comes with connecting" refusal and its `connection_needed` code are gone.
 
 ## Files that change
 
 - src/dataloaderpp/cli/commands/jobs.py
-- src/dataloaderpp/core/reconcile.py
-- src/dataloaderpp/application/jobs/reconcile.py
-- src/dataloaderpp/application/jobs/service.py
+- src/dataloaderpp/bootstrap.py
+- src/dataloaderpp/ui/app.py
+- src/dataloaderpp/ui/help/*.md
+- README.md
 - BUILD_PLAN.md
 - BUILD_STATUS.md
 - CHANGELOG.md
 - tests/unit/*.py
+- tests/gui/*.py
 - docs/**
 
 ## Tests first (proposed)
@@ -50,10 +60,11 @@ Venkat, Dec 18: "Add 3 to 6 as intents", from a list of gaps left after INT-116 
 | tests/unit/test_cli_bulk_errors.py | `dlpp job retry` on a Bulk job writes a retry table and sends nothing | refused |
 | tests/unit/test_cli_bulk_errors.py | Both cover every part of a split plan | (with INT-119) |
 | tests/unit/test_cli_bulk_errors.py | A job with no stored results says so and changes nothing | (guard) |
+| tests/unit/test_cli_bulk_errors.py | A part points to the plan's job; no saved schema says how to get one | (added while building) |
 
 ## Done when
 
-- [ ] The tests above pass
-- [ ] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md`
-- [ ] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] The tests above pass
+- [x] Full gate green (`bash scripts/check.sh`): see `evidence/gates.md` (dependency audit owed to CI)
+- [x] Red run saved in `evidence/` and quoted in the report
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

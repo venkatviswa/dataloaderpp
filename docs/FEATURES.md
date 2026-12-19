@@ -94,8 +94,8 @@ In the app there are two ways to send rows. Quick Load takes one simple file thr
 | A load too big for one Bulk job sent as parts, one Bulk job each, under one approval | Jobs (parts listed) | `dlpp job show`, `dlpp plan show` |
 | Cancel a running Bulk API 2.0 job | Jobs | – |
 | Results matched back to source rows by key | Jobs | – |
-| Errors grouped by field and cause | Jobs | `dlpp job errors` (REST Collections jobs) |
-| Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` (REST Collections jobs) |
+| Errors grouped by field and cause | Jobs | `dlpp job errors` |
+| Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` |
 | See a failed row's values locally, after you confirm | Jobs | – |
 
 A retry table goes through a new plan and a new approval. Logs never hold record values.

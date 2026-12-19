@@ -47,7 +47,9 @@ from dataloaderpp.core.bindings import (
     SessionOpener,
     SignInMethodNotBuiltError,
 )
+from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.lookups import RecordFinder
+from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.core.redaction import Redactor
 from dataloaderpp.core.routing import LimitsSource
 from dataloaderpp.core.schema import SchemaKey
@@ -419,6 +421,36 @@ def cached_schema(environ: Mapping[str, str] | None, environment_id: str) -> Sch
         api_version=binding.api_version,
     )
     return SchemaService(CachedOnlySource(), FileSchemaCache(schema_cache_dir(env)), key)
+
+
+#: The note when a Bulk job's environment has no saved sign-in (INT-071, INT-120).
+NO_SAVED_SCHEMA = (
+    "This job's environment has no saved sign-in, so its schema isn't on this computer. "
+    "Connect to the environment once to see the job's errors."
+)
+
+
+class BulkUploads:
+    """The uploads port of the Jobs page and of `dlpp job errors` and `retry` (INT-071,
+    INT-120). It rebuilds an ended Bulk job's target and
+    upload from the job's plan through the send service, describing the mapped object from
+    the schema saved on this computer for the plan's target: no sign-in and no request. The
+    send service checks the rebuild against what the job sent."""
+
+    def __init__(self, environ: Mapping[str, str], sender: SendService) -> None:
+        self._environ = environ
+        self._sender = sender
+
+    def rebuild_bulk(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> tuple[IngestTarget, IngestUpload]:
+        plan = self._sender.plan_of(workspace_id, job_id, active_client=active_client)
+        schema = cached_schema(self._environ, plan.target_environment_id)
+        if schema is None:
+            raise ReconcileInputError(NO_SAVED_SCHEMA)
+        return self._sender.rebuild_bulk(
+            workspace_id, job_id, schema.describe, active_client=active_client
+        )
 
 
 @contextmanager
