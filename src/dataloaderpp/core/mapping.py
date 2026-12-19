@@ -187,6 +187,12 @@ def parse_mapping(text: str | bytes) -> Mapping:
     return parse_contract(Mapping, data)
 
 
+def mapping_file_text(mapping: Mapping) -> str:
+    """The text of the mapping's file: JSON, two-space indents, unset keys left out, as
+    ``dlpp mapping import`` writes it and ``parse_mapping`` reads it back (INT-117)."""
+    return json.dumps(mapping.model_dump(mode="json", exclude_none=True), indent=2) + "\n"
+
+
 def _sha256(value: object) -> str:
     canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -248,6 +254,7 @@ __all__ = [
     "SourceColumn",
     "Suggestion",
     "SuggestionReason",
+    "mapping_file_text",
     "mapping_json_schema",
     "mapping_sha256",
     "parse_mapping",

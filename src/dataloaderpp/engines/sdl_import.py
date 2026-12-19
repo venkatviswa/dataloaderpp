@@ -104,7 +104,11 @@ def _unescape(text: str) -> str | None:
             index += 6
         else:
             return None
-    return "".join(out)
+    text = "".join(out)
+    try:  # a character past the BMP is written as two \u escapes, a surrogate pair
+        return text.encode("utf-16", "surrogatepass").decode("utf-16")
+    except UnicodeDecodeError:
+        return None
 
 
 def _split(line: str) -> tuple[str, str] | None:

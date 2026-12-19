@@ -1,5 +1,6 @@
 """`dlpp mapping import` (INT-029, VAL-09, VAL-10, CLI-15): turn a Data Loader `.sdl`
-file or an Excel mapping sheet into a mapping file.
+file or an Excel mapping sheet into a mapping file. `dlpp mapping export` (INT-117) does
+the reverse for a version saved on the Map page: a mapping file or an `.sdl` file.
 
 The mapping goes only to the file named by ``--out``, which must not exist yet: constants
 can be record values, so stdout gets the counts and each problem's code and line number,
@@ -10,7 +11,6 @@ until then they are reported, not guessed.
 
 from __future__ import annotations
 
-import json
 import os
 from enum import StrEnum
 from pathlib import Path
@@ -37,6 +37,7 @@ from dataloaderpp.core.mapping import (
     Mapping,
     Operation,
     Readiness,
+    mapping_file_text,
     parse_mapping,
 )
 from dataloaderpp.core.mapping_import import (
@@ -53,6 +54,7 @@ from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.engines.mapping import check_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
 from dataloaderpp.engines.parent_keys import reference_header
+from dataloaderpp.engines.sdl_export import ExportFormat, left_out_words
 from dataloaderpp.engines.sdl_import import parse_sdl
 
 app = typer.Typer(help="Work with mapping files.", no_args_is_help=True)
@@ -70,9 +72,8 @@ def _write(mapping: Mapping, out: Path) -> None:
     """Write the mapping to ``out`` without ever replacing a file that is there."""
     if out.exists():
         raise MappingOutExistsError
-    text = json.dumps(mapping.model_dump(mode="json", exclude_none=True), indent=2)
     partial = out.with_name(f".{out.name}.partial")
-    partial.write_text(text + "\n", encoding="utf-8")
+    partial.write_text(mapping_file_text(mapping), encoding="utf-8")
     try:
         os.link(partial, out)
     except FileExistsError:
@@ -292,3 +293,77 @@ def check(
         error="mapping_blocked" if blocked else "findings",
     )
     raise typer.Exit(code)
+
+
+@app.command("export")
+def export_mapping(
+    ctx: typer.Context,
+    mapping_id: Annotated[
+        str, typer.Argument(help="The saved mapping's ID, for example account-upsert.")
+    ],
+    workspace: WorkspaceOpt,
+    out: Annotated[Path, typer.Option("--out", dir_okay=False, help="The file to write (new).")],
+    environment: Annotated[
+        list[str] | None,
+        typer.Argument(
+            help="For .sdl: an environment whose fields give each lookup's relationship name."
+        ),
+    ] = None,
+    version: Annotated[
+        int | None, typer.Option("--version", min=1, help="The version. Default: the newest.")
+    ] = None,
+    fmt: Annotated[
+        ExportFormat | None,
+        typer.Option("--format", help="json or sdl. Default: .sdl files sdl, others json."),
+    ] = None,
+    client: ClientOpt = None,
+    unassigned: UnassignedOpt = False,
+) -> None:
+    """Export a mapping saved on the Map page as a mapping file or a Data Loader .sdl file.
+
+    Exit 0 when written whole, 1 when written with something an .sdl file can't carry.
+    """
+    chosen = fmt or (ExportFormat.SDL if out.suffix.lower() == ".sdl" else ExportFormat.JSON)
+    if out.exists():
+        raise MappingOutExistsError
+    with offline(ctx, workspace, client, unassigned) as (services, found, client_id):
+        describe = None
+        if chosen is ExportFormat.SDL and environment:
+            leaf = find_environment(services.registry, environment)
+            _record, mapping = services.mappings.load(
+                found.id, mapping_id, version, active_client=client_id
+            )
+            with connected(ctx, leaf) as reads:
+                describe = reads.schema.describe(mapping.object)
+        done = services.mappings.export(
+            found.id, mapping_id, version, chosen, active_client=client_id, describe=describe
+        )
+        services.mappings.write_export(out, done.text)
+    result = {
+        "out": str(out),
+        "mapping_id": done.mapping_id,
+        "version": done.version,
+        "format": done.format.value,
+        "fields": done.entries,
+        "left_out": [{"code": item.code, "target": item.target} for item in done.left_out],
+        "guessed": list(done.guessed),
+    }
+    lines = [
+        f"Exported {done.mapping_id} v{done.version} ({plural(done.entries, 'field')}) to {out}."
+    ]
+    if done.guessed:
+        lines.append(
+            "Relationship names taken from field names: "
+            f"{', '.join(done.guessed)}. Name an environment to read them from its fields."
+        )
+    if done.left_out:
+        lines.append("Left out of the .sdl file:")
+        lines += [f"  {left_out_words(item)}" for item in done.left_out]
+        emit_findings(
+            ctx,
+            result,
+            text="\n".join(lines),
+            message=f"{plural(len(done.left_out), 'item')} left out of the .sdl file.",
+        )
+        raise typer.Exit(ExitCode.FINDINGS)
+    emit_result(ctx, result, text="\n".join(lines))

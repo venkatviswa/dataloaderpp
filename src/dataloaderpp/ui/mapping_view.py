@@ -20,9 +20,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final, Protocol
 
+from dataloaderpp.application.mappings import MappingExport
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.mapping import (
+    MAX_MAPPING_BYTES,
     FieldEntry,
     Lookup,
     Mapping,
@@ -31,6 +33,7 @@ from dataloaderpp.core.mapping import (
     Readiness,
     SourceColumn,
     Suggestion,
+    parse_mapping,
 )
 from dataloaderpp.core.mapping_import import MappingImport
 from dataloaderpp.core.mapping_versions import MappingVersion
@@ -41,6 +44,7 @@ from dataloaderpp.core.schema import (
     ObjectDescribe,
     SchemaNotCachedError,
 )
+from dataloaderpp.core.workspace import Workspace
 from dataloaderpp.engines.parent_keys import (
     RECORD_ID,
     ParentKey,
@@ -49,10 +53,15 @@ from dataloaderpp.engines.parent_keys import (
     reference_header,
     suggest_parent_key,
 )
+from dataloaderpp.engines.sdl_export import SUFFIXES, ExportFormat, left_out_words
 from dataloaderpp.ui.data_view import table_label
 
 NOT_MAPPED: Final = "Not mapped"
 NO_WORKSPACE: Final = "Open a workspace to map one of its tables."
+#: INT-117: Export writes a saved version, so the file matches one the workspace keeps.
+SAVE_BEFORE_EXPORT: Final = "Save the mapping first: Export writes a saved version."
+#: INT-117: Open saved mapping's value for a mapping saved in another workspace.
+OTHER_WORKSPACE: Final = "other:"
 NO_TABLE: Final = "Pick a table to map."
 #: INT-114: the Environment Manager is a page (INT-058), and the Connect card says the same.
 NO_ENVIRONMENT: Final = (
@@ -254,12 +263,38 @@ class MappingsPort(Protocol):
         operation: Operation,
         external_id_field: str | None = None,
     ) -> MappingImport: ...
+    def client_mappings(
+        self, workspace_id: str, *, active_client: str | None
+    ) -> list[tuple[Workspace, MappingVersion]]: ...
+    def export(
+        self,
+        workspace_id: str,
+        mapping_id: str,
+        version: int | None,
+        fmt: ExportFormat,
+        *,
+        active_client: str | None,
+        describe: ObjectDescribe | None = None,
+    ) -> MappingExport: ...
+    def write_export(self, path: Path, text: str, *, replace: bool = False) -> None: ...
 
 
 class TablesPort(Protocol):
     def tables(
         self, workspace_id: str, *, active_client: str | None
     ) -> tuple[TableChoice, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ExportDraft:
+    """An export ready to write (INT-117): the file's text and, for an ``.sdl`` file, one
+    sentence for each thing it leaves out, to show before writing."""
+
+    format: ExportFormat
+    version: int
+    text: str
+    left_out_words: tuple[str, ...] = ()
+    guessed: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -1206,17 +1241,37 @@ class MappingPresenter:
         )
 
     def saved(self) -> list[tuple[str, str]]:
-        """(mapping ID, label) of the saved mappings, for Open."""
-        return [
+        """(value, label) of the saved mappings, for Open: this workspace's first, then the
+        client's other workspaces', by workspace name (INT-117)."""
+        here = [
             (v.mapping_id, f"{v.mapping_id} · v{v.version} · {v.entries} fields")
             for v in self._saved_versions()
         ]
+        return here + [
+            (
+                f"{OTHER_WORKSPACE}{ws.id}:{v.mapping_id}",
+                f"From {ws.display_name}: {v.mapping_id} · v{v.version} · {v.entries} fields",
+            )
+            for ws, v in self._other_versions()
+        ]
+
+    def _other_versions(self) -> list[tuple[Workspace, MappingVersion]]:
+        state = self._state
+        if state.workspace_id is None:
+            return []
+        try:
+            return self._mappings.client_mappings(state.workspace_id, active_client=state.client_id)
+        except DataLoaderError:
+            return []
 
     def open_saved(self, mapping_id: str) -> str:
-        """Load the newest version of a saved mapping into the grid."""
+        """Load the newest version of a saved mapping into the grid. A value from another
+        workspace (see ``saved``) opens a copy instead, unsaved here."""
         state = self._state
         if state.workspace_id is None:
             raise DataLoaderError(NO_WORKSPACE)
+        if mapping_id.startswith(OTHER_WORKSPACE):
+            return self._open_other(mapping_id.removeprefix(OTHER_WORKSPACE))
         record, mapping = self._mappings.load(
             state.workspace_id, mapping_id, active_client=state.client_id
         )
@@ -1226,6 +1281,79 @@ class MappingPresenter:
         self._apply(mapping)
         state.version, state.dirty = record.version, False
         return f"Opened {mapping_id} v{record.version}."
+
+    def _open_other(self, choice: str) -> str:
+        workspace_id, _sep, mapping_id = choice.rpartition(":")
+        found = next(
+            (
+                (ws, v)
+                for ws, v in self._other_versions()
+                if ws.id == workspace_id and v.mapping_id == mapping_id
+            ),
+            None,
+        )
+        if found is None:
+            raise DataLoaderError("That saved mapping isn't there any more.")
+        workspace, version = found
+        record, mapping = self._mappings.load(
+            workspace.id, mapping_id, version.version, active_client=self._state.client_id
+        )
+        matched = self._open_copy(mapping)
+        total = len({e.source for e in mapping.fields if e.source})
+        return (
+            f"Copied {mapping_id} v{record.version} from {workspace.display_name} "
+            f"({matched} of {total} columns here). Review, then save."
+        )
+
+    def _open_copy(self, mapping: Mapping) -> int:
+        """Show a mapping from outside this workspace as unsaved changes: its object and
+        operation, then its links. Saving makes the next version here (INT-117)."""
+        state = self._state
+        state.object_name, state.operation = mapping.object, mapping.operation
+        state.external_id = mapping.external_id_field
+        self._describe()
+        matched = self._apply(mapping)
+        here = [v.version for v in self._saved_versions() if v.mapping_id == self.mapping_id]
+        state.version, state.dirty = (here[-1] if here else None), True
+        return matched
+
+    # -- export (INT-117) ------------------------------------------------------------------
+
+    def can_export(self) -> str | None:
+        """Why Export mapping is off, or None. It writes the open saved version."""
+        state = self._state
+        if state.workspace_id is None:
+            return NO_WORKSPACE
+        if state.version is None or state.dirty:
+            return SAVE_BEFORE_EXPORT
+        return None
+
+    def default_export_name(self, fmt: ExportFormat) -> str:
+        return f"{self.mapping_id}-v{self._state.version or 1}{SUFFIXES[fmt]}"
+
+    def export_draft(self, fmt: ExportFormat) -> ExportDraft:
+        """The open version as the text of a mapping file or an ``.sdl`` file; nothing is
+        written yet, so the page can show what an ``.sdl`` file leaves out first."""
+        reason = self.can_export()
+        if reason is not None:
+            raise DataLoaderError(reason)
+        state = self._state
+        assert state.workspace_id is not None  # noqa: S101 - can_export checked it
+        done = self._mappings.export(
+            state.workspace_id,
+            self.mapping_id,
+            state.version,
+            fmt,
+            active_client=state.client_id,
+            describe=state.describe,
+        )
+        words = tuple(left_out_words(item) for item in done.left_out)
+        return ExportDraft(fmt, done.version, done.text, words, done.guessed)
+
+    def finish_export(self, path: Path, draft: ExportDraft) -> str:
+        """Write the draft where the person chose; their save dialog asked before replacing."""
+        self._mappings.write_export(path, draft.text, replace=True)
+        return f"Exported mapping v{draft.version} to {path.name}."
 
     def _apply(self, mapping: Mapping) -> int:
         """Show a mapping's links; a column that fills several fields keeps them all."""
@@ -1260,8 +1388,13 @@ class MappingPresenter:
     # -- imports ---------------------------------------------------------------------------
 
     def import_file(self, path: str) -> str:
-        """Read a Data Loader ``.sdl`` file or an Excel mapping sheet into the grid, unsaved."""
+        """Read a Data Loader ``.sdl`` file, an Excel mapping sheet or a mapping file (INT-117)
+        into the grid, unsaved. A mapping file brings its own object and operation."""
         state = self._state
+        if path.lower().endswith(".json"):
+            with Path(path).open("rb") as handle:
+                mapping = parse_mapping(handle.read(MAX_MAPPING_BYTES + 1))
+            return f"Imported {self._open_copy(mapping)} mapped columns. Review, then save."
         if not state.object_name:
             raise DataLoaderError("Pick the target object before importing a mapping.")
         ext = state.external_id if state.operation is Operation.UPSERT else None
@@ -1350,10 +1483,13 @@ def _first_line(error: Exception) -> str:
 __all__ = [
     "NOT_MAPPED",
     "OPERATIONS",
+    "OTHER_WORKSPACE",
     "PICK_PARENT",
     "RECORD_ID_WORDS",
     "REVIEW_NOTE",
+    "SAVE_BEFORE_EXPORT",
     "STATUS_TONES",
+    "ExportDraft",
     "InspectorView",
     "MapRow",
     "MapStatus",

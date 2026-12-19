@@ -1,8 +1,9 @@
 """The Map page (INT-031), re-laid as a mapping studio by INT-062 (mockup 06 in the Dec 15
 visual standard, with the outside review's Mapping notes).
 
-Top, the title row: the mark, Map and the target line, with Open saved mapping, Import .sdl
-or Excel and Save (the one primary). Under it, the target card: the table, the object, the
+Top, the title row: the mark, Map and the target line, with Open saved mapping (this
+workspace's, then the client's other workspaces', INT-117), Import, Export mapping and Save
+(the one primary). Under it, the target card: the table, the object, the
 operation and the upsert key on one line. Then the columns card (Auto-suggest, the completion
 summary, and two views: Connect, where a column is dragged onto a field and each link is an
 arrow (``MapCanvas``), and Grid, one row per link with its Salesforce field, the confidence
@@ -17,6 +18,7 @@ on a worker thread, so the window stays responsive.
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 from typing import Final, override
 
 from PySide6.QtCore import (
@@ -40,6 +42,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QListWidget,
+    QMessageBox,
     QScrollArea,
     QSplitter,
     QStackedWidget,
@@ -53,6 +56,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.mapping import Readiness
+from dataloaderpp.engines.sdl_export import ExportFormat
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.connect_view import failure_text
@@ -243,6 +247,10 @@ class MapDelegate(components.RowDelegate):
         return hint
 
 
+_JSON_FILTER: Final = "DataLoader++ mapping (*.mapping.json)"
+_SDL_FILTER: Final = "Data Loader mapping (*.sdl)"
+
+
 class MappingPage(QWidget):
     """The mapping editor over a ``MappingPresenter``."""
 
@@ -309,17 +317,19 @@ class MappingPage(QWidget):
         self._saved.setPlaceholderText("Open saved mapping")
         self._saved.setMinimumContentsLength(18)
         self._saved.activated.connect(self._open_saved)
-        self._import = components.button("Import .sdl or Excel", "mapImport", icon="upload")
+        self._import = components.button("Import", "mapImport", icon="upload")
         self._import.setToolTip(
-            "Reads a Data Loader .sdl file or a mapping sheet; nothing is saved."
+            "Reads a Data Loader .sdl file, a mapping sheet or a mapping file; nothing is saved."
         )
         self._import.clicked.connect(self._import_clicked)
+        self._export = components.button("Export mapping…", "mapExport", icon="file-text")
+        self._export.clicked.connect(self._export_clicked)
         self._save = components.button("Save mapping v1", "mapSave", primary=True, icon="save")
         self._save.clicked.connect(self._save_clicked)
         components.add_shortcut(self._save, "Ctrl+S")
         self._load_fields = components.button(LOAD_FIELDS, "mapLoadFields", icon="download")
         self._load_fields.clicked.connect(self.load_fields)
-        for widget in (self._load_fields, self._saved, self._import, self._save):
+        for widget in (self._load_fields, self._saved, self._import, self._export, self._save):
             row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
         return row_widget
 
@@ -816,6 +826,11 @@ class MappingPage(QWidget):
         self._keep_high.setVisible(0 < high < waiting)
         self._keep_high.setText(f"Keep {high:,} high only")
         self._import.setEnabled(bool(p.object_name) and p.table_id is not None)
+        not_yet = p.can_export()
+        self._export.setEnabled(not_yet is None)
+        self._export.setToolTip(
+            not_yet or "Writes the open version as a mapping file or a Data Loader .sdl file."
+        )
         self._show_checks()
         self._show_status()
         self._show_inspector()
@@ -1109,9 +1124,49 @@ class MappingPage(QWidget):
             self,
             "Import a mapping",
             "",
-            "Mappings (*.sdl *.xlsx);;Data Loader mapping (*.sdl);;Excel (*.xlsx)",
+            "Mappings (*.sdl *.xlsx *.json);;Data Loader mapping (*.sdl);;Excel (*.xlsx);;"
+            "DataLoader++ mapping (*.json)",
         )
         return path
+
+    def pick_export_file(self, name: str) -> str:
+        """Where to export, starting from ``name``; the dialog asks before replacing a file.
+        Tests replace this."""
+        path, chosen = QFileDialog.getSaveFileName(
+            self,
+            "Export mapping",
+            name,
+            f"{_JSON_FILTER};;{_SDL_FILTER}",
+            _SDL_FILTER if name.endswith(".sdl") else _JSON_FILTER,
+        )
+        if path and chosen == _SDL_FILTER and not path.lower().endswith(".sdl"):
+            path += ".sdl"
+        elif path and chosen == _JSON_FILTER and not path.lower().endswith(".json"):
+            path += ".mapping.json"
+        return path
+
+    def confirm_left_out(self, text: str) -> bool:
+        """Ask before writing an .sdl file that leaves something out; tests replace this."""
+        answer = QMessageBox.question(self, "Export mapping", text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _export_clicked(self) -> None:
+        p = self._presenter
+        path = self.pick_export_file(p.default_export_name(ExportFormat.JSON))
+        if not path:
+            return
+        fmt = ExportFormat.SDL if path.lower().endswith(".sdl") else ExportFormat.JSON
+        try:
+            draft = p.export_draft(fmt)
+            if draft.left_out_words:
+                lines = "\n".join(f"• {words}" for words in draft.left_out_words)
+                text = f"An .sdl file can't carry these, so they'll be left out:\n\n{lines}"
+                if not self.confirm_left_out(f"{text}\n\nExport anyway?"):
+                    self.message.emit("Nothing exported.")
+                    return
+            self.message.emit(p.finish_export(Path(path), draft))
+        except (DataLoaderError, OSError) as error:
+            self.message.emit(str(error) or "That file couldn't be written.")
 
     def _import_clicked(self) -> None:
         path = self.pick_import_file()

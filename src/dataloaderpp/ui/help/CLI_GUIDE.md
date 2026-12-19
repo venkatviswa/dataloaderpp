@@ -49,6 +49,7 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `schema pull` | Fetch the org's object list, or bring named objects' fields up to date |
 | `mapping import` | Turn a Data Loader `.sdl` file or an Excel mapping sheet into a mapping file |
 | `mapping check` | Check a mapping against the org's fields and a table's columns |
+| `mapping export` | Write a saved mapping as a mapping file or a Data Loader `.sdl` file |
 | `xref build` | Build the translation tables a table's reference columns need |
 | `budget estimate` | Estimate a load's API cost and check it against the org's limits |
 | `advise` | Offline advice on a load: order, parent links, API, cost, what wasn't checked |

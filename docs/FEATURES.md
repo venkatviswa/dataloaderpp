@@ -56,6 +56,7 @@ Recipe steps: trim, collapse whitespace, change case, replace, regex replace, sp
 | Map columns to fields by drag and drop, with saved versions | Map | – |
 | Import a Data Loader `.sdl` file or an Excel mapping sheet | Map | `dlpp mapping import` |
 | Check a mapping against the org's fields | Map | `dlpp mapping check` |
+| Export a saved mapping, or open one from another workspace | Map | `dlpp mapping export` |
 | Translation tables to carry record IDs between orgs | – | `dlpp xref build` |
 
 ## Validation

@@ -12,8 +12,10 @@ never a mapping ID, a column, a field name or a constant (they can name a client
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable, Sequence
 from collections.abc import Mapping as MappingOf
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -21,13 +23,14 @@ from typing import Final
 import polars as pl
 
 from dataloaderpp.application.workspaces import WorkspaceService
-from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.errors import DataLoaderError, parse_contract
 from dataloaderpp.core.mapping import (
     Mapping,
     MappingReport,
     Operation,
     SourceColumn,
     Suggestion,
+    mapping_file_text,
     mapping_sha256,
 )
 from dataloaderpp.core.mapping_import import (
@@ -35,6 +38,7 @@ from dataloaderpp.core.mapping_import import (
     HeaderMap,
     ImportOptions,
     MappingImport,
+    MappingOutExistsError,
 )
 from dataloaderpp.core.mapping_versions import (
     MAX_VERSIONS,
@@ -52,6 +56,7 @@ from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.load_values import as_text
 from dataloaderpp.engines.mapping import check_mapping, prefer_code_fields, suggest_mapping
 from dataloaderpp.engines.mapping_sheet import read_mapping_sheet
+from dataloaderpp.engines.sdl_export import ExportFormat, LeftOut, export_sdl
 from dataloaderpp.engines.sdl_import import parse_sdl
 
 SAMPLE_ROWS: Final = 200
@@ -60,6 +65,20 @@ _LOGGER: Final = logging.getLogger("dataloaderpp.mappings")
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class MappingExport:
+    """One saved version as the text of an exported file (INT-117), with what an ``.sdl``
+    file leaves out and the lookups whose relationship came from the field's name."""
+
+    mapping_id: str
+    version: int
+    format: ExportFormat
+    text: str
+    entries: int
+    left_out: tuple[LeftOut, ...] = ()
+    guessed: tuple[str, ...] = ()
 
 
 class MappingService:
@@ -193,6 +212,74 @@ class MappingService:
             newest.append(self._read(workspace, mapping_id, numbers[-1]))
         return newest
 
+    def client_mappings(
+        self, workspace_id: str, *, active_client: str | None
+    ) -> list[tuple[Workspace, MappingVersion]]:
+        """The newest version of every mapping saved in the client's other active
+        workspaces (INT-117), by workspace name and mapping ID. A workspace whose folder
+        can't be read is skipped; another client's workspaces are never listed."""
+        found: list[tuple[Workspace, MappingVersion]] = []
+        others = [ws for ws in self._workspaces.list(active_client) if ws.id != workspace_id]
+        for workspace in sorted(others, key=lambda ws: (ws.display_name.lower(), ws.id)):
+            try:
+                versions = self.mappings(workspace.id, active_client=active_client)
+            except DataLoaderError, OSError:
+                continue
+            found += [(workspace, version) for version in versions]
+        return found
+
+    def export(
+        self,
+        workspace_id: str,
+        mapping_id: str,
+        version: int | None,
+        fmt: ExportFormat,
+        *,
+        active_client: str | None,
+        describe: ObjectDescribe | None = None,
+    ) -> MappingExport:
+        """One saved version (the newest when ``version`` is None) as the text of a mapping
+        file or a Data Loader ``.sdl`` file (INT-117). ``describe`` gives an ``.sdl`` file
+        its relationship names. Nothing is written: see ``write_export``."""
+        record, mapping = self.load(workspace_id, mapping_id, version, active_client=active_client)
+        if fmt is ExportFormat.SDL:
+            sdl = export_sdl(mapping, describe)
+            done = MappingExport(
+                mapping_id, record.version, fmt, sdl.text, record.entries, sdl.left_out,
+                sdl.guessed,
+            )  # fmt: skip
+        else:
+            text = mapping_file_text(mapping)
+            done = MappingExport(mapping_id, record.version, fmt, text, record.entries)
+        log_event(
+            self._logger,
+            logging.INFO,
+            "mapping.exported",
+            workspace_id=workspace_id,
+            version=record.version,
+            format=fmt.value,
+            entries=record.entries,
+            left_out=len(done.left_out),
+        )
+        return done
+
+    @staticmethod
+    def write_export(path: Path, text: str, *, replace: bool = False) -> None:
+        """Write an exported mapping to ``path`` through a partial file beside it, so a
+        reader never sees half a file. An existing file is replaced only when ``replace``
+        says so (the Map page's save dialog has asked); otherwise it is refused."""
+        partial = path.with_name(f".{path.name}.partial")
+        partial.write_text(text, encoding="utf-8", newline="\n")
+        try:
+            if replace:
+                partial.replace(path)
+            else:
+                os.link(partial, path)
+        except FileExistsError:
+            raise MappingOutExistsError from None
+        finally:
+            partial.unlink(missing_ok=True)
+
     # Suggestions, checks and imports (no workspace needed)
 
     @staticmethod
@@ -262,4 +349,4 @@ class MappingService:
         return read_mapping_sheet(source, options, headers=headers)
 
 
-__all__ = ["MappingService"]
+__all__ = ["MappingExport", "MappingService"]
