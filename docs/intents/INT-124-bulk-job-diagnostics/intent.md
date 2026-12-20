@@ -4,8 +4,8 @@
 - **SPEC IDs:** §9.3 (Bulk job status), §10 Jobs view, Load Advisor rules
 - **ADRs touched:** none
 - **Size:** one day part-time
-- **Status:** in progress (added Dec 19, 2026 from the Bulk API 2.0 parity review; Venkat: "Add all three"). Dec 20: everything but the Jobs card is built and tested; the card waits on its board.
-- **Mockup:** small addition to the Jobs card (board 24 or 25 style)
+- **Status:** done (Dec 20, 2026; added Dec 19 from the Bulk API 2.0 parity review, Venkat: "Add all three"; board 28 approved Dec 20, Venkat: "Build it")
+- **Mockup:** board 28 "What Salesforce said about each part" on the canvas page "Job diagnostics (Dec 20)"
 
 ## Why
 
@@ -47,7 +47,7 @@ When a Bulk job fails or crawls, people need the reason Salesforce gave and a pl
 
 ## Open questions
 
-- Should `dlpp job show` print Salesforce's message in full? I suggest no: the Jobs card shows it, and the command says one was left. Asked with the Jobs card board.
+- [x] Should `dlpp job show` print Salesforce's message in full? No: the Jobs card shows it behind Show message, and the command says one was left. Asked with board 28; Venkat approved the board and left the proposal as it was.
 
 ## Files that change
 
@@ -56,7 +56,8 @@ When a Bulk job fails or crawls, people need the reason Salesforce gave and a pl
 - src/dataloaderpp/connectors/salesforce/transport.py
 - src/dataloaderpp/core/bulk_ingest.py
 - src/dataloaderpp/core/advisor.py
-- src/dataloaderpp/ui/jobs_view.py (with the board)
+- src/dataloaderpp/ui/jobs_view.py
+- src/dataloaderpp/ui/jobs_page.py
 - src/dataloaderpp/cli/commands/jobs.py
 - src/dataloaderpp/core/journal.py
 - src/dataloaderpp/core/bulk_query.py
@@ -74,11 +75,15 @@ When a Bulk job fails or crawls, people need the reason Salesforce gave and a pl
 - tests/security/test_job_diagnosis_no_values.py
 - tests/unit/test_job_store.py
 - tests/unit/test_workspace_store.py (its version-4 rebuild also drops the new table)
+- tests/unit/test_ui_job_diagnosis.py
+- tests/gui/test_jobs_diagnosis.py
 
 ## Departures
 
 - The scope said "keep them on the job record". The numbers go in their own state table, because the journal tables are never updated and a diagnosis arrives after the job's events; the message goes in a restricted file, not in any record.
 - `dlpp job show` doesn't print the message itself (see the open question).
+- Board 28 put "Every call names the app as DataLoaderPP" in the status bar. It sits as a small line at the foot of the card instead, because the status bar carries live state (connection, workers, disk) and this note is about the card.
+- The Overview tab now scrolls (`jobOverviewScroll`), because the new card under the parts card no longer fits at 1280×800 without it. The widgets inside keep their names.
 - `src/dataloaderpp/ui/help/CLI_GUIDE.md`: the bundled copy of the CLI guide, refreshed with `scripts/copy_help_docs.py` after the `job show` paragraph.
 - `tests/unit/test_reconcile_service.py`: its fake Bulk job helper takes the ended job, so the run can record a diagnosis.
 - `tests/unit/test_workspace_store.py`: the schema 5 migration test rebuilds a v4 store and now drops the new `job_diagnoses` table too.
@@ -94,11 +99,13 @@ When a Bulk job fails or crawls, people need the reason Salesforce gave and a pl
 | test_bulk_query_client.py | a failed query job keeps message, retries and time | fields dropped |
 | test_bulk_ingest_run.py | a finished run keeps its diagnosis; a blank one stays blank; the first one wins | no diagnosis |
 | tests/security/test_job_diagnosis_no_values.py | a message quoting synthetic values reaches only the restricted file | name missing |
+| tests/unit/test_ui_job_diagnosis.py | a row per part with retries, times and how it ran; "blank" never 0; hints named by part; the message read only when asked, never held in the detail | `BLANK` missing |
+| tests/gui/test_jobs_diagnosis.py | the card as drawn; the message closed until Show message, cleared on Hide, never in the log; card hidden when nothing was said | `BLANK` missing |
 
 ## Done when
 
-- [ ] A failed job shows Salesforce's error message on the Jobs card and in `dlpp job show`
+- [x] A failed job shows Salesforce's error message on the Jobs card (behind Show message) and `dlpp job show` says one was left (screenshots in `evidence/screenshots/`)
 - [x] Both Advisor hints fire on fake job info and stay silent below their thresholds
-- [ ] Full gate green (`bash scripts/check.sh`)
+- [x] Full gate green (`bash scripts/check.sh`): every gate but the dependency audit, which can't reach its server here and runs in CI (evidence/gates.md)
 - [x] Red run saved in `evidence/` and quoted in the report
-- [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
+- [x] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit

@@ -21,6 +21,12 @@ INT-119: a load too big for one Bulk job runs as parts, one Bulk job each. The l
 the plan's job with its part count, never the parts as jobs of their own; the detail lists
 each part with its state, counts and Salesforce job, and the reconciled rows join every
 part's result files.
+
+INT-124: a card on the overview says what Salesforce said about how each part ran: retries,
+total, API and automation processing time and how it ran, "blank" for a number Salesforce
+didn't give (never 0), and the Advisor hints named by part. Salesforce's message can quote
+a record value, so the detail only says that one exists; the page reads it from its
+restricted file when the person asks, and nothing here logs it.
 """
 
 from __future__ import annotations
@@ -32,9 +38,17 @@ from typing import Final, Protocol
 
 from dataloaderpp.application.jobs import RetryTable, RevealedRows
 from dataloaderpp.application.plans import PlanView
+from dataloaderpp.core.advisor import job_hints
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.journal import JobApi, JobEvent, JobReason, JobRecord, ResultKind
+from dataloaderpp.core.journal import (
+    JobApi,
+    JobDiagnosis,
+    JobEvent,
+    JobReason,
+    JobRecord,
+    ResultKind,
+)
 from dataloaderpp.core.models import ApprovalMethod, JobState
 from dataloaderpp.core.reconcile import (
     ErrorGroup,
@@ -209,6 +223,18 @@ RECORD_OUTCOMES: Final[dict[RowOutcome, tuple[str, str]]] = {
     RowOutcome.UNKNOWN: ("Unknown", "neutral"),
 }
 RECORDS_LIVE: Final = "Each row's outcome shows here when Salesforce finishes the job."
+#: INT-124: a number Salesforce didn't report, shown in its place; never 0.
+BLANK: Final = "blank"
+SAID_BLANK_NOTE: Final = (
+    '"blank" means Salesforce didn\'t report that number for the part. It is never shown as 0.'
+)
+SAID_CALL_NOTE: Final = (
+    "Every call names the app as DataLoaderPP, so your admin can find it in event logs."
+)
+SAID_MESSAGE_NOTE: Final = (
+    "It can quote record values, so it stays on this computer and never goes in the app log."
+)
+THIS_JOB: Final = "This job"
 _STAMP: Final = "%d %b %H:%M:%S"
 
 
@@ -229,6 +255,12 @@ class JobsPort(Protocol):
     def parts(
         self, workspace_id: str, job_id: str, *, active_client: str | None
     ) -> tuple[JobRecord, ...]: ...
+    def diagnosis(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobDiagnosis | None: ...
+    def diagnosis_message(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> str | None: ...
 
 
 class PlansPort(Protocol):
@@ -379,6 +411,58 @@ class GroupView:
 
 
 @dataclass(frozen=True, slots=True)
+class DiagnosisRow:
+    """One part's row in "What Salesforce said about each part" (INT-124). It never holds
+    Salesforce's message, only whether there is one."""
+
+    job_id: str
+    part: str
+    retries: str
+    total: str
+    api: str
+    automation: str
+    run_as: str
+    message: str
+    has_message: bool
+
+    def cells(self) -> tuple[str, ...]:
+        return (
+            self.part,
+            self.retries,
+            self.total,
+            self.api,
+            self.automation,
+            self.run_as,
+            self.message,
+        )
+
+
+def _number(value: int | None) -> str:
+    return BLANK if value is None else f"{value:,}"
+
+
+def _seconds(ms: int | None) -> str:
+    return BLANK if ms is None else f"{ms / 1000:.1f} s"
+
+
+def diagnosis_row(job_id: str, part: str, found: JobDiagnosis) -> DiagnosisRow:
+    """A part's row, in words, from what Salesforce said (INT-124)."""
+    run_as = ", ".join(word for word in (found.job_type, found.concurrency_mode) if word)
+    has_message = found.message_artifact_id is not None
+    return DiagnosisRow(
+        job_id=job_id,
+        part=part,
+        retries=_number(found.retries),
+        total=_seconds(found.total_processing_ms),
+        api=_seconds(found.api_active_processing_ms),
+        automation=_seconds(found.apex_processing_ms),
+        run_as=run_as or BLANK,
+        message="Yes, below" if has_message else "None",
+        has_message=has_message,
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class JobDetail:
     """Everything the page shows about one job, from its own journal and plan."""
 
@@ -416,6 +500,9 @@ class JobDetail:
     #: INT-119: a heading and one line per part when the load went as several Bulk jobs.
     parts_heading: str = ""
     parts: tuple[str, ...] = ()
+    #: INT-124: what Salesforce said about each part (or the job), and the hints by part.
+    diagnoses: tuple[DiagnosisRow, ...] = ()
+    diagnosis_hints: tuple[str, ...] = ()
 
 
 def part_line(part: JobRecord) -> str:
@@ -734,6 +821,7 @@ class JobsPresenter:
         reconciliation, note = self._reconciliation(record)
         counts = self._counts(record, reconciliation)
         parts = self._parts(record)
+        diagnoses, hints = self._diagnoses(record, parts)
         groups: tuple[GroupView, ...] = ()
         if reconciliation is not None:
             groups = tuple(
@@ -792,8 +880,41 @@ class JobsPresenter:
             records_note=records_note,
             parts_heading=self._parts_heading(record, parts),
             parts=tuple(part_line(part) for part in parts),
+            diagnoses=diagnoses,
+            diagnosis_hints=hints,
         )
         return self.detail
+
+    def _diagnoses(
+        self, record: JobRecord, parts: tuple[JobRecord, ...]
+    ) -> tuple[tuple[DiagnosisRow, ...], tuple[str, ...]]:
+        """Each part's row (or the job's own, sent as one) and the hints, named by part."""
+        assert self._workspace is not None  # noqa: S101 - a job is read inside a workspace
+        named = (
+            [(part.header.id, f"{part.header.part} of {part.header.parts}") for part in parts]
+            if parts
+            else [(record.header.id, THIS_JOB)]
+        )
+        rows: list[DiagnosisRow] = []
+        hints: list[str] = []
+        for job_id, part in named:
+            try:
+                found = self._jobs.diagnosis(self._workspace, job_id, active_client=self._client)
+            except DataLoaderError:
+                found = None
+            if found is None:
+                continue
+            rows.append(diagnosis_row(job_id, part, found))
+            who = "This job" if part == THIS_JOB else f"Part {part.split(' of ', 1)[0]}"
+            hints.extend(f"{who}: {hint.text}" for hint in job_hints(found))
+        return tuple(rows), tuple(hints)
+
+    def diagnosis_message(self, job_id: str) -> str | None:
+        """Salesforce's message about one part, read from its restricted file now, for the
+        person to read on this computer. Never logged (INT-124)."""
+        if self._workspace is None:
+            return None
+        return self._jobs.diagnosis_message(self._workspace, job_id, active_client=self._client)
 
     @staticmethod
     def _parts_heading(record: JobRecord, parts: tuple[JobRecord, ...]) -> str:
@@ -934,6 +1055,7 @@ class JobsPresenter:
 
 
 __all__ = [
+    "BLANK",
     "BULK_ERRORS",
     "CANCEL_CONFIRM",
     "CLOSING_NOTE",
@@ -941,10 +1063,14 @@ __all__ = [
     "RECORD_OUTCOMES",
     "REVEAL_CONFIRM",
     "REVEAL_TEXT",
+    "SAID_BLANK_NOTE",
+    "SAID_CALL_NOTE",
+    "SAID_MESSAGE_NOTE",
     "STATE_ICONS",
     "VALUES_NOTE",
     "ArtifactLine",
     "Counts",
+    "DiagnosisRow",
     "GroupView",
     "JobDetail",
     "JobRow",
@@ -953,5 +1079,6 @@ __all__ = [
     "Stage",
     "TimelineLine",
     "code_meaning",
+    "diagnosis_row",
     "matches",
 ]

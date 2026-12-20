@@ -34,3 +34,18 @@ Three fixes to my own new tests came after the code existed, and changed no expe
 - The download test's fake reply returned its whole body on every read, so the copy loop never ended; it now returns the body once, as a real reply does.
 - The query test "without diagnostics" used the saved `job-complete.json`, which in fact carries `retries: 0` and `totalProcessingTime: 334`. It now checks that those read as 0 and 334, so a real zero stays a zero.
 - The security test's first reply used a job ID the fake's later replies did not match; it now opens the job the way the existing no-values test does.
+
+## Part b: the Jobs card (Dec 20, after Venkat's "Build it" on board 28)
+
+Run at aea2513 with only the two new test files added:
+
+```
+$ PYTHONPATH=. QT_QPA_PLATFORM=offscreen uv run --frozen pytest -q -p no:randomly \
+    tests/unit/test_ui_job_diagnosis.py tests/gui/test_jobs_diagnosis.py
+E   ImportError: cannot import name 'BLANK' from 'dataloaderpp.ui.jobs_view'
+ERROR tests/unit/test_ui_job_diagnosis.py
+ERROR tests/gui/test_jobs_diagnosis.py
+2 errors in 0.45s
+```
+
+After the change: 10 passed, and the existing Jobs page tests (28) still pass.

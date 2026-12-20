@@ -35,6 +35,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
+    QFontDatabase,
     QHideEvent,
     QPainter,
     QPen,
@@ -52,6 +53,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QScrollArea,
     QSplitter,
     QStackedWidget,
     QStyleOptionViewItem,
@@ -75,7 +77,11 @@ from dataloaderpp.ui.jobs_view import (
     RETRY_NOTE,
     REVEAL_CONFIRM,
     REVEAL_TEXT,
+    SAID_BLANK_NOTE,
+    SAID_CALL_NOTE,
+    SAID_MESSAGE_NOTE,
     VALUES_NOTE,
+    DiagnosisRow,
     JobDetail,
     JobRow,
     JobsPresenter,
@@ -97,6 +103,18 @@ _TILES: Final = (
 _TILE_ICONS: Final = ("hash", "circle-check", "x", "triangle-alert", "circle-help")
 _TILE_TONES: Final = ("neutral", "success", "danger", "warning", "neutral")
 _TILE_ICON_SIZE: Final = 18
+#: INT-124: the columns of "What Salesforce said about each part" (board 28).
+_SAID_HEADERS: Final = (
+    "Part",
+    "Retries",
+    "Processing time",
+    "API",
+    "Automation",
+    "Run as",
+    "Message",
+)
+SHOW_MESSAGE: Final = "Show message"
+HIDE_MESSAGE: Final = "Hide message"
 _FILTERS: Final = (
     ("all", "All"),
     ("live", "Live"),
@@ -565,7 +583,12 @@ class JobsPage(QWidget):
         return card
 
     def _build_overview(self) -> QWidget:
+        scroll = components.named(QScrollArea(), "jobOverviewScroll", "Overview")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         page = components.named(QWidget(), "jobOverview")
+        scroll.setWidget(page)
         column = QVBoxLayout(page)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACING["m"])
@@ -613,8 +636,51 @@ class JobsPage(QWidget):
         self._parts_card = parts
         parts.setVisible(False)
         column.addWidget(parts)
+        column.addWidget(self._build_said())
         column.addStretch(1)
-        return page
+        return scroll
+
+    def _build_said(self) -> QFrame:
+        """INT-124, board 28: what Salesforce said about each part, the hints, and its
+        message closed behind Show message until asked."""
+        card, layout = _card("jobSaid", "What Salesforce said about each part")
+        layout.addWidget(
+            components.label("What Salesforce said about each part", "jobSaidTitle", "panel")
+        )
+        layout.addWidget(components.label("Read when each part finished", "jobSaidSub", "small"))
+        self._said = _table("jobSaidTable", "What Salesforce said", list(_SAID_HEADERS))
+        self._said.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._said.currentCellChanged.connect(lambda *_: self._pick_message())
+        layout.addWidget(self._said)
+        self._said_hints = _label("", "jobSaidHints")
+        layout.addWidget(self._said_hints)
+        message = components.named(QFrame(), "jobSaidMessageBox")
+        box = QVBoxLayout(message)
+        box.setContentsMargins(0, SPACING["s"], 0, 0)
+        box.setSpacing(SPACING["xs"])
+        top = QHBoxLayout()
+        top.setSpacing(SPACING["s"])
+        self._said_heading = components.label("", "jobSaidMessageHeading", "panel")
+        self._said_button = components.button(SHOW_MESSAGE, "jobSaidShowMessage", flat=True)
+        self._said_button.clicked.connect(self._toggle_message)
+        top.addWidget(self._said_heading)
+        top.addStretch(1)
+        top.addWidget(self._said_button)
+        box.addLayout(top)
+        box.addWidget(_label(SAID_MESSAGE_NOTE, "jobSaidMessageNote", "small"))
+        self._said_message = _label("", "jobSaidMessage")
+        self._said_message.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self._said_message.setVisible(False)
+        box.addWidget(self._said_message)
+        self._said_box = message
+        layout.addWidget(message)
+        layout.addWidget(_label(SAID_BLANK_NOTE, "jobSaidBlankNote", "small"))
+        layout.addWidget(_label(SAID_CALL_NOTE, "jobSaidCallNote", "small"))
+        self._said_card = card
+        self._said_rows: tuple[DiagnosisRow, ...] = ()
+        self._said_job: str | None = None
+        card.setVisible(False)
+        return card
 
     def _build_tiles(self) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -903,6 +969,7 @@ class JobsPage(QWidget):
             self._retention.setText("")
             self._retention.setVisible(False)
             self._show_parts(detail)
+            self._show_said(detail)
             return
         self._title.setText(detail.title)
         self._state.setText(detail.state_text)
@@ -943,6 +1010,70 @@ class JobsPage(QWidget):
         self._retention.setText(detail.retention_note)
         self._retention.setVisible(bool(detail.retention_note))
         self._show_parts(detail)
+        self._show_said(detail)
+
+    def _show_said(self, detail: JobDetail | None) -> None:
+        """Fill the card from the detail; the message is closed again each time."""
+        rows = detail.diagnoses if detail is not None else ()
+        self._said_rows = rows
+        self._close_message()
+        self._said.setRowCount(len(rows))
+        for index, row in enumerate(rows):
+            for column, text in enumerate(row.cells()):
+                self._said.setItem(index, column, QTableWidgetItem(text))
+        self._said.resizeColumnsToContents()
+        frame = 2 * self._said.frameWidth()
+        height = self._said.horizontalHeader().height() + frame
+        height += sum(self._said.rowHeight(index) for index in range(len(rows)))
+        self._said.setFixedHeight(height)
+        hints = detail.diagnosis_hints if detail is not None else ()
+        self._said_hints.setText("\n".join(hints))
+        self._said_hints.setVisible(bool(hints))
+        self._said_card.setVisible(bool(rows))
+        first = next((i for i, row in enumerate(rows) if row.has_message), None)
+        self._said_box.setVisible(first is not None)
+        self._pick_message(first)
+
+    def _pick_message(self, index: int | None = None) -> None:
+        """Name the part whose message the box offers: the selected row when it has one,
+        else the first row that has one."""
+        if index is None:
+            current = self._said.currentRow()
+            if 0 <= current < len(self._said_rows) and self._said_rows[current].has_message:
+                index = current
+            else:
+                index = next((i for i, row in enumerate(self._said_rows) if row.has_message), None)
+        job = None if index is None else self._said_rows[index].job_id
+        if job == self._said_job:
+            return
+        self._close_message()
+        self._said_job = job
+        if index is None:
+            self._said_heading.setText("")
+            return
+        row = self._said_rows[index]
+        who = "This job" if row.part == "This job" else f"Part {row.part.split(' of ', 1)[0]}"
+        self._said_heading.setText(f"{who}: Salesforce's message")
+
+    def _close_message(self) -> None:
+        self._said_message.setText("")
+        self._said_message.setVisible(False)
+        self._said_button.setText(SHOW_MESSAGE)
+
+    def _toggle_message(self) -> None:
+        if self._said_message.isVisible() or self._said_job is None:
+            self._close_message()
+            return
+        try:
+            text = self.presenter.diagnosis_message(self._said_job)
+        except DataLoaderError as error:
+            self._said_heading.setText(str(error))
+            return
+        if text is None:
+            return
+        self._said_message.setText(text)
+        self._said_message.setVisible(True)
+        self._said_button.setText(HIDE_MESSAGE)
 
     def _show_parts(self, detail: JobDetail | None) -> None:
         heading = detail.parts_heading if detail is not None else ""
