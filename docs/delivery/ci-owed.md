@@ -120,3 +120,4 @@ without a run as owing CI.
 | INT-120 | 2026-12-19 | 53ed3ba | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
 | INT-121 | 2026-12-19 | fdaf47f | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
 | INT-122 | 2026-12-19 | 214544a | Run 50448454996 on feeecf9, green on Linux, Windows and macOS (runs 50440960466 on e666814 and 50444827060 on c494176 green except Windows tests that assumed POSIX file modes, fixed in c494176 and feeecf9) |
+| INT-123 | 2026-12-20 | 5639a5e |  |
