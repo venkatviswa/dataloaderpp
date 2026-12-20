@@ -5,7 +5,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 120 of 124
+- **MVP intents done:** 120 of 125
 - **Done on Linux, Windows and macOS run owed:** none
 - **Closed on local checks, CI run owed:** none
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (69 of 73 done)
+## 0.4.0 MVP loader (69 of 74 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -151,4 +151,5 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 70 | INT-121 Import a large file without freezing the window | Done | 2026-12-19 | fdaf47f |  |
 | 71 | INT-122 Stream Bulk result files to disk | Done | 2026-12-19 | 214544a |  |
 | 72 | INT-123 Run a Bulk query from the Query tool and the CLI | Done | 2026-12-20 | 5639a5e |  |
-| 73 | INT-124 Show why a Bulk job failed or ran slowly | Not started |  |  |  |
+| 73 | INT-124 Show why a Bulk job failed or ran slowly | In progress |  |  |  |
+| 74 | INT-130 Save a job's successes and failures as files | Not started |  |  |  |
