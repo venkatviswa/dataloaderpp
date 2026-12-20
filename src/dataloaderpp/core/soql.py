@@ -31,12 +31,17 @@ DEFAULT_ROW_CAP: Final = 50_000
 MAX_ROW_CAP: Final = 1_000_000
 #: Records Salesforce returns per REST query call by default.
 REST_BATCH: Final = 2000
+#: The Query tool's name for a Bulk 2.0 query job (board 26); row-cap texts point at it.
+BULK_ACTION: Final = "Run as Bulk job"
 
 _WORD: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _OBJECT: Final = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NUMBER: Final = re.compile(r"(?<![A-Za-z0-9_.])[+-]?\d+(?:\.\d+)?(?![A-Za-z0-9_])")
 _DATETIME: Final = re.compile(r"\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:\d{2})?)?")
-_AGGREGATES: Final = re.compile(r"\b(?:COUNT|COUNT_DISTINCT|SUM|AVG|MIN|MAX)\s*\(", re.IGNORECASE)
+_AGGREGATES: Final = re.compile(r"\b(COUNT_DISTINCT|COUNT|SUM|AVG|MIN|MAX)\s*\(", re.IGNORECASE)
+_CHILD_QUERY: Final = re.compile(r"\(\s*SELECT\b", re.IGNORECASE)
+_FIELDS_FUNCTION: Final = re.compile(r"\bFIELDS\s*\(", re.IGNORECASE)
+_TYPEOF: Final = re.compile(r"\bTYPEOF\b", re.IGNORECASE)
 #: Clauses after FROM, in the order SOQL allows them; the count keeps WHERE and WITH.
 _TAIL: Final = ("GROUP BY", "HAVING", "ORDER BY", "LIMIT", "OFFSET")
 #: Clauses that change the org: last-viewed dates, locks, view statistics, tracking.
@@ -92,13 +97,20 @@ class SoqlResponseInvalidError(DataLoaderError):
     code: ClassVar[str] = "soql_response_invalid"
 
 
+class SoqlBulkUnsupportedError(SoqlInputError):
+    """A query a Bulk 2.0 query job can't run (INT-123); raised before any job exists."""
+
+    code: ClassVar[str] = "soql_bulk_unsupported"
+
+
 class SoqlRowCapError(DataLoaderError):
     code: ClassVar[str] = "soql_row_cap"
 
     def __init__(self, cap: int) -> None:
         super().__init__(
             f"The result has more than {cap:,} rows, the workbench's cap, so it isn't kept "
-            "whole. Run larger reads as a Bulk query job."
+            f"whole. Read every row as a Bulk query job: {BULK_ACTION} in the Query tool, "
+            "or dlpp query --bulk."
         )
         self.cap = cap
 
@@ -123,6 +135,8 @@ class SoqlStatement:
     #: Where the FROM object ends, and where the clauses the count drops begin.
     _object_end: int
     _tail_start: int
+    #: ORDER BY stands after the object (INT-123: it stops a Bulk job splitting into chunks).
+    ordered: bool = False
 
 
 def _mask(text: str) -> str:
@@ -249,7 +263,76 @@ def parse_select(text: str) -> SoqlStatement:
         aggregate=grouped or counted,
         _object_end=object_end,
         _tail_start=tail_start,
+        ordered=_keyword(masked, depths, "ORDER BY", object_end) >= 0,
     )
+
+
+def _spoken(names: list[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def bulk_refusal(text: str, compound_fields: frozenset[str] = frozenset()) -> str | None:
+    """Why a Bulk 2.0 query job can't run ``text``, or none when it can (INT-123). The
+    checks see the query's structure only, never a quoted value. ``compound_fields`` are
+    the FROM object's address and location fields, casefolded, from its describe. A text
+    that isn't a valid SELECT raises ``SoqlInputError`` as ``parse_select`` does."""
+    statement = parse_select(text)
+    text = statement.text
+    start, masked, depths = _read_only(text)
+    from_at = _keyword(masked, depths, "FROM", start)
+    select_list = masked[start:from_at]
+    inner = _depths(select_list)
+    names: list[str] = []
+    if _keyword(masked, depths, "GROUP BY", statement._object_end) >= 0:
+        names.append("GROUP BY")
+    for match in _AGGREGATES.finditer(select_list):
+        if inner[match.start()] == 0 and (name := f"{match.group(1).upper()}()") not in names:
+            names.append(name)
+    if _keyword(masked, depths, "OFFSET", statement._object_end) >= 0:
+        names.append("OFFSET")
+    if _TYPEOF.search(select_list):
+        names.append("TYPEOF")
+    if _FIELDS_FUNCTION.search(select_list):
+        names.append("FIELDS()")
+    if _CHILD_QUERY.search(select_list):
+        names.append("a child subquery")
+    compound = [field for field in statement.fields if field.casefold() in compound_fields]
+    if compound:
+        names.append(f"address or location fields such as {compound[0]}")
+    if not names:
+        return None
+    parts = (
+        " List the parts instead, such as BillingStreet and BillingCity, or Latitude__s."
+        if compound
+        else ""
+    )
+    return f"Bulk queries don't support {_spoken(names)}, so no job was created.{parts}"
+
+
+def check_bulk(text: str, compound_fields: frozenset[str] = frozenset()) -> SoqlStatement:
+    """``text`` read as a SELECT a Bulk query job can run, or ``SoqlBulkUnsupportedError``
+    naming every reason it can't (INT-123). Runs before any job is created."""
+    reason = bulk_refusal(text, compound_fields)
+    if reason is not None:
+        raise SoqlBulkUnsupportedError(reason)
+    return parse_select(text)
+
+
+def without_order_by(text: str) -> str:
+    """``text`` with its ORDER BY clause taken out, up to LIMIT, OFFSET or the end; the
+    rest kept exactly (board 26's Remove ORDER BY)."""
+    statement = parse_select(text)
+    text = statement.text
+    _start, masked, depths = _read_only(text)
+    at = _keyword(masked, depths, "ORDER BY", statement._object_end)
+    if at < 0:
+        return text
+    ends = [e for clause in ("LIMIT", "OFFSET") if (e := _keyword(masked, depths, clause, at)) >= 0]
+    end = min(ends) if ends else len(text)
+    head, tail = text[:at].rstrip(), text[end:].strip()
+    return f"{head} {tail}" if tail else head
 
 
 def _squash(text: str) -> str:
@@ -364,6 +447,7 @@ class SoqlReader(Protocol):
 RowCap = Annotated[int, Field(ge=1, le=MAX_ROW_CAP)]
 
 __all__ = [
+    "BULK_ACTION",
     "DEFAULT_ROW_CAP",
     "MAX_ROW_CAP",
     "MAX_SOQL_CHARS",
@@ -373,6 +457,7 @@ __all__ = [
     "QuerySource",
     "RowCap",
     "SoqlAccessDeniedError",
+    "SoqlBulkUnsupportedError",
     "SoqlCancelledError",
     "SoqlInputError",
     "SoqlNotAQueryError",
@@ -383,8 +468,11 @@ __all__ = [
     "SoqlRowCapError",
     "SoqlStatement",
     "SoqlWritesError",
+    "bulk_refusal",
+    "check_bulk",
     "count_soql",
     "fingerprint",
     "parse_select",
     "query_sha256",
+    "without_order_by",
 ]

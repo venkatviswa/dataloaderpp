@@ -78,7 +78,9 @@ def _check(reply: HttpReply) -> None:
 
 
 def parse_job(body: bytes) -> QueryJob:
-    """A job's ID, state and records processed from a create or status answer."""
+    """A job's ID, state, records processed and, when given, whether it splits into
+    chunks, from a create or status answer. A chunking value that isn't true or false is
+    read as not said."""
     if len(body) > MAX_JOB_BYTES:
         raise _invalid()
     try:
@@ -91,11 +93,13 @@ def parse_job(body: bytes) -> QueryJob:
     state = data.get("state")
     if isinstance(records, bool) or not isinstance(records, int) or not isinstance(state, str):
         raise _invalid()
+    chunking = data.get("isPkChunkingSupported")
     try:
         return QueryJob(
             id=data.get("id"),
             state=QueryJobState(state),
             records_processed=records,
+            pk_chunking=chunking if isinstance(chunking, bool) else None,
         )
     except ValueError, ValidationError:
         raise _invalid() from None

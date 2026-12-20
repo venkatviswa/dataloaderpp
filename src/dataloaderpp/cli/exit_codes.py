@@ -101,6 +101,17 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "budget_dropped": ExitCode.BUDGET_BLOCKED,
     "scenario_too_large": ExitCode.REFUSED,
     "advice_target_exists": ExitCode.REFUSED,
+    # INT-123: `dlpp query`. A query that can't be read as one SELECT, or one Bulk can't
+    # run, is a usage error; a refusal from the org, or the row cap, changed nothing.
+    "soql_input_invalid": ExitCode.USAGE,
+    "soql_not_a_query": ExitCode.USAGE,
+    "soql_writes": ExitCode.USAGE,
+    "soql_bulk_unsupported": ExitCode.USAGE,
+    "soql_refused": ExitCode.REFUSED,
+    "soql_access_denied": ExitCode.REFUSED,
+    "soql_response_invalid": ExitCode.REFUSED,
+    "soql_row_cap": ExitCode.REFUSED,
+    "soql_cancelled": ExitCode.REFUSED,
     "bulk_query_input_invalid": ExitCode.REFUSED,
     "bulk_query_refused": ExitCode.REFUSED,
     "bulk_query_access_denied": ExitCode.REFUSED,

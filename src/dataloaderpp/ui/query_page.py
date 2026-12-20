@@ -9,6 +9,11 @@ Include deleted, Check, Run and Cancel, the valid and scope lines, paging, Copy,
 dataset and Export; and an inspector with the last run's facts and the export options. Widgets show only what the ``QueryPresenter``
 holds and pass clicks to it (GUI-01). A run reads on a worker thread, so the window stays
 responsive and Cancel stops it between pages.
+
+INT-123 (boards 26 and 27): Run as Bulk job sits in the Run ▾ menu and on the row-cap
+message under a capped result, never automatic. Its review, the job and the fetching of
+its files run on the worker thread too; the Bulk panel over the results shows the confirm
+panel, the running card or the refusal, and Cancel job aborts the job at Salesforce.
 """
 
 from __future__ import annotations
@@ -29,8 +34,10 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QSplitter,
     QTableView,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -42,22 +49,25 @@ from dataloaderpp.ui import components
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.grid.model import GridTableModel
 from dataloaderpp.ui.query_view import (
+    BULK_ACTION,
+    BULK_KEPT,
     EXPORT_FORMATS,
+    BulkReview,
     CheckView,
     QueryPresenter,
     QuerySession,
     RunOutcome,
     scope_text,
 )
-from dataloaderpp.ui.query_widgets import SoqlEditor
+from dataloaderpp.ui.query_widgets import BulkPanel, SoqlEditor
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId
 
 #: How long ``shutdown`` waits for a cancelled run to stop between pages.
 _JOIN_SECONDS: Final = 5.0
 _OBJECT: Final = Qt.ItemDataRole.UserRole
 _PLACEHOLDER: Final = "SELECT Id, Name FROM Account WHERE BillingState = 'VA' LIMIT 100"
-#: The inspector's run facts, one row each (INT-060).
-_FACT_ROWS: Final = 5
+#: The inspector's run facts, one row each (INT-060; a Bulk job's run has nine, INT-123).
+_FACT_ROWS: Final = 9
 #: The side columns' drawn widths (the outside review: 240 and 280).
 _EXPLORER_WIDTH: Final = 240
 _INSPECTOR_WIDTH: Final = 280
@@ -74,6 +84,12 @@ class _Bridge(QObject):
     opened = Signal(object, object, object)
     #: A scope check ended: the query text and its ``CheckView`` (INT-023).
     checked = Signal(object, object)
+    #: INT-123: a Bulk review ended (``BulkReview`` or an error); a job's progress; its
+    #: end (the export and the table read for the grid); its failure.
+    reviewed = Signal(object)
+    bulk_progress = Signal(object)
+    bulk_done = Signal(object, object)
+    bulk_failed = Signal(object)
 
 
 def _label(text: str, name: str, role: str | None = None) -> QLabel:
@@ -100,6 +116,12 @@ class QueryPage(QWidget):
         self._bridge.failed.connect(self._run_failed)
         self._bridge.opened.connect(self._opened)
         self._bridge.checked.connect(self._checked)
+        self._bridge.reviewed.connect(self._reviewed)
+        self._bridge.bulk_progress.connect(self._bulk_progress)
+        self._bridge.bulk_done.connect(self._bulk_done)
+        self._bridge.bulk_failed.connect(self._bulk_failed)
+        self._review: BulkReview | None = None
+        self._bulk_running = False
         self._model = GridTableModel()
         self._skin: Skin = SKINS[SkinId.STANDARD]
         self._build()
@@ -258,7 +280,18 @@ class QueryPage(QWidget):
         self._run_button = components.button("Run", "runButton", primary=True, icon="play")
         self._run_button.clicked.connect(self._start_run)
         components.add_shortcut(self._run_button, "Ctrl+Return", "Ctrl+Enter")
-        for widget in (self._check, self._cancel_button, self._run_button):
+        self._run_menu_button = components.named(QToolButton(), "runMenuButton", "More ways to run")
+        self._run_menu_button.setText("▾")
+        self._run_menu_button.setProperty("arrowInText", True)
+        self._run_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self._run_menu_button)
+        menu.setObjectName("runMenu")
+        self._run_action = menu.addAction("Run  (reads up to 50,000 rows)")
+        self._run_action.triggered.connect(self._start_run)
+        self._bulk_action = menu.addAction(f"{BULK_ACTION}…  (no row cap)")
+        self._bulk_action.triggered.connect(self.review_bulk)
+        self._run_menu_button.setMenu(menu)
+        for widget in (self._check, self._cancel_button, self._run_button, self._run_menu_button):
             row.addWidget(widget, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(row)
         return panel
@@ -267,6 +300,14 @@ class QueryPage(QWidget):
         panel = components.card("queryResults", "Results")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(SPACING["m"], SPACING["m"], SPACING["m"], SPACING["m"])
+        self._bulk = BulkPanel()
+        self._bulk.start.connect(self._start_bulk)
+        self._bulk.dismiss.connect(self._close_bulk)
+        self._bulk.removeOrder.connect(self._remove_order)
+        self._bulk.runHere.connect(self._run_here)
+        self._bulk.editQuery.connect(self._edit_query)
+        self._bulk.cancelJob.connect(self._request_cancel)
+        layout.addWidget(self._bulk)
         top = QHBoxLayout()
         self._title = components.label("Results", "resultsTitle", "panel")
         top.addWidget(self._title)
@@ -281,6 +322,16 @@ class QueryPage(QWidget):
         for action in (self._copy, self._open, self._export_button):
             top.addWidget(action)
         layout.addLayout(top)
+        self._offer = components.named(QFrame(), "bulkOffer", "Row cap")
+        offer = QHBoxLayout(self._offer)
+        offer.setContentsMargins(0, 0, 0, 0)
+        self._offer_text = _label("", "bulkOfferText", "warning")
+        offer.addWidget(self._offer_text, 1)
+        self._offer_button = components.button(f"{BULK_ACTION}…", "bulkOfferButton")
+        self._offer_button.clicked.connect(self.review_bulk)
+        offer.addWidget(self._offer_button, 0, Qt.AlignmentFlag.AlignTop)
+        self._offer.setVisible(False)
+        layout.addWidget(self._offer)
         self._grid = components.named(QTableView(), "resultsGrid", "Query results")
         self._grid.setModel(self._model)
         self._grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -334,6 +385,23 @@ class QueryPage(QWidget):
         grid.setColumnStretch(1, 1)
         layout.addLayout(grid)
         layout.addWidget(self._build_export())
+        layout.addWidget(components.label("From the command line", "cliTitle", "panel"))
+        self._cli = _label(
+            'dlpp query "SELECT Id, Name FROM Account" --bulk \\\n'
+            "  --env CLIENT/FAMILY/ENV \\\n"
+            "  --workspace W --client C \\\n  --out accounts.csv",
+            "cliExample",
+            "small",
+        )
+        layout.addWidget(self._cli)
+        layout.addWidget(
+            _label(
+                "Without --out the result is kept as a workspace table. --all includes "
+                "deleted and archived records.",
+                "cliNote",
+                "small",
+            )
+        )
         layout.addStretch(1)
         panel.setMinimumWidth(_INSPECTOR_WIDTH - 60)
         return panel
@@ -511,12 +579,14 @@ class QueryPage(QWidget):
         self._valid.setText(valid)
         self._scope.setText(scope)
         self._run_button.setEnabled(runnable and not self._busy())
+        self._run_menu_button.setEnabled(runnable and not self._busy())
         self._check.setEnabled(runnable and not self._busy())
 
     def _start_run(self) -> None:
         text = self._editor.toPlainText()
         if self._busy() or not self._presenter.validate(text).runnable:
             return
+        self._bulk.close_panel()
         include_deleted = self._deleted.isChecked()
         self._cancel.clear()
         self._running_text = text
@@ -541,10 +611,16 @@ class QueryPage(QWidget):
     def _request_cancel(self) -> None:
         self._cancel.set()
         self._cancel_button.setEnabled(False)
+        if self._bulk_running:
+            self._bulk.cancelling()
+            self._valid.setText("Cancelling the Bulk query job…")
+            return
         self._valid.setText("Cancelling after this page…")
 
     def _set_running(self, *, running: bool) -> None:
         self._run_button.setEnabled(not running)
+        self._run_menu_button.setEnabled(not running)
+        self._offer_button.setEnabled(not running)
         self._check.setEnabled(not running)
         self._cancel_button.setEnabled(running)
         self._editor.setReadOnly(running)
@@ -590,6 +666,120 @@ class QueryPage(QWidget):
         if isinstance(text, str) and not self._busy():
             self._editor.setPlainText(text)
         self._history.setCurrentIndex(-1)
+
+    # -- Run as Bulk job (INT-123) ----------------------------------------------------------
+
+    def review_bulk(self) -> None:
+        """Open board 26's confirm panel: the Bulk gate, the scope and today's budget are
+        read on the worker thread; no job exists yet."""
+        text = self._editor.toPlainText()
+        if self._busy() or not self._presenter.validate(text).runnable:
+            return
+        include_deleted = self._deleted.isChecked()
+        presenter, bridge = self._presenter, self._bridge
+        self._set_running(running=True)
+        self._cancel_button.setEnabled(False)
+        self._valid.setText("Checking the query for a Bulk job…")
+
+        def work() -> None:
+            try:
+                review = presenter.review_bulk(text, include_deleted=include_deleted)
+            except BaseException as error:  # noqa: BLE001 - worded below
+                bridge.reviewed.emit(error)
+                return
+            bridge.reviewed.emit(review)
+
+        self._worker = threading.Thread(target=work, name="soql-bulk-review", daemon=True)
+        self._worker.start()
+
+    def _reviewed(self, review: object) -> None:
+        self._finish()
+        view = self._presenter.validate(self._editor.toPlainText())
+        if not isinstance(review, BulkReview):
+            error = review if isinstance(review, BaseException) else RuntimeError()
+            self._show_check(self._presenter.failed(error), "", runnable=view.runnable)
+            return
+        self._show_check(view.valid, "", runnable=view.runnable)
+        self._review = review
+        if review.refusal is not None:
+            self._bulk.show_refused(review)
+        else:
+            self._bulk.show_review(review)
+
+    def _start_bulk(self) -> None:
+        review = self._review
+        if review is None or self._busy():
+            return
+        self._cancel.clear()
+        self._bulk_running = True
+        self._set_running(running=True)
+        self._valid.setText("Bulk query job running. Cancel job stops it at Salesforce.")
+        self._bulk.show_starting(review)
+        presenter, bridge, cancel = self._presenter, self._bridge, self._cancel
+
+        def work() -> None:
+            try:
+                export = presenter.start_bulk(
+                    review, on_progress=bridge.bulk_progress.emit, cancelled=cancel.is_set
+                )
+                preview = presenter.open_bulk_table(export)
+            except BaseException as error:  # noqa: BLE001 - worded in the window
+                bridge.bulk_failed.emit(error)
+                return
+            bridge.bulk_done.emit(export, preview)
+
+        self._worker = threading.Thread(target=work, name="soql-bulk", daemon=True)
+        self._worker.start()
+
+    def _bulk_progress(self, progress: object) -> None:
+        if self._bulk_running and progress is not None:
+            self._bulk.show_card(self._presenter.bulk_card(progress))  # type: ignore[arg-type]
+
+    def _bulk_done(self, export: object, preview: object) -> None:
+        self._finish()
+        self._bulk_running = False
+        self._bulk.close_panel()
+        self._presenter.bulk_finished(export, preview)  # type: ignore[arg-type]
+        self._fill_history()
+        view = self._presenter.validate(self._editor.toPlainText())
+        self._show_check(view.valid, "", runnable=view.runnable)
+        self._status.setText(BULK_KEPT)
+        self._refresh_results()
+        self._fit_columns()
+
+    def _bulk_failed(self, error: object) -> None:
+        self._finish()
+        self._bulk_running = False
+        words = self._presenter.bulk_failed(
+            error if isinstance(error, BaseException) else RuntimeError(),
+            cancelled=self._cancel.is_set(),
+        )
+        self._bulk.show_failed(words)
+        view = self._presenter.validate(self._editor.toPlainText())
+        self._show_check(view.valid, "", runnable=view.runnable)
+
+    def _close_bulk(self) -> None:
+        self._bulk.close_panel()
+        self._review = None
+
+    def _remove_order(self) -> None:
+        if self._busy():
+            return
+        try:
+            trimmed = self._presenter.remove_order_by(self._editor.toPlainText())
+        except DataLoaderError as error:
+            self._valid.setText(f"✗ {error}")
+            return
+        self._editor.setPlainText(trimmed)
+        self.review_bulk()
+
+    def _run_here(self) -> None:
+        self._close_bulk()
+        self._start_run()
+
+    def _edit_query(self) -> None:
+        self._close_bulk()
+        self._editor.setFocus()
 
     # -- results ------------------------------------------------------------------------
 
@@ -695,6 +885,9 @@ class QueryPage(QWidget):
         self._prev.setEnabled(back)
         self._next.setEnabled(forward)
         reason = presenter.keep_reason()
+        offer = presenter.bulk_offer()
+        self._offer.setVisible(offer is not None)
+        self._offer_text.setText(offer or "")
         self._copy.setEnabled(page is not None and bool(page.rows))
         for widget in (self._open, self._export_button, self._export_confirm):
             widget.setEnabled(reason is None)

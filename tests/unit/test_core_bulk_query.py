@@ -117,3 +117,30 @@ def test_errors_have_codes_and_author_messages() -> None:
 
 def test_the_port_has_four_methods() -> None:
     assert {"create", "status", "page", "abort"} <= set(dir(bulk_query.BulkQuerySource))
+
+
+# -- INT-123 -------------------------------------------------------------------------
+
+
+def test_order_by_or_limit_on_a_large_job_gets_the_chunking_hint() -> None:
+    hint = bulk_query.chunking_hint(ordered=True, limited=False, expected_rows=1_284_330)
+    assert hint is not None
+    assert "ORDER BY" in hint
+    assert "chunks" in hint
+    both = bulk_query.chunking_hint(ordered=True, limited=True, expected_rows=500_000)
+    assert both is not None
+    assert "ORDER BY and LIMIT" in both
+    assert bulk_query.chunking_hint(ordered=False, limited=False, expected_rows=10**7) is None
+    small = bulk_query.LARGE_JOB_ROWS - 1
+    assert bulk_query.chunking_hint(ordered=True, limited=True, expected_rows=small) is None
+    assert bulk_query.chunking_hint(ordered=True, limited=False, expected_rows=None) is not None
+
+
+def test_a_job_may_say_whether_it_splits_into_chunks() -> None:
+    job = QueryJob(id=JOB_ID, state=QueryJobState.IN_PROGRESS)
+    assert job.pk_chunking is None
+    assert QueryJob(id=JOB_ID, state=QueryJobState.IN_PROGRESS, pk_chunking=True).pk_chunking
+
+
+def test_the_app_reads_query_pages_up_to_a_gigabyte() -> None:
+    assert bulk_query.QUERY_PAGE_BYTES == 1024**3

@@ -31,6 +31,7 @@ from dataloaderpp.core.bulk_query import (
 from dataloaderpp.core.models import Classification
 from dataloaderpp.core.redaction import Redactor, configure_logging
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.soql import SoqlBulkUnsupportedError
 from dataloaderpp.core.workspace import VolumeStatus
 from dataloaderpp.infrastructure.registry import SqliteRegistry
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
@@ -288,3 +289,91 @@ def test_log_carries_ids_and_counts_never_the_query(setup: Setup) -> None:
     assert stored["job_id"] == JOB_ID
     assert stored["pages"] == 2
     assert stored["rows"] == 5
+
+
+# -- INT-123: started from the Query tool and `dlpp query --bulk` ---------------------
+
+
+def test_progress_is_reported_while_the_job_runs_and_its_pages_are_read(setup: Setup) -> None:
+    seen: list[tuple[str, int, int]] = []
+    source = FakeSource(COMPLETE, _two_pages())
+    export = setup.service(source).run(
+        setup.workspace.id,
+        QueryRequest(soql=SOQL, page_size=3),
+        active_client=setup.client.id,
+        on_progress=lambda p: seen.append((p.job.state.value, p.job.records_processed, p.pages)),
+    )
+    assert export.rows == 5
+    assert seen[0] == ("UploadComplete", 0, 0)
+    assert ("InProgress", 2, 0) in seen
+    assert seen[-1] == ("JobComplete", 5, 2)
+
+
+def test_cancel_while_running_aborts_the_job_in_salesforce(setup: Setup) -> None:
+    source = FakeSource(_states((QueryJobState.IN_PROGRESS, 0)))
+    polls = [0]
+
+    def cancelled() -> bool:
+        polls[0] += 1
+        return polls[0] > 2
+
+    with pytest.raises(QueryJobAbortedError) as caught:
+        setup.service(source).run(
+            setup.workspace.id,
+            QueryRequest(soql=SOQL),
+            active_client=setup.client.id,
+            cancelled=cancelled,
+        )
+    assert "cancelled" in str(caught.value)
+    assert source.calls[-1] == ("abort", JOB_ID)
+    assert setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id) == []
+
+
+def test_cancel_while_reading_pages_keeps_nothing(setup: Setup) -> None:
+    source = FakeSource(COMPLETE, _two_pages())
+    reading = [False]
+
+    def progress(p: object) -> None:
+        reading[0] = getattr(p, "pages", 0) >= 1
+
+    with pytest.raises(QueryJobAbortedError):
+        setup.service(source).run(
+            setup.workspace.id,
+            QueryRequest(soql=SOQL),
+            active_client=setup.client.id,
+            on_progress=progress,
+            cancelled=lambda: reading[0],
+        )
+    assert [c[0] for c in source.calls].count("page") == 1
+    assert ("abort", JOB_ID) not in source.calls
+    assert setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id) == []
+    assert setup.scratch_files() == []
+
+
+def test_soql_bulk_cannot_run_is_refused_before_a_job_is_created(setup: Setup) -> None:
+    source = FakeSource(COMPLETE, _two_pages())
+    service = setup.service(source)
+    with pytest.raises(SoqlBulkUnsupportedError):
+        service.run(
+            setup.workspace.id,
+            QueryRequest(soql="SELECT Industry, COUNT(Id) FROM Account GROUP BY Industry"),
+            active_client=setup.client.id,
+        )
+    with pytest.raises(SoqlBulkUnsupportedError):
+        service.run(
+            setup.workspace.id,
+            QueryRequest(soql="SELECT Id, BillingAddress FROM Account"),
+            active_client=setup.client.id,
+            compound_fields=frozenset({"billingaddress"}),
+        )
+    assert source.calls == []
+
+
+def test_the_export_says_whether_the_job_split_into_chunks(setup: Setup) -> None:
+    class Chunked(FakeSource):
+        def status(self, job_id: str) -> QueryJob:
+            job = super().status(job_id)
+            return job.model_copy(update={"pk_chunking": True})
+
+    export = setup.run(Chunked(COMPLETE, _two_pages()))
+    assert export.pk_chunking is True

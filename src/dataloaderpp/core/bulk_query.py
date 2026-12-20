@@ -22,6 +22,11 @@ MAX_SOQL_CHARS: Final = 100_000
 MAX_PAGE_SIZE: Final = 1_000_000
 JOB_ID_PATTERN: Final = r"^750[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$"
 LOCATOR_PATTERN: Final = r"^[A-Za-z0-9+=_-]{1,256}$"
+#: The page size the app reads query results at (INT-123): Salesforce's pages can pass the
+#: 64 MiB reply cap, so the query client gets a transport and a page limit of 1 GiB.
+QUERY_PAGE_BYTES: Final = 1024**3
+#: Rows from which ORDER BY or LIMIT noticeably slow a job that can't split into chunks.
+LARGE_JOB_ROWS: Final = 100_000
 
 
 class QueryOperation(StrEnum):
@@ -65,6 +70,9 @@ class QueryJob(_Contract):
     id: Annotated[str, Field(pattern=JOB_ID_PATTERN)]
     state: QueryJobState
     records_processed: Count = 0
+    #: Whether Salesforce splits the job into chunks (``isPkChunkingSupported``), when it
+    #: says (INT-123).
+    pk_chunking: bool | None = None
 
 
 class ResultPage(_Contract):
@@ -148,11 +156,30 @@ class QueryIncompleteError(DataLoaderError):
     code: ClassVar[str] = "bulk_query_incomplete"
 
 
+def chunking_hint(*, ordered: bool, limited: bool, expected_rows: int | None) -> str | None:
+    """The tip shown before a large job whose ORDER BY or LIMIT keeps Salesforce from
+    splitting it into chunks (board 26), or none. A row count below ``LARGE_JOB_ROWS``
+    needs no tip; an unknown count gets it."""
+    clauses = [name for name, used in (("ORDER BY", ordered), ("LIMIT", limited)) if used]
+    if not clauses:
+        return None
+    if expected_rows is not None and expected_rows < LARGE_JOB_ROWS:
+        return None
+    named = " and ".join(clauses)
+    verb = "stops" if len(clauses) == 1 else "stop"
+    return (
+        f"{named} {verb} Salesforce from splitting a large job into chunks, so this job may "
+        "run slower. The table can be sorted after it arrives."
+    )
+
+
 __all__ = [
     "JOB_ID_PATTERN",
+    "LARGE_JOB_ROWS",
     "LOCATOR_PATTERN",
     "MAX_PAGE_SIZE",
     "MAX_SOQL_CHARS",
+    "QUERY_PAGE_BYTES",
     "BulkQuerySource",
     "QueryAccessDeniedError",
     "QueryFetchError",
@@ -169,5 +196,6 @@ __all__ = [
     "QueryResponseInvalidError",
     "QueryTimeoutError",
     "ResultPage",
+    "chunking_hint",
     "poll_delays",
 ]

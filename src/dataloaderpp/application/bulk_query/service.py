@@ -7,6 +7,12 @@ checked to carry the same header, and the page counts checked against the job's 
 processed before anything is stored. The result is a restricted source and table pair,
 like an imported file. Log lines carry the job ID, the operation and counts, never the
 SOQL: a WHERE clause can hold client data.
+
+INT-123: the Query tool and `dlpp query --bulk` start it. The Bulk gate refuses what a
+query job can't run before anything else, so a refused query costs no job. Progress is
+reported after the create, each status and each page; a cancel while the job runs aborts it
+in Salesforce, and a cancel while its pages are read stops before the next page. Either
+way nothing is kept.
 """
 
 from __future__ import annotations
@@ -37,10 +43,31 @@ from dataloaderpp.core.imports import CsvOptions
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.soql import check_bulk
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.bulk_query")
 #: Bulk 2.0 results are UTF-8 CSV with a comma and LF line endings, as the job asked.
 RESULT_CSV: Final = CsvOptions()
+#: The longest wait between two cancel checks while a cancellable job is polled.
+CANCEL_SLICE_SECONDS: Final = 0.5
+CANCELLED_RUNNING: Final = (
+    "You cancelled the query job, so it was stopped in Salesforce. Nothing was kept."
+)
+CANCELLED_READING: Final = "You cancelled while the result files were read. Nothing was kept."
+
+
+def _never() -> bool:
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class QueryProgress:
+    """Where a running query job stands (INT-123): its last status and the result pages
+    read so far. ``next_check`` is the wait before the next status, while it runs."""
+
+    job: QueryJob
+    pages: int
+    next_check: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +80,8 @@ class QueryExport:
     rows: int
     source: Artifact | None
     table: Artifact | None
+    #: Whether Salesforce split the job into chunks, when its last status said (INT-123).
+    pk_chunking: bool | None = None
 
 
 class BulkQueryService:
@@ -78,10 +107,36 @@ class BulkQueryService:
     def _log(self, event: str, job: QueryJob, **fields: object) -> None:
         log_event(self._logger, logging.INFO, f"bulk_query.{event}", job_id=Safe(job.id), **fields)
 
-    def _wait(self, job: QueryJob) -> QueryJob:
+    def _cancel(self, job: QueryJob) -> QueryJobAbortedError:
+        self._source.abort(job.id)
+        self._log("cancelled", job, state=Safe(job.state.value))
+        return QueryJobAbortedError(CANCELLED_RUNNING)
+
+    def _pause(self, delay: float, cancelled: Callable[[], bool]) -> bool:
+        """Sleep ``delay``; with a cancel check, in slices, and true once it is cancelled."""
+        if cancelled is _never:
+            self._sleep(delay)
+            return False
+        left = delay
+        while left > 0:
+            if cancelled():
+                return True
+            step = min(left, CANCEL_SLICE_SECONDS)
+            self._sleep(step)
+            left -= step
+        return cancelled()
+
+    def _wait(
+        self,
+        job: QueryJob,
+        progress: Callable[[QueryProgress], None],
+        cancelled: Callable[[], bool],
+    ) -> QueryJob:
         started = self._clock()
         delays = poll_delays(self._policy)
         while True:
+            if cancelled():
+                raise self._cancel(job)
             job = self._source.status(job.id)
             if job.state is QueryJobState.JOB_COMPLETE:
                 return job
@@ -98,13 +153,25 @@ class BulkQueryService:
                 raise QueryTimeoutError(
                     "The query job did not finish in time, so it was aborted in Salesforce."
                 )
-            self._sleep(delay)
+            progress(QueryProgress(job=job, pages=0, next_check=delay))
+            if self._pause(delay, cancelled):
+                raise self._cancel(job)
 
-    def _pages(self, job: QueryJob, request: QueryRequest, pages: list[int]) -> Iterator[bytes]:
+    def _pages(
+        self,
+        job: QueryJob,
+        request: QueryRequest,
+        pages: list[int],
+        progress: Callable[[QueryProgress], None],
+        cancelled: Callable[[], bool],
+    ) -> Iterator[bytes]:
         header: bytes | None = None
         records = 0
         locator: str | None = None
         while True:
+            if cancelled():
+                self._log("cancelled", job, state=Safe("reading"), pages=pages[0])
+                raise QueryJobAbortedError(CANCELLED_READING)
             if pages[0] >= self._policy.max_pages:
                 raise QueryIncompleteError(
                     f"The result has more than {self._policy.max_pages} pages; nothing was kept."
@@ -127,6 +194,7 @@ class BulkQueryService:
             if chunk and not chunk.endswith(b"\n"):
                 chunk += b"\n"
             yield chunk
+            progress(QueryProgress(job=job, pages=pages[0]))
             records += page.records
             locator = page.locator
             if locator is None:
@@ -138,15 +206,32 @@ class BulkQueryService:
             )
 
     def run(
-        self, workspace_id: str, request: QueryRequest, *, active_client: str | None
+        self,
+        workspace_id: str,
+        request: QueryRequest,
+        *,
+        active_client: str | None,
+        compound_fields: frozenset[str] = frozenset(),
+        on_progress: Callable[[QueryProgress], None] | None = None,
+        cancelled: Callable[[], bool] = _never,
     ) -> QueryExport:
-        """Run ``request`` as a Bulk 2.0 query job and keep the result in the workspace."""
+        """Run ``request`` as a Bulk 2.0 query job and keep the result in the workspace.
+        ``compound_fields`` are the FROM object's address and location fields, casefolded,
+        for the Bulk gate."""
+        check_bulk(request.soql, compound_fields)
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
+
+        def progress(update: QueryProgress) -> None:
+            if on_progress is not None:
+                on_progress(update)
+
         job = self._source.create(request)
         self._log("created", job, operation=Safe(request.operation.value))
-        job = self._wait(job)
+        progress(QueryProgress(job=job, pages=0))
+        job = self._wait(job, progress, cancelled)
+        progress(QueryProgress(job=job, pages=0))
         pages = [0]
         source: Artifact | None = None
         table: Artifact | None = None
@@ -154,7 +239,7 @@ class BulkQueryService:
         if job.records_processed:
             imported = self._imports.import_csv_stream(
                 workspace.id,
-                self._pages(job, request, pages),
+                self._pages(job, request, pages, progress, cancelled),
                 RESULT_CSV,
                 active_client=active_client,
             )
@@ -174,4 +259,5 @@ class BulkQueryService:
             rows=rows,
             source=source,
             table=table,
+            pk_chunking=job.pk_chunking,
         )

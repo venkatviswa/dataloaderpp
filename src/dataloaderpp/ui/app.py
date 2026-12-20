@@ -25,9 +25,11 @@ from importlib.metadata import PackageNotFoundError, version
 from PySide6.QtWidgets import QApplication
 
 from dataloaderpp.application.advisor import AdvisorService
+from dataloaderpp.application.bulk_query import BulkQueryService
 from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
 from dataloaderpp.application.jobs import SendResult
 from dataloaderpp.application.plans import TargetPlan
+from dataloaderpp.application.preview import TablePreview
 from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.application.routing import RoutingService
 from dataloaderpp.application.soql import SoqlWorkbench
@@ -46,8 +48,10 @@ from dataloaderpp.bootstrap import (
     signin_service,
 )
 from dataloaderpp.core.bindings import BrowserPrompt, Confirm, EnvironmentBinding
+from dataloaderpp.core.bulk_query import QUERY_PAGE_BYTES, QueryPolicy
 from dataloaderpp.core.connections import ConnectionProfile
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.exports import ExportFormat
 from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.plans import request_now
@@ -88,11 +92,35 @@ def _version() -> str:
         return "unknown"
 
 
+class _BulkTables:
+    """The Query page's reads and exports of a table a Bulk query job kept (INT-123)."""
+
+    def __init__(self, services: OfflineServices) -> None:
+        self._services = services
+
+    def open(self, workspace_id: str, table_id: str, *, active_client: str | None) -> TablePreview:
+        return self._services.previews.open(workspace_id, table_id, active_client=active_client)
+
+    def export(
+        self,
+        workspace_id: str,
+        table_id: str,
+        path: str,
+        fmt: ExportFormat,
+        *,
+        active_client: str | None,
+    ) -> object:
+        return self._services.exports.export(
+            workspace_id, table_id, path, fmt, active_client=active_client, overwrite=True
+        )
+
+
 def query_connector(
     environ: Mapping[str, str], services: OfflineServices
 ) -> Callable[[str], QuerySession]:
     """The Query page's port (INT-025): the environment's saved sign-in (from
-    ``dlpp login``), checked against its binding, over a read-only SOQL workbench."""
+    ``dlpp login``), checked against its binding, over a read-only SOQL workbench; with the
+    Bulk query service, the org's limits and the workspace tables (INT-123)."""
 
     def connect(environment_id: str) -> QuerySession:
         reads = open_connected_reads(environ, environment_id)
@@ -105,7 +133,22 @@ def query_connector(
             org_id=org_id,
             api_version=reads.binding.api_version,
         )
-        return QuerySession(workbench=bench, schema=reads.schema, org_id=org_id)
+        bulk = None
+        if reads.bulk_query is not None:
+            bulk = BulkQueryService(
+                reads.bulk_query,
+                services.workspaces,
+                services.imports,
+                policy=QueryPolicy(max_page_bytes=QUERY_PAGE_BYTES),
+            )
+        return QuerySession(
+            workbench=bench,
+            schema=reads.schema,
+            org_id=org_id,
+            bulk=bulk,
+            limits=reads.limits,
+            tables=_BulkTables(services),
+        )
 
     return connect
 

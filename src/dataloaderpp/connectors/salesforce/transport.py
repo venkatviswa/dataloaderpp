@@ -11,6 +11,7 @@ in size. The TLS context comes from the composition root (the OS trust store, IN
 from __future__ import annotations
 
 import base64
+import copy
 import http.client
 import re
 import ssl
@@ -187,6 +188,20 @@ class SalesforceHttp:
     @property
     def host(self) -> str:
         return self._host
+
+    @property
+    def max_reply_bytes(self) -> int:
+        return self._max
+
+    def with_reply_cap(self, max_reply_bytes: int) -> SalesforceHttp:
+        """A copy over the same sign-in, host, TLS context and proxy whose ordinary answers
+        may be up to ``max_reply_bytes`` (INT-123: Bulk query result pages, up to 1 GiB).
+        This transport keeps its own cap."""
+        if max_reply_bytes < 1:
+            raise ValueError("The reply cap must be at least one byte.")
+        wide = copy.copy(self)
+        wide._max = max_reply_bytes
+        return wide
 
     # HttpGet, HttpSend
 

@@ -33,6 +33,7 @@ from dataloaderpp.connectors.salesforce.auth.pkce import BrowserFlow
 from dataloaderpp.connectors.salesforce.auth.pkce_session import PkceSessionOpener
 from dataloaderpp.connectors.salesforce.auth.sf_cli import SfCli, SfCliSessionOpener
 from dataloaderpp.connectors.salesforce.bulk_ingest import BulkIngestClient
+from dataloaderpp.connectors.salesforce.bulk_query import BulkQueryClient, HttpSend
 from dataloaderpp.connectors.salesforce.collections import CollectionsClient
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
 from dataloaderpp.connectors.salesforce.lookups import SoqlRecordFinder
@@ -48,6 +49,7 @@ from dataloaderpp.core.bindings import (
     SignInMethodNotBuiltError,
 )
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
+from dataloaderpp.core.bulk_query import QUERY_PAGE_BYTES, BulkQuerySource
 from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.core.redaction import Redactor
@@ -332,6 +334,9 @@ class ConnectedReads:
     records: RecordFinder
     #: Reads ``/limits`` for connected load advice (INT-043).
     limits: LimitsSource
+    #: Runs Bulk 2.0 query jobs (INT-123); its pages may be up to ``QUERY_PAGE_BYTES``.
+    #: Only reads: the job's own create and abort are its only writes.
+    bulk_query: BulkQuerySource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,6 +354,16 @@ class ConnectedLoad:
 
     reads: ConnectedReads
     writes: WriteClients
+
+
+def _wide(http: HttpSend) -> HttpSend:
+    """``http`` with a reply cap that fits a Bulk query result page, when it can make one
+    (INT-123); a transport without ``with_reply_cap`` is used as it is."""
+    widen = getattr(http, "with_reply_cap", None)
+    if not callable(widen):
+        return http
+    wide: HttpSend = widen(QUERY_PAGE_BYTES)
+    return wide
 
 
 def open_connected_reads(
@@ -400,6 +415,7 @@ def open_connected_load(
         soql=RestSoqlReader(http, version),
         records=SoqlRecordFinder(http, version),
         limits=limits,
+        bulk_query=BulkQueryClient(_wide(http), version, max_page_bytes=QUERY_PAGE_BYTES),
     )
     writes = WriteClients(
         collections=CollectionsClient(http, version), bulk=BulkIngestClient(http, version)

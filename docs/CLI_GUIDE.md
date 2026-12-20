@@ -46,6 +46,7 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `recipe run` | Run a recipe on a table, as a new table; `--dry-run` tries the first 1,000 rows |
 | `diff` | Compare two tables row by row |
 | `export` | Export a table to CSV or Parquet, with a manifest |
+| `query` | Run one read-only SOQL SELECT against an environment and keep the rows as a table; `--bulk` runs it as a Bulk query job with no row cap, `--all` includes deleted and archived records, `--out` also writes a file |
 | `schema pull` | Fetch the org's object list, or bring named objects' fields up to date |
 | `mapping import` | Turn a Data Loader `.sdl` file or an Excel mapping sheet into a mapping file |
 | `mapping check` | Check a mapping against the org's fields and a table's columns |
@@ -62,6 +63,15 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
 
 For a Bulk job, `job errors` and `job retry` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
+
+`query` names the environment with `--env`, as its ID or as CLIENT/FAMILY/ENVIRONMENT, such as `--env Acme/Core/UAT`. Without `--bulk` it reads up to 50,000 rows and refuses a bigger result, pointing at `--bulk`. With `--bulk` it refuses, before any job is created, a query that Bulk can't run, shows the job's progress on stderr, and stops the job at Salesforce if you press Ctrl+C:
+
+```
+dlpp query "SELECT Id, Name FROM Account" --bulk --env Acme/Core/UAT --workspace Q4 --client Acme --out accounts.csv
+Bulk query 750SYNTH0000Q01AAA
+done: 1,284,330 rows, 4 files
+wrote accounts.csv
+```
 
 ## A load from the command line
 
