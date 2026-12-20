@@ -99,8 +99,9 @@ In the app there are two ways to send rows. Quick Load takes one simple file thr
 | Errors grouped by field and cause | Jobs | `dlpp job errors` |
 | Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` |
 | See a failed row's values locally, after you confirm | Jobs | – |
+| Save the successes (with new record IDs) or the failures (with what was sent and the error) as CSV or Excel | Jobs | `dlpp job export` |
 
-A retry table goes through a new plan and a new approval. Logs never hold record values.
+A retry table goes through a new plan and a new approval. Logs never hold record values. A saved successes or failures file holds record values and goes only where you save it.
 
 ## Load Advisor
 

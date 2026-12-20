@@ -266,3 +266,96 @@ def test_show_leaves_out_what_salesforce_did_not_say(cli: Cli) -> None:
 def test_a_rest_job_has_no_diagnosis(cli: Cli) -> None:
     job_id = cli.mixed()
     assert cli.json("job", "show", job_id, *SCOPE)["result"]["diagnosis"] is None
+
+
+# export (INT-130)
+
+
+def test_export_saves_the_failures_and_prints_no_value(cli: Cli) -> None:
+    job_id = cli.mixed()
+    out_file = cli.setup.tmp_path / "failures.csv"
+    code, out, _ = cli.run(
+        "job", "export", job_id, *SCOPE, "--kind", "failures", "--out", str(out_file)
+    )
+    assert code == 0, out
+    assert "Saved 2 failures to failures.csv." in out
+    assert "Record values are in the file only; none are printed." in out
+    for value in ("Cy", "Di", "555-0102", "synthetic message"):
+        assert value not in out
+    text = out_file.read_text(encoding="utf-8")
+    assert text.splitlines()[0] == "Input row,Name,Phone,Error code,Error message"
+    assert "3,Cy,555-0102,REQUIRED_FIELD_MISSING,synthetic message" in text
+
+
+def test_export_saves_the_successes_as_a_workbook_in_json(cli: Cli) -> None:
+    job_id = cli.mixed()
+    out_file = cli.setup.tmp_path / "successes.dat"
+    result = cli.json(
+        "job",
+        "export",
+        job_id,
+        *SCOPE,
+        "--kind",
+        "successes",
+        "--out",
+        str(out_file),
+        "--format",
+        "xlsx",
+    )["result"]
+    assert result == {
+        "kind": "successes",
+        "format": "xlsx",
+        "rows": 3,
+        "parts": 0,
+        "unknown": 0,
+        "file": "successes.dat",
+    }
+    assert out_file.read_bytes()[:2] == b"PK"
+
+
+def test_export_keeps_an_existing_file_unless_forced(cli: Cli) -> None:
+    job_id = cli.mixed()
+    out_file = cli.setup.tmp_path / "successes.csv"
+    out_file.write_text("keep\n", encoding="utf-8")
+    args = ("job", "export", job_id, *SCOPE, "--kind", "successes", "--out", str(out_file))
+    doc = cli.json(*args, code=ExitCode.REFUSED)
+    assert doc["message"] == "successes.csv already exists. Add --force to replace it."
+    assert out_file.read_text(encoding="utf-8") == "keep\n"
+    assert cli.json(*args, "--force")["result"]["rows"] == 3
+    assert out_file.read_text(encoding="utf-8").startswith("Input row,Salesforce ID,Created")
+
+
+def test_export_of_a_job_that_has_not_ended_is_refused(cli: Cli) -> None:
+    job_id = cli.setup.start(JobApi.REST_COLLECTIONS)
+    out_file = cli.setup.tmp_path / "f.csv"
+    doc = cli.json(
+        "job",
+        "export",
+        job_id,
+        *SCOPE,
+        "--kind",
+        "failures",
+        "--out",
+        str(out_file),
+        code=ExitCode.REFUSED,
+    )
+    assert doc["message"] == "You can save the results once the job finishes."
+    assert not out_file.exists()
+
+
+def test_export_of_a_clean_job_says_every_row_went_in(cli: Cli) -> None:
+    job_id = cli.setup.collections_job(
+        (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
+    )
+    doc = cli.json(
+        "job",
+        "export",
+        job_id,
+        *SCOPE,
+        "--kind",
+        "failures",
+        "--out",
+        str(cli.setup.tmp_path / "f.csv"),
+        code=ExitCode.REFUSED,
+    )
+    assert "Every row went in." in doc["message"]

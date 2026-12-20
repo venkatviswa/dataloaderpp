@@ -228,6 +228,14 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "quick_load_mapping_changed": ExitCode.VALIDATION_BLOCKED,
     "quick_load_unknown_not_accepted": ExitCode.VALIDATION_BLOCKED,
     "quick_load_upsert_key": ExitCode.REFUSED,
+    # INT-130: saving a job's results as files; nothing is written when refused.
+    "result_export_running": ExitCode.REFUSED,
+    "result_export_no_results": ExitCode.REFUSED,
+    "result_export_archived": ExitCode.REFUSED,
+    "result_export_exists": ExitCode.REFUSED,
+    "result_export_folder_missing": ExitCode.REFUSED,
+    "result_export_too_large": ExitCode.REFUSED,
+    "result_export_empty": ExitCode.REFUSED,
 }
 
 

@@ -166,3 +166,42 @@ def test_a_bulk_job_with_no_saved_schema_says_how_to_get_one(
     monkeypatch.setattr(bootstrap, "cached_schema", lambda environ, environment_id: None)
     doc = cli.json("job", "errors", job.header.id, *SCOPE, code=ExitCode.REFUSED)
     assert "no saved sign-in" in doc["message"]
+
+
+def test_job_export_joins_every_part_of_a_split_load(cli: Cli) -> None:
+    job = split_job(cli)
+    out_file = cli.setup.tmp / "failures.csv"
+    code, out, _ = cli.run(
+        "job", "export", job.header.id, *SCOPE, "--kind", "failures", "--out", str(out_file)
+    )
+    assert code == 0, out
+    assert "Saved 1 failure to failures.csv (2 parts joined)." in out
+    lines = out_file.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("Input row,")
+    assert lines[0].endswith(",Error code,Error message")
+    assert lines[1].startswith("2,")
+    assert lines[1].endswith(",REQUIRED_FIELD_MISSING,Required fields are missing: [Phone]")
+
+
+def test_job_export_of_a_bulk_job_with_no_stored_results_says_so(cli: Cli) -> None:
+    job = one_job(cli)
+    for result in cli.setup.record(job.header.id).results:
+        path = cli.setup.workspaces.artifact_path(
+            cli.setup.ws, result.artifact_id, active_client=cli.setup.cid
+        )
+        path.chmod(0o600)  # stored artifacts are read-only; Windows won't unlink them
+        path.unlink()
+    out_file = cli.setup.tmp / "f.csv"
+    doc = cli.json(
+        "job",
+        "export",
+        job.header.id,
+        *SCOPE,
+        "--kind",
+        "failures",
+        "--out",
+        str(out_file),
+        code=ExitCode.REFUSED,
+    )
+    assert doc["message"] == "Salesforce's results for this job aren't on this computer."
+    assert not out_file.exists()

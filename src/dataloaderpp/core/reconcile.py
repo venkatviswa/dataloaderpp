@@ -17,6 +17,11 @@ input row is counted, never assigned.
 Results here carry row numbers, record IDs, error codes and API field names only. A
 Salesforce error message can repeat a field's value, so it is never kept: a field name is
 taken from ``sf__Error`` only when it looks like an API name. Error texts quote no value.
+
+Saving results as files (INT-130) needs two things a reconciliation leaves out: whether
+Salesforce created the record and the text of each error. A caller that asks for them
+passes a ``ResultDetail``; it is a plain mapping held in memory for that one save, never a
+contract, never logged and never stored.
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from dataclasses import field as _field
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Final, Protocol, Self
@@ -203,6 +210,19 @@ class RetrySelection(_Contract):
     held: tuple[tuple[Row, HoldReason], ...]
 
 
+@dataclass(slots=True)
+class ResultDetail:
+    """What a save of results (INT-130) needs beyond the outcome, by input row: whether
+    Salesforce created the record, and the text of each error. The texts can quote record
+    values, so this stays in memory for one save and is never logged or stored."""
+
+    created: dict[int, bool] = _field(default_factory=dict)
+    messages: dict[int, tuple[str, ...]] = _field(default_factory=dict)
+
+    def __repr__(self) -> str:
+        return f"ResultDetail(created={len(self.created)}, messages={len(self.messages)})"
+
+
 class RetryStore(Protocol):
     """The workspace's lock and its scratch folder."""
 
@@ -287,6 +307,28 @@ def _own_result(values: Mapping[str, str]) -> RowResult:
     )
 
 
+def _flag(text: str) -> bool | None:
+    word = text.strip().lower()
+    return True if word == "true" else False if word == "false" else None
+
+
+def sf_error_text(text: str) -> str:
+    """The message part of a Bulk ``sf__Error`` value: what follows the code, without the
+    trailing field list Salesforce adds (``:Field1,Field2 --``). A value with no code is
+    kept whole. It can quote a record value."""
+    code, colon, rest = text.strip().partition(":")
+    if not colon or not _CODE.match(code):
+        return text.strip()
+    body = rest.strip()
+    if body.endswith("--"):
+        body = body[:-2].rstrip()
+        head, sep, tail = body.rpartition(":")
+        names = [name.strip() for name in tail.split(",")] if tail.strip() else []
+        if sep and names and all(_NAME.match(name) for name in names):
+            body = head.rstrip()
+    return body
+
+
 def _planned(rows: Sequence[int]) -> tuple[int, ...]:
     planned = tuple(rows)
     if not planned or len(planned) != len(set(planned)) or min(planned) < 1:
@@ -316,17 +358,34 @@ def _settle(
     return Reconciliation(rows=tuple(results), unmatched=unmatched)
 
 
-def _add_own(content: bytes, planned: set[int], hits: dict[int, list[RowResult]]) -> int:
+def _add_own(
+    content: bytes,
+    planned: set[int],
+    hits: dict[int, list[RowResult]],
+    detail: ResultDetail | None = None,
+) -> int:
     """Add the rows of one of the app's own result files to ``hits``; return how many
-    answered no planned row."""
+    answered no planned row. ``detail``, when given, gets each row's created flag and
+    error texts."""
     unmatched = 0
     for values in _own_rows(content):
         result = _own_result(values)
         if result.row in planned:
             hits[result.row].append(result)
+            if detail is not None:
+                _own_detail(detail, result.row, values)
         else:
             unmatched += 1
     return unmatched
+
+
+def _own_detail(detail: ResultDetail, row: int, values: Mapping[str, str]) -> None:
+    created = _flag(values["created"])
+    if created is not None:
+        detail.created[row] = created
+    texts = tuple(text.strip() for text in values["error_messages"].split(" | ") if text.strip())
+    if texts:
+        detail.messages[row] = texts
 
 
 def reconcile_collections(
@@ -334,13 +393,15 @@ def reconcile_collections(
     success: bytes | None,
     failure: bytes | None,
     unprocessed: bytes | None,
+    *,
+    detail: ResultDetail | None = None,
 ) -> Reconciliation:
     """Reconcile a Collections job (INT-037) from its own result files. ``None`` stands
     for a file that was not kept because it had no rows."""
     planned = _planned(rows)
     hits: dict[int, list[RowResult]] = defaultdict(list)
     unmatched = sum(
-        _add_own(content, set(planned), hits)
+        _add_own(content, set(planned), hits, detail)
         for content in (success, failure, unprocessed)
         if content is not None
     )
@@ -454,6 +515,7 @@ def _add_bulk(
     keys: _Keys,
     index: Mapping[tuple[str, ...], list[int]],
     hits: dict[int, list[RowResult]],
+    detail: ResultDetail | None = None,
 ) -> int:
     """Add the rows of one Salesforce result file to ``hits`` by key; return how many
     answered no input row. A key shared by several input rows assigns nothing."""
@@ -473,7 +535,22 @@ def _add_bulk(
             unmatched += 1
         elif len(matched) == 1:
             hits[matched[0]].append(_bulk_result(kind, header, record, matched[0]))
+            if detail is not None:
+                _bulk_detail(detail, kind, lowered, record, matched[0])
     return unmatched
+
+
+def _bulk_detail(
+    detail: ResultDetail, kind: RowOutcome, lowered: Sequence[str], record: Sequence[str], row: int
+) -> None:
+    if kind is RowOutcome.COMMITTED:
+        created = _flag(record[lowered.index(_SF_CREATED)])
+        if created is not None:
+            detail.created[row] = created
+    elif kind is RowOutcome.FAILED:
+        text = sf_error_text(record[lowered.index(_SF_ERROR)])
+        if text:
+            detail.messages[row] = (text,)
 
 
 def reconcile_bulk(
@@ -482,6 +559,8 @@ def reconcile_bulk(
     success: bytes | None,
     failure: bytes | None,
     unprocessed: bytes | None,
+    *,
+    detail: ResultDetail | None = None,
 ) -> Reconciliation:
     """Reconcile a Bulk ingest job (INT-038) from Salesforce's result files and the upload
     rebuilt from the same frozen plan. ``None`` stands for a file that was not kept because
@@ -490,7 +569,7 @@ def reconcile_bulk(
     files = BulkPartFiles(
         rows=upload.lineage, success=success, failure=failure, unprocessed=unprocessed
     )
-    return reconcile_bulk_parts(target, upload, (files,))
+    return reconcile_bulk_parts(target, upload, (files,), detail=detail)
 
 
 class BulkPartFiles(_Contract):
@@ -509,6 +588,7 @@ def _add_files(
     index: Mapping[tuple[str, ...], list[int]],
     delimiter: str,
     hits: dict[int, list[RowResult]],
+    detail: ResultDetail | None = None,
 ) -> int:
     unmatched = 0
     files = (
@@ -521,16 +601,20 @@ def _add_files(
             continue
         own = content.split(b"\n", 1)[0].rstrip(b"\r") == _OWN_HEADER
         if kind is RowOutcome.UNPROCESSED and own:
-            unmatched += _add_own(content, set(part.rows), hits)
+            unmatched += _add_own(content, set(part.rows), hits, detail)
             continue
         records = _records(content, delimiter)
         if records:
-            unmatched += _add_bulk(kind, records, keys, index, hits)
+            unmatched += _add_bulk(kind, records, keys, index, hits, detail)
     return unmatched
 
 
 def reconcile_bulk_parts(
-    target: IngestTarget, upload: IngestUpload, parts: Sequence[BulkPartFiles]
+    target: IngestTarget,
+    upload: IngestUpload,
+    parts: Sequence[BulkPartFiles],
+    *,
+    detail: ResultDetail | None = None,
 ) -> Reconciliation:
     """Reconcile a load sent as one or more Bulk jobs (INT-038, INT-119). ``upload`` holds
     every row the load planned, the parts joined in order; each part's files are matched
@@ -555,7 +639,7 @@ def reconcile_bulk_parts(
         ambiguous |= (blank & rows) | {
             row for found in part_index.values() if len(found) > 1 for row in found
         }
-        unmatched += _add_files(part, keys, part_index, delimiter, hits)
+        unmatched += _add_files(part, keys, part_index, delimiter, hits, detail)
     return _settle(upload.lineage, hits, ambiguous, unmatched)
 
 
@@ -633,6 +717,7 @@ __all__ = [
     "ReconcileTableError",
     "ReconcileUploadChangedError",
     "Reconciliation",
+    "ResultDetail",
     "RetrySelection",
     "RetryStore",
     "RowError",
@@ -644,4 +729,5 @@ __all__ = [
     "reconcile_bulk_parts",
     "reconcile_collections",
     "retry_rows",
+    "sf_error_text",
 ]

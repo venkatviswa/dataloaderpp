@@ -61,8 +61,17 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `job list`, `show` | Jobs with their state, counts, steps and result files |
 | `job errors` | Group an ended job's failed rows by field and cause |
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
+| `job export` | Save an ended job's successes or failures as a CSV or Excel file |
 
-For a Bulk job, `job errors` and `job retry` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
+For a Bulk job, `job errors`, `job retry` and `job export` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
+
+`job export` saves one file for an ended job. `--kind successes` gives each input row with the record ID Salesforce made and whether the record was created. `--kind failures` gives each input row that failed or was never processed, with the columns that were sent, the error code and Salesforce's message, so you can fix the rows where the data came from. The format follows the file's suffix, or `--format csv|xlsx`; Excel is refused past 1,048,575 rows. An existing file is kept unless you add `--force`. The file holds record values, so the command prints only the row count:
+
+```
+dlpp job export JOB_ID --workspace "Accounts load" --client "Example Co" --kind failures --out failures.csv
+Saved 20,000 failures to failures.csv (2 parts joined).
+Record values are in the file only; none are printed.
+```
 
 `query` names the environment with `--env`, as its ID or as CLIENT/FAMILY/ENVIRONMENT, such as `--env Acme/Core/UAT`. Without `--bulk` it reads up to 50,000 rows and refuses a bigger result, pointing at `--bulk`. With `--bulk` it refuses, before any job is created, a query that Bulk can't run, shows the job's progress on stderr, and stops the job at Salesforce if you press Ctrl+C:
 

@@ -11,13 +11,17 @@ the quality bar and the stages the job reached. Errors holds the error groups wi
 code usually means and, beside them, the selected group's rows by number until the user
 confirms Reveal. Records lists every reconciled row with its outcome, Salesforce ID and
 codes, filtered by outcome. Timeline paints the journal as a rail. Artifacts lists the
-result files kept in the workspace. Widgets show only what the ``JobsPresenter`` holds
+result files kept in the workspace. INT-130 adds Save successes… and Save failures… after
+a divider in the outcome card's actions, with the note that both files hold record values;
+each opens the system's save window (CSV or Excel, Excel only when the rows fit a sheet)
+and a saved line with Show in folder follows the save. Widgets show only what the ``JobsPresenter`` holds
 (GUI-01). While a job is live, a timer reads the journal again; nothing here sends a request
 to Salesforce.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final, override
 
 from PySide6.QtCore import (
@@ -27,13 +31,16 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QRect,
     QSize,
+    QStandardPaths,
     Qt,
     QTimer,
+    QUrl,
     Signal,
 )
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
+    QDesktopServices,
     QFont,
     QFontDatabase,
     QHideEvent,
@@ -44,6 +51,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -67,6 +75,7 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.application.jobs import RevealedRows
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.result_export import ResultFileKind, ResultFormat
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.grid.bars import DistributionBar
@@ -80,6 +89,7 @@ from dataloaderpp.ui.jobs_view import (
     SAID_BLANK_NOTE,
     SAID_CALL_NOTE,
     SAID_MESSAGE_NOTE,
+    SAVE_NOTE,
     VALUES_NOTE,
     DiagnosisRow,
     JobDetail,
@@ -132,6 +142,8 @@ _RECORD_FILTERS: Final[tuple[tuple[str, frozenset[str]], ...]] = (
 )
 _RECORD_HEADERS: Final = ("Row", "Outcome", "Salesforce ID", "Error")
 _HIDDEN: Final = "Hidden"
+_CSV_FILTER: Final = "CSV (UTF-8, comma) (*.csv)"
+_XLSX_FILTER: Final = "Excel workbook (*.xlsx)"
 _ERROR_WIDTH: Final = 300
 #: Painted rows' data (INT-064): the chip tone, the icon, the second line, the state words,
 #: and on the timeline the time, what happened and the counts.
@@ -434,6 +446,7 @@ class JobsPage(QWidget):
         self._skin: Skin = SKINS[SkinId.STANDARD]
         self.tiles: list[tuple[QLabel, QLabel]] = []
         self._tile_icons: list[QLabel] = []
+        self._saved_job: str | None = None
         self._timer = QTimer(self)
         self._timer.setInterval(REFRESH_MS)
         self._timer.timeout.connect(self._tick)
@@ -576,9 +589,46 @@ class JobsPage(QWidget):
         self._retry.clicked.connect(self._retry_clicked)
         bar.addWidget(self._review)
         bar.addWidget(self._retry)
-        self._retry_note = _label(RETRY_NOTE, "jobRetryNote", "small")
-        bar.addWidget(self._retry_note, 1)
+        divider = components.named(QFrame(), "jobSaveDivider")
+        divider.setFrameShape(QFrame.Shape.VLine)
+        divider.setProperty("separator", True)
+        divider.setFixedWidth(1)
+        bar.addWidget(divider)
+        self._save_successes = components.button(
+            "Save successes…", "jobSaveSuccesses", icon="download"
+        )
+        self._save_successes.clicked.connect(lambda: self._save_clicked(ResultFileKind.SUCCESSES))
+        self._save_failures = components.button(
+            "Save failures…", "jobSaveFailures", icon="download"
+        )
+        self._save_failures.clicked.connect(lambda: self._save_clicked(ResultFileKind.FAILURES))
+        bar.addWidget(self._save_successes)
+        bar.addWidget(self._save_failures)
+        bar.addStretch(1)
         inner.addLayout(bar)
+        self._retry_note = _label(RETRY_NOTE, "jobRetryNote", "small")
+        inner.addWidget(self._retry_note)
+        self._save_note = _label(SAVE_NOTE, "jobSaveNote", "small")
+        self._save_note.setWordWrap(True)
+        inner.addWidget(self._save_note)
+        self._saved = components.named(QFrame(), "jobSaved", "Saved results")
+        saved = QHBoxLayout(self._saved)
+        saved.setContentsMargins(SPACING["s"], SPACING["xs"], SPACING["s"], SPACING["xs"])
+        saved.setSpacing(SPACING["s"])
+        saved.addWidget(_icon_label("jobSavedIcon", "circle-check"))
+        saved_title = _label("Saved", "jobSavedTitle")
+        bold = saved_title.font()
+        bold.setBold(True)
+        saved_title.setFont(bold)
+        saved.addWidget(saved_title)
+        self._saved_text = _label("", "jobSavedText")
+        self._saved_text.setWordWrap(True)
+        saved.addWidget(self._saved_text, 1)
+        self._show_folder = components.button("Show in folder", "jobShowFolder", icon="folder-open")
+        self._show_folder.clicked.connect(self._show_folder_clicked)
+        saved.addWidget(self._show_folder)
+        self._saved.setHidden(True)
+        inner.addWidget(self._saved)
         layout.addWidget(outcome)
         return card
 
@@ -938,6 +988,7 @@ class JobsPage(QWidget):
         self._retry.setEnabled(detail is not None and detail.can_retry)
         self._review.setEnabled(detail is not None and detail.error_rows > 0)
         self._review.setText(self._review_words(detail))
+        self._show_save(detail)
         self._show_tabs(detail)
         if detail is None:
             self._title.setText("Pick a job")
@@ -1239,7 +1290,79 @@ class JobsPage(QWidget):
         more = f" {revealed.more:,} more not shown." if revealed.more else ""
         self._shown.setText(f"Showing values on this computer only.{more}")
 
+    def _show_save(self, detail: JobDetail | None) -> None:
+        """Each Save button on or off, with its rows or why it is off (INT-130)."""
+        for kind, button in (
+            (ResultFileKind.SUCCESSES, self._save_successes),
+            (ResultFileKind.FAILURES, self._save_failures),
+        ):
+            if detail is None:
+                button.setEnabled(False)
+                button.setToolTip("")
+                continue
+            button.setEnabled(not detail.save.off(kind))
+            button.setToolTip(detail.save.tip(kind))
+        shared = (
+            detail.save.successes_off
+            if detail is not None and detail.save.successes_off == detail.save.failures_off
+            else ""
+        )
+        self._save_note.setText(shared or SAVE_NOTE)
+        if detail is None or self._saved_job != detail.job_id:
+            self._saved.setHidden(True)
+
     # -- actions ------------------------------------------------------------------------
+
+    def pick_save_file(
+        self, title: str, name: str, excel: bool
+    ) -> tuple[Path, ResultFormat] | None:
+        """Where to save and as what, starting in Documents with ``name``; the window asks
+        before replacing a file. Excel is offered only when ``excel``. Tests replace this."""
+        start = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        filters = [_CSV_FILTER, _XLSX_FILTER] if excel else [_CSV_FILTER]
+        path, chosen = QFileDialog.getSaveFileName(
+            self, title, str(Path(start) / name), ";;".join(filters), _CSV_FILTER
+        )
+        if not path:
+            return None
+        fmt = ResultFormat.XLSX if chosen == _XLSX_FILTER else ResultFormat.CSV
+        suffix = f".{fmt.value}"
+        if not path.lower().endswith(suffix):
+            path = path.removesuffix(".csv") + suffix
+        return Path(path), fmt
+
+    def _save_clicked(self, kind: ResultFileKind) -> None:
+        detail = self.presenter.detail
+        if detail is None or detail.save.off(kind):
+            return
+        rows = detail.save.rows(kind)
+        words = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
+        picked = self.pick_save_file(
+            f"Save {kind.value} ({words})",
+            self.presenter.save_name(kind),
+            detail.save.excel(kind),
+        )
+        if picked is None:
+            return
+        path, fmt = picked
+        try:
+            line = self.presenter.save_results(kind, path, fmt)
+        except (DataLoaderError, OSError) as error:
+            self.message.emit(str(error))
+            return
+        self._saved_text.setText(line)
+        self._saved_job = detail.job_id
+        self._saved.setHidden(False)
+        self.message.emit(f"Saved. {line}")
+
+    def open_folder(self, folder: Path) -> None:
+        """Open ``folder`` in the system's file browser; tests replace this."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    def _show_folder_clicked(self) -> None:
+        path = self.presenter.saved_path
+        if path is not None:
+            self.open_folder(path.parent)
 
     def confirm(self, text: str) -> bool:
         answer = QMessageBox.question(self, "DataLoader++", text)

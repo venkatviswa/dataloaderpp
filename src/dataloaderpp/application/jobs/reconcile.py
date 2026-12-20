@@ -17,6 +17,10 @@ plan for it, so every plan check runs again on the new bytes. Nothing is sent fr
 Reveal (INT-042) reads chosen rows' values from the plan's table for the Jobs page, on this
 computer only; its log line carries the job ID and a row count, never a value.
 
+``detailed`` (INT-130) gives the same reconciliation with each row's created flag and
+error texts, and the path of the plan's table, for saving results as files; the texts stay
+in memory for that one save.
+
 Logs carry IDs, counts and error codes only.
 """
 
@@ -26,6 +30,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Final
 
 from dataloaderpp.application.jobs.service import JobService
@@ -44,6 +49,7 @@ from dataloaderpp.core.reconcile import (
     ReconcileNotEndedError,
     ReconcileNothingToRetryError,
     Reconciliation,
+    ResultDetail,
     RetrySelection,
     RetryStore,
     RowOutcome,
@@ -88,6 +94,23 @@ class RevealedRows:
 
 #: The most rows Reveal shows at once.
 REVEAL_LIMIT: Final = 200
+
+
+@dataclass(frozen=True, slots=True)
+class DetailedRows:
+    """An ended job's reconciliation with each row's created flag and error texts (INT-130),
+    the job, its workspace and the path of its plan's table. The texts can quote values:
+    this is for one save of results on this computer and is never logged."""
+
+    workspace: Workspace
+    record: JobRecord
+    table: Path
+    reconciliation: Reconciliation
+    detail: ResultDetail
+    parts: int
+
+    def __repr__(self) -> str:
+        return f"DetailedRows(job={self.record.header.id}, rows={len(self.reconciliation.rows)})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +211,7 @@ class ReconcileService:
         target: IngestTarget | None,
         upload: IngestUpload | None,
         active_client: str | None,
+        detail: ResultDetail | None = None,
     ) -> _Loaded:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         record = self._jobs.get(workspace.id, job_id, active_client=active_client)
@@ -208,7 +232,7 @@ class ReconcileService:
                     "A Collections job is reconciled from its own result files; it takes no "
                     "target or upload."
                 )
-            reconciliation = reconcile_collections(planned, *parts)
+            reconciliation = reconcile_collections(planned, *parts, detail=detail)
         else:
             if target is None or upload is None:
                 raise ReconcileInputError(
@@ -221,10 +245,13 @@ class ReconcileService:
             split = self._jobs.parts(workspace.id, job_id, active_client=active_client)
             if split:
                 reconciliation = reconcile_bulk_parts(
-                    target, upload, self._part_files(workspace, split, upload, files, active_client)
+                    target,
+                    upload,
+                    self._part_files(workspace, split, upload, files, active_client),
+                    detail=detail,
                 )
             else:
-                reconciliation = reconcile_bulk(target, upload, *parts)
+                reconciliation = reconcile_bulk(target, upload, *parts, detail=detail)
         self._log_done(workspace, record, reconciliation)
         return _Loaded(workspace, record, table, reconciliation)
 
@@ -274,6 +301,32 @@ class ReconcileService:
             self.reconcile(
                 workspace_id, job_id, target=target, upload=upload, active_client=active_client
             )
+        )
+
+    def detailed(
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        active_client: str | None,
+    ) -> DetailedRows:
+        """An ended job's rows with their created flags and error texts and its plan's
+        table (INT-130), for saving results as files on this computer."""
+        detail = ResultDetail()
+        loaded = self._load(workspace_id, job_id, target, upload, active_client, detail)
+        source = self._workspaces.artifact_path(
+            loaded.workspace.id, loaded.table.id, active_client=active_client
+        )
+        split = self._jobs.parts(loaded.workspace.id, job_id, active_client=active_client)
+        return DetailedRows(
+            workspace=loaded.workspace,
+            record=loaded.record,
+            table=source,
+            reconciliation=loaded.reconciliation,
+            detail=detail,
+            parts=len(split),
         )
 
     def reveal(
@@ -370,4 +423,11 @@ class ReconcileService:
         return RetryTable(table=table, selection=selection)
 
 
-__all__ = ["ENDED", "REVEAL_LIMIT", "ReconcileService", "RetryTable", "RevealedRows"]
+__all__ = [
+    "ENDED",
+    "REVEAL_LIMIT",
+    "DetailedRows",
+    "ReconcileService",
+    "RetryTable",
+    "RevealedRows",
+]

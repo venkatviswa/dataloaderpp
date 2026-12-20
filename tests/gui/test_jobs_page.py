@@ -13,7 +13,14 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QPushButton, QStackedWidget, QTableWidget, QToolButton
+from PySide6.QtWidgets import (
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QTableWidget,
+    QToolButton,
+    QWidget,
+)
 from pytestqt.qtbot import QtBot
 
 import tests.plan_setup as plan_setup
@@ -347,3 +354,153 @@ def test_the_refresh_timer_runs_only_while_the_page_is_on_screen(
     assert page._timer.isActive()
     page.close()
     assert not page._timer.isActive()
+
+
+# INT-130: Save successes… and Save failures… (boards 29 and 30)
+
+
+def _saving(qtbot: QtBot, bench: Bench) -> tuple[JobsPage, list[tuple[str, str, bool]]]:
+    from dataloaderpp.application.jobs import ResultExport
+
+    exporter = ResultExport(bench.reconciler, bench.jobs, bench.workspaces)
+    presenter = JobsPresenter(
+        bench.jobs, bench.plans, bench.reconciler, bench.registry, _Uploads(), exporter
+    )
+    page = _page(qtbot, bench, presenter)
+    asked: list[tuple[str, str, bool]] = []
+    return page, asked
+
+
+def _answer(page: JobsPage, asked: list[tuple[str, str, bool]], path: Path, fmt: object) -> None:
+    def pick(title: str, name: str, excel: bool) -> tuple[Path, object]:
+        asked.append((title, name, excel))
+        return path, fmt
+
+    page.pick_save_file = pick  # type: ignore[method-assign,assignment]
+
+
+def test_the_save_buttons_follow_retry_with_the_values_note(qtbot: QtBot, bench: Bench) -> None:
+    from dataloaderpp.ui.jobs_view import SAVE_NOTE
+
+    job_id = bench.mixed()
+    page, _ = _saving(qtbot, bench)
+    _pick(page, job_id)
+    successes = _button(page, "jobSaveSuccesses")
+    failures = _button(page, "jobSaveFailures")
+    assert (successes.text(), failures.text()) == ("Save successes…", "Save failures…")
+    assert successes.isEnabled()
+    assert failures.isEnabled()
+    assert "3 rows" in successes.toolTip()
+    assert "2 rows" in failures.toolTip()
+    page.show()
+    qtbot.waitExposed(page)
+    retry = _button(page, "jobRetry")
+    assert retry.x() < successes.x() < failures.x()
+    note = page.findChild(QLabel, "jobSaveNote")
+    assert note is not None
+    assert note.text() == SAVE_NOTE
+    saved = page.findChild(QWidget, "jobSaved")
+    assert saved is not None
+    assert saved.isHidden()
+
+
+def test_save_failures_writes_the_file_and_shows_where(
+    qtbot: QtBot, bench: Bench, tmp_path: Path
+) -> None:
+    from dataloaderpp.core.result_export import ResultFormat
+
+    job_id = bench.mixed()
+    page, asked = _saving(qtbot, bench)
+    _pick(page, job_id)
+    target = tmp_path / "Documents" / "failures.csv"
+    target.parent.mkdir()
+    _answer(page, asked, target, ResultFormat.CSV)
+    opened: list[Path] = []
+    page.open_folder = opened.append  # type: ignore[method-assign]
+    _button(page, "jobSaveFailures").click()
+    title, name, excel = asked[0]
+    assert title == "Save failures (2 rows)"
+    assert name.endswith(" failures.csv")
+    assert excel is True
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "Input row,Name,Phone,Error code,Error message"
+    assert lines[1].startswith("3,Cy,555-0102,REQUIRED_FIELD_MISSING")
+    saved = page.findChild(QWidget, "jobSaved")
+    assert saved is not None
+    assert not saved.isHidden()
+    text = page.findChild(QLabel, "jobSavedText")
+    assert text is not None
+    assert text.text() == "2 failures saved as failures.csv in Documents."
+    _button(page, "jobShowFolder").click()
+    assert opened == [target.parent]
+
+
+def test_save_successes_as_a_workbook_from_a_bulk_job(
+    qtbot: QtBot, bench: Bench, tmp_path: Path
+) -> None:
+    import openpyxl
+
+    from dataloaderpp.core.result_export import ResultFormat
+
+    job_id = bench.bulk_job()
+    page, asked = _saving(qtbot, bench)
+    _pick(page, job_id)
+    target = tmp_path / "successes.xlsx"
+    _answer(page, asked, target, ResultFormat.XLSX)
+    _button(page, "jobSaveSuccesses").click()
+    sheet = openpyxl.load_workbook(target).active
+    assert sheet is not None
+    assert [cell.value for cell in sheet[1]] == ["Input row", "Salesforce ID", "Created"]
+    assert sheet.max_row == 4
+
+
+def test_a_running_job_cant_be_saved_yet(qtbot: QtBot, bench: Bench) -> None:
+    job_id = bench.running_bulk()
+    page, _ = _saving(qtbot, bench)
+    _pick(page, job_id)
+    assert not _button(page, "jobSaveSuccesses").isEnabled()
+    assert not _button(page, "jobSaveFailures").isEnabled()
+    note = page.findChild(QLabel, "jobSaveNote")
+    assert note is not None
+    assert note.text() == "You can save the results once the job finishes."
+
+
+def test_an_archived_workspace_says_to_reopen_it(qtbot: QtBot, bench: Bench) -> None:
+    job_id = bench.mixed()
+    bench.workspaces.archive(bench.workspace.id, active_client=bench.client.id)
+    page, _ = _saving(qtbot, bench)
+    _pick(page, job_id)
+    assert not _button(page, "jobSaveFailures").isEnabled()
+    note = page.findChild(QLabel, "jobSaveNote")
+    assert note is not None
+    assert note.text() == "Reopen the workspace to save its results."
+
+
+def test_save_failures_is_off_when_every_row_went_in(qtbot: QtBot, bench: Bench) -> None:
+    job_id = bench.collections_job(
+        (committed(1), committed(2)), (committed(3), committed(4)), (committed(5),)
+    )
+    page, _ = _saving(qtbot, bench)
+    _pick(page, job_id)
+    failures = _button(page, "jobSaveFailures")
+    assert not failures.isEnabled()
+    assert failures.toolTip() == "Every row went in."
+    assert _button(page, "jobSaveSuccesses").isEnabled()
+
+
+def test_excel_is_offered_only_when_the_rows_fit_a_sheet(
+    qtbot: QtBot, bench: Bench, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import dataloaderpp.ui.jobs_view as view
+    from dataloaderpp.core.result_export import ResultFormat
+
+    monkeypatch.setattr(view, "EXCEL_ROW_LIMIT", 2)
+    job_id = bench.mixed()
+    page, asked = _saving(qtbot, bench)
+    _pick(page, job_id)
+    assert "CSV only" in _button(page, "jobSaveSuccesses").toolTip()
+    _answer(page, asked, tmp_path / "s.csv", ResultFormat.CSV)
+    _button(page, "jobSaveSuccesses").click()
+    assert asked[0][2] is False
+    _button(page, "jobSaveFailures").click()
+    assert asked[1][2] is True

@@ -1,5 +1,5 @@
 """`dlpp job` (INT-045, CLI-07, §11.3, AC-12): list and show jobs, group an ended job's
-errors and make a retry table.
+errors, make a retry table and save its results as files (INT-130).
 
 Errors and retry read the job's stored result files and give one outcome per planned
 row (INT-040). A retry is a new restricted table of the rows certainly not in
@@ -7,11 +7,14 @@ Salesforce; nothing is sent, and loading it needs a new plan and a new approval.
 job's results are matched to rows through its upload, rebuilt from the plan with the schema
 saved on this computer for the plan's target (INT-120), the same way the Jobs page does; a
 load sent as parts (INT-119) is covered across every part from the plan's job.
+Export writes the job's successes or failures to the file ``--out`` names; the file holds
+record values, and the output says how many rows it holds, never a value.
 Output holds IDs, counts, row numbers, error codes and field names, never a value.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Final, NoReturn
 
 import typer
@@ -26,6 +29,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import JobApi, JobDiagnosis, JobRecord
 from dataloaderpp.core.models import JobState
 from dataloaderpp.core.reconcile import ErrorGroup, RowOutcome, group_errors
+from dataloaderpp.core.result_export import ResultFileKind, ResultFormat, result_format_for
 from dataloaderpp.core.workspace import Workspace
 
 NO_RESULTS_MESSAGE: Final = (
@@ -33,7 +37,7 @@ NO_RESULTS_MESSAGE: Final = (
     "what Salesforce answered; nothing was changed."
 )
 
-app = typer.Typer(help="Jobs: list, show, errors and retry.", no_args_is_help=True)
+app = typer.Typer(help="Jobs: list, show, errors, retry and export.", no_args_is_help=True)
 
 JobArg = Annotated[str, typer.Argument(help="Job ID.")]
 
@@ -343,3 +347,65 @@ def retry(
         "approval."
     )
     emit_result(ctx, result, text=text)
+
+
+VALUES_NOTE: Final = "Record values are in the file only; none are printed."
+_ONE: Final = {ResultFileKind.SUCCESSES: "success", ResultFileKind.FAILURES: "failure"}
+
+
+@app.command("export")
+def export(
+    ctx: typer.Context,
+    job_id: JobArg,
+    workspace_ref: WorkspaceOpt,
+    kind: Annotated[
+        ResultFileKind,
+        typer.Option("--kind", help="successes (row, Salesforce ID, created) or failures."),
+    ],
+    out: Annotated[
+        Path, typer.Option("--out", dir_okay=False, help="The .csv or .xlsx file to write.")
+    ],
+    client_ref: ClientOpt = None,
+    unassigned: UnassignedOpt = False,
+    fmt: Annotated[
+        ResultFormat | None,
+        typer.Option("--format", help="csv or xlsx; by default the --out file's suffix."),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", "--overwrite", help="Replace the --out file if it exists.")
+    ] = False,
+) -> None:
+    """Save an ended job's successes or failures as a CSV or Excel file."""
+    chosen = fmt or result_format_for(out) or ResultFormat.CSV
+    with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
+        services.exporter.check(workspace.id, job_id, active_client=client)
+        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
+        saved = services.exporter.save(
+            workspace.id,
+            job_id,
+            kind,
+            out,
+            chosen,
+            target=target,
+            upload=upload,
+            overwrite=force,
+            active_client=client,
+        )
+    joined = f" ({saved.parts} parts joined)" if saved.parts > 1 else ""
+    noun = kind.value if saved.rows != 1 else _ONE[kind]
+    lines = [f"Saved {saved.rows:,} {noun} to {out.name}{joined}."]
+    if saved.unknown:
+        lines.append(
+            f"{plural(saved.unknown, 'row')} with an unknown outcome are in neither file; "
+            "see dlpp job errors."
+        )
+    lines.append(VALUES_NOTE)
+    result = {
+        "kind": kind.value,
+        "format": chosen.value,
+        "rows": saved.rows,
+        "parts": saved.parts,
+        "unknown": saved.unknown,
+        "file": out.name,
+    }
+    emit_result(ctx, result, text="\n".join(lines))

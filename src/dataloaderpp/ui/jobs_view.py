@@ -27,6 +27,13 @@ total, API and automation processing time and how it ran, "blank" for a number S
 didn't give (never 0), and the Advisor hints named by part. Salesforce's message can quote
 a record value, so the detail only says that one exists; the page reads it from its
 restricted file when the person asks, and nothing here logs it.
+
+INT-130: Save successes… and Save failures… write an ended job's rows to a CSV or Excel
+file the person picks. Each button says how many rows its file holds, or why it is off: the
+job hasn't finished, Salesforce's results aren't on this computer, the workspace is
+archived, or there are no such rows. Excel is offered only up to an Excel sheet's rows. The
+file holds record values and goes only where the person saves it; the presenter keeps its
+path for Show in folder and nothing else.
 """
 
 from __future__ import annotations
@@ -34,6 +41,7 @@ from __future__ import annotations
 import builtins
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, Protocol
 
 from dataloaderpp.application.jobs import RetryTable, RevealedRows
@@ -58,6 +66,14 @@ from dataloaderpp.core.reconcile import (
     group_errors,
 )
 from dataloaderpp.core.registry import Client, Environment, ExpectedType, OrgFamily
+from dataloaderpp.core.result_export import (
+    EXCEL_ROW_LIMIT,
+    ResultExportError,
+    ResultFileKind,
+    ResultFormat,
+    SavedResults,
+    result_counts,
+)
 
 S = JobState
 
@@ -91,6 +107,16 @@ RETENTION_NOTE: Final = (
     "them in this workspace."
 )
 NO_ERRORS: Final = "No failed rows."
+SAVE_NOTE: Final = (
+    "Both files hold record values. They go only where you save them; the app keeps no copy "
+    "and logs only the row count."
+)
+NO_FAILURES: Final = "Every row went in."
+NO_SUCCESSES: Final = "No row went in."
+EXCEL_OFF: Final = "Excel holds up to 1,048,575 rows, so this file can be saved as CSV only."
+_NOT_ENDED: Final = "You can save the results once the job finishes."
+_ONE: Final = {ResultFileKind.SUCCESSES: "success", ResultFileKind.FAILURES: "failure"}
+_UNSAFE_NAME: Final = str.maketrans(dict.fromkeys('<>:"/\\|?*', "-"))
 LIVE_COUNTS: Final = "The counts fill in when Salesforce finishes the job."
 _PATH: Final = " \u203a "
 SHORT_HASH: Final = 12
@@ -301,6 +327,25 @@ class UploadsPort(Protocol):
     ) -> tuple[IngestTarget, IngestUpload]: ...
 
 
+class ExportPort(Protocol):
+    """Saves an ended job's successes or failures as a file (INT-130)."""
+
+    def check(self, workspace_id: str, job_id: str, *, active_client: str | None) -> None: ...
+    def save(
+        self,
+        workspace_id: str,
+        job_id: str,
+        kind: ResultFileKind,
+        out: Path,
+        fmt: ResultFormat,
+        *,
+        target: IngestTarget | None = None,
+        upload: IngestUpload | None = None,
+        overwrite: bool = False,
+        active_client: str | None,
+    ) -> SavedResults: ...
+
+
 class RegistryPort(Protocol):
     def get_client(self, client_id: str) -> Client: ...
     def get_family(self, family_id: str) -> OrgFamily: ...
@@ -463,6 +508,36 @@ def diagnosis_row(job_id: str, part: str, found: JobDiagnosis) -> DiagnosisRow:
 
 
 @dataclass(frozen=True, slots=True)
+class SaveState:
+    """What Save successes… and Save failures… offer for one job (INT-130): each file's
+    rows and, when a button is off, why ("" when it is on)."""
+
+    successes: int = 0
+    failures: int = 0
+    successes_off: str = ""
+    failures_off: str = ""
+
+    def rows(self, kind: ResultFileKind) -> int:
+        return self.successes if kind is ResultFileKind.SUCCESSES else self.failures
+
+    def off(self, kind: ResultFileKind) -> str:
+        return self.successes_off if kind is ResultFileKind.SUCCESSES else self.failures_off
+
+    def excel(self, kind: ResultFileKind) -> bool:
+        """Whether the file fits an Excel sheet."""
+        return self.rows(kind) <= EXCEL_ROW_LIMIT
+
+    def tip(self, kind: ResultFileKind) -> str:
+        reason = self.off(kind)
+        if reason:
+            return reason
+        rows = self.rows(kind)
+        words = f"{rows:,} row" if rows == 1 else f"{rows:,} rows"
+        excel = "" if self.excel(kind) else f" {EXCEL_OFF}"
+        return f"Saves {words} as a CSV or Excel file you pick.{excel}"
+
+
+@dataclass(frozen=True, slots=True)
 class JobDetail:
     """Everything the page shows about one job, from its own journal and plan."""
 
@@ -503,6 +578,8 @@ class JobDetail:
     #: INT-124: what Salesforce said about each part (or the job), and the hints by part.
     diagnoses: tuple[DiagnosisRow, ...] = ()
     diagnosis_hints: tuple[str, ...] = ()
+    #: INT-130: what Save successes… and Save failures… offer.
+    save: SaveState = SaveState(successes_off=_NOT_ENDED, failures_off=_NOT_ENDED)
 
 
 def part_line(part: JobRecord) -> str:
@@ -694,12 +771,16 @@ class JobsPresenter:
         reconciler: ReconcilePort,
         registry: RegistryPort,
         uploads: UploadsPort | None = None,
+        exporter: ExportPort | None = None,
     ) -> None:
         self._jobs = jobs
         self._plans = plans
         self._reconciler = reconciler
         self._registry = registry
         self._uploads = uploads
+        self._exporter = exporter
+        #: The file saved last, for Show in folder (INT-130); never logged.
+        self.saved_path: Path | None = None
         #: The last Bulk job's rebuilt target and upload, kept for its retry (INT-071).
         self._upload: tuple[str, IngestTarget, IngestUpload] | None = None
         self._workspace: str | None = None
@@ -882,8 +963,38 @@ class JobsPresenter:
             parts=tuple(part_line(part) for part in parts),
             diagnoses=diagnoses,
             diagnosis_hints=hints,
+            save=self._save_state(record, reconciliation, note),
         )
         return self.detail
+
+    def _save_state(
+        self, record: JobRecord, reconciliation: Reconciliation | None, note: str
+    ) -> SaveState:
+        """What each Save button offers, or why it is off."""
+        off = ""
+        if self._exporter is None:
+            off = "Saving results isn't available in this window."
+        elif record.last.state not in _ENDED:
+            off = _NOT_ENDED
+        else:
+            assert self._workspace is not None  # noqa: S101 - checked by select
+            try:
+                self._exporter.check(self._workspace, record.header.id, active_client=self._client)
+            except ResultExportError as error:
+                off = error.message
+            except DataLoaderError as error:
+                off = str(error)
+            if not off and reconciliation is None:
+                off = note or BULK_ERRORS
+        if off or reconciliation is None:
+            return SaveState(successes_off=off, failures_off=off)
+        counts = result_counts(reconciliation)
+        return SaveState(
+            successes=counts.successes,
+            failures=counts.failures,
+            successes_off="" if counts.successes else NO_SUCCESSES,
+            failures_off="" if counts.failures else NO_FAILURES,
+        )
 
     def _diagnoses(
         self, record: JobRecord, parts: tuple[JobRecord, ...]
@@ -1035,6 +1146,43 @@ class JobsPresenter:
             "for it before it can be loaded; nothing was sent."
         )
 
+    def save_name(self, kind: ResultFileKind) -> str:
+        """The file name the save window offers: the job's title and the kind, as CSV."""
+        title = self.detail.title if self.detail is not None else "Job"
+        name = f"{title} {kind.value}".translate(_UNSAFE_NAME).strip(" .") or kind.value
+        return f"{name}.csv"
+
+    def save_results(self, kind: ResultFileKind, out: Path, fmt: ResultFormat) -> str:
+        """Save the selected job's ``kind`` rows to ``out``, which the person picked (the
+        save window has already asked before replacing a file). Returns the saved line."""
+        detail = self.detail
+        if detail is None or self._workspace is None or self._exporter is None:
+            return "Pick a finished job first."
+        reason = detail.save.off(kind)
+        if reason:
+            return reason
+        record = self._jobs.get(self._workspace, detail.job_id, active_client=self._client)
+        target, upload = (
+            self._rebuilt(detail.job_id)
+            if record.header.api is JobApi.BULK_INGEST
+            else (None, None)
+        )
+        saved = self._exporter.save(
+            self._workspace,
+            detail.job_id,
+            kind,
+            out,
+            fmt,
+            target=target,
+            upload=upload,
+            overwrite=True,
+            active_client=self._client,
+        )
+        self.saved_path = out
+        noun = kind.value if saved.rows != 1 else _ONE[kind]
+        folder = out.parent.name or str(out.parent)
+        return f"{saved.rows:,} {noun} saved as {out.name} in {folder}."
+
     def needs_reveal_confirm(self) -> bool:
         return self.detail is not None and self.detail.job_id not in self._revealed
 
@@ -1066,6 +1214,7 @@ __all__ = [
     "SAID_BLANK_NOTE",
     "SAID_CALL_NOTE",
     "SAID_MESSAGE_NOTE",
+    "SAVE_NOTE",
     "STATE_ICONS",
     "VALUES_NOTE",
     "ArtifactLine",
@@ -1076,6 +1225,7 @@ __all__ = [
     "JobRow",
     "JobsPresenter",
     "RecordLine",
+    "SaveState",
     "Stage",
     "TimelineLine",
     "code_meaning",

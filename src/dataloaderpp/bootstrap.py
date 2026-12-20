@@ -18,7 +18,12 @@ from dataloaderpp.application.environments import (
 )
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
-from dataloaderpp.application.jobs import JobService, ReconcileService, SendService
+from dataloaderpp.application.jobs import (
+    JobService,
+    ReconcileService,
+    ResultExport,
+    SendService,
+)
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
@@ -291,6 +296,8 @@ class LoadServices:
     reconciler: ReconcileService
     #: Sends a started job under its run lock (INT-066).
     sender: SendService
+    #: Saves an ended job's successes or failures as a file (INT-130).
+    exporter: ResultExport
 
 
 @contextmanager
@@ -303,13 +310,15 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         plans = PlanService(workspaces, registry, files)
         jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
+        reconciler = ReconcileService(jobs, plans, workspaces, files)
         yield LoadServices(
             registry=registry,
             workspaces=workspaces,
             plans=plans,
             jobs=jobs,
-            reconciler=ReconcileService(jobs, plans, workspaces, files),
+            reconciler=reconciler,
             sender=SendService(jobs, plans, workspaces, MappingService(workspaces, files)),
+            exporter=ResultExport(reconciler, jobs, workspaces),
         )
 
 
