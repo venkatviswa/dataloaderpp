@@ -5,9 +5,9 @@ Do not edit by hand; run the script after every intent closes or changes state.
 
 - **Version:** 0.1.0.dev0
 - **Working on release:** 0.4.0 MVP loader
-- **MVP intents done:** 121 of 126
-- **Done on Linux, Windows and macOS run owed:** INT-124
-- **Closed on local checks, CI run owed:** INT-124
+- **MVP intents done:** 122 of 126
+- **Done on Linux, Windows and macOS run owed:** INT-124, INT-130
+- **Closed on local checks, CI run owed:** INT-124, INT-130
 
 ## 0.1.0 Foundation (9 of 9 done)
 
@@ -75,7 +75,7 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 24 | INT-023 Connect, verify, switch and rebind | Done | 2026-12-15 | 6b3897a |  |
 | 25 | INT-031 Mapping and Validation screens | Done | 2026-12-15 | 2537f20 |  |
 
-## 0.4.0 MVP loader (70 of 75 done)
+## 0.4.0 MVP loader (71 of 75 done)
 
 | # | Intent | Status | Done on | Commit | Waiting on or needs |
 |---|---|---|---|---|---|
@@ -152,5 +152,5 @@ Do not edit by hand; run the script after every intent closes or changes state.
 | 71 | INT-122 Stream Bulk result files to disk | Done | 2026-12-19 | 214544a |  |
 | 72 | INT-123 Run a Bulk query from the Query tool and the CLI | Done | 2026-12-20 | 5639a5e |  |
 | 73 | INT-124 Show why a Bulk job failed or ran slowly | Done | 2026-12-20 | e676f3e |  |
-| 74 | INT-130 Save a job's successes and failures as files | Not started |  |  |  |
+| 74 | INT-130 Save a job's successes and failures as files | Done | 2026-12-20 | 1d169a2 |  |
 | 75 | INT-131 Review a finished job's failures in the Load Advisor | Not started |  |  |  |
