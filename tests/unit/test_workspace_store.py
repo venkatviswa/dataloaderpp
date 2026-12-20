@@ -258,9 +258,17 @@ def test_migration_5_adds_deduplicated_counts_with_zero_for_old_rows(
         for name in ("transforms", "recipe_runs", "exports", "xlsx_imports", "parquet_imports"):
             raw.execute(f"DROP TRIGGER {name}_never_deleted")
             raw.execute(f"DROP TABLE {name}")
-        # INT-033 schema 9, INT-036 schema 10 and INT-066 schema 11; triggers go with
-        # their tables.
-        for name in ("job_sends", "job_results", "job_events", "jobs", "approvals", "plans"):
+        # INT-033 schema 9, INT-036 schema 10, INT-066 schema 11 and INT-124 schema 13;
+        # triggers go with their tables.
+        for name in (
+            "job_diagnoses",
+            "job_sends",
+            "job_results",
+            "job_events",
+            "jobs",
+            "approvals",
+            "plans",
+        ):
             raw.execute(f"DROP TABLE {name}")
         for statement in (*V3, *V4):
             raw.execute(statement)

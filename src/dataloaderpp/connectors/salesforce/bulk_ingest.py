@@ -34,6 +34,7 @@ from dataloaderpp.core.bulk_ingest import (
     IngestRefusedError,
     IngestResultTooLargeError,
     IngestTarget,
+    JobDiagnostics,
 )
 from dataloaderpp.core.bulk_query import JOB_ID_PATTERN
 from dataloaderpp.core.collections import ERROR_CODE_PATTERN
@@ -88,6 +89,7 @@ def parse_job(body: bytes) -> IngestJob:
                 "state": data.get("state"),
                 "processed": _count(data, "numberRecordsProcessed"),
                 "failed": _count(data, "numberRecordsFailed"),
+                "diagnostics": JobDiagnostics.from_job_info(data),
             }
         )
     except ValidationError:

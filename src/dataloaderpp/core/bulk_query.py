@@ -9,7 +9,8 @@ SOQL, a response body or a record value: a query's WHERE clause can hold client 
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Mapping
 from enum import StrEnum
 from typing import Annotated, ClassVar, Final, Protocol, Self
 
@@ -27,6 +28,11 @@ LOCATOR_PATTERN: Final = r"^[A-Za-z0-9+=_-]{1,256}$"
 QUERY_PAGE_BYTES: Final = 1024**3
 #: Rows from which ORDER BY or LIMIT noticeably slow a job that can't split into chunks.
 LARGE_JOB_ROWS: Final = 100_000
+#: Longest job-level message kept from Salesforce (INT-124); a longer one is cut.
+MAX_JOB_MESSAGE_CHARS: Final = 2000
+_JOB_WORD: Final = r"^[A-Za-z][A-Za-z0-9]{0,39}$"
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f]+")
+_SPACES: Final = re.compile(r"\s+")
 
 
 class QueryOperation(StrEnum):
@@ -66,6 +72,61 @@ class QueryRequest(_Contract):
         return value
 
 
+def _count(data: Mapping[str, object], key: str) -> int | None:
+    value = data.get(key)
+    # A bool is an int in Python; Salesforce never sends one for a count or a time.
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _word(data: Mapping[str, object], key: str) -> str | None:
+    value = data.get(key)
+    return value if isinstance(value, str) and re.match(_JOB_WORD, value) else None
+
+
+def _message(data: Mapping[str, object]) -> str | None:
+    value = data.get("errorMessage")
+    if not isinstance(value, str):
+        return None
+    text = _SPACES.sub(" ", _CONTROL.sub(" ", value)).strip()
+    return text[:MAX_JOB_MESSAGE_CHARS] or None
+
+
+class JobDiagnostics(_Contract):
+    """Why a Bulk job failed or ran slowly, as Salesforce reports it (INT-124). A field
+    Salesforce leaves out (an older API version, or a query job, which has no API or Apex
+    time) stays None, never 0. Times are milliseconds.
+
+    ``error_message`` can quote a field value, so it is left out of the repr, shown only to
+    the person, and kept only as a restricted file in the workspace: never in the workspace
+    state, the log or the offline CLI's output."""
+
+    error_message: Annotated[str, Field(min_length=1, max_length=MAX_JOB_MESSAGE_CHARS)] | None = (
+        Field(default=None, repr=False)
+    )
+    retries: Count | None = None
+    total_processing_ms: Count | None = None
+    api_active_processing_ms: Count | None = None
+    apex_processing_ms: Count | None = None
+    job_type: Annotated[str, Field(pattern=_JOB_WORD)] | None = None
+    concurrency_mode: Annotated[str, Field(pattern=_JOB_WORD)] | None = None
+
+    @classmethod
+    def from_job_info(cls, data: Mapping[str, object]) -> JobDiagnostics:
+        """Read the fields from a job info answer; a value of the wrong kind is read as not
+        said rather than refusing the whole answer."""
+        return cls(
+            error_message=_message(data),
+            retries=_count(data, "retries"),
+            total_processing_ms=_count(data, "totalProcessingTime"),
+            api_active_processing_ms=_count(data, "apiActiveProcessingTime"),
+            apex_processing_ms=_count(data, "apexProcessingTime"),
+            job_type=_word(data, "jobType"),
+            concurrency_mode=_word(data, "concurrencyMode"),
+        )
+
+
 class QueryJob(_Contract):
     id: Annotated[str, Field(pattern=JOB_ID_PATTERN)]
     state: QueryJobState
@@ -73,6 +134,8 @@ class QueryJob(_Contract):
     #: Whether Salesforce splits the job into chunks (``isPkChunkingSupported``), when it
     #: says (INT-123).
     pk_chunking: bool | None = None
+    #: Salesforce's message, retries and processing time (INT-124).
+    diagnostics: JobDiagnostics = JobDiagnostics()
 
 
 class ResultPage(_Contract):
@@ -177,10 +240,12 @@ __all__ = [
     "JOB_ID_PATTERN",
     "LARGE_JOB_ROWS",
     "LOCATOR_PATTERN",
+    "MAX_JOB_MESSAGE_CHARS",
     "MAX_PAGE_SIZE",
     "MAX_SOQL_CHARS",
     "QUERY_PAGE_BYTES",
     "BulkQuerySource",
+    "JobDiagnostics",
     "QueryAccessDeniedError",
     "QueryFetchError",
     "QueryIncompleteError",

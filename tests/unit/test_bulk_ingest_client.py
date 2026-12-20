@@ -319,3 +319,77 @@ def test_send_only_transport_keeps_the_ceiling(tmp_path: Path) -> None:
     with pytest.raises(IngestResultTooLargeError):
         client.results(JOB_ID, ResultKind.SUCCESS, dest)
     assert not dest.exists()
+
+
+# INT-124: why a job failed or ran slowly
+
+DIAGNOSTIC_FIELDS = {
+    "errorMessage": "InvalidBatch : Field name not found : Synthetic_Field__c",
+    "retries": 12,
+    "totalProcessingTime": 5000,
+    "apiActiveProcessingTime": 3000,
+    "apexProcessingTime": 2000,
+    "jobType": "V2Ingest",
+    "concurrencyMode": "Parallel",
+}
+
+
+def test_a_failed_job_keeps_salesforces_message_retries_and_times() -> None:
+    client, _ = _client(HttpReply(200, _job("Failed", **DIAGNOSTIC_FIELDS)))
+    found = client.status(JOB_ID).diagnostics
+    assert found.error_message == DIAGNOSTIC_FIELDS["errorMessage"]
+    assert (found.retries, found.total_processing_ms) == (12, 5000)
+    assert (found.api_active_processing_ms, found.apex_processing_ms) == (3000, 2000)
+    assert (found.job_type, found.concurrency_mode) == ("V2Ingest", "Parallel")
+
+
+def test_fields_an_older_version_leaves_out_stay_blank_not_zero() -> None:
+    client, _ = _client(HttpReply(200, _job("JobComplete", numberRecordsProcessed=2)))
+    found = client.status(JOB_ID).diagnostics
+    assert found.error_message is None
+    assert found.retries is None
+    assert found.total_processing_ms is None
+    assert found.apex_processing_ms is None
+    assert found.job_type is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"retries": "12", "totalProcessingTime": -1, "apexProcessingTime": True},
+        {"jobType": "V2 Ingest; DROP", "concurrencyMode": 7, "errorMessage": "   "},
+        {"errorMessage": ["not", "text"], "apiActiveProcessingTime": 1.5},
+    ],
+)
+def test_odd_diagnostic_values_are_read_as_not_said(fields: dict[str, object]) -> None:
+    client, _ = _client(HttpReply(200, _job("Failed", **fields)))
+    found = client.status(JOB_ID).diagnostics
+    assert all(
+        value is None
+        for value in (
+            found.error_message,
+            found.retries,
+            found.total_processing_ms,
+            found.api_active_processing_ms,
+            found.apex_processing_ms,
+            found.job_type,
+            found.concurrency_mode,
+        )
+    )
+
+
+def test_a_long_message_is_cut_and_control_characters_dropped() -> None:
+    message = "Bad\x00 row\n" + "x" * 10_000
+    client, _ = _client(HttpReply(200, _job("Failed", errorMessage=message)))
+    kept = client.status(JOB_ID).diagnostics.error_message
+    assert kept is not None
+    assert kept.startswith("Bad row x")
+    assert "\x00" not in kept
+    assert len(kept) <= 2000
+
+
+def test_the_message_is_not_in_the_jobs_repr() -> None:
+    client, _ = _client(HttpReply(200, _job("Failed", **DIAGNOSTIC_FIELDS)))
+    job = client.status(JOB_ID)
+    assert "Synthetic_Field__c" not in repr(job)
+    assert "Synthetic_Field__c" not in str(job)

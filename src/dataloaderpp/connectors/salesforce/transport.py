@@ -6,6 +6,11 @@ It talks only to an ``https`` instance on Salesforce's own domains, only under
 else. A 401 gets one fresh token from the token source and one retry. Replies are capped
 in size. The TLS context comes from the composition root (the OS trust store, INT-020).
 ``HTTPS_PROXY`` and ``NO_PROXY`` are honored with a CONNECT tunnel.
+
+Every request names the app in ``Sforce-Call-Options: client=DataLoaderPP`` (INT-124), so
+an admin can find its calls in the org's event logs; a caller that sets its own call
+options keeps them. A ``Warning`` header in an answer (a deprecated API version, say) is
+logged at warning level with the path; it is Salesforce's own text, never a record value.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ from __future__ import annotations
 import base64
 import copy
 import http.client
+import logging
 import re
 import ssl
 import zlib
@@ -21,6 +27,7 @@ from typing import Final, Protocol
 from urllib.parse import unquote, urlsplit
 
 from dataloaderpp.connectors.salesforce.schema.client import BinaryOut, HttpReply
+from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.signin import (
     SalesforceHostError,
     SalesforceReplyError,
@@ -44,6 +51,12 @@ _LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _METHODS: Final = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE"})
 _OWN_HEADERS: Final = frozenset({"authorization", "host", "content-length"})
 _HTTPS_PORT: Final = 443
+#: How the app names itself to Salesforce (INT-124): a fixed word, no version or user.
+CALL_OPTIONS: Final = "client=DataLoaderPP"
+_CALL_OPTIONS_HEADER: Final = "Sforce-Call-Options"
+_WARNING_CHARS: Final = 300
+_UNPRINTABLE: Final = re.compile(r"[^ -~]+")
+_LOGGER: Final = logging.getLogger("dataloaderpp.salesforce.transport")
 
 
 class TokenSource(Protocol):
@@ -239,12 +252,18 @@ class SalesforceHttp:
         out: BinaryOut,
         max_bytes: int,
     ) -> HttpReply:
-        headers = {"User-Agent": self._agent, **dict(extra), "Authorization": f"Bearer {token}"}
+        headers = {
+            "User-Agent": self._agent,
+            _CALL_OPTIONS_HEADER: CALL_OPTIONS,
+            **dict(extra),
+            "Authorization": f"Bearer {token}",
+        }
         connection = self._connect()
         try:
             connection.request("GET", path, None, headers)
             response = connection.getresponse()
             answer_headers = dict(response.getheaders())
+            _log_warning(path, answer_headers)
             if not 200 <= response.status < 300:
                 return HttpReply(response.status, response.read(ERROR_BODY_BYTES), answer_headers)
             _copy(response, out, max_bytes, _gzipped(answer_headers))
@@ -303,6 +322,7 @@ class SalesforceHttp:
         headers = {
             "Accept": "application/json",
             "User-Agent": self._agent,
+            _CALL_OPTIONS_HEADER: CALL_OPTIONS,
             **dict(extra),
             "Authorization": f"Bearer {token}",
         }
@@ -320,7 +340,22 @@ class SalesforceHttp:
         if len(answer.body) > self._max:
             msg = f"Salesforce sent an answer larger than {self._max} bytes, so it was not read."
             raise SalesforceReplyError(msg)
+        _log_warning(path, answer.headers)
         return answer
+
+
+def _log_warning(path: str, headers: Mapping[str, str]) -> None:
+    """Log Salesforce's ``Warning`` header, cut and printable, with the request's path."""
+    for name, value in headers.items():
+        if name.lower() == "warning":
+            text = _UNPRINTABLE.sub(" ", value).strip()[:_WARNING_CHARS]
+            log_event(
+                _LOGGER,
+                logging.WARNING,
+                "salesforce.warning",
+                path=Safe(path.split("?", 1)[0]),
+                warning=Safe(text),
+            )
 
 
 def _gzipped(headers: Mapping[str, str]) -> bool:

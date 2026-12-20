@@ -21,7 +21,7 @@ from typing import Annotated, ClassVar, Final, Protocol, Self
 
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from dataloaderpp.core.bulk_query import JOB_ID_PATTERN
+from dataloaderpp.core.bulk_query import JOB_ID_PATTERN, JobDiagnostics
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import ResultKind
 from dataloaderpp.core.load_settings import (
@@ -138,6 +138,8 @@ class IngestJob(_Contract):
     state: IngestJobState
     processed: Count = 0
     failed: Count = 0
+    #: Salesforce's message, retries, times, job type and concurrency mode (INT-124).
+    diagnostics: JobDiagnostics = JobDiagnostics()
 
     @model_validator(mode="after")
     def _counts(self) -> Self:
@@ -369,6 +371,7 @@ __all__ = [
     "IngestStillRunningError",
     "IngestTarget",
     "IngestUpload",
+    "JobDiagnostics",
     "check_upload",
     "count_record_lines",
     "count_records",

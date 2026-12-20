@@ -12,7 +12,9 @@ import pytest
 import tests.plan_setup as plan_setup
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
+from dataloaderpp.core.bulk_ingest import IngestJob, IngestJobState, JobDiagnostics
 from dataloaderpp.core.journal import JobApi
+from tests.unit.test_bulk_ingest_run import REMOTE
 from tests.unit.test_collections_run import committed, failed, rolled_back
 from tests.unit.test_reconcile_service import FIVE, Setup
 
@@ -207,3 +209,60 @@ def test_job_output_holds_no_record_value(cli: Cli) -> None:
                     if len(cell) > 2:
                         assert cell not in out + err
             assert "synthetic message" not in out + err
+
+
+# INT-124: why a Bulk job failed or ran slowly
+
+DIAGNOSED = IngestJob(
+    id=REMOTE,
+    state=IngestJobState.JOB_COMPLETE,
+    processed=4,
+    failed=1,
+    diagnostics=JobDiagnostics(
+        error_message="InvalidBatch : Field name not found : Synthetic_Field__c",
+        retries=12,
+        total_processing_ms=8000,
+        api_active_processing_ms=7000,
+        apex_processing_ms=6000,
+        job_type="V2Ingest",
+        concurrency_mode="Parallel",
+    ),
+)
+
+
+def test_show_prints_retries_times_and_hints(cli: Cli) -> None:
+    job_id = cli.setup.bulk_job(DIAGNOSED)
+    code, out, _ = cli.run("job", "show", job_id, *SCOPE)
+    assert code == 0
+    assert "Retries: 12" in out
+    assert "Processing time: 8.0 s (API 7.0 s, automation 6.0 s)" in out
+    assert "smaller parts" in out
+    assert "triggers, flows or other automation" in out
+    assert "Salesforce left a message about this job" in out
+    diagnosis = cli.json("job", "show", job_id, *SCOPE)["result"]["diagnosis"]
+    assert diagnosis["retries"] == 12
+    assert diagnosis["apex_processing_ms"] == 6000
+    assert diagnosis["has_message"] is True
+    assert [h["id"] for h in diagnosis["hints"]] == ["JOB-RETRIES", "JOB-AUTOMATION"]
+
+
+def test_show_keeps_salesforces_message_off_the_terminal(cli: Cli) -> None:
+    job_id = cli.setup.bulk_job(DIAGNOSED)
+    for output in ([], ["--json"]):
+        _, out, err = cli.run(*output, "job", "show", job_id, *SCOPE)
+        assert "Synthetic_Field__c" not in out + err
+
+
+def test_show_leaves_out_what_salesforce_did_not_say(cli: Cli) -> None:
+    job_id = cli.setup.bulk_job()
+    code, out, _ = cli.run("job", "show", job_id, *SCOPE)
+    assert code == 0
+    assert "Retries" not in out
+    assert "Processing time" not in out
+    assert "Salesforce left a message" not in out
+    assert cli.json("job", "show", job_id, *SCOPE)["result"]["diagnosis"]["retries"] is None
+
+
+def test_a_rest_job_has_no_diagnosis(cli: Cli) -> None:
+    job_id = cli.mixed()
+    assert cli.json("job", "show", job_id, *SCOPE)["result"]["diagnosis"] is None

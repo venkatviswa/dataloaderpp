@@ -142,6 +142,27 @@ class JobResult(_Contract):
     rows: Count
 
 
+#: A fixed word Salesforce uses for how a job ran, like ``V2Ingest`` or ``Parallel``.
+_RunWord = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9]{0,39}$")]
+
+
+class JobDiagnosis(_Contract):
+    """What Salesforce said about how a Bulk job ran (INT-124): retries, processing times
+    and fixed words, kept once per job. Salesforce's own message can quote a field value,
+    so it is never held here: it is a restricted artifact, linked by ID (ENC-06). A field
+    Salesforce left out stays blank, never zero."""
+
+    job_id: EntityId
+    retries: Count | None = None
+    total_processing_ms: Count | None = None
+    api_active_processing_ms: Count | None = None
+    apex_processing_ms: Count | None = None
+    job_type: _RunWord | None = None
+    concurrency_mode: _RunWord | None = None
+    message_artifact_id: EntityId | None = None
+    at: AwareDatetime
+
+
 def _allowed(current: JobState, to: JobState) -> bool:
     return current not in JOB_END_STATES and to in ALLOWED_TRANSITIONS[current]
 
@@ -297,6 +318,8 @@ class JobStore(Protocol):
     def list_jobs(self, folder: str) -> list[JobRecord]: ...
     def bind_payload(self, folder: str, payload: JobPayload) -> None: ...
     def get_payload(self, folder: str, job_id: str) -> JobPayload | None: ...
+    def record_diagnosis(self, folder: str, diagnosis: JobDiagnosis) -> None: ...
+    def get_diagnosis(self, folder: str, job_id: str) -> JobDiagnosis | None: ...
     def scratch(self, folder: str) -> Path:
         """The workspace's ``tmp/`` folder, where a result file is written before it is
         stored (INT-122)."""
@@ -442,6 +465,7 @@ __all__ = [
     "JobAlreadySubmittedError",
     "JobApi",
     "JobConflictError",
+    "JobDiagnosis",
     "JobEvent",
     "JobHeader",
     "JobNotFoundError",

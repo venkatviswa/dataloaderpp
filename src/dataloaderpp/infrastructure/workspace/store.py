@@ -39,6 +39,7 @@ from dataloaderpp.core.exports import ExportRecord
 from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
 from dataloaderpp.core.journal import (
     JobConflictError,
+    JobDiagnosis,
     JobEvent,
     JobHeader,
     JobNotFoundError,
@@ -815,6 +816,30 @@ class FileWorkspaceStore:
             )
         return JobPayload.model_validate(rows[0]) if rows else None
 
+    _DIAGNOSIS_COLUMNS: Final = (
+        "job_id, retries, total_processing_ms, api_active_processing_ms, apex_processing_ms, "
+        "job_type, concurrency_mode, message_artifact_id, at"
+    )
+
+    def record_diagnosis(self, folder: str, diagnosis: JobDiagnosis) -> None:
+        """Keep what Salesforce said about how a job ran; a job keeps one, so a second is
+        refused (INT-124). One that names a message file goes in with that file instead,
+        through ``put_artifact``."""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                self._insert_record(db, diagnosis)
+
+    def get_diagnosis(self, folder: str, job_id: str) -> JobDiagnosis | None:
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            rows = self._rows(
+                db,
+                f"SELECT {self._DIAGNOSIS_COLUMNS} FROM job_diagnoses WHERE job_id = ?",  # noqa: S608 - fixed columns
+                (job_id,),
+            )
+        return JobDiagnosis.model_validate(rows[0]) if rows else None
+
     def get_job(self, folder: str, job_id: str) -> JobRecord | None:
         found = self._job_records(folder, job_id)
         return found[0] if found else None
@@ -837,6 +862,9 @@ class FileWorkspaceStore:
         if isinstance(record, JobResult):
             self._insert_result(db, record)
             return
+        if isinstance(record, JobDiagnosis):
+            self._insert_diagnosis(db, record)
+            return
         found = self._RECORD_TABLES.get(type(record))
         if found is None or not isinstance(record, BaseModel):
             msg = "This record cannot be stored with artifacts."
@@ -848,6 +876,26 @@ class FileWorkspaceStore:
             f"INSERT INTO {table} ({columns}) VALUES ({placeholders})",  # noqa: S608 - fixed names
             params,
         )
+
+    def _insert_diagnosis(self, db: sqlite3.Connection, diagnosis: JobDiagnosis) -> None:
+        if db.execute("SELECT 1 FROM jobs WHERE id = ?", (diagnosis.job_id,)).fetchone() is None:
+            raise JobNotFoundError
+        if diagnosis.message_artifact_id is not None:
+            found = db.execute(
+                "SELECT 1 FROM artifacts WHERE id = ? AND deleted_at IS NULL",
+                (diagnosis.message_artifact_id,),
+            ).fetchone()
+            if found is None:
+                raise ArtifactNotFoundError
+        params = diagnosis.model_dump(mode="json") | {"at": _iso(diagnosis.at)}
+        try:
+            db.execute(
+                f"INSERT INTO job_diagnoses ({self._DIAGNOSIS_COLUMNS}) "  # noqa: S608 - fixed columns
+                f"VALUES ({self._placeholders(self._DIAGNOSIS_COLUMNS)})",
+                params,
+            )
+        except sqlite3.IntegrityError:
+            raise JobConflictError from None
 
     @staticmethod
     def _insert_result(db: sqlite3.Connection, result: JobResult) -> None:

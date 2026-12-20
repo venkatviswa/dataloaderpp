@@ -165,3 +165,48 @@ def test_no_proxy_skips_the_proxy() -> None:
 def test_repr_hides_the_token() -> None:
     http = _http(FakeConnectionFactory())
     assert ACCESS_TOKEN not in repr(http)
+
+
+# INT-124: admins can find the app's calls, and Salesforce's warnings are logged
+
+
+def test_every_request_names_the_app_in_call_options() -> None:
+    factory = FakeConnectionFactory([json_reply({}), json_reply({}), json_reply({})])
+    http = _http(factory)
+    http.get("/services/data/")
+    http.post("/services/data/v66.0/jobs/query", b"{}", content_type="application/json")
+    http.send("PUT", "/services/data/v66.0/jobs/ingest/x/batches", b"", headers=[])
+    for request in factory.requests:
+        assert request[3]["Sforce-Call-Options"] == "client=DataLoaderPP"
+
+
+def test_a_download_names_the_app_too() -> None:
+    import io
+
+    class Once(FakeReply):
+        def read(self, amount: int | None = None) -> bytes:
+            body, self.body = self.body, b""
+            return body
+
+    factory = FakeConnectionFactory([Once(200, b"a,b\n")])
+    _http(factory).download(
+        "/services/data/v66.0/jobs/ingest/x/successfulResults/",
+        io.BytesIO(),
+        accept="text/csv",
+        max_bytes=100,
+    )
+    assert factory.requests[0][3]["Sforce-Call-Options"] == "client=DataLoaderPP"
+
+
+def test_a_warning_header_is_logged_at_warning_level(caplog: pytest.LogCaptureFixture) -> None:
+    warning = '299 - "This API version is deprecated and will be retired"'
+    factory = FakeConnectionFactory([FakeReply(200, b"{}", [("Warning", warning)]), json_reply({})])
+    http = _http(factory)
+    with caplog.at_level("WARNING", logger="dataloaderpp.salesforce.transport"):
+        http.get("/services/data/")
+        http.get("/services/data/")
+    [record] = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert record.getMessage() == "salesforce.warning"
+    fields = record.dlpp_fields  # type: ignore[attr-defined]
+    assert "deprecated" in fields["warning"]
+    assert fields["path"] == "/services/data/"

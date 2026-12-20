@@ -7,6 +7,10 @@ Salesforce rules of its own: it orders, explains and cites. Every line carries t
 rule or estimate ID and the input that produced it, and anything that needs the org is
 listed as "not checked", never as passed. Inputs are counts, API names and check codes,
 so no record value can reach the advice. Nothing here writes, plans or approves.
+
+``job_hints`` (INT-124) reads how a finished Bulk job ran, from Salesforce's retries and
+processing times, and names a likely cause in plain words. It only suggests: nothing
+changes part size or order by itself.
 """
 
 from __future__ import annotations
@@ -17,10 +21,11 @@ import json
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Final, Literal, Self
+from typing import Annotated, Any, ClassVar, Final, Literal, Protocol, Self
 
 from pydantic import Field, model_validator
 
+from dataloaderpp.core.bulk_query import JobDiagnostics
 from dataloaderpp.core.errors import ContractError, DataLoaderError, FieldProblem, parse_contract
 from dataloaderpp.core.load_settings import Adapter, LoadSettings
 from dataloaderpp.core.lookups import LookupReport
@@ -863,7 +868,60 @@ def render_markdown(advice: Advice) -> str:
     return "\n".join(out) + "\n"
 
 
+# How a Bulk job ran (INT-124)
+
+#: Retries on an ingest job from which Salesforce's own retrying points at locks or size.
+MANY_RETRIES: Final = 10
+#: Share of processing time spent in Apex above which automation is named as the cause.
+AUTOMATION_SHARE: Final = 0.5
+
+
+class RunNumbers(Protocol):
+    """What ``job_hints`` reads: Salesforce's retries and times, None when not said."""
+
+    @property
+    def retries(self) -> int | None: ...
+    @property
+    def total_processing_ms(self) -> int | None: ...
+    @property
+    def apex_processing_ms(self) -> int | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class JobHint:
+    """A plain-words reason a Bulk job failed or ran slowly, with its rule ID."""
+
+    id: str
+    text: str
+
+
+_RETRIES_HINT: Final = JobHint(
+    "JOB-RETRIES",
+    "Salesforce retried this job's batches many times; try smaller parts or check for "
+    "record locks.",
+)
+_AUTOMATION_HINT: Final = JobHint(
+    "JOB-AUTOMATION",
+    "Most time went to triggers, flows or other automation on this object.",
+)
+
+
+def job_hints(ran: RunNumbers) -> tuple[JobHint, ...]:
+    """The hints a finished Bulk job's numbers call for: many retries, then automation
+    taking more than half the processing time. A number Salesforce didn't give gives no
+    hint."""
+    hints: list[JobHint] = []
+    if ran.retries is not None and ran.retries >= MANY_RETRIES:
+        hints.append(_RETRIES_HINT)
+    total, apex = ran.total_processing_ms, ran.apex_processing_ms
+    if total and apex is not None and apex > total * AUTOMATION_SHARE:
+        hints.append(_AUTOMATION_HINT)
+    return tuple(hints)
+
+
 __all__ = [
+    "AUTOMATION_SHARE",
+    "MANY_RETRIES",
     "MAX_SCENARIO_BYTES",
     "SCENARIO_VERSION",
     "Advice",
@@ -873,17 +931,21 @@ __all__ = [
     "CountSource",
     "DeclaredExternalId",
     "DeclaredRelationship",
+    "JobDiagnostics",
+    "JobHint",
     "LineState",
     "LoadOrder",
     "Mode",
     "Relationship",
     "RelationshipSource",
+    "RunNumbers",
     "Scenario",
     "ScenarioObject",
     "ScenarioTooLargeError",
     "Section",
     "TwoPass",
     "advise",
+    "job_hints",
     "load_order",
     "parse_scenario",
     "relationships_from_describes",

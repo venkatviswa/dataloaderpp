@@ -90,10 +90,13 @@ class Setup(PlanSetup):
         )
         return job_id
 
-    def bulk_job(self) -> str:
+    def bulk_job(self, ended: IngestJob | None = None) -> str:
         job_id = self.start(JobApi.BULK_INGEST)
         sink = BulkSink(
-            status=[IngestJob(id=REMOTE, state=IngestJobState.JOB_COMPLETE, processed=4, failed=1)],
+            status=[
+                ended
+                or IngestJob(id=REMOTE, state=IngestJobState.JOB_COMPLETE, processed=4, failed=1)
+            ],
             results={
                 ResultKind.SUCCESS: [BULK_SUCCESS],
                 ResultKind.FAILURE: [BULK_FAILED],

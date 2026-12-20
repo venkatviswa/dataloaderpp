@@ -241,3 +241,30 @@ def test_oversized_page_is_refused() -> None:
     )
     with pytest.raises(QueryResponseInvalidError):
         client.page(JOB_ID, None, None)
+
+
+def test_a_failed_query_job_keeps_salesforces_message_retries_and_time() -> None:
+    body = json.dumps(
+        {
+            "id": JOB_ID,
+            "state": "Failed",
+            "numberRecordsProcessed": 0,
+            "errorMessage": "Query timed out on the server",
+            "retries": 3,
+            "totalProcessingTime": 120000,
+        }
+    ).encode()
+    client, _ = _client({("GET", f"{BASE}/{JOB_ID}"): HttpReply(200, body)})
+    found = client.status(JOB_ID).diagnostics
+    assert found.error_message == "Query timed out on the server"
+    assert (found.retries, found.total_processing_ms) == (3, 120000)
+    assert found.apex_processing_ms is None
+
+
+def test_a_complete_query_job_reads_zero_retries_as_zero() -> None:
+    client, _ = _client(
+        {("GET", f"{BASE}/{JOB_ID}"): HttpReply(200, _fixture("job-complete.json"))}
+    )
+    found = client.status(JOB_ID).diagnostics
+    assert (found.error_message, found.retries, found.total_processing_ms) == (None, 0, 334)
+    assert (found.job_type, found.concurrency_mode) == ("V2Query", "Parallel")

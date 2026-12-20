@@ -20,6 +20,7 @@ from dataloaderpp.connectors.salesforce.schema.client import HttpReply
 from dataloaderpp.core.bulk_query import (
     JOB_ID_PATTERN,
     LOCATOR_PATTERN,
+    JobDiagnostics,
     QueryAccessDeniedError,
     QueryFetchError,
     QueryInputError,
@@ -100,6 +101,7 @@ def parse_job(body: bytes) -> QueryJob:
             state=QueryJobState(state),
             records_processed=records,
             pk_chunking=chunking if isinstance(chunking, bool) else None,
+            diagnostics=JobDiagnostics.from_job_info(data),
         )
     except ValueError, ValidationError:
         raise _invalid() from None

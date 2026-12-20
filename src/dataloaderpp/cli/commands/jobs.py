@@ -20,9 +20,10 @@ from dataloaderpp.bootstrap import BulkUploads, LoadServices
 from dataloaderpp.cli.commands._shared import ClientOpt, UnassignedOpt, WorkspaceOpt, loader
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.output import emit_result, plural, state_of, write_error
+from dataloaderpp.core.advisor import job_hints
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import DataLoaderError
-from dataloaderpp.core.journal import JobApi, JobRecord
+from dataloaderpp.core.journal import JobApi, JobDiagnosis, JobRecord
 from dataloaderpp.core.models import JobState
 from dataloaderpp.core.reconcile import ErrorGroup, RowOutcome, group_errors
 from dataloaderpp.core.workspace import Workspace
@@ -60,6 +61,63 @@ def part_lines(parts: tuple[JobRecord, ...]) -> list[str]:
         + (f"  (Salesforce job {p.job.remote_job_id})" if p.job.remote_job_id else "")
         for p in parts
     ]
+
+
+#: What ``dlpp job show`` says in place of Salesforce's message, which can quote a value.
+MESSAGE_LEFT: Final = (
+    "Salesforce left a message about this job. It can quote record values, so it is not "
+    "printed here: open the job on the app's Jobs page to read it."
+)
+
+
+def _seconds(ms: int) -> str:
+    return f"{ms / 1000:.1f} s"
+
+
+def diagnosis_lines(found: JobDiagnosis | None, indent: str = "  ") -> list[str]:
+    """What Salesforce said about how a Bulk job ran (INT-124): numbers, plain-words hints
+    and whether it left a message, never the message itself (CLI-08). A number Salesforce
+    left out is left out here too."""
+    if found is None:
+        return []
+    lines: list[str] = []
+    if found.retries is not None:
+        lines.append(f"{indent}Retries: {found.retries}")
+    if found.total_processing_ms is not None:
+        split = [
+            f"{name} {_seconds(ms)}"
+            for name, ms in (
+                ("API", found.api_active_processing_ms),
+                ("automation", found.apex_processing_ms),
+            )
+            if ms is not None
+        ]
+        detail = f" ({', '.join(split)})" if split else ""
+        lines.append(f"{indent}Processing time: {_seconds(found.total_processing_ms)}{detail}")
+    lines.extend(f"{indent}Hint: {hint.text}" for hint in job_hints(found))
+    if found.message_artifact_id is not None:
+        lines.append(f"{indent}{MESSAGE_LEFT}")
+    return lines
+
+
+def diagnosis_result(found: JobDiagnosis | None) -> dict[str, object] | None:
+    """The diagnosis for ``--json``: numbers, fixed words, hints and whether a message was
+    left, with no artifact ID or message (CLI-08)."""
+    if found is None:
+        return None
+    numbers = found.model_dump(
+        mode="json",
+        include={
+            "retries",
+            "total_processing_ms",
+            "api_active_processing_ms",
+            "apex_processing_ms",
+            "job_type",
+            "concurrency_mode",
+        },
+    )
+    hints = [{"id": hint.id, "text": hint.text} for hint in job_hints(found)]
+    return numbers | {"has_message": found.message_artifact_id is not None, "hints": hints}
 
 
 def _counts(record: JobRecord) -> str:
@@ -106,6 +164,11 @@ def show(
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         record = services.jobs.get(workspace.id, job_id, active_client=client)
         parts = services.jobs.parts(workspace.id, job_id, active_client=client)
+        diagnosis = services.jobs.diagnosis(workspace.id, job_id, active_client=client)
+        part_diagnoses = {
+            p.header.id: services.jobs.diagnosis(workspace.id, p.header.id, active_client=client)
+            for p in parts
+        }
     job = record.job
     header = record.header
     lines = [
@@ -117,9 +180,12 @@ def show(
         lines.append(f"  Part {header.part} of {header.parts} of job {header.parent_id}")
     if parts:
         lines.append(f"  Sent as {len(parts)} Bulk jobs, one after another:")
-        lines.extend(part_lines(parts))
+        for part, line in zip(parts, part_lines(parts), strict=True):
+            lines.append(line)
+            lines.extend(diagnosis_lines(part_diagnoses[part.header.id], indent="    "))
     elif job.remote_job_id:
         lines.append(f"  Salesforce job: {job.remote_job_id}")
+    lines.extend(diagnosis_lines(diagnosis))
     lines.extend(
         f"  Step {e.seq}: {e.state.value} ({e.reason.value}) at {e.at.isoformat()}"
         for e in record.events
@@ -133,7 +199,12 @@ def show(
         "job": job.model_dump(mode="json"),
         "events": [e.model_dump(mode="json") for e in record.events],
         "results": [r.model_dump(mode="json") for r in record.results],
-        "parts": [_summary(p) | {"part": p.header.part} for p in parts],
+        "parts": [
+            _summary(p)
+            | {"part": p.header.part, "diagnosis": diagnosis_result(part_diagnoses[p.header.id])}
+            for p in parts
+        ],
+        "diagnosis": diagnosis_result(diagnosis),
     }
     emit_result(ctx, result, text="\n".join(lines))
 

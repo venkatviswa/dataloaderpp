@@ -175,6 +175,9 @@ class BulkIngestRun:
             "closed", job_id, remote_job_id=Safe(remote.id), remote_state=Safe(closed.state.value)
         )
         ended = self._watch(job_id, closed, self._cancel_check(workspace_id, job_id, active_client))
+        self._jobs.record_diagnosis(
+            workspace_id, job_id, ended.diagnostics, active_client=active_client
+        )
         return self._collect(workspace_id, job_id, remote.id, target, ended.state, active_client)
 
     def resume(
@@ -200,7 +203,11 @@ class BulkIngestRun:
         remote_state: IngestJobState | None = None
         if state in _WATCHED:
             cancelled = self._cancel_check(workspace_id, job_id, active_client)
-            remote_state = self._watch(job_id, self._sink.status(remote_id), cancelled).state
+            ended = self._watch(job_id, self._sink.status(remote_id), cancelled)
+            self._jobs.record_diagnosis(
+                workspace_id, job_id, ended.diagnostics, active_client=active_client
+            )
+            remote_state = ended.state
         return self._collect(workspace_id, job_id, remote_id, target, remote_state, active_client)
 
     # Before upload-complete: nothing was processed

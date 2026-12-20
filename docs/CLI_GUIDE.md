@@ -91,4 +91,6 @@ dlpp job show JOB_ID --workspace "Accounts load" --client "Example Co"
 
 Replace `SF_ALIAS` with your Salesforce CLI alias, and `TABLE_ID`, `PLAN_ID` and `JOB_ID` with the IDs that the earlier commands print.
 
+For a Bulk job, `job show` also prints the retries and processing times Salesforce reports, with a hint when there were many retries or automation took most of the time. When Salesforce left a message about the job, it says so but doesn't print it, because the message can quote record values; open the job on the app's Jobs page to read it.
+
 `plan create` refuses a load whose checks are blocked. If some results could not be checked, it asks for `--accept-unknown`. Approving is always a separate step that a person takes at the terminal.

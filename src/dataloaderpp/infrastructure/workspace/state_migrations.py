@@ -283,6 +283,30 @@ V12: Final[tuple[str, ...]] = (
     "CREATE INDEX jobs_by_parent ON jobs (parent_id)",
 )
 
+V13: Final[tuple[str, ...]] = (
+    # INT-124: what Salesforce said about how a Bulk job ran, one row per job, kept once.
+    # Numbers and fixed words only; Salesforce's message can quote a value, so it is a
+    # restricted artifact and only its ID is here (ENC-06).
+    """
+    CREATE TABLE job_diagnoses (
+        job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+        retries INTEGER CHECK (retries >= 0),
+        total_processing_ms INTEGER CHECK (total_processing_ms >= 0),
+        api_active_processing_ms INTEGER CHECK (api_active_processing_ms >= 0),
+        apex_processing_ms INTEGER CHECK (apex_processing_ms >= 0),
+        job_type TEXT,
+        concurrency_mode TEXT,
+        message_artifact_id TEXT REFERENCES artifacts (id),
+        at TEXT NOT NULL
+    ) STRICT
+    """,
+    *(
+        f"CREATE TRIGGER job_diagnoses_never_{action}d BEFORE {action.upper()} "
+        f"ON job_diagnoses BEGIN SELECT RAISE(ABORT, 'job diagnoses are never {action}d'); END"
+        for action in ("delete", "update")
+    ),
+)
+
 MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V1,
     V2,
@@ -296,5 +320,6 @@ MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V10,
     V11,
     V12,
+    V13,
 )
 SCHEMA_VERSION: Final = len(MIGRATIONS)

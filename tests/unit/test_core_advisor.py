@@ -423,3 +423,41 @@ def test_snapshot_needs_describes_to_mean_anything() -> None:
 def test_snapshot_and_limits_together_are_refused() -> None:
     with pytest.raises(ValueError, match="snapshot"):
         advise(_scenario(), describes=_describes(), limits=_limits(), snapshot=True)
+
+
+# INT-124: hints from how a Bulk job ran
+
+
+def _ran(**fields: object) -> advisor.JobDiagnostics:
+    return advisor.JobDiagnostics.model_validate(fields)
+
+
+def test_many_retries_suggests_smaller_parts() -> None:
+    hints = advisor.job_hints(_ran(retries=12, total_processing_ms=1000, apex_processing_ms=100))
+    assert [h.id for h in hints] == ["JOB-RETRIES"]
+    assert "smaller parts" in hints[0].text
+    assert "record locks" in hints[0].text
+
+
+def test_mostly_automation_time_names_automation() -> None:
+    hints = advisor.job_hints(_ran(retries=0, total_processing_ms=1000, apex_processing_ms=700))
+    assert [h.id for h in hints] == ["JOB-AUTOMATION"]
+    assert "triggers, flows or other automation" in hints[0].text
+
+
+def test_both_hints_can_fire_together() -> None:
+    hints = advisor.job_hints(_ran(retries=10, total_processing_ms=1000, apex_processing_ms=501))
+    assert [h.id for h in hints] == ["JOB-RETRIES", "JOB-AUTOMATION"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"retries": 9, "total_processing_ms": 1000, "apex_processing_ms": 500},
+        {},
+        {"retries": None, "apex_processing_ms": 900},
+        {"total_processing_ms": 0, "apex_processing_ms": 0},
+    ],
+)
+def test_no_hint_below_the_thresholds_or_without_numbers(fields: dict[str, object]) -> None:
+    assert advisor.job_hints(_ran(**fields)) == ()

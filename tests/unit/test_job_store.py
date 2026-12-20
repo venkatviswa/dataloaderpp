@@ -13,6 +13,7 @@ from dataloaderpp.core.errors import ApprovalMismatchError
 from dataloaderpp.core.journal import (
     JobApi,
     JobConflictError,
+    JobDiagnosis,
     JobEvent,
     JobHeader,
     JobNotFoundError,
@@ -353,3 +354,67 @@ def test_payloads_say_whether_they_bind_the_same_requests() -> None:
     assert first.same_as(later)
     assert not first.same_as(_payload(header, body="f"))
     assert not first.same_as(_payload(header, rows=2))
+
+
+# INT-124: what Salesforce said about how a Bulk job ran, kept once per job
+
+
+def _diagnosis(header: JobHeader, **fields: object) -> JobDiagnosis:
+    return JobDiagnosis.model_validate(
+        {"job_id": header.id, "retries": 12, "total_processing_ms": 8000, "at": NOW} | fields
+    )
+
+
+def test_schema_13_adds_the_diagnosis_table(store: FileWorkspaceStore, folder: str) -> None:
+    assert STATE_SCHEMA_VERSION >= 13
+    store.list_jobs(folder)
+    with closing(sqlite3.connect(Path(folder) / STATE_FILE)) as raw:
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(job_diagnoses)")]
+    assert columns == [
+        "job_id", "retries", "total_processing_ms", "api_active_processing_ms",
+        "apex_processing_ms", "job_type", "concurrency_mode", "message_artifact_id", "at",
+    ]  # fmt: skip
+
+
+def test_a_diagnosis_round_trips_and_is_kept_once(store: FileWorkspaceStore, folder: str) -> None:
+    header = _job(store, folder)
+    assert store.get_diagnosis(folder, header.id) is None
+    first = _diagnosis(header, job_type="V2Ingest")
+    store.record_diagnosis(folder, first)
+    assert store.get_diagnosis(folder, header.id) == first
+    with pytest.raises(JobConflictError):
+        store.record_diagnosis(folder, _diagnosis(header, retries=99))
+    assert store.get_diagnosis(folder, header.id) == first
+
+
+def test_a_blank_diagnosis_stays_blank(store: FileWorkspaceStore, folder: str) -> None:
+    header = _job(store, folder)
+    store.record_diagnosis(folder, JobDiagnosis(job_id=header.id, at=NOW))
+    found = store.get_diagnosis(folder, header.id)
+    assert found is not None
+    assert (found.retries, found.total_processing_ms, found.message_artifact_id) == (None,) * 3
+
+
+def test_a_diagnosis_for_a_missing_job_or_message_file(
+    store: FileWorkspaceStore, folder: str
+) -> None:
+    header = _job(store, folder)
+    with pytest.raises(JobNotFoundError):
+        store.record_diagnosis(folder, _diagnosis(header, job_id=new_id("job")))
+    with pytest.raises(ArtifactNotFoundError):
+        store.record_diagnosis(folder, _diagnosis(header, message_artifact_id=new_id("art")))
+    assert store.get_diagnosis(folder, header.id) is None
+
+
+@pytest.mark.parametrize(
+    "action", ["DELETE FROM job_diagnoses", "UPDATE job_diagnoses SET retries = 0"]
+)
+def test_diagnosis_rows_are_never_deleted_or_updated(
+    store: FileWorkspaceStore, folder: str, action: str
+) -> None:
+    store.record_diagnosis(folder, _diagnosis(_job(store, folder)))
+    with (
+        closing(sqlite3.connect(Path(folder) / STATE_FILE)) as raw,
+        pytest.raises(sqlite3.DatabaseError, match="never"),
+    ):
+        raw.execute(action)

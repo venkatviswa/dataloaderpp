@@ -26,6 +26,7 @@ from dataloaderpp.core.bulk_ingest import (
     IngestStillRunningError,
     IngestTarget,
     IngestUpload,
+    JobDiagnostics,
 )
 from dataloaderpp.core.journal import JobAlreadySubmittedError, JobApi, JobReason, ResultKind
 from dataloaderpp.core.models import JobState
@@ -701,3 +702,55 @@ def test_an_80_mb_result_file_is_kept_with_flat_memory(setup: RunSetup) -> None:
     assert size > 64 * 1024 * 1024
     assert peak < 50 * 1024 * 1024
     assert _tmp_files(setup) == []
+
+
+# INT-124: what Salesforce said about how the job ran is kept with the job
+
+
+def test_a_finished_job_keeps_its_diagnosis(setup: RunSetup) -> None:
+    ended = IngestJob(
+        id=REMOTE,
+        state=R.FAILED,
+        processed=5,
+        failed=1,
+        diagnostics=JobDiagnostics(
+            error_message="InvalidBatch : Field name not found : Synthetic_Field__c",
+            retries=12,
+            total_processing_ms=5000,
+            api_active_processing_ms=3000,
+            apex_processing_ms=2000,
+            job_type="V2Ingest",
+            concurrency_mode="Parallel",
+        ),
+    )
+    job_id = setup.start()
+    setup.run(FakeSink(status=[ended]), job_id)
+    scope = {"active_client": setup.client.id}
+    diagnosis = setup.jobs.diagnosis(setup.workspace.id, job_id, **scope)
+    assert diagnosis is not None
+    assert (diagnosis.retries, diagnosis.total_processing_ms) == (12, 5000)
+    assert (diagnosis.apex_processing_ms, diagnosis.job_type) == (2000, "V2Ingest")
+    assert diagnosis.message_artifact_id is not None
+    message = setup.jobs.diagnosis_message(setup.workspace.id, job_id, **scope)
+    assert message == "InvalidBatch : Field name not found : Synthetic_Field__c"
+
+
+def test_a_job_salesforce_says_nothing_about_keeps_a_blank_diagnosis(setup: RunSetup) -> None:
+    job_id = setup.start()
+    setup.run(FakeSink(), job_id)
+    scope = {"active_client": setup.client.id}
+    diagnosis = setup.jobs.diagnosis(setup.workspace.id, job_id, **scope)
+    assert diagnosis is not None
+    assert diagnosis.retries is None
+    assert diagnosis.message_artifact_id is None
+    assert setup.jobs.diagnosis_message(setup.workspace.id, job_id, **scope) is None
+
+
+def test_a_resumed_job_keeps_the_first_diagnosis(setup: RunSetup) -> None:
+    job_id = setup.start()
+    setup.run(FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)]), job_id)
+    scope = {"active_client": setup.client.id}
+    setup.jobs.record_diagnosis(setup.workspace.id, job_id, JobDiagnostics(retries=99), **scope)
+    diagnosis = setup.jobs.diagnosis(setup.workspace.id, job_id, **scope)
+    assert diagnosis is not None
+    assert diagnosis.retries is None

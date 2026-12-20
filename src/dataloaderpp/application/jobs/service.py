@@ -35,10 +35,13 @@ from typing import Final
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.bulk_ingest import IngestInputError
+from dataloaderpp.core.bulk_query import JobDiagnostics
 from dataloaderpp.core.journal import (
     ApprovalUsedError,
     JobAlreadySubmittedError,
     JobApi,
+    JobConflictError,
+    JobDiagnosis,
     JobEvent,
     JobHeader,
     JobNotFoundError,
@@ -68,6 +71,8 @@ _LOGGER = logging.getLogger("dataloaderpp.jobs")
 
 #: The step version of a result artifact.
 RESULT_STEP: Final = "job-result/1"
+#: The step version of the file that keeps Salesforce's message about a job (INT-124).
+MESSAGE_STEP: Final = "job-message/1"
 _HASH_PIECE_BYTES: Final = 1024 * 1024
 
 _S = JobState
@@ -536,6 +541,104 @@ class JobService:
         )
         return bound
 
+    def record_diagnosis(
+        self,
+        workspace_id: str,
+        job_id: str,
+        diagnostics: JobDiagnostics,
+        *,
+        active_client: str | None,
+    ) -> JobDiagnosis:
+        """Keep what Salesforce said about how a job ran (INT-124). A job keeps the first
+        one: a resumed run that reads the job again changes nothing. Salesforce's message
+        can quote a field value, so it goes into a restricted file in the workspace, never
+        into the workspace state or the log (ENC-06)."""
+        workspace = self._active(workspace_id, active_client)
+        record = self._record(workspace, job_id)
+        kept = self._store.get_diagnosis(workspace.folder, job_id)
+        if kept is not None:
+            return kept
+        message = diagnostics.error_message
+        artifact = (
+            None
+            if message is None
+            else self._message_artifact(workspace, record, message.encode(), active_client)
+        )
+        diagnosis = JobDiagnosis(
+            job_id=job_id,
+            retries=diagnostics.retries,
+            total_processing_ms=diagnostics.total_processing_ms,
+            api_active_processing_ms=diagnostics.api_active_processing_ms,
+            apex_processing_ms=diagnostics.apex_processing_ms,
+            job_type=diagnostics.job_type,
+            concurrency_mode=diagnostics.concurrency_mode,
+            message_artifact_id=None if artifact is None else artifact.id,
+            at=self._now(),
+        )
+        try:
+            if artifact is None or message is None:
+                self._store.record_diagnosis(workspace.folder, diagnosis)
+            else:
+                self._workspaces.add_artifact(
+                    workspace.id,
+                    artifact,
+                    message.encode(),
+                    active_client=active_client,
+                    records=(diagnosis,),
+                )
+        except JobConflictError:
+            found = self._store.get_diagnosis(workspace.folder, job_id)
+            if found is None:
+                raise
+            return found
+        log_event(
+            self._logger,
+            logging.INFO,
+            "job.diagnosis_kept",
+            workspace_id=workspace.id,
+            job_id=job_id,
+            retries=diagnosis.retries,
+            has_message=artifact is not None,
+        )
+        return diagnosis
+
+    def _message_artifact(
+        self, workspace: Workspace, record: JobRecord, content: bytes, active_client: str | None
+    ) -> Artifact:
+        plan = self._plans.show(workspace.id, record.header.plan_id, active_client=active_client)
+        return Artifact(
+            id=new_id("art"),
+            dataset_id=new_id("ds"),
+            classification=Classification.RAW_RESTRICTED,
+            sha256=hashlib.sha256(content).hexdigest(),
+            schema_hash=hashlib.sha256(MESSAGE_STEP.encode()).hexdigest(),
+            row_count=1,
+            parent_id=plan.plan.artifact_id,
+            step_version=MESSAGE_STEP,
+            created_at=self._now(),
+        )
+
+    def diagnosis(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobDiagnosis | None:
+        """What Salesforce said about how the job ran, if a run read it (INT-124)."""
+        workspace = self._workspace(workspace_id, active_client)
+        self._record(workspace, job_id)
+        return self._store.get_diagnosis(workspace.folder, job_id)
+
+    def diagnosis_message(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> str | None:
+        """Salesforce's message about the job, read from its restricted file, for the user
+        to see. It can quote a field value: never write it to the log (INT-124)."""
+        found = self.diagnosis(workspace_id, job_id, active_client=active_client)
+        if found is None or found.message_artifact_id is None:
+            return None
+        content = self._workspaces.read_artifact(
+            workspace_id, found.message_artifact_id, active_client=active_client
+        )
+        return content.decode("utf-8", errors="replace")
+
     def payload(
         self, workspace_id: str, job_id: str, *, active_client: str | None
     ) -> JobPayload | None:
@@ -597,4 +700,4 @@ class JobService:
         return [record for record in found if not record.header.is_part]
 
 
-__all__ = ["RESULT_STEP", "JobService", "RecoveryItem"]
+__all__ = ["MESSAGE_STEP", "RESULT_STEP", "JobService", "RecoveryItem"]
