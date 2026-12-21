@@ -12,10 +12,11 @@ client.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from typing import Final, Protocol
 
 from dataloaderpp.core.advisor import Advice, LineState, Mode, Scenario, advise
+from dataloaderpp.core.failure_review import FailureSummary
 from dataloaderpp.core.lookups import LookupReport
 from dataloaderpp.core.preflight import PreflightReport
 from dataloaderpp.core.redaction import Safe, log_event
@@ -74,9 +75,11 @@ class AdvisorService:
         preflight: Mapping[str, PreflightReport] | None = None,
         lookups: Mapping[str, LookupReport] | None = None,
         loaded: Mapping[str, Collection[str]] | None = None,
+        past: Sequence[FailureSummary] = (),
     ) -> Advice:
         """Advice for ``scenario``; ``loaded`` names the fields each object's load fills, so
-        a lookup left out of the mapping needs no second pass (INT-111)."""
+        a lookup left out of the mapping needs no second pass (INT-111). ``past`` holds the
+        kept failure summaries when past-failure warnings are on (INT-131)."""
         describes = self._describe_all(scenario)
         limits = self._limits.read_limits() if self._limits is not None else None
         advice = advise(
@@ -88,6 +91,7 @@ class AdvisorService:
             policy=self._policy,
             snapshot=self._snapshot,
             loaded=loaded,
+            past=past,
         )
         states = [line.state for line in advice.lines]
         log_event(

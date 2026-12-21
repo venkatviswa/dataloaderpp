@@ -15,3 +15,5 @@ A read-only advisor composes the router, preflight, translation and budget engin
 ## Consequences
 
 Advice is only as good as the checks behind it; "not checked" must be shown, never implied as passed.
+
+INT-131 (Dec 2026): the advisor also reviews a finished job's failures, on request only. It groups by error code and field and suggests a fix from a rule table, citing a rule ID on every group, and keeps short summaries (codes, fields, counts) for past-failure warnings only when the user turns that on in Settings. No value or Salesforce message is kept or shown.

@@ -236,6 +236,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "result_export_folder_missing": ExitCode.REFUSED,
     "result_export_too_large": ExitCode.REFUSED,
     "result_export_empty": ExitCode.REFUSED,
+    # INT-131: the failure review reads an ended job; nothing is changed.
+    "review_not_ended": ExitCode.REFUSED,
+    "review_job_part": ExitCode.REFUSED,
+    "review_no_failures": ExitCode.REFUSED,
 }
 
 

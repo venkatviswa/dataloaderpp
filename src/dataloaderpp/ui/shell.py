@@ -88,6 +88,7 @@ from dataloaderpp.ui.environments import (
     NodeKind,
 )
 from dataloaderpp.ui.environments_page import EnvironmentsPage
+from dataloaderpp.ui.failure_review_view import FailureReviewPresenter
 from dataloaderpp.ui.help_dialogs import AboutDialog, ShortcutSheet, UserGuide
 from dataloaderpp.ui.help_view import ISSUES_URL, about_facts
 from dataloaderpp.ui.home_view import (
@@ -124,7 +125,7 @@ from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.quick_load_page import QuickLoadPage
 from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
-from dataloaderpp.ui.settings_page import SettingsPage
+from dataloaderpp.ui.settings_page import SettingsPage, SummariesPort
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 from dataloaderpp.ui.step_flow import PageFacts, gap, lead, reopen
@@ -345,9 +346,14 @@ class MainWindow(QMainWindow):
         plan_load: QuickLoadPresenter | None = None,
         connections: ConnectionController | None = None,
         install: InstallInfo | None = None,
+        review: FailureReviewPresenter | None = None,
+        summaries: SummariesPort | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
+        #: INT-131: the Advisor's failure review and the kept failure summaries.
+        self._review = review
+        self._summaries = summaries
         self._connections = connections
         self._install = install
         self.last_dialog: QDialog | None = None
@@ -1012,8 +1018,9 @@ class MainWindow(QMainWindow):
         return holder
 
     def _build_advisor_page(self, presenter: AdvisorPresenter) -> QWidget:
-        page = AdvisorPage(presenter)
+        page = AdvisorPage(presenter, review=self._review)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.jobRequested.connect(self._back_to_job)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._advisor_page = page
@@ -1026,10 +1033,25 @@ class MainWindow(QMainWindow):
         column.addWidget(page)
         return holder
 
+    def _review_in_advisor(self, job_id: str) -> None:
+        """INT-131: Review in Advisor on the Load page opens the job's failure review."""
+        if self._advisor_page is None:
+            return
+        self.go("advisor")
+        self._advisor_page.open_review(job_id)
+
+    def _back_to_job(self, job_id: str) -> None:
+        """INT-131: Back to the job, from the failure review to the Load page."""
+        if self._jobs_page is None:
+            return
+        self.go("jobs")
+        self._jobs_page.show_job(job_id)
+
     def _build_jobs_page(self, presenter: JobsPresenter) -> QWidget:
         page = JobsPage(presenter)
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         page.liveChanged.connect(self._show_activity)
+        page.reviewRequested.connect(self._review_in_advisor)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._jobs_page = page
@@ -1449,6 +1471,7 @@ class MainWindow(QMainWindow):
             self._settings_skin,
             self._install,
             lambda folder: self.open_folder(folder),
+            self._summaries,
         )
         self._settings_page = page
         self._skin_note = page.skin_note
@@ -1703,12 +1726,19 @@ class MainWindow(QMainWindow):
             self._mark_data_page(key)
         if key == "profile" and self._data_page is not None:
             self._data_page.focus_profile()
+        self._refresh_shown(key)
+
+    def _refresh_shown(self, key: str) -> None:
+        """Bring the page just shown up to date with what changed while it was hidden."""
         if key == "query":
             self._sync_query()
         if key in ("map", "validate"):
             self._sync_targets()
         if key == "jobs" and self._jobs_page is not None:
             self._jobs_page.refresh()
+        if key == "settings" and getattr(self, "_settings_page", None) is not None:
+            # INT-131: jobs read since Settings was last shown may have kept summaries.
+            self._settings_page.show_kept()
         if key == "prepare" and self._prepare_page is not None:
             # INT-110: a table imported since Prepare was last shown shows up in its list.
             p = self._presenter

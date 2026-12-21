@@ -54,6 +54,7 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `xref build` | Build the translation tables a table's reference columns need |
 | `budget estimate` | Estimate a load's API cost and check it against the org's limits |
 | `advise` | Offline advice on a load: order, parent links, API, cost, what wasn't checked |
+| `advise failures` | Group an ended job's failed rows by error code and field, with row numbers and a suggested fix for each group |
 | `plan create` | Check a load against the org and freeze its plan |
 | `plan list`, `show` | The workspace's plans and their approvals |
 | `plan approve` | Approve a plan by typing its phrase at the terminal |
@@ -71,6 +72,16 @@ For a Bulk job, `job errors`, `job retry` and `job export` need the target org's
 dlpp job export JOB_ID --workspace "Accounts load" --client "Example Co" --kind failures --out failures.csv
 Saved 20,000 failures to failures.csv (2 parts joined).
 Record values are in the file only; none are printed.
+```
+
+`advise failures` reads an ended job's results and changes nothing. Add `--by-code` to group by error code only, and `--format json` for rule IDs, row numbers and shares. It prints codes, field names, counts and row numbers, never a value:
+
+```
+dlpp advise failures JOB_ID --workspace "Accounts load" --client "Example Co"
+Contact insert: 3 failed rows in 2 groups
+2       67%  REQUIRED_FIELD_MISSING   LastName       Mapping: map LastName              FIX-REQUIRED
+1       33%  ALL_OR_NONE_OPERATION_R… -              Retry as is, after the others      FIX-ROLLBACK
+Codes and field names only; no record value or Salesforce message is printed.
 ```
 
 `query` names the environment with `--env`, as its ID or as CLIENT/FAMILY/ENVIRONMENT, such as `--env Acme/Core/UAT`. Without `--bulk` it reads up to 50,000 rows and refuses a bigger result, pointing at `--bulk`. With `--bulk` it refuses, before any job is created, a query that Bulk can't run, shows the job's progress on stderr, and stops the job at Salesforce if you press Ctrl+C:

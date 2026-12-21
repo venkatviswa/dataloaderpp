@@ -19,6 +19,8 @@ from dataloaderpp.application.environments import (
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import (
+    FailureReviewService,
+    FailureSummaries,
     JobService,
     ReconcileService,
     ResultExport,
@@ -56,6 +58,8 @@ from dataloaderpp.core.bindings import (
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.bulk_query import QUERY_PAGE_BYTES, BulkQuerySource
 from dataloaderpp.core.lookups import RecordFinder
+from dataloaderpp.core.models import ExecutionPlan
+from dataloaderpp.core.preferences import resolve_setting
 from dataloaderpp.core.reconcile import ReconcileInputError
 from dataloaderpp.core.redaction import Redactor
 from dataloaderpp.core.routing import LimitsSource
@@ -298,6 +302,21 @@ class LoadServices:
     sender: SendService
     #: Saves an ended job's successes or failures as a file (INT-130).
     exporter: ResultExport
+    #: Groups an ended job's failures with a fix per group (INT-131).
+    failures: FailureReviewService
+    #: The optional past-failure summaries, kept only while the setting is on (INT-131).
+    summaries: FailureSummaries
+
+
+def past_failures_on(environ: Mapping[str, str]) -> bool:
+    """Whether ``advisor.past_failures`` is on now: read each time, so a change on the
+    Settings page counts at once (INT-131)."""
+    loaded = PreferencesStore(preferences_path(environ)).load().preferences
+    return bool(
+        resolve_setting(
+            "advisor.past_failures", option=None, environ=environ, preferences=loaded
+        ).value
+    )
 
 
 @contextmanager
@@ -310,15 +329,25 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         plans = PlanService(workspaces, registry, files)
         jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
-        reconciler = ReconcileService(jobs, plans, workspaces, files)
+        sender = SendService(jobs, plans, workspaces, MappingService(workspaces, files))
+
+        def object_of(workspace_id: str, plan: ExecutionPlan, client: str | None) -> str:
+            return sender.mapping_of(workspace_id, plan, active_client=client).object
+
+        summaries = FailureSummaries(
+            files, workspaces, enabled=lambda: past_failures_on(env), object_of=object_of
+        )
+        reconciler = ReconcileService(jobs, plans, workspaces, files, on_reconciled=summaries.keep)
         yield LoadServices(
             registry=registry,
             workspaces=workspaces,
             plans=plans,
             jobs=jobs,
             reconciler=reconciler,
-            sender=SendService(jobs, plans, workspaces, MappingService(workspaces, files)),
+            sender=sender,
             exporter=ResultExport(reconciler, jobs, workspaces),
+            failures=FailureReviewService(reconciler, jobs, plans, workspaces, object_of=object_of),
+            summaries=summaries,
         )
 
 

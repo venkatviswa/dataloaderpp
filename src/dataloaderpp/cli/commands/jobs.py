@@ -213,7 +213,7 @@ def show(
     emit_result(ctx, result, text="\n".join(lines))
 
 
-def _bulk_inputs(
+def bulk_inputs(
     ctx: typer.Context,
     services: LoadServices,
     workspace: Workspace,
@@ -287,7 +287,7 @@ def errors(
 ) -> None:
     """Group an ended job's failed and rolled-back rows by field and error code."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
-        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
+        target, upload = bulk_inputs(ctx, services, workspace, job_id, client)
         rec = services.reconciler.reconcile(
             workspace.id, job_id, target=target, upload=upload, active_client=client
         )
@@ -323,7 +323,7 @@ def retry(
 ) -> None:
     """Make a new table of the rows certainly not in Salesforce. Nothing is sent."""
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
-        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
+        target, upload = bulk_inputs(ctx, services, workspace, job_id, client)
         made = services.reconciler.create_retry(
             workspace.id,
             job_id,
@@ -379,7 +379,7 @@ def export(
     chosen = fmt or result_format_for(out) or ResultFormat.CSV
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         services.exporter.check(workspace.id, job_id, active_client=client)
-        target, upload = _bulk_inputs(ctx, services, workspace, job_id, client)
+        target, upload = bulk_inputs(ctx, services, workspace, job_id, client)
         saved = services.exporter.save(
             workspace.id,
             job_id,

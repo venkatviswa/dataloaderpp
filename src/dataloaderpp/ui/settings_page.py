@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QResizeEvent
@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import GridDensity, OutputFormat, SettingSource
 from dataloaderpp.ui import components
 from dataloaderpp.ui.presenter import ShellPresenter
@@ -69,6 +70,34 @@ RESET_NOTE: Final = (
 _TEXT_SIZE: Final = "appearance.font_scale"
 _DENSITY: Final = "grid.density"
 _OUTPUT: Final = "cli.output"
+_PAST: Final = "advisor.past_failures"
+#: INT-131 (board 32): the opt-in past-failure warnings.
+PAST_FAILURES: Final = "Warn me about past failures when I plan a load"
+PAST_FAILURES_NOTE: Final = (
+    "Off by default. When on, each finished job keeps a summary for its object and "
+    "operation: error codes, field names and counts. No record values and no row numbers."
+)
+PAST_FAILURES_OFF: Final = (
+    "Turning it off stops new summaries and hides the warnings; the kept ones stay until "
+    "you clear them."
+)
+CLEAR_SUMMARIES: Final = "Clear kept failure summaries"
+
+
+class SummariesPort(Protocol):
+    """The kept failure summaries (``FailureSummaries``), for every workspace of a client."""
+
+    def kept(self, active_client: str | None) -> int: ...
+    def clear(self, active_client: str | None) -> int: ...
+
+
+def kept_text(count: int) -> str:
+    if count == 0:
+        return "None kept"
+    jobs = "job" if count == 1 else "jobs"
+    return f"{count:,} kept, from {count:,} {jobs}"
+
+
 _MARK: Final = 32
 
 
@@ -176,10 +205,12 @@ class SettingsPage(QWidget):
         skin: QComboBox,
         install: InstallInfo | None,
         open_folder: Callable[[Path], None],
+        summaries: SummariesPort | None = None,
     ) -> None:
         super().__init__()
         self.setObjectName("settingsPage")
         self._presenter = presenter
+        self._summaries = summaries
         self._install = install
         self._open_folder = open_folder
         self._syncing = False
@@ -210,6 +241,10 @@ class SettingsPage(QWidget):
         self.clear_here = components.button("Clear recents for this client", "clearRecentsHere")
         self.clear_all = components.button("Clear recents for all clients", "clearRecentsAll")
         self.reset = components.button("Reset preferences…", "resetPreferences")
+        self.past_failures = components.named(QCheckBox(PAST_FAILURES), "settingsPastFailures")
+        self.past_failures_source = components.label("", "settingsPastFailuresSource", "small")
+        self.clear_summaries = components.button(CLEAR_SUMMARIES, "settingsClearSummaries")
+        self.kept = components.label("", "settingsKeptSummaries", "small")
 
         self._cards = (
             self._appearance(),
@@ -217,6 +252,7 @@ class SettingsPage(QWidget):
             self._loading(),
             self._command_line(),
             self._this_install(),
+            self._advisor(),
         )
         self._grid = QGridLayout()
         self._grid.setHorizontalSpacing(SPACING["l"])
@@ -235,6 +271,8 @@ class SettingsPage(QWidget):
         self.text_size.currentIndexChanged.connect(self._text_size_picked)
         self.grid_rows.currentIndexChanged.connect(self._grid_rows_picked)
         self.output.currentIndexChanged.connect(self._output_picked)
+        self.past_failures.toggled.connect(self._past_failures_toggled)
+        self.clear_summaries.clicked.connect(self._clear_summaries)
         self._arrange(two_columns=True)
         self.sync()
 
@@ -305,6 +343,29 @@ class SettingsPage(QWidget):
         card.control("Output format", self.output, self.output_source)
         return card.frame
 
+    def _advisor(self) -> QFrame:
+        """INT-131 (board 32): the opt-in past-failure warnings and their kept summaries."""
+        card = _Card(
+            "settingsAdvisorCard",
+            "lightbulb",
+            "Load Advisor",
+            "What the Advisor keeps between jobs",
+        )
+        card.widget(self.past_failures)
+        card.under(self.past_failures_source)
+        note = components.label(PAST_FAILURES_NOTE, "settingsPastFailuresNote", "small")
+        note.setWordWrap(True)
+        card.under(note)
+        row = QHBoxLayout()
+        row.setSpacing(SPACING["s"])
+        row.addWidget(self.clear_summaries)
+        row.addWidget(self.kept, 1)
+        card.layout(row)
+        off = components.label(PAST_FAILURES_OFF, "settingsPastFailuresOff", "small")
+        off.setWordWrap(True)
+        card.under(off)
+        return card.frame
+
     def _this_install(self) -> QFrame:
         card = _Card(
             "settingsInstallCard", "server", "This install", "Where DataLoader++ keeps its files"
@@ -344,7 +405,7 @@ class SettingsPage(QWidget):
         self._two_columns = two_columns
         for card in self._cards:
             self._grid.removeWidget(card)
-        appearance, workspaces, loading, command_line, install = self._cards
+        appearance, workspaces, loading, command_line, install, advisor = self._cards
         places: tuple[tuple[QFrame, int, int], ...]
         if two_columns:
             places = (
@@ -353,9 +414,10 @@ class SettingsPage(QWidget):
                 (workspaces, 1, 0),
                 (install, 1, 1),
                 (command_line, 2, 0),
+                (advisor, 2, 1),
             )
         else:
-            order = (appearance, workspaces, loading, command_line, install)
+            order = (appearance, workspaces, loading, command_line, advisor, install)
             places = tuple((card, row, 0) for row, card in enumerate(order))
         for card, row, col in places:
             self._grid.addWidget(card, row, col)
@@ -389,8 +451,35 @@ class SettingsPage(QWidget):
             self.output.setCurrentIndex(self.output.findData(OutputFormat(output.value).value))
             self.output.setEnabled(output.source is not SettingSource.ENVIRONMENT)
             self.output_source.setText(source_text(_OUTPUT, output))
+            past = self._presenter.setting(_PAST)
+            self.past_failures.setChecked(bool(past.value))
+            self.past_failures.setEnabled(past.source is not SettingSource.ENVIRONMENT)
+            self.past_failures_source.setText(source_text(_PAST, past))
+            self.show_kept()
         finally:
             self._syncing = False
+
+    def show_kept(self) -> None:
+        """The kept failure summaries for the current client, and whether Clear is on."""
+        count = 0
+        if self._summaries is not None:
+            try:
+                count = self._summaries.kept(self._presenter.active_client)
+            except DataLoaderError, OSError:
+                count = 0
+        self.kept.setText(kept_text(count))
+        self.clear_summaries.setEnabled(count > 0)
+
+    def _past_failures_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        resolved = self._presenter.set_setting(_PAST, checked)
+        self.past_failures_source.setText(source_text(_PAST, resolved))
+
+    def _clear_summaries(self) -> None:
+        if self._summaries is not None:
+            self._summaries.clear(self._presenter.active_client)
+        self.show_kept()
 
     def _text_size_picked(self, index: int) -> None:
         if self._syncing or index < 0:

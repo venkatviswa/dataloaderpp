@@ -680,16 +680,29 @@ def group_errors(reconciliation: Reconciliation) -> tuple[ErrorGroup, ...]:
     )
 
 
+_NOT_SAVED: Final = frozenset({RowOutcome.FAILED, RowOutcome.ROLLED_BACK, RowOutcome.UNPROCESSED})
+
+
 def retry_rows(
-    reconciliation: Reconciliation, codes: frozenset[str] | None = None
+    reconciliation: Reconciliation,
+    codes: frozenset[str] | None = None,
+    *,
+    rows: frozenset[int] | None = None,
 ) -> RetrySelection:
     """The rows certainly not in Salesforce: failed (with one of ``codes``, when given),
-    rolled back or unprocessed. Saved, unknown and ambiguous rows are held back (T-09)."""
+    rolled back or unprocessed; with ``rows``, only those of them (one group of the
+    Advisor's failure review, INT-131). Saved, unknown and ambiguous rows are held back
+    (T-09)."""
     if codes is not None and (not codes or not all(_CODE.match(code) for code in codes)):
         raise ReconcileInputError("The retry codes must be one or more Salesforce error codes.")
+    if rows is not None and not rows:
+        raise ReconcileInputError("A retry of chosen rows needs at least one row.")
     chosen: list[int] = []
     held: list[tuple[int, HoldReason]] = []
     for result in reconciliation.rows:
+        if rows is not None and result.row not in rows and result.outcome in _NOT_SAVED:
+            held.append((result.row, HoldReason.OTHER_CODE))
+            continue
         match result.outcome:
             case RowOutcome.COMMITTED:
                 held.append((result.row, HoldReason.COMMITTED))

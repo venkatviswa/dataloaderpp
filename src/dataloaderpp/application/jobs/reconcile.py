@@ -39,7 +39,14 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.journal import JobApi, JobRecord, ResultKind
-from dataloaderpp.core.models import Artifact, Classification, JobState, new_id, sha256_file
+from dataloaderpp.core.models import (
+    Artifact,
+    Classification,
+    ExecutionPlan,
+    JobState,
+    new_id,
+    sha256_file,
+)
 from dataloaderpp.core.reconcile import (
     RETRY_STEP,
     BulkPartFiles,
@@ -114,6 +121,21 @@ class DetailedRows:
 
 
 @dataclass(frozen=True, slots=True)
+class Reconciled:
+    """An ended job just reconciled, for a listener such as the optional past-failure
+    summaries (INT-131): the job, its plan, its workspace, the Bulk target when it has one,
+    and one outcome per row. It holds no value and no message text."""
+
+    workspace: Workspace
+    record: JobRecord
+    plan: ExecutionPlan
+    environment: str
+    target: IngestTarget | None
+    reconciliation: Reconciliation
+    active_client: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class _Loaded:
     workspace: Workspace
     record: JobRecord
@@ -133,6 +155,7 @@ class ReconcileService:
         *,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
+        on_reconciled: Callable[[Reconciled], None] | None = None,
     ) -> None:
         self._jobs = jobs
         self._plans = plans
@@ -140,6 +163,7 @@ class ReconcileService:
         self._store = store
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
+        self._on_reconciled = on_reconciled
 
     # Reading
 
@@ -253,6 +277,18 @@ class ReconcileService:
             else:
                 reconciliation = reconcile_bulk(target, upload, *parts, detail=detail)
         self._log_done(workspace, record, reconciliation)
+        if self._on_reconciled is not None and not record.header.is_part:
+            self._on_reconciled(
+                Reconciled(
+                    workspace=workspace,
+                    record=record,
+                    plan=plan.plan,
+                    environment=plan.environment.alias,
+                    target=target,
+                    reconciliation=reconciliation,
+                    active_client=active_client,
+                )
+            )
         return _Loaded(workspace, record, table, reconciliation)
 
     def _log_done(self, workspace: Workspace, record: JobRecord, rec: Reconciliation) -> None:
@@ -367,17 +403,19 @@ class ReconcileService:
         job_id: str,
         *,
         codes: frozenset[str] | None = None,
+        only_rows: frozenset[int] | None = None,
         target: IngestTarget | None = None,
         upload: IngestUpload | None = None,
         active_client: str | None,
     ) -> RetryTable:
         """A new table of the rows certainly not in Salesforce (failed with one of
-        ``codes`` when given, rolled back or unprocessed). Nothing is sent."""
+        ``codes`` when given, rolled back or unprocessed), or only those of ``only_rows``, one
+        group of the Advisor's failure review (INT-131). Nothing is sent."""
         loaded = self._load(workspace_id, job_id, target, upload, active_client)
         workspace = loaded.workspace
         if not workspace.active:
             raise RegistryArchivedError("workspace")
-        selection = retry_rows(loaded.reconciliation, codes)
+        selection = retry_rows(loaded.reconciliation, codes, rows=only_rows)
         if not selection.rows:
             raise ReconcileNothingToRetryError
         token = new_id("rty")

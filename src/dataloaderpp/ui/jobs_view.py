@@ -115,6 +115,14 @@ NO_FAILURES: Final = "Every row went in."
 NO_SUCCESSES: Final = "No row went in."
 EXCEL_OFF: Final = "Excel holds up to 1,048,575 rows, so this file can be saved as CSV only."
 _NOT_ENDED: Final = "You can save the results once the job finishes."
+#: INT-131: Review in Advisor, on (its tip) or off (why).
+REVIEW_TIP: Final = (
+    "Groups this job's failed and unprocessed rows by error code and field in the Load "
+    "Advisor, with a suggested fix for each. Nothing is sent."
+)
+REVIEW_RUNNING: Final = "Off while the job runs."
+REVIEW_NOTHING: Final = "Every row went in, so there's nothing to review."
+REVIEW_PART: Final = "This is one part of a larger load. Review the load from its first job."
 _ONE: Final = {ResultFileKind.SUCCESSES: "success", ResultFileKind.FAILURES: "failure"}
 _UNSAFE_NAME: Final = str.maketrans(dict.fromkeys('<>:"/\\|?*', "-"))
 LIVE_COUNTS: Final = "The counts fill in when Salesforce finishes the job."
@@ -580,6 +588,12 @@ class JobDetail:
     diagnosis_hints: tuple[str, ...] = ()
     #: INT-130: what Save successes… and Save failures… offer.
     save: SaveState = SaveState(successes_off=_NOT_ENDED, failures_off=_NOT_ENDED)
+    #: INT-131: why Review in Advisor is off ("" when it is on).
+    review_off: str = REVIEW_RUNNING
+
+    @property
+    def review_tip(self) -> str:
+        return self.review_off or REVIEW_TIP
 
 
 def part_line(part: JobRecord) -> str:
@@ -605,6 +619,11 @@ def _state_text(record: JobRecord) -> str:
         if why:
             words = f"{words}, {why}"
     return f"{_SYMBOLS[state]} {words}"
+
+
+def job_state_text(record: JobRecord) -> str:
+    """The state with its symbol, as the Jobs list shows it (the Advisor's review, INT-131)."""
+    return _state_text(record)
 
 
 def _state_word(record: JobRecord) -> str:
@@ -963,9 +982,21 @@ class JobsPresenter:
             parts=tuple(part_line(part) for part in parts),
             diagnoses=diagnoses,
             diagnosis_hints=hints,
-            save=self._save_state(record, reconciliation, note),
+            save=(save := self._save_state(record, reconciliation, note)),
+            review_off=self._review_off(record, save),
         )
         return self.detail
+
+    @staticmethod
+    def _review_off(record: JobRecord, save: SaveState) -> str:
+        """Why Review in Advisor is off for this job, or "" (INT-131, board 32)."""
+        if record.header.parent_id is not None:
+            return REVIEW_PART
+        if record.last.state not in _ENDED:
+            return REVIEW_RUNNING
+        if save.failures_off == NO_FAILURES:
+            return REVIEW_NOTHING
+        return save.failures_off
 
     def _save_state(
         self, record: JobRecord, reconciliation: Reconciliation | None, note: str
@@ -1211,6 +1242,10 @@ __all__ = [
     "RECORD_OUTCOMES",
     "REVEAL_CONFIRM",
     "REVEAL_TEXT",
+    "REVIEW_NOTHING",
+    "REVIEW_PART",
+    "REVIEW_RUNNING",
+    "REVIEW_TIP",
     "SAID_BLANK_NOTE",
     "SAID_CALL_NOTE",
     "SAID_MESSAGE_NOTE",
@@ -1230,5 +1265,6 @@ __all__ = [
     "TimelineLine",
     "code_meaning",
     "diagnosis_row",
+    "job_state_text",
     "matches",
 ]

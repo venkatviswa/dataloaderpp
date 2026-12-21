@@ -37,6 +37,7 @@ from dataloaderpp.core.advisor import (
     render_markdown,
 )
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.failure_review import FailureSummary, short_job
 from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.mapping_versions import MappingVersion
@@ -423,16 +424,30 @@ def advice_json(advice: Advice) -> str:
     return json.dumps(advice.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n"
 
 
+#: INT-131: reads a workspace's kept failure summaries: (workspace ID, client ID).
+PastFailuresPort = Callable[[str, str | None], Sequence[FailureSummary]]
+#: The rule a past-failure warning cites (the board's PAST-FAILURES chip).
+PAST_RULE: Final = "ADV-05"
+REVIEW_THAT_JOB: Final = "Review that job"
+
+
 class AdvisorPresenter:
     """The Advisor page's state over the advisor service and the workspace."""
 
     def __init__(
-        self, tables: TablesPort, mappings: SavedMappingsPort, sources: AdvisorPort
+        self,
+        tables: TablesPort,
+        mappings: SavedMappingsPort,
+        sources: AdvisorPort,
+        past: PastFailuresPort | None = None,
     ) -> None:
         self._tables = tables
         self._mappings = mappings
         self._sources = sources
+        self._past = past
         self._state = _State(rows=[ScenarioRow()])
+        #: INT-131: short job IDs the past-failure lines cite, to their full IDs.
+        self._jobs: dict[str, str] = {}
 
     # -- where -------------------------------------------------------------------------
 
@@ -619,19 +634,42 @@ class AdvisorPresenter:
         scenario = self.scenario()
         environment_id, mode = self._state.environment_id, self.mode
         sources = self._sources
+        past = self.past_failures()
 
         def job() -> tuple[Advice, str | None]:
             if environment_id is None or mode is Mode.OFFLINE:
-                return AdvisorService().advise(scenario), None
+                return AdvisorService().advise(scenario, past=past), None
             found = sources(environment_id, mode is Mode.CONNECTED)
             if found is None:
                 raise AdvisorInputError(NOT_BOUND)
             service = AdvisorService(
                 describes=found.describes, limits=found.limits, snapshot=found.snapshot
             )
-            return service.advise(scenario), found.org_id
+            return service.advise(scenario, past=past), found.org_id
 
         return job
+
+    def past_failures(self) -> tuple[FailureSummary, ...]:
+        """INT-131: the workspace's kept failure summaries, read now; none while the
+        Advisor setting is off or no workspace is open."""
+        state = self._state
+        if self._past is None or state.workspace_id is None:
+            return ()
+        try:
+            found = tuple(self._past(state.workspace_id, state.client_id))
+        except DataLoaderError, OSError:
+            return ()
+        self._jobs = {short_job(summary.job_id): summary.job_id for summary in found}
+        return found
+
+    def review_job(self, row: AdviceRow) -> str | None:
+        """The full job ID a past-failure line cites, for its Review that job button."""
+        if PAST_RULE not in row.rules:
+            return None
+        for short, job_id in self._jobs.items():
+            if f"job {short}" in row.citation:
+                return job_id
+        return None
 
     def show(self, outcome: tuple[Advice, str | None]) -> AdviceView:
         """Take a finished job's advice on the window's thread."""

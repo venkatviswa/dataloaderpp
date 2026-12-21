@@ -36,6 +36,7 @@ from pydantic import BaseModel, ValidationError
 
 from dataloaderpp.core.errors import ApprovalMismatchError
 from dataloaderpp.core.exports import ExportRecord
+from dataloaderpp.core.failure_review import FailureSummary
 from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
 from dataloaderpp.core.journal import (
     JobConflictError,
@@ -839,6 +840,42 @@ class FileWorkspaceStore:
                 (job_id,),
             )
         return JobDiagnosis.model_validate(rows[0]) if rows else None
+
+    # Past-failure summaries (INT-131): codes, field names and counts only.
+
+    def record_failure_summary(self, folder: str, summary: FailureSummary) -> None:
+        """Keep a job's failure summary, replacing the one kept for that job before."""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    "INSERT OR REPLACE INTO failure_summaries "
+                    "(job_id, object, operation, finished_at, summary) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        summary.job_id,
+                        summary.object,
+                        summary.operation.value,
+                        summary.finished_at.isoformat(),
+                        summary.model_dump_json(),
+                    ),
+                )
+
+    def failure_summaries(self, folder: str) -> list[FailureSummary]:
+        """Every kept failure summary, newest first."""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            rows = db.execute(
+                "SELECT summary FROM failure_summaries ORDER BY finished_at DESC, job_id"
+            ).fetchall()
+        return [FailureSummary.model_validate_json(row[0]) for row in rows]
+
+    def clear_failure_summaries(self, folder: str) -> int:
+        """Delete every kept failure summary and say how many there were."""
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                cursor = db.execute("DELETE FROM failure_summaries")
+        return cursor.rowcount
 
     def get_job(self, folder: str, job_id: str) -> JobRecord | None:
         found = self._job_records(folder, job_id)

@@ -138,6 +138,12 @@ class CliDefaults(_Table):
     output: OutputFormat = OutputFormat.TEXT
 
 
+class AdvisorPreferences(_Table):
+    # INT-131: off by default; when on, finished jobs keep failure summaries and the
+    # Advisor warns about past failures for the same object and operation.
+    past_failures: StrictBool = False
+
+
 class Preferences(_Table):
     """The whole of ``preferences.toml``; unknown keys are refused (STO-02)."""
 
@@ -147,6 +153,7 @@ class Preferences(_Table):
     import_defaults: ImportDefaults = ImportDefaults()
     window: Window = Window()
     cli: CliDefaults = CliDefaults()
+    advisor: AdvisorPreferences = AdvisorPreferences()
 
     def with_setting(self, key: str, value: object) -> Preferences:
         """Return a validated copy with one setting changed."""

@@ -86,6 +86,7 @@ from dataloaderpp.ui.jobs_view import (
     RETRY_NOTE,
     REVEAL_CONFIRM,
     REVEAL_TEXT,
+    REVIEW_RUNNING,
     SAID_BLANK_NOTE,
     SAID_CALL_NOTE,
     SAID_MESSAGE_NOTE,
@@ -437,6 +438,8 @@ class JobsPage(QWidget):
     message = Signal(str)
     #: How many jobs are live, for the header's Activity button.
     liveChanged = Signal(int)
+    #: INT-131: Review in Advisor was pressed for this job.
+    reviewRequested = Signal(str)
 
     def __init__(self, presenter: JobsPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -604,6 +607,13 @@ class JobsPage(QWidget):
         self._save_failures.clicked.connect(lambda: self._save_clicked(ResultFileKind.FAILURES))
         bar.addWidget(self._save_successes)
         bar.addWidget(self._save_failures)
+        # INT-131 (board 32): opens the job's failure review in the Load Advisor. Nothing
+        # goes to the Advisor unless it is pressed.
+        self._advisor = components.button(
+            "Review in Advisor", "jobReviewInAdvisor", icon="lightbulb"
+        )
+        self._advisor.clicked.connect(self._advisor_clicked)
+        bar.addWidget(self._advisor)
         bar.addStretch(1)
         inner.addLayout(bar)
         self._retry_note = _label(RETRY_NOTE, "jobRetryNote", "small")
@@ -989,6 +999,8 @@ class JobsPage(QWidget):
         self._review.setEnabled(detail is not None and detail.error_rows > 0)
         self._review.setText(self._review_words(detail))
         self._show_save(detail)
+        self._advisor.setEnabled(detail is not None and not detail.review_off)
+        self._advisor.setToolTip(detail.review_tip if detail is not None else REVIEW_RUNNING)
         self._show_tabs(detail)
         if detail is None:
             self._title.setText("Pick a job")
@@ -1378,6 +1390,11 @@ class JobsPage(QWidget):
         self._show_list()
         self._show_detail()
         self.message.emit(words)
+
+    def _advisor_clicked(self) -> None:
+        detail = self.presenter.detail
+        if detail is not None and not detail.review_off:
+            self.reviewRequested.emit(detail.job_id)
 
     def _retry_clicked(self) -> None:
         try:

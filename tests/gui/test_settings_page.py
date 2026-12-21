@@ -23,6 +23,7 @@ CARDS = (
     "settingsLoadingCard",
     "settingsCommandLineCard",
     "settingsInstallCard",
+    "settingsAdvisorCard",
 )
 
 

@@ -79,7 +79,7 @@ The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three r
 - **Validation:** required fields, data types, picklist values by record type, state and country picklists, dates, email addresses and lookups, checked against the target org before anything is sent.
 - **Plans and loading:** insert, update and upsert through a frozen plan that a person approves. Loads of up to and including 2,000 records use REST Collections; larger loads use Bulk API 2.0.
 - **Jobs and retry:** a job journal that survives a crash, results matched back to source rows, errors grouped by cause, a retry table of the rows certainly not in Salesforce, and the successes (with their new record IDs) or failures saved as a CSV or Excel file.
-- **Load Advisor:** rule-based advice on object order, parent links, which API to use and what wasn't checked.
+- **Load Advisor:** rule-based advice on object order, parent links, which API to use and what wasn't checked. Review in Advisor groups a finished job's failures by error code and field, with a suggested fix for each group; it is optional, and warnings from past failures stay off unless you turn them on.
 - **Command line:** `dlpp` covers most of the same work for scripted loads, with `--json` on every command. See the [CLI guide](docs/CLI_GUIDE.md).
 
 The full list, with what is in the app, the CLI or both, is in [Features](docs/FEATURES.md).

@@ -25,6 +25,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -55,6 +57,7 @@ from dataloaderpp.ui.advisor_view import (
     EXPORT_NOTE,
     NO_ADVICE,
     READ_ONLY_NOTE,
+    REVIEW_THAT_JOB,
     RULES_NOTE,
     SNAPSHOT_TEXT,
     AdviceCard,
@@ -65,6 +68,12 @@ from dataloaderpp.ui.advisor_view import (
     operations,
 )
 from dataloaderpp.ui.connect_view import failure_text
+from dataloaderpp.ui.failure_review_panel import FailureReviewPanel
+from dataloaderpp.ui.failure_review_view import (
+    SEGMENT_PLAN,
+    SEGMENT_REVIEW,
+    FailureReviewPresenter,
+)
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
 from dataloaderpp.ui.workers import Worker
 
@@ -153,7 +162,9 @@ def _clear(layout: QVBoxLayout) -> None:
             widget.deleteLater()
 
 
-def _row_widget(row: AdviceRow, index: int, key: str) -> QWidget:
+def _row_widget(
+    row: AdviceRow, index: int, key: str, review: Callable[[], None] | None = None
+) -> QWidget:
     """One advice line in a card: its state as a chip, the words, and its rules (hidden
     until Show rule IDs)."""
     holder = components.named(QWidget(), f"advLine_{key}_{index}")
@@ -174,6 +185,11 @@ def _row_widget(row: AdviceRow, index: int, key: str) -> QWidget:
     rules.setVisible(False)
     words.addWidget(rules)
     line.addLayout(words, 1)
+    if review is not None:
+        # INT-131 (board 32): a past-failure warning opens that job's review.
+        button = components.button(REVIEW_THAT_JOB, f"advLineReview_{key}_{index}", flat=True)
+        button.clicked.connect(review)
+        line.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
     return holder
 
 
@@ -188,9 +204,11 @@ class _AdviceCard(QFrame):
         *,
         rules: bool = True,
         open_: bool = True,
+        review_of: Callable[[AdviceRow], Callable[[], None] | None] | None = None,
     ) -> None:
         super().__init__()
         self._skin_of = skin_of
+        self._review_of = review_of
         self._rules_shown = False
         components.named(self, f"advCard_{key}", title)
         self.setProperty("panel", True)
@@ -246,7 +264,8 @@ class _AdviceCard(QFrame):
         self.chip.setText(card.chip)
         _clear(self.rows)
         for index, row in enumerate(card.rows):
-            widget = _row_widget(row, index, self.key)
+            review = self._review_of(row) if self._review_of is not None else None
+            widget = _row_widget(row, index, self.key, review)
             self.rows.addWidget(widget)
             widget.show()
         self._show_rules(self._rules_shown)
@@ -263,10 +282,20 @@ class AdvisorPage(QWidget):
 
     message = Signal(str)
 
-    def __init__(self, presenter: AdvisorPresenter, parent: QWidget | None = None) -> None:
+    #: INT-131: Back to the job from the failure review: show this job on the Load page.
+    jobRequested = Signal(str)
+
+    def __init__(
+        self,
+        presenter: AdvisorPresenter,
+        parent: QWidget | None = None,
+        review: FailureReviewPresenter | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("advisorPage")
         self._presenter = presenter
+        self._review_presenter = review
+        self.review: FailureReviewPanel | None = None
         self._filling = False
         self._skin: Skin = SKINS[SkinId.STANDARD]
         self._shown: AdviceView | None = None
@@ -284,6 +313,8 @@ class AdvisorPage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACING["m"])
         column.addWidget(self._build_title())
+        column.addWidget(self._build_segments())
+        self._views = components.named(QStackedWidget(), "advViews")
         splitter = components.named(QSplitter(Qt.Orientation.Horizontal), "advSplitter")
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._build_scenario())
@@ -291,7 +322,59 @@ class AdvisorPage(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([480, 760])
-        column.addWidget(splitter, 1)
+        self._views.addWidget(splitter)
+        if self._review_presenter is not None:
+            self.review = FailureReviewPanel(self._review_presenter)
+            self.review.message.connect(self.message)
+            self.review.backRequested.connect(self.jobRequested)
+            self._views.addWidget(self.review)
+        column.addWidget(self._views, 1)
+        self._segment_plan.setChecked(True)
+        self._segments.setHidden(self.review is None)
+
+    def _build_segments(self) -> QWidget:
+        """INT-131 (board 31): Plan a load or Review a finished job."""
+        self._segments = components.named(QWidget(), "advSegments")
+        row = QHBoxLayout(self._segments)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self._segment_plan = components.button(SEGMENT_PLAN, "advSegmentPlan")
+        self._segment_review = components.button(SEGMENT_REVIEW, "advSegmentReview")
+        group = QButtonGroup(self)
+        for button in (self._segment_plan, self._segment_review):
+            button.setCheckable(True)
+            button.setProperty("segment", True)
+            group.addButton(button)
+            row.addWidget(button)
+        row.addStretch(1)
+        self._segment_review.toggled.connect(self._segment_toggled)
+        return self._segments
+
+    def _segment_toggled(self, review: bool) -> None:
+        self._views.setCurrentIndex(1 if review and self.review is not None else 0)
+        self._advise.setHidden(review)
+
+    @property
+    def reviewing(self) -> bool:
+        return self._views.currentIndex() == 1
+
+    def show_plan(self) -> None:
+        self._segment_plan.setChecked(True)
+
+    def open_review(self, job_id: str) -> None:
+        """Open a finished job's failure review (Review in Advisor, Review that job)."""
+        if self.review is None:
+            return
+        self._segment_review.setChecked(True)
+        self.review.open_job(job_id)
+
+    def _review_of(self, row: AdviceRow) -> Callable[[], None] | None:
+        if self.review is None:
+            return None
+        job_id = self._presenter.review_job(row)
+        if job_id is None:
+            return None
+        return lambda: self.open_review(job_id)
 
     def _build_title(self) -> QWidget:
         """The title row (INT-065): the mark, Load Advisor, what it does, Get advice."""
@@ -409,7 +492,7 @@ class AdvisorPage(QWidget):
         layout.addWidget(self._build_empty())
         layout.addWidget(self._build_decision())
         self._cards = {
-            key: _AdviceCard(key, f"{number}  {title}", self.skin)
+            key: _AdviceCard(key, f"{number}  {title}", self.skin, review_of=self._review_of)
             for key, number, title in (
                 ("order", "01", "Load order"),
                 ("api", "02", "API recommendation"),
@@ -566,6 +649,9 @@ class AdvisorPage(QWidget):
         if self.busy:
             return
         self._presenter.set_workspace(workspace_id, client_id)
+        if self.review is not None:
+            self.review.presenter.set_workspace(workspace_id, client_id)
+            self.review.refresh()
         self.refresh()
 
     def set_environment(self, environment_id: str | None, label: str) -> None:

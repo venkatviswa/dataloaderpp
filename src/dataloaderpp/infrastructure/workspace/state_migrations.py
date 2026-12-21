@@ -307,6 +307,22 @@ V13: Final[tuple[str, ...]] = (
     ),
 )
 
+V14: Final[tuple[str, ...]] = (
+    # INT-131: past-failure summaries, kept only while the opt-in Advisor setting is on.
+    # Codes, field names and counts as JSON, with the job, object and operation; no value
+    # and no row number. One row per job, replaced when the job is read again; Clear in
+    # Settings deletes them, so unlike the journal this table allows delete.
+    """
+    CREATE TABLE failure_summaries (
+        job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+        object TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        summary TEXT NOT NULL
+    ) STRICT
+    """,
+)
+
 MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V1,
     V2,
@@ -321,5 +337,6 @@ MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V11,
     V12,
     V13,
+    V14,
 )
 SCHEMA_VERSION: Final = len(MIGRATIONS)

@@ -27,6 +27,7 @@ from pydantic import Field, model_validator
 
 from dataloaderpp.core.bulk_query import JobDiagnostics
 from dataloaderpp.core.errors import ContractError, DataLoaderError, FieldProblem, parse_contract
+from dataloaderpp.core.failure_review import FailureSummary, latest_for, short_job, warning_text
 from dataloaderpp.core.load_settings import Adapter, LoadSettings
 from dataloaderpp.core.lookups import LookupReport
 from dataloaderpp.core.mapping import Readiness
@@ -777,8 +778,11 @@ def advise(
     policy: BudgetPolicy | None = None,
     snapshot: bool = False,
     loaded: Mapping[str, Collection[str]] | None = None,
+    past: Sequence[FailureSummary] = (),
 ) -> Advice:
-    """The advice for ``scenario``. ``loaded`` names the fields each object's load fills (its
+    """The advice for ``scenario``. ``past`` holds the failure summaries kept while
+    past-failure warnings are on (INT-131): a scenario object whose object and operation
+    failed before gets a warning line citing that job; it never blocks. ``loaded`` names the fields each object's load fills (its
     mapping's targets): a lookup the describe shows but the load leaves out is no
     relationship of this load, so it orders nothing and needs no second pass (INT-111). With no describes it is offline (ADV-08). With
     ``snapshot`` the describes came from the schema cache and no request was made, so
@@ -805,6 +809,15 @@ def advise(
         builder.checks(name)
         builder.parent_keys(name, children)
     builder.cost(estimates)
+    for item in scenario.objects:
+        summary = latest_for(past, item.name, item.operation)
+        if summary is not None:
+            builder.add(
+                Section.WARNINGS,
+                LineState.WARNING,
+                f"Past failures: {warning_text(summary)}",
+                _src("ADV-05", f"past failures, job {short_job(summary.job_id)}"),
+            )
     if snapshot and describes is not None:
         cached = {name.lower() for name in describes}
         for item in scenario.objects:

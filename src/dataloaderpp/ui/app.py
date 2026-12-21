@@ -65,6 +65,7 @@ from dataloaderpp.ui.connect_view import ConnectionBook, ConnectPresenter
 from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.design import typography
 from dataloaderpp.ui.environments import EnvironmentPresenter
+from dataloaderpp.ui.failure_review_view import FailureReviewPresenter
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
@@ -448,8 +449,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 loads.exporter,
             ),
             advisor=AdvisorPresenter(
-                services.previews, services.mappings, advisor_connector(environ)
+                services.previews,
+                services.mappings,
+                advisor_connector(environ),
+                # INT-131: the opt-in past-failure warnings; none while the setting is off.
+                past=lambda workspace_id, client_id: loads.summaries.for_workspace(
+                    workspace_id, active_client=client_id
+                ),
             ),
+            review=FailureReviewPresenter(
+                loads.failures, loads.jobs, BulkUploads(environ, loads.sender)
+            ),
+            summaries=loads.summaries,
             quick_load=quick_load(environ, services, loads),
             # INT-088: Plan this load on the Load step has its own load, over the same
             # services, approval and runner as Quick Load.

@@ -108,8 +108,10 @@ A retry table goes through a new plan and a new approval. Logs never hold record
 | Feature | App | CLI |
 |---|---|---|
 | Object order, parent links, which API, API cost, what wasn't checked | Advisor | `dlpp advise` |
+| Review a finished job's failures: groups by error code and field, row numbers, a suggested fix per group, a retry table of one group | Advisor (Review in Advisor on the Load page) | `dlpp advise failures` |
+| Warn about past failures when planning the same object (off unless you turn it on in Settings) | Advisor | – |
 
-The advisor is rule-based and works offline. It only reads and recommends.
+The advisor is rule-based and works offline. It only reads and recommends. The failure review is optional and opens only when you press Review in Advisor; it shows error codes, field names, counts and row numbers, never record values or Salesforce's message.
 
 ## Desktop app
 
