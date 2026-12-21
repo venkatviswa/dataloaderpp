@@ -30,3 +30,4 @@ owed a Windows and macOS run; a milestone closes only once that list is empty fo
 | 2026-12-19 | feeecf9 | INT-116, INT-117, INT-118, INT-119, INT-120, INT-121, INT-122 (Gate run 50448454996, all three platforms) |
 | 2026-12-20 | 9f53b26 | INT-123 (Gate run 50644838548, all three platforms) |
 | 2026-12-20 | 12a2ea8 | INT-124, INT-130 (Gate run 50672288922, all three platforms) |
+| 2026-12-21 | 14919b1 | INT-131 (Gate run 50911468856, all three platforms) |
