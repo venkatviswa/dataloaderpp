@@ -39,12 +39,12 @@ path for Show in folder and nothing else.
 from __future__ import annotations
 
 import builtins
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol
 
-from dataloaderpp.application.jobs import RetryTable, RevealedRows
+from dataloaderpp.application.jobs import RecoveryItem, RetryTable, RevealedRows
 from dataloaderpp.application.plans import PlanView
 from dataloaderpp.core.advisor import job_hints
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
@@ -55,7 +55,10 @@ from dataloaderpp.core.journal import (
     JobEvent,
     JobReason,
     JobRecord,
+    JobRunningError,
+    RecoveryAction,
     ResultKind,
+    marked_not_sent,
 )
 from dataloaderpp.core.models import ApprovalMethod, JobState
 from dataloaderpp.core.reconcile import (
@@ -127,6 +130,44 @@ _ONE: Final = {ResultFileKind.SUCCESSES: "success", ResultFileKind.FAILURES: "fa
 _UNSAFE_NAME: Final = str.maketrans(dict.fromkeys('<>:"/\\|?*', "-"))
 LIVE_COUNTS: Final = "The counts fill in when Salesforce finishes the job."
 _PATH: Final = " \u203a "
+#: INT-127 (boards 33-34): a Bulk job that stopped before uploading, ended with its rows
+#: not sent when the workspace reopens.
+NOT_SENT_STATE: Final = "Failed, rows not sent"
+NOT_SENT_NOTE: Final = (
+    "DataLoader++ stopped before uploading any of this job's rows, so none reached "
+    "Salesforce. Every row is marked not sent: Create retry table makes them a new table "
+    "you check, plan and approve again."
+)
+#: INT-132 (board 35): a Bulk job left at Salesforce when the app closed.
+NOT_WATCHED_STATE: Final = "Running at Salesforce, not watched"
+NOT_WATCHED_NOTE: Final = (
+    "DataLoader++ was closed while this job ran. It is still running at Salesforce, and "
+    "nothing is watching it."
+)
+KEEP_WATCHING_TIP: Final = (
+    "Keep watching asks Salesforce how the job is going and downloads its results when it "
+    "ends. It never sends the rows again."
+)
+WATCHING: Final = "Watching. The results download when Salesforce finishes the job."
+WATCH_HELD: Final = "Keep watching is off: another dlpp run is watching this job."
+
+
+def not_sent_notice(count: int) -> str:
+    """The banner when reopening marked jobs that never uploaded as not sent (INT-127)."""
+    jobs = "1 job" if count == 1 else f"{count:,} jobs"
+    verb = "it" if count == 1 else "them"
+    return (
+        f"{jobs} stopped before uploading any rows, so none reached Salesforce. The rows are "
+        f"marked not sent; Create retry table sends {verb} again after you approve."
+    )
+
+
+def left_notice(count: int) -> str:
+    """The banner for Bulk jobs left at Salesforce when the app closed (INT-132)."""
+    jobs = "1 job was" if count == 1 else f"{count:,} jobs were"
+    return f"{jobs} left at Salesforce when DataLoader++ closed. Nothing was sent again."
+
+
 SHORT_HASH: Final = 12
 
 #: What a common Salesforce error code usually means, in plain words.
@@ -280,7 +321,9 @@ def code_meaning(code: str | None) -> str:
 
 
 class JobsPort(Protocol):
-    def recover(self, workspace_id: str, *, active_client: str | None) -> object: ...
+    def recover(
+        self, workspace_id: str, *, active_client: str | None
+    ) -> Iterable[RecoveryItem]: ...
     def list(self, workspace_id: str, *, active_client: str | None) -> builtins.list[JobRecord]: ...
     def get(self, workspace_id: str, job_id: str, *, active_client: str | None) -> JobRecord: ...
     def request_cancel(
@@ -352,6 +395,18 @@ class ExportPort(Protocol):
         overwrite: bool = False,
         active_client: str | None,
     ) -> SavedResults: ...
+
+
+class RecoveryPort(Protocol):
+    """Settles Bulk jobs a closed app left behind (INT-127, INT-132)."""
+
+    def unsent(self, workspace_id: str, *, active_client: str | None) -> tuple[str, ...]: ...
+    def mark_not_sent(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobRecord: ...
+    def keep_watching(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobRecord: ...
 
 
 class RegistryPort(Protocol):
@@ -590,6 +645,10 @@ class JobDetail:
     save: SaveState = SaveState(successes_off=_NOT_ENDED, failures_off=_NOT_ENDED)
     #: INT-131: why Review in Advisor is off ("" when it is on).
     review_off: str = REVIEW_RUNNING
+    #: INT-127 and INT-132: why a reopened Bulk job is as it is, and Keep watching.
+    recovery_note: str = ""
+    can_watch: bool = False
+    watch_note: str = ""
 
     @property
     def review_tip(self) -> str:
@@ -618,6 +677,8 @@ def _state_text(record: JobRecord) -> str:
         why = _UNKNOWN_WHY.get(record.last.reason)
         if why:
             words = f"{words}, {why}"
+    elif marked_not_sent(record):
+        words = NOT_SENT_STATE
     return f"{_SYMBOLS[state]} {words}"
 
 
@@ -791,8 +852,21 @@ class JobsPresenter:
         registry: RegistryPort,
         uploads: UploadsPort | None = None,
         exporter: ExportPort | None = None,
+        recovery: RecoveryPort | None = None,
+        auto_watch: Callable[[], bool] | None = None,
     ) -> None:
         self._jobs = jobs
+        self._recovery = recovery
+        self._auto_watch = auto_watch
+        #: INT-132: Bulk jobs this window found left running at Salesforce, not watched.
+        self._unwatched: set[str] = set()
+        #: The job Keep watching is watching now, and what the last watch said.
+        self.watching: str | None = None
+        self.watch_message: str = ""
+        #: The job the last watch message is about.
+        self._said_for: str | None = None
+        #: How many lost Bulk jobs this window marked as not sent (INT-127).
+        self._marked = 0
         self._plans = plans
         self._reconciler = reconciler
         self._registry = registry
@@ -837,12 +911,107 @@ class JobsPresenter:
             self.retry_table = None
             self._reconciled.clear()
             self._upload = None
+            self._unwatched.clear()
+            self._marked = 0
+            self.watch_message = ""
         if workspace_id is not None and workspace_id not in self._recovered:
             self._recovered.add(workspace_id)
             try:
-                self._jobs.recover(workspace_id, active_client=client_id)
+                items = tuple(self._jobs.recover(workspace_id, active_client=client_id))
             except DataLoaderError as error:
                 self.problem = str(error)
+            else:
+                self._settle(workspace_id, client_id, items)
+        self.refresh()
+
+    # INT-127 and INT-132
+
+    def _settle(
+        self, workspace_id: str, client_id: str | None, items: tuple[RecoveryItem, ...]
+    ) -> None:
+        """Mark lost Bulk jobs that never uploaded as not sent, and note the Bulk jobs left
+        running at Salesforce for Keep watching. Nothing is sent and no part is started."""
+        if self._recovery is None:
+            return
+        scope = {"active_client": client_id}
+        marked: set[str] = set()
+        try:
+            unsent = self._recovery.unsent(workspace_id, **scope)
+        except DataLoaderError as error:
+            self.problem = str(error)
+            unsent = ()
+        for job_id in unsent:
+            try:
+                record = self._recovery.mark_not_sent(workspace_id, job_id, **scope)
+            except DataLoaderError as error:
+                self.problem = str(error)
+                continue
+            marked.add(record.header.parent_id or record.header.id)
+        left: set[str] = set()
+        for item in items:
+            if item.action is not RecoveryAction.RESUME_MONITORING:
+                continue
+            try:
+                record = self._jobs.get(workspace_id, item.job.id, **scope)
+            except DataLoaderError:
+                continue
+            if record.header.api is JobApi.BULK_INGEST:
+                left.add(record.header.parent_id or record.header.id)
+        self._unwatched = left - marked
+        self._marked = len(marked)
+
+    @property
+    def notice(self) -> str:
+        """The banner over the list after reopening (INT-127, INT-132); "" for none."""
+        notices = []
+        if self._marked:
+            notices.append(not_sent_notice(self._marked))
+        if self._unwatched:
+            notices.append(left_notice(len(self._unwatched)))
+        return "\n".join(notices)
+
+    def _not_watched(self, record: JobRecord) -> bool:
+        return (
+            record.header.id in self._unwatched
+            and record.header.id != self.watching
+            and record.last.state in LIVE
+        )
+
+    @property
+    def auto_watch_ids(self) -> tuple[str, ...]:
+        """The jobs to start watching by themselves when the setting is on (INT-132)."""
+        if self._auto_watch is None or self._recovery is None or not self._auto_watch():
+            return ()
+        return tuple(sorted(self._unwatched))
+
+    def start_watching(self, job_id: str) -> Callable[[], JobRecord] | None:
+        """The call that watches ``job_id`` to its end, for the page's worker; None when
+        there is nothing to watch. It never sends the rows again."""
+        workspace_id, client_id, recovery = self._workspace, self._client, self._recovery
+        if workspace_id is None or recovery is None or self.watching is not None:
+            return None
+        self.watching = job_id
+        self.watch_message = WATCHING
+        self._said_for = job_id
+
+        def watch() -> JobRecord:
+            return recovery.keep_watching(workspace_id, job_id, active_client=client_id)
+
+        return watch
+
+    def watch_ended(self, job_id: str, error: BaseException | None = None) -> None:
+        """After the watch call returns or raises: the outcome, or why it stopped."""
+        self.watching = None
+        if error is None:
+            self._unwatched.discard(job_id)
+            self.watch_message = ""
+        elif isinstance(error, JobRunningError):
+            self._unwatched.discard(job_id)
+            self.watch_message = WATCH_HELD
+        elif isinstance(error, DataLoaderError):
+            self.watch_message = str(error)
+        else:
+            raise error
         self.refresh()
 
     def refresh(self) -> None:
@@ -885,15 +1054,20 @@ class JobsPresenter:
             job_id=record.header.id,
             title=title,
             environment=environment,
-            state_text=_state_text(record),
+            state_text=self._state_text(record),
             tone=_TONES.get(state, "neutral"),
             live=state in LIVE,
             created=record.header.created_at.astimezone().strftime("%d %b %H:%M"),
-            state_word=_state_word(record),
+            state_word=self._state_text(record).split(" ", 1)[1],
             icon=STATE_ICONS.get(state, "circle-dashed"),
             chip=_CHIPS.get(state, "neutral"),
             api=f"{api} · {count} parts" if count else api,
         )
+
+    def _state_text(self, record: JobRecord) -> str:
+        if self._not_watched(record):
+            return f"{_SYMBOLS[S.RUNNING]} {NOT_WATCHED_STATE}"
+        return _state_text(record)
 
     def _parts(self, record: JobRecord) -> tuple[JobRecord, ...]:
         if self._workspace is None or record.header.api is not JobApi.BULK_INGEST:
@@ -946,10 +1120,24 @@ class JobsPresenter:
             records_note = RECORDS_LIVE
         else:
             records_note = note or RECORDS_LIVE
+        not_watched = self._not_watched(record)
+        if not_watched:
+            recovery_note = NOT_WATCHED_NOTE
+        elif marked_not_sent(record) or any(marked_not_sent(part) for part in parts):
+            recovery_note = NOT_SENT_NOTE
+        else:
+            recovery_note = ""
+        said = self.watch_message if job_id == self._said_for else ""
+        if job_id == self.watching:
+            watch_note = WATCHING
+        elif not_watched:
+            watch_note = said or KEEP_WATCHING_TIP
+        else:
+            watch_note = said
         self.detail = JobDetail(
             job_id=job_id,
             title=title,
-            state_text=_state_text(record),
+            state_text=self._state_text(record),
             tone=_TONES.get(state, "neutral"),
             api_text=_API_WORDS[record.header.api],
             target=_PATH.join((client.display_name, family.display_name, environment.alias)),
@@ -984,6 +1172,9 @@ class JobsPresenter:
             diagnosis_hints=hints,
             save=(save := self._save_state(record, reconciliation, note)),
             review_off=self._review_off(record, save),
+            recovery_note=recovery_note,
+            can_watch=not_watched and self._recovery is not None and self.watching is None,
+            watch_note=watch_note,
         )
         return self.detail
 

@@ -98,6 +98,8 @@ In the app there are two ways to send rows. Quick Load takes one simple file thr
 | Results matched back to source rows by key | Jobs | – |
 | Errors grouped by field and cause | Jobs | `dlpp job errors` |
 | Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` |
+| A Bulk job that stopped before uploading any rows is marked not sent when you reopen, so Retry sends them again after your approval | Jobs | `dlpp job resume` |
+| Keep watching a Bulk job left at Salesforce when DataLoader++ closed, by hand or on reopen (off unless you turn it on in Settings) | Jobs | `dlpp job resume` |
 | See a failed row's values locally, after you confirm | Jobs | – |
 | Save the successes (with new record IDs) or the failures (with what was sent and the error) as CSV or Excel | Jobs | `dlpp job export` |
 

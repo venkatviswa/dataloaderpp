@@ -494,12 +494,23 @@ class SendService:
         )
 
     def _bulk_run(self, sinks: LoadSinks) -> BulkIngestRun:
+        return self.bulk_runner(sinks.bulk)
+
+    def bulk_runner(
+        self,
+        sink: BulkIngestSink,
+        *,
+        policy: IngestPolicy | None = None,
+        sleep: Callable[[float], None] | None = None,
+    ) -> BulkIngestRun:
+        """The Bulk run this service sends with, over ``sink``: also what keeps watching a
+        reopened job (INT-132)."""
         return BulkIngestRun(
             self._jobs,
             self._plans,
-            sinks.bulk,
-            policy=self._policy,
-            sleep=self._sleep,
+            sink,
+            policy=self._policy if policy is None else policy,
+            sleep=self._sleep if sleep is None else sleep,
             clock=self._clock,
             logger=self._logger,
         )

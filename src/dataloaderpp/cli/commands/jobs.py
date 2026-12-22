@@ -9,6 +9,10 @@ saved on this computer for the plan's target (INT-120), the same way the Jobs pa
 load sent as parts (INT-119) is covered across every part from the plan's job.
 Export writes the job's successes or failures to the file ``--out`` names; the file holds
 record values, and the output says how many rows it holds, never a value.
+Resume (INT-127, INT-132) settles a Bulk job a closed app or an ended terminal left
+behind: one that never uploaded is marked with every row not sent, with no sign-in and no
+request; one Salesforce has is watched to its end over the plan target's saved sign-in.
+Nothing is ever sent again.
 Output holds IDs, counts, row numbers, error codes and field names, never a value.
 """
 
@@ -19,10 +23,10 @@ from typing import Annotated, Final, NoReturn
 
 import typer
 
-from dataloaderpp.bootstrap import BulkUploads, LoadServices
+from dataloaderpp.bootstrap import BulkUploads, JobRecovery, LoadServices
 from dataloaderpp.cli.commands._shared import ClientOpt, UnassignedOpt, WorkspaceOpt, loader
 from dataloaderpp.cli.exit_codes import ExitCode
-from dataloaderpp.cli.output import emit_result, plural, state_of, write_error
+from dataloaderpp.cli.output import emit_findings, emit_result, plural, state_of, write_error
 from dataloaderpp.core.advisor import job_hints
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.errors import DataLoaderError
@@ -37,7 +41,14 @@ NO_RESULTS_MESSAGE: Final = (
     "what Salesforce answered; nothing was changed."
 )
 
-app = typer.Typer(help="Jobs: list, show, errors, retry and export.", no_args_is_help=True)
+app = typer.Typer(help="Jobs: list, show, resume, errors, retry and export.", no_args_is_help=True)
+#: `dlpp job resume`'s exit code by the state the job ended in, as `dlpp run` gives.
+_RESUME_EXIT: Final = {
+    JobState.SUCCEEDED: ExitCode.SUCCESS,
+    JobState.FAILED: ExitCode.FINDINGS,
+    JobState.PARTIAL: ExitCode.PARTIAL,
+}
+_RESUME_ERROR: Final = {JobState.FAILED: "job_failed", JobState.PARTIAL: "partial"}
 
 JobArg = Annotated[str, typer.Argument(help="Job ID.")]
 
@@ -211,6 +222,66 @@ def show(
         "diagnosis": diagnosis_result(diagnosis),
     }
     emit_result(ctx, result, text="\n".join(lines))
+
+
+@app.command("resume")
+def resume(
+    ctx: typer.Context,
+    job_id: JobArg,
+    workspace_ref: WorkspaceOpt,
+    client_ref: ClientOpt = None,
+    unassigned: UnassignedOpt = False,
+) -> None:
+    """Settle a Bulk job left behind when the app or a terminal stopped. One that never
+    uploaded is marked with every row not sent; one Salesforce has is watched to its end.
+    Nothing is sent again."""
+    recovery = JobRecovery(state_of(ctx).environ)
+    with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
+        services.jobs.recover(workspace.id, active_client=client)
+        header = services.jobs.get(workspace.id, job_id, active_client=client).header
+        if header.api is not JobApi.BULK_INGEST:
+            _refuse(
+                ctx,
+                "job_not_bulk",
+                f"Job {job_id} went through REST Collections, which a resume can't settle: "
+                "its rows' outcome comes from the org. Nothing was changed.",
+            )
+        if header.parent_id is not None:
+            _refuse(
+                ctx,
+                "job_part",
+                f"Job {job_id} is part {header.part} of {header.parts} of job "
+                f"{header.parent_id}. Resume covers every part from that job: use "
+                f"{header.parent_id}.",
+            )
+        unsent = recovery.unsent(workspace.id, active_client=client)
+    if job_id in unsent:
+        record = recovery.mark_not_sent(workspace.id, job_id, active_client=client)
+        line = (
+            f"Job {job_id} stopped before uploading any rows, so none reached Salesforce. "
+            f"{plural(record.job.unprocessed, 'row')} marked not sent; `dlpp job retry` "
+            "makes them a new table."
+        )
+        action = "marked_not_sent"
+    else:
+        record = recovery.keep_watching(workspace.id, job_id, active_client=client)
+        line = f"Job {job_id} {record.job.state.value.lower()}: {_counts(record)}."
+        action = "watched"
+    state = record.job.state
+    document = _summary(record) | {"action": action}
+    code = _RESUME_EXIT.get(state, ExitCode.UNKNOWN_OUTCOME)
+    if code is ExitCode.SUCCESS:
+        emit_result(ctx, document, text=line)
+        return
+    emit_findings(
+        ctx,
+        document,
+        text=line,
+        message=line,
+        exit_code=code,
+        error=_RESUME_ERROR.get(state, "unknown_outcome"),
+    )
+    raise typer.Exit(code)
 
 
 def bulk_inputs(

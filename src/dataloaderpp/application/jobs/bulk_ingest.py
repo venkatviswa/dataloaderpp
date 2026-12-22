@@ -24,6 +24,8 @@ When the job ends the three result files are downloaded exactly as Salesforce se
 and kept as restricted artifacts; their record counts decide Succeeded, Partial, Failed or
 Unknown. A collection that stops halfway leaves the job Collecting, and ``resume``
 downloads only the files not yet kept. Logs carry IDs, states, counts and error codes only.
+INT-132: after the app reopens, ``resume`` with the job's upload closes a job Salesforce still
+has Open (its upload never finished) and ends it with every row not sent.
 """
 
 from __future__ import annotations
@@ -64,6 +66,8 @@ _REFUSED: Final = (IngestRefusedError, IngestAccessDeniedError)
 #: The journal states in which the Salesforce job is still being watched.
 _WATCHED: Final = frozenset({JobState.RUNNING, JobState.CANCEL_REQUESTED})
 _RESUMABLE: Final = _WATCHED | {JobState.COLLECTING}
+#: Why a resumed job still Open at Salesforce was aborted (INT-132).
+_UPLOAD_NEVER_COMPLETED: Final = "upload_never_completed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,20 +160,26 @@ class BulkIngestRun:
             self._sink.upload(remote.id, upload.data)
         except (*_REFUSED, IngestNoAnswerError) as error:
             return self._abort(
-                workspace_id, job_id, upload.lineage, remote.id, "upload", error, active_client
+                workspace_id, job_id, upload.lineage, remote.id, "upload", error.code, active_client
             )
         self._log("uploaded", job_id, remote_job_id=Safe(remote.id), rows=len(upload.lineage))
         try:
             closed = self._sink.close(remote.id)
         except _REFUSED as error:
             return self._abort(
-                workspace_id, job_id, upload.lineage, remote.id, "close", error, active_client
+                workspace_id, job_id, upload.lineage, remote.id, "close", error.code, active_client
             )
         except IngestNoAnswerError as lost:
             closed = self._sink.status(remote.id)
             if closed.state is IngestJobState.OPEN:
                 return self._abort(
-                    workspace_id, job_id, upload.lineage, remote.id, "close", lost, active_client
+                    workspace_id,
+                    job_id,
+                    upload.lineage,
+                    remote.id,
+                    "close",
+                    lost.code,
+                    active_client,
                 )
         self._log(
             "closed", job_id, remote_job_id=Safe(remote.id), remote_state=Safe(closed.state.value)
@@ -186,10 +196,14 @@ class BulkIngestRun:
         job_id: str,
         target: IngestTarget,
         *,
+        upload: IngestUpload | None = None,
         active_client: str | None,
     ) -> IngestRunResult:
         """Continue a Running or Cancel requested job (watch, then collect) or a
-        Collecting one (collect)."""
+        Collecting one (collect). Nothing is sent again. A job Salesforce still holds Open
+        never had its upload marked complete (the app stopped during the upload or before
+        upload-complete), so Salesforce processed none of it: it is aborted and every row
+        of ``upload`` kept as unprocessed (INT-132)."""
         record = self._bulk_record(workspace_id, job_id, active_client)
         state = record.last.state
         if state not in _RESUMABLE:
@@ -202,8 +216,24 @@ class BulkIngestRun:
             raise IngestInputError("This job has no Salesforce job to resume.")
         remote_state: IngestJobState | None = None
         if state in _WATCHED:
+            current = self._sink.status(remote_id)
+            if current.state is IngestJobState.OPEN:
+                if upload is None:
+                    raise IngestInputError(
+                        "This job's upload never finished, so its rows are needed to end it."
+                    )
+                self._check(workspace_id, job_id, target, upload, active_client)
+                return self._abort(
+                    workspace_id,
+                    job_id,
+                    upload.lineage,
+                    remote_id,
+                    "resume",
+                    _UPLOAD_NEVER_COMPLETED,
+                    active_client,
+                )
             cancelled = self._cancel_check(workspace_id, job_id, active_client)
-            ended = self._watch(job_id, self._sink.status(remote_id), cancelled)
+            ended = self._watch(job_id, current, cancelled)
             self._jobs.record_diagnosis(
                 workspace_id, job_id, ended.diagnostics, active_client=active_client
             )
@@ -219,10 +249,10 @@ class BulkIngestRun:
         lineage: tuple[int, ...],
         remote_id: str,
         step: str,
-        error: IngestError,
+        code: str,
         active_client: str | None,
     ) -> IngestRunResult:
-        self._log("stopped", job_id, step=Safe(step), reason=Safe(error.code))
+        self._log("stopped", job_id, step=Safe(step), reason=Safe(code))
         remote_state: IngestJobState | None = None
         try:
             remote_state = self._sink.abort(remote_id).state
@@ -231,7 +261,7 @@ class BulkIngestRun:
                 "abort_failed", job_id, remote_job_id=Safe(remote_id), reason=Safe(abort_error.code)
             )
         return self._not_started(
-            workspace_id, job_id, lineage, remote_id, remote_state, error.code, active_client
+            workspace_id, job_id, lineage, remote_id, remote_state, code, active_client
         )
 
     def _not_started(

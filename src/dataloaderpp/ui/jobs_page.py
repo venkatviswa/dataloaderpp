@@ -83,6 +83,7 @@ from dataloaderpp.ui.grid.colors import GridColors
 from dataloaderpp.ui.jobs_view import (
     CANCEL_CONFIRM,
     CLOSING_NOTE,
+    KEEP_WATCHING_TIP,
     RETRY_NOTE,
     REVEAL_CONFIRM,
     REVEAL_TEXT,
@@ -100,6 +101,7 @@ from dataloaderpp.ui.jobs_view import (
     matches,
 )
 from dataloaderpp.ui.skins import SKINS, SPACING, Skin, SkinId, chip_colors
+from dataloaderpp.ui.workers import Worker
 
 #: How often the page reads the journal again while a job is live, in milliseconds.
 REFRESH_MS: Final = 5000
@@ -453,6 +455,11 @@ class JobsPage(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(REFRESH_MS)
         self._timer.timeout.connect(self._tick)
+        #: INT-132: Keep watching runs on its own worker, one job at a time, in order.
+        self._watcher = Worker("keep-watching", self)
+        self._watcher.done.connect(self._watch_done)
+        self._watcher.failed.connect(self._watch_failed)
+        self._watch_queue: list[str] = []
         self._build()
         # F5 reads the jobs again (INT-083); only while this page shows.
         components.add_key(self, "F5", lambda: self.refresh())
@@ -506,6 +513,10 @@ class JobsPage(QWidget):
         self._filter.activated.connect(lambda _i: self._show_list())
         top.addWidget(self._filter)
         layout.addLayout(top)
+        # INT-127, INT-132: what reopening the workspace settled, over the list.
+        self._notice = _label("", "jobsNotice", "warning")
+        self._notice.setVisible(False)
+        layout.addWidget(self._notice)
         self._search = components.named(QLineEdit(), "jobsSearch", "Search jobs")
         self._search.setPlaceholderText("Search jobs")
         self._search.setClearButtonEnabled(True)
@@ -568,9 +579,22 @@ class JobsPage(QWidget):
         self._cancel.setToolTip("Asks Salesforce to stop a running Bulk job.")
         self._cancel.clicked.connect(self._cancel_clicked)
         top.addWidget(self._cancel)
+        self._keep_watching = components.button(
+            "Keep watching", "jobKeepWatching", icon="refresh-cw"
+        )
+        self._keep_watching.setToolTip(KEEP_WATCHING_TIP)
+        self._keep_watching.clicked.connect(self._keep_watching_clicked)
+        top.addWidget(self._keep_watching)
         layout.addLayout(top)
         self._api = _label("", "jobApi", "muted")
         layout.addWidget(self._api)
+        # INT-127, INT-132: why a reopened Bulk job is as it is, and what watching said.
+        self._recovery_note = _label("", "jobRecoveryNote")
+        self._recovery_note.setVisible(False)
+        layout.addWidget(self._recovery_note)
+        self._watch_note = _label("", "jobWatchNote", "small")
+        self._watch_note.setVisible(False)
+        layout.addWidget(self._watch_note)
         outcome = components.named(QFrame(), "jobOutcomeCard")
         inner = QVBoxLayout(outcome)
         inner.setContentsMargins(0, SPACING["s"], 0, 0)
@@ -901,6 +925,52 @@ class JobsPage(QWidget):
         self.presenter.show_workspace(workspace_id, client_id)
         self._show_list()
         self._show_detail()
+        # INT-132: with the setting on, watch each job left running, one after another.
+        queued = [job for job in self.presenter.auto_watch_ids if job not in self._watch_queue]
+        self._watch_queue.extend(queued)
+        self._watch_next()
+
+    # -- Keep watching (INT-132) ------------------------------------------------------------
+
+    def _keep_watching_clicked(self) -> None:
+        detail = self.presenter.detail
+        if detail is None or not detail.can_watch:
+            return
+        if detail.job_id not in self._watch_queue:
+            self._watch_queue.insert(0, detail.job_id)
+        self._watch_next()
+
+    def _watch_next(self) -> None:
+        if self._watcher.busy or self.presenter.watching is not None:
+            return
+        while self._watch_queue:
+            job_id = self._watch_queue.pop(0)
+            call = self.presenter.start_watching(job_id)
+            if call is None:
+                continue
+            if not self._watcher.start(call):  # the window is closing
+                self.presenter.watching = None
+                self.presenter.watch_message = ""
+                return
+            self.refresh()
+            return
+
+    def _watch_done(self, _outcome: object) -> None:
+        self._watch_ended(None)
+
+    def _watch_failed(self, error: object) -> None:
+        self._watch_ended(error if isinstance(error, BaseException) else None)
+
+    def _watch_ended(self, error: BaseException | None) -> None:
+        self._watcher.finish()
+        job_id = self.presenter.watching
+        if job_id is not None:
+            self.presenter.watch_ended(job_id, error)
+        if error is not None and self.presenter.watch_message:
+            self.message.emit(self.presenter.watch_message)
+        self._show_list()
+        self._show_detail()
+        self._watch_next()
 
     def _show_errors(self) -> None:
         """A double-clicked or Entered job opens on its errors, as Review errors does."""
@@ -954,6 +1024,8 @@ class JobsPage(QWidget):
         finally:
             self._filling = False
         self._apply_search()
+        self._notice.setText(p.notice)
+        self._notice.setVisible(bool(p.notice))
         self._empty.set_text(p.empty_text)
         live = p.live_count
         if p.workspace_id is None:
@@ -995,6 +1067,12 @@ class JobsPage(QWidget):
         detail = self.presenter.detail
         self._cancel.setEnabled(detail is not None and detail.can_cancel)
         self._cancel.setVisible(detail is not None and detail.can_cancel)
+        self._keep_watching.setEnabled(detail is not None and detail.can_watch)
+        self._keep_watching.setVisible(detail is not None and detail.can_watch)
+        self._recovery_note.setText(detail.recovery_note if detail is not None else "")
+        self._recovery_note.setVisible(detail is not None and bool(detail.recovery_note))
+        self._watch_note.setText(detail.watch_note if detail is not None else "")
+        self._watch_note.setVisible(detail is not None and bool(detail.watch_note))
         self._retry.setEnabled(detail is not None and detail.can_retry)
         self._review.setEnabled(detail is not None and detail.error_rows > 0)
         self._review.setText(self._review_words(detail))
@@ -1441,6 +1519,8 @@ class JobsPage(QWidget):
 
     def shutdown(self) -> None:
         self._timer.stop()
+        self._watch_queue.clear()
+        self._watcher.shutdown()
 
 
 __all__ = [

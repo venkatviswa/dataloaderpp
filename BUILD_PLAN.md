@@ -190,7 +190,7 @@ Written ahead of the MVP from the Bulk API 2.0 parity review. Venkat on December
 | Intent | Release | What | Why there |
 |---|---|---|---|
 | INT-125 | 0.5.0 | Lock-friendly Bulk order (child rows sorted by parent) and record-size preflight | Fewer lock errors and size refusals once the loader is in daily use; no new screen, so it fits beside the privacy work |
-| INT-127 | 0.5.0 | Find a lost Bulk job after a crash or dropped network and pick up its results | Stops a row being loaded twice; sits with the reopen-and-keep-watching backlog item |
+| INT-127 | 0.5.0 | Mark a lost Bulk job's rows as not sent: a job that stopped before Salesforce gave it a job number never uploaded a row, so on reopen its rows are marked not sent and Retry sends them again after a new approval | Stops a row being loaded twice; Venkat picked "Mark as not sent" on December 22, 2026, in place of looking the job up at Salesforce |
 | INT-132 | 0.5.0 | Keep watching a Bulk job after the app is reopened: Keep watching on the Load page, an opt-in automatic watch, `dlpp job resume` | Picked with INT-127 on December 22, 2026 ("Lost Bulk job"); moved from the backlog. Boards 33 to 36 first |
 | INT-128 | 0.5.0 | Delete a job's data at Salesforce once its results are kept | A privacy setting, so it belongs in the privacy studio |
 | INT-126 | 0.6.0 | Load files and attachments by REST multipart (126a ContentVersion, 126b Attachment and Document) | Needs an ADR first that revises the privacy rule "attachments are not supported in V1" (SPEC §8) and mockup boards; 0.6.0 is the loader completion release with REST Rows and Composite |

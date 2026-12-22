@@ -19,6 +19,7 @@ from dataloaderpp.application.environments import (
 from dataloaderpp.application.exports import ExportService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import (
+    BulkRecovery,
     FailureReviewService,
     FailureSummaries,
     JobService,
@@ -50,6 +51,7 @@ from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
 from dataloaderpp.core.bindings import (
     BrowserSettings,
     EnvironmentBinding,
+    OrgBindingMismatchError,
     OrgIdentity,
     PkceOpener,
     SessionOpener,
@@ -57,6 +59,7 @@ from dataloaderpp.core.bindings import (
 )
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
 from dataloaderpp.core.bulk_query import QUERY_PAGE_BYTES, BulkQuerySource
+from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.core.lookups import RecordFinder
 from dataloaderpp.core.models import ExecutionPlan
 from dataloaderpp.core.preferences import resolve_setting
@@ -319,6 +322,16 @@ def past_failures_on(environ: Mapping[str, str]) -> bool:
     )
 
 
+def keep_watching_on(environ: Mapping[str, str]) -> bool:
+    """Whether ``loading.keep_watching`` is on now, read each time (INT-132)."""
+    loaded = PreferencesStore(preferences_path(environ)).load().preferences
+    return bool(
+        resolve_setting(
+            "loading.keep_watching", option=None, environ=environ, preferences=loaded
+        ).value
+    )
+
+
 @contextmanager
 def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServices]:
     """Open the registry once and yield the loader's offline services; closes on exit."""
@@ -505,6 +518,56 @@ class BulkUploads:
         return self._sender.rebuild_bulk(
             workspace_id, job_id, schema.describe, active_client=active_client
         )
+
+
+class JobRecovery:
+    """The recovery port of the Jobs page and of `dlpp job resume` (INT-127, INT-132).
+
+    ``mark_not_sent`` ends a lost Bulk job that never uploaded with its rows not sent,
+    rebuilding its upload from the schema saved on this computer: no sign-in and no
+    request. ``keep_watching`` signs in with the plan target's saved profile (a refresh,
+    never a browser), checks the org is the one the plan was approved for, and watches the
+    job to its end over that session. Each call opens its own registry connection, so a
+    worker thread shares nothing with the window."""
+
+    def __init__(self, environ: Mapping[str, str]) -> None:
+        self._environ = environ
+
+    def unsent(self, workspace_id: str, *, active_client: str | None) -> tuple[str, ...]:
+        with load_services(self._environ) as loads:
+            recovery = BulkRecovery(loads.jobs, loads.sender)
+            return recovery.unsent(workspace_id, active_client=active_client)
+
+    def mark_not_sent(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobRecord:
+        with load_services(self._environ) as loads:
+            plan = loads.sender.plan_of(workspace_id, job_id, active_client=active_client)
+            schema = cached_schema(self._environ, plan.target_environment_id)
+            if schema is None:
+                raise ReconcileInputError(NO_SAVED_SCHEMA)
+            recovery = BulkRecovery(loads.jobs, loads.sender)
+            return recovery.mark_not_sent(
+                workspace_id, job_id, schema.describe, active_client=active_client
+            )
+
+    def keep_watching(
+        self, workspace_id: str, job_id: str, *, active_client: str | None
+    ) -> JobRecord:
+        with load_services(self._environ) as loads:
+            plan = loads.sender.plan_of(workspace_id, job_id, active_client=active_client)
+            session = open_connected_load(self._environ, plan.target_environment_id)
+            found = session.reads.identity.org_id
+            if found != plan.target_org_id:
+                raise OrgBindingMismatchError(plan.target_org_id, found)
+            recovery = BulkRecovery(loads.jobs, loads.sender)
+            return recovery.keep_watching(
+                workspace_id,
+                job_id,
+                session.reads.schema.describe,
+                session.writes.bulk,
+                active_client=active_client,
+            )
 
 
 @contextmanager

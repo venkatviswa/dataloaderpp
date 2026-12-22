@@ -294,6 +294,52 @@ def outcome(expected: int, succeeded: int, failed: int, unprocessed: int) -> Job
     return JobState.PARTIAL if succeeded else JobState.FAILED
 
 
+#: Why a job that never got a Salesforce job ID ended Unknown (INT-127): the app stopped
+#: in Submitting, the create got no answer, or Salesforce refused the create.
+_NEVER_UPLOADED: Final = frozenset(
+    {JobReason.INTERRUPTED, JobReason.RESPONSE_LOST, JobReason.SUBMIT_REFUSED}
+)
+
+
+def never_uploaded(record: JobRecord) -> bool:
+    """Whether the journal proves a Bulk ingest job never sent a row (INT-127).
+
+    The Bulk run saves Salesforce's job ID (Running, ``remote_handle_saved``) in a
+    committed write before its upload starts, so a Bulk job that has no saved ID and never
+    reached Running never uploaded: at most Salesforce holds an empty Open job. It must be
+    Unknown for one of the reasons above, or Collecting straight after such an Unknown (a
+    marking that stopped halfway). A REST Collections job is never such a job, since its
+    request may have reached Salesforce."""
+    if record.header.api is not JobApi.BULK_INGEST or record.job.remote_job_id is not None:
+        return False
+    if any(event.state in _STARTED_AT_SALESFORCE for event in record.events):
+        return False
+    last = record.last
+    if last.state is JobState.COLLECTING and last.reason is JobReason.RECONCILE_STARTED:
+        last = record.events[-2]
+    return last.state is JobState.UNKNOWN and last.reason in _NEVER_UPLOADED
+
+
+_STARTED_AT_SALESFORCE: Final = frozenset({JobState.RUNNING, JobState.CANCEL_REQUESTED})
+
+
+def marked_not_sent(record: JobRecord) -> bool:
+    """Whether a Bulk ingest job ended with every row not sent because it never uploaded
+    (INT-127): Failed with nothing committed or failed, after an Unknown for one of the
+    reasons above, with no Salesforce job ID."""
+    if record.header.api is not JobApi.BULK_INGEST or record.job.remote_job_id is not None:
+        return False
+    last = record.last
+    if last.state is not JobState.FAILED or last.succeeded or last.failed:
+        return False
+    if any(event.state in _STARTED_AT_SALESFORCE for event in record.events):
+        return False
+    return any(
+        event.state is JobState.UNKNOWN and event.reason in _NEVER_UPLOADED
+        for event in record.events
+    )
+
+
 _RECOVERY: Final[dict[JobState, RecoveryAction]] = {
     JobState.SUBMITTING: RecoveryAction.RECONCILE,
     JobState.UNKNOWN: RecoveryAction.RECONCILE,
@@ -450,6 +496,16 @@ _SEND_REFUSALS: Final = {
 }
 
 
+class RowsMayHaveGoneError(DataLoaderError):
+    code = "rows_may_have_gone"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This job may have sent rows to Salesforce, so its rows can't be marked as not "
+            "sent. Its results come from Salesforce: keep watching it, or look at it there."
+        )
+
+
 class JobNotSendableError(DataLoaderError):
     code = "job_not_sendable"
 
@@ -482,9 +538,12 @@ __all__ = [
     "RemoteJobId",
     "ResultKind",
     "ResultNotCollectingError",
+    "RowsMayHaveGoneError",
     "RunLocks",
     "SendRefusal",
+    "marked_not_sent",
     "may_submit",
+    "never_uploaded",
     "outcome",
     "recovery_action",
 ]

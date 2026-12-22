@@ -124,6 +124,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "job_not_found": ExitCode.REFUSED,
     "job_already_submitted": ExitCode.REFUSED,
     "job_running": ExitCode.REFUSED,
+    # INT-127: a lost Bulk job whose rows may have gone is never marked as not sent.
+    "rows_may_have_gone": ExitCode.REFUSED,
     # INT-066: one approval starts one job; sending again needs a new approval.
     "approval_used": ExitCode.APPROVAL_REQUIRED,
     "payload_changed": ExitCode.APPROVAL_REQUIRED,

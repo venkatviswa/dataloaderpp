@@ -63,8 +63,11 @@ Most commands work inside one workspace. They take `--workspace` (an ID or the e
 | `job errors` | Group an ended job's failed rows by field and cause |
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
 | `job export` | Save an ended job's successes or failures as a CSV or Excel file |
+| `job resume` | Settle a Bulk job DataLoader++ closed on: mark its rows not sent if none were uploaded, or watch it at Salesforce to its end |
 
-For a Bulk job, `job errors`, `job retry` and `job export` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
+`job resume` (INT-127, INT-132) sends nothing again. A Bulk job that stopped before Salesforce gave it a job number never uploaded a row, so every row is marked not sent and the job ends Failed (exit 1); `job retry` then makes them a new table. A job Salesforce has is watched over the plan target's saved sign-in, which never opens a browser: a job still open at Salesforce is aborted with its rows not sent, and one that finished has its results collected. It exits like `run` (0, 1, 20 or 21), 3 when the job is running in another window, went through REST Collections or is one part of a split load, and 12 when the saved sign-in is for another org.
+
+For a Bulk job, `job errors`, `job retry`, `job export` and `job resume` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
 
 `job export` saves one file for an ended job. `--kind successes` gives each input row with the record ID Salesforce made and whether the record was created. `--kind failures` gives each input row that failed or was never processed, with the columns that were sent, the error code and Salesforce's message, so you can fix the rows where the data came from. The format follows the file's suffix, or `--format csv|xlsx`; Excel is refused past 1,048,575 rows. An existing file is kept unless you add `--force`. The file holds record values, so the command prints only the row count:
 

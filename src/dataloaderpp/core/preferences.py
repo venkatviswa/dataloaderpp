@@ -144,6 +144,13 @@ class AdvisorPreferences(_Table):
     past_failures: StrictBool = False
 
 
+class LoadingPreferences(_Table):
+    # INT-132: off by default; when on, the Load page starts watching each Bulk job left
+    # running at Salesforce when the app closed, if its sign-in still works without a
+    # browser.
+    keep_watching: StrictBool = False
+
+
 class Preferences(_Table):
     """The whole of ``preferences.toml``; unknown keys are refused (STO-02)."""
 
@@ -154,6 +161,7 @@ class Preferences(_Table):
     window: Window = Window()
     cli: CliDefaults = CliDefaults()
     advisor: AdvisorPreferences = AdvisorPreferences()
+    loading: LoadingPreferences = LoadingPreferences()
 
     def with_setting(self, key: str, value: object) -> Preferences:
         """Return a validated copy with one setting changed."""

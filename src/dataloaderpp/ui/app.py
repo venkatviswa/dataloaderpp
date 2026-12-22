@@ -36,11 +36,13 @@ from dataloaderpp.application.soql import SoqlWorkbench
 from dataloaderpp.application.validation import TargetChecks
 from dataloaderpp.bootstrap import (
     BulkUploads,
+    JobRecovery,
     LoadServices,
     OfflineServices,
     build_cli_services,
     cached_schema,
     data_folder,
+    keep_watching_on,
     load_services,
     offline_services,
     open_connected_load,
@@ -447,6 +449,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 loads.registry,
                 BulkUploads(environ, loads.sender),
                 loads.exporter,
+                recovery=JobRecovery(environ),
+                auto_watch=lambda: keep_watching_on(environ),
             ),
             advisor=AdvisorPresenter(
                 services.previews,
