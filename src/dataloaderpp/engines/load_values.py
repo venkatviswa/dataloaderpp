@@ -19,7 +19,7 @@ from dataloaderpp.core.load_settings import DateOrder, TimeZoneUnknownError
 #: How a UTC date-time is written to Salesforce (``yyyy-MM-ddTHH:mm:ss.SSSZ``) [S23].
 UTC_FORMAT: Final = "%Y-%m-%dT%H:%M:%S%.3fZ"
 DATE_FORMAT: Final = "%Y-%m-%d"
-_NAIVE_FORMAT: Final = "%Y-%m-%dT%H:%M:%S%.3f"
+NAIVE_FORMAT: Final = "%Y-%m-%dT%H:%M:%S%.3f"
 
 _ISO_DATE: Final = r"^(\d{4})-(\d{2})-(\d{2})$"
 _LOCAL_DATE: Final = r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$"
@@ -43,7 +43,7 @@ def as_text(series: pl.Series) -> pl.Series:
         return series.dt.to_string(DATE_FORMAT)
     if isinstance(dtype, pl.Datetime):
         if dtype.time_zone is None:
-            return series.dt.to_string(_NAIVE_FORMAT)
+            return series.dt.to_string(NAIVE_FORMAT)
         return series.dt.convert_time_zone("UTC").dt.to_string(UTC_FORMAT)
     return series.cast(pl.String, strict=False)
 
@@ -134,6 +134,7 @@ def datetime_parts(text: pl.Expr, zone: str | None) -> DatetimeParts:
 
 __all__ = [
     "DATE_FORMAT",
+    "NAIVE_FORMAT",
     "UTC_FORMAT",
     "DatetimeParts",
     "as_text",

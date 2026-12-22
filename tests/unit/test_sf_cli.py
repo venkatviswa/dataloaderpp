@@ -204,3 +204,22 @@ def test_tokens_stay_in_memory_and_refresh_from_the_cli() -> None:
     assert len(fake.calls) == 2
     assert ACCESS_TOKEN not in repr(tokens)
     assert redactor.scrub(f"x {ACCESS_TOKEN} y {FRESH_TOKEN}") == "x [REDACTED] y [REDACTED]"
+
+
+def test_a_refresh_checks_the_alias_still_names_the_verified_org_and_user() -> None:
+    """Review, Dec 22: between the start of a session and a 401, `sf org login` can point
+    the alias at another org. The refresh reads the alias again and refuses a token for
+    any org, user or instance but the one the session verified."""
+    from dataloaderpp.core.signin import SalesforceReplyError
+    from tests.unit._signin_fakes import _ok
+
+    fake = FakeSfCli(tokens=[ACCESS_TOKEN, FRESH_TOKEN])
+    cli = _cli(fake)
+    tokens = SfCliTokens(cli, TARGET, expected=cli.display(TARGET))
+    assert tokens.current() == ACCESS_TOKEN
+    assert tokens.refresh() == FRESH_TOKEN
+    fake.display = _ok({"id": "00D000000000099", "instanceUrl": INSTANCE_URL, "username": USERNAME})
+    fake.calls.clear()
+    with pytest.raises(SalesforceReplyError):
+        tokens.refresh()
+    assert [call[1:3] for call in fake.calls] == [["org", "display"]]

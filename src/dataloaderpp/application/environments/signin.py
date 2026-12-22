@@ -255,6 +255,24 @@ class SignInService:
         if isinstance(rotated, str) and rotated != saved:
             self._connections.store_secret(profile.id, rotated)
             self._log("refresh_rotated", profile_id=profile.id)
+        keep = getattr(session, "keep_rotations", None)
+        if callable(keep):
+            keep(lambda token: self._save_rotated(profile, token))
+
+    def _save_rotated(self, profile: ConnectionProfile, token: str) -> None:
+        """Save a refresh token rotated mid-session (review, Dec 22). A keyring that
+        refuses doesn't stop the work in hand; the next launch asks to sign in again. A
+        profile disconnected or archived since the session opened stays that way."""
+        try:
+            current = self._connections.get_profile(profile.id)
+            if not current.active or current.secret_ref is None:
+                self._log("refresh_rotation_dropped", profile_id=profile.id)
+                return
+            self._connections.store_secret(profile.id, token)
+        except DataLoaderError:
+            self._log("refresh_rotation_not_saved", profile_id=profile.id)
+            return
+        self._log("refresh_rotated", profile_id=profile.id)
 
     def _preflight(self, profile: ConnectionProfile) -> None:
         if not profile.active:

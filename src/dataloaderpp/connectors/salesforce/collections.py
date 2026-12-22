@@ -40,8 +40,13 @@ from dataloaderpp.core.collections import (
     RecordStatus,
     clean_text,
 )
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Operation
 from dataloaderpp.core.schema import MIN_API_VERSION, ApiVersion, UnsupportedApiVersionError
+from dataloaderpp.core.signin import (
+    SalesforceReplyError,
+    SalesforceUnreachableError,
+)
 
 JSON: Final = "application/json"
 MAX_ANSWER_BYTES: Final = 16 * 1024 * 1024
@@ -241,8 +246,12 @@ class CollectionsClient:
             reply = self._http.send(
                 _METHOD[target.operation], self.path(target), request.body, headers=headers
             )
-        except OSError:
+        except OSError, SalesforceReplyError, SalesforceUnreachableError:
             raise _unknown("No answer came back from Salesforce for a write request.") from None
+        except DataLoaderError:
+            # A sign-in error from the token source: the write was answered 401 and the
+            # refresh failed, so nothing was applied (review, Dec 22).
+            raise CollectionsAccessDeniedError(401) from None
         return self._read(reply, request, ids)
 
     def _read(

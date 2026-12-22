@@ -22,7 +22,13 @@ from dataloaderpp.core.bulk_ingest import (
 )
 from dataloaderpp.core.journal import ResultKind
 from dataloaderpp.core.schema import UnsupportedApiVersionError
-from dataloaderpp.core.signin import SalesforceReplyError, SalesforceReplyTooLargeError
+from dataloaderpp.core.signin import (
+    SalesforceAuthError,
+    SalesforceReplyError,
+    SalesforceReplyTooLargeError,
+    SalesforceUnreachableError,
+    SfCliSignInExpiredError,
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "bulk_ingest"
 JOB_ID = "7505g00000ABCDEAAA"
@@ -162,6 +168,7 @@ def test_result_larger_than_the_limit_is_refused(tmp_path: Path) -> None:
         (HttpReply(500, b""), IngestNoAnswerError),
         (TimeoutError("timed out"), IngestNoAnswerError),
         (SalesforceReplyError("cut short"), IngestNoAnswerError),
+        (SalesforceAuthError(), IngestAccessDeniedError),
     ],
 )
 def test_a_failed_result_download_leaves_no_file(
@@ -393,3 +400,28 @@ def test_the_message_is_not_in_the_jobs_repr() -> None:
     job = client.status(JOB_ID)
     assert "Synthetic_Field__c" not in repr(job)
     assert "Synthetic_Field__c" not in str(job)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SalesforceAuthError(), SfCliSignInExpiredError()],
+    ids=["refused", "cli-expired"],
+)
+def test_a_refused_token_refresh_is_access_denied_not_a_crash(error: Exception) -> None:
+    """Review, Dec 22: the transport raises SalesforceAuthError when the refresh after a
+    401 fails; the run expects the sink's own access-denied error."""
+    client, _ = _client(error)
+    with pytest.raises(IngestAccessDeniedError) as caught:
+        client.status(JOB_ID)
+    assert caught.value.status == 401
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SalesforceReplyError("too large"), SalesforceUnreachableError("bad proxy")],
+    ids=["reply", "unreachable"],
+)
+def test_a_transport_error_on_a_request_is_no_answer(error: Exception) -> None:
+    client, _ = _client(error)
+    with pytest.raises(IngestNoAnswerError):
+        client.status(JOB_ID)

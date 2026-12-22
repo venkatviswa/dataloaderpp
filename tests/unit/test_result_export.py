@@ -266,6 +266,32 @@ def test_columns_left_out_of_the_payload_are_left_out_of_the_failures_file(tmp_p
     ]
 
 
+def test_date_times_are_written_as_they_were_sent(tmp_path: Path) -> None:
+    """Review, Dec 22: a naive date-time is the source's local time, which the send
+    converts from the plan's source time zone. Written with a ``Z`` it would read as UTC
+    when the fixed file is loaded again, hours off. It is written without a zone, as the
+    send's own text form writes it; a zoned one is written in UTC with ``Z``."""
+    from datetime import UTC, datetime
+
+    table = tmp_path / "t.parquet"
+    pl.DataFrame(
+        {
+            LINEAGE_NAME: [1],
+            "Local": [datetime(2026, 3, 2, 9, 0)],  # noqa: DTZ001 - a naive value on purpose
+            "Zoned": [datetime(2026, 3, 2, 14, 0, tzinfo=UTC)],
+        }
+    ).write_parquet(table)
+    target = tmp_path / "f.csv"
+    write_failures(table, [(1, "C", "m")], target, CSV)
+    assert rows_of(target)[1] == [
+        "1",
+        "2026-03-02T09:00:00.000",
+        "2026-03-02T14:00:00.000Z",
+        "C",
+        "m",
+    ]
+
+
 def test_a_sent_column_named_like_the_apps_own_is_marked_as_sent() -> None:
     assert failure_header(["Error code", "Name"]) == (
         "Input row",

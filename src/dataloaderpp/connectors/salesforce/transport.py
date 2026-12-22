@@ -265,7 +265,10 @@ class SalesforceHttp:
             answer_headers = dict(response.getheaders())
             _log_warning(path, answer_headers)
             if not 200 <= response.status < 300:
-                return HttpReply(response.status, response.read(ERROR_BODY_BYTES), answer_headers)
+                body = response.read(ERROR_BODY_BYTES)
+                if _gzipped(answer_headers):
+                    body = _unpacked_error(body)
+                return HttpReply(response.status, body, answer_headers)
             _copy(response, out, max_bytes, _gzipped(answer_headers))
             return HttpReply(response.status, b"", answer_headers)
         except http.client.HTTPException:
@@ -363,6 +366,16 @@ def _gzipped(headers: Mapping[str, str]) -> bool:
         if name.lower() == "content-encoding":
             return value.strip().lower() == "gzip"
     return False
+
+
+def _unpacked_error(body: bytes) -> bytes:
+    """An error answer's start, unpacked when it can be, so Salesforce's error code can be
+    read (gzip is asked for before the status is known). It stays at most
+    ``ERROR_BODY_BYTES``; one that can't be unpacked is kept as it came."""
+    try:
+        return zlib.decompressobj(_GZIP_WBITS).decompress(body, ERROR_BODY_BYTES)
+    except zlib.error:
+        return body
 
 
 def _copy(response: _Response, out: BinaryOut, max_bytes: int, gzipped: bool) -> None:

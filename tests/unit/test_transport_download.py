@@ -153,6 +153,28 @@ def test_an_error_answer_comes_back_short_and_writes_nothing() -> None:
     assert out.getvalue() == b""
 
 
+def test_a_packed_error_answer_comes_back_unpacked() -> None:
+    """Review, Dec 22: gzip is asked for before the status is known, so an error answer
+    can come packed. It is unpacked (still short) so Salesforce's error code is read."""
+    out = io.BytesIO()
+    body = gzip.compress(b'[{"errorCode":"INVALIDJOBSTATE","message":"x"}]' + b" " * 200_000)
+    reply = StreamReply(400, body, [("Content-Encoding", "gzip")])
+    factory = FakeConnectionFactory([reply])  # type: ignore[list-item]
+    answer = _http(factory).download(PATH, out, accept="text/csv", max_bytes=100)
+    assert answer.status == 400
+    assert answer.body.startswith(b'[{"errorCode":"INVALIDJOBSTATE"')
+    assert len(answer.body) <= 64 * 1024
+    assert out.getvalue() == b""
+
+
+def test_a_broken_packed_error_answer_is_kept_as_it_came() -> None:
+    out = io.BytesIO()
+    reply = StreamReply(400, b"not gzip", [("Content-Encoding", "gzip")])
+    factory = FakeConnectionFactory([reply])  # type: ignore[list-item]
+    answer = _http(factory).download(PATH, out, accept="text/csv", max_bytes=100)
+    assert (answer.status, answer.body) == (400, b"not gzip")
+
+
 def test_one_refresh_on_401() -> None:
     tokens = FakeTokens()
     replies = [StreamReply(401, b"[]"), StreamReply(200, b"a\n1\n")]

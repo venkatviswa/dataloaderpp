@@ -27,6 +27,7 @@ from dataloaderpp.connectors.salesforce.schema.client import HttpDownload, HttpR
 from dataloaderpp.core.bulk_ingest import (
     MAX_RESULT_BYTES,
     IngestAccessDeniedError,
+    IngestError,
     IngestInputError,
     IngestJob,
     IngestJobState,
@@ -38,9 +39,14 @@ from dataloaderpp.core.bulk_ingest import (
 )
 from dataloaderpp.core.bulk_query import JOB_ID_PATTERN
 from dataloaderpp.core.collections import ERROR_CODE_PATTERN
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import ResultKind
 from dataloaderpp.core.schema import MIN_API_VERSION, ApiVersion, UnsupportedApiVersionError
-from dataloaderpp.core.signin import SalesforceReplyError, SalesforceReplyTooLargeError
+from dataloaderpp.core.signin import (
+    SalesforceReplyError,
+    SalesforceReplyTooLargeError,
+    SalesforceUnreachableError,
+)
 
 JSON: Final = "application/json"
 CSV: Final = "text/csv"
@@ -124,10 +130,14 @@ class BulkIngestClient:
         headers = (("Content-Type", content_type), ("Accept", accept))
         try:
             reply = self._http.send(method, path, body, headers=headers)
-        except OSError:
+        except OSError, SalesforceReplyError, SalesforceUnreachableError:
             raise IngestNoAnswerError(
                 "No answer came back from Salesforce for the Bulk ingest request."
             ) from None
+        except DataLoaderError:
+            # A sign-in error from the token source: answered 401 and the refresh failed
+            # (review, Dec 22).
+            raise IngestAccessDeniedError(401) from None
         return self._read(reply)
 
     @staticmethod
@@ -194,10 +204,14 @@ class BulkIngestClient:
             raise IngestResultTooLargeError from None
         except SalesforceReplyError:
             raise IngestNoAnswerError("A Bulk result file could not be read.") from None
-        except OSError:
+        except OSError, SalesforceUnreachableError:
             raise IngestNoAnswerError(
                 "No answer came back from Salesforce for the Bulk result file."
             ) from None
+        except IngestError:
+            raise
+        except DataLoaderError:
+            raise IngestAccessDeniedError(401) from None
         finally:
             if not kept:
                 dest.unlink(missing_ok=True)

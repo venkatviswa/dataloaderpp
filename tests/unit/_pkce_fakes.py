@@ -123,6 +123,16 @@ class FakePkceSession:
     def refresh_token(self) -> str:
         return self._refresh
 
+    def keep_rotations(self, keeper: Callable[[str], None]) -> None:
+        self.keeper = keeper
+
+    def rotate(self, token: str) -> None:
+        """Stand in for a refresh grant mid-session that rotates the refresh token."""
+        self._refresh = token
+        keeper = getattr(self, "keeper", None)
+        if keeper is not None:
+            keeper(token)
+
 
 @dataclass
 class FakePkceOpener:

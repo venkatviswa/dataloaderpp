@@ -259,6 +259,41 @@ def test_verify_keeps_a_rotated_refresh_token(estate: Estate) -> None:
     assert estate.connections.read_secret(first.profile_id) == ROTATED_REFRESH
 
 
+def test_a_token_rotated_later_in_the_session_is_saved(estate: Estate) -> None:
+    """Review, Dec 22: a long load outlives the access token; the refresh grant then
+    rotates the refresh token, and the new one must reach the keyring, or the next
+    launch resumes from a dead token."""
+    leaf = estate.leaf()
+    first = estate.login(leaf)
+    connected = estate.service.connect(first.profile_id)
+    connected.session.rotate(ROTATED_REFRESH)
+    assert estate.connections.read_secret(first.profile_id) == ROTATED_REFRESH
+
+
+def test_a_token_rotated_after_a_disconnect_is_not_saved(estate: Estate) -> None:
+    """Saving a rotated token must never undo a Disconnect made while a session ran."""
+    leaf = estate.leaf()
+    first = estate.login(leaf)
+    connected = estate.service.connect(first.profile_id)
+    estate.connections.disconnect(first.profile_id)
+    connected.session.rotate(ROTATED_REFRESH)
+    assert estate.secrets.values == {}
+    assert estate.connections.get_profile(first.profile_id).secret_ref is None
+
+
+def test_a_rotated_token_that_cannot_be_saved_does_not_stop_the_session(
+    estate: Estate,
+) -> None:
+    leaf = estate.leaf()
+    first = estate.login(leaf)
+    connected = estate.service.connect(first.profile_id)
+    estate.secrets.refuse = True
+    connected.session.rotate(ROTATED_REFRESH)
+    estate.secrets.refuse = False
+    assert estate.connections.read_secret(first.profile_id) == REFRESH_TOKEN
+    assert "refresh_rotation_not_saved" in estate.log.getvalue()
+
+
 def test_verify_blocks_a_changed_user_and_writes_nothing(estate: Estate) -> None:
     leaf = estate.leaf()
     first = estate.login(leaf)

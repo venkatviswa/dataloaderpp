@@ -21,6 +21,12 @@ from dataloaderpp.core.collections import (
 )
 from dataloaderpp.core.models import Operation
 from dataloaderpp.core.schema import UnsupportedApiVersionError
+from dataloaderpp.core.signin import (
+    SalesforceAuthError,
+    SalesforceReplyError,
+    SalesforceUnreachableError,
+    SfCliSignInExpiredError,
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "collections"
 BASE = "/services/data/v62.0/composite/sobjects"
@@ -343,3 +349,31 @@ def test_answer_the_contract_refuses_is_unknown(monkeypatch: pytest.MonkeyPatch)
     answer = json.dumps([{"success": False, "errors": errors}]).encode()
     with pytest.raises(CollectionsOutcomeUnknownError):
         parse_answer(answer, _request(rows=(1,)), (None,))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SalesforceAuthError(), SfCliSignInExpiredError()],
+    ids=["refused", "cli-expired"],
+)
+def test_a_refused_token_refresh_is_access_denied_not_a_crash(error: Exception) -> None:
+    """Review, Dec 22: the transport raises SalesforceAuthError when the refresh after a
+    401 fails. The write was answered 401, so nothing was applied: access denied."""
+    client, _ = _client(error)
+    with pytest.raises(CollectionsAccessDeniedError) as caught:
+        client.send(_target(), _request())
+    assert caught.value.status == 401
+
+
+@pytest.mark.parametrize(
+    "error",
+    [SalesforceReplyError("too large"), SalesforceUnreachableError("bad proxy")],
+    ids=["reply", "unreachable"],
+)
+def test_a_transport_error_after_a_write_is_unknown(error: Exception) -> None:
+    """Review, Dec 22: an answer the transport could not read leaves the outcome unknown,
+    so the run keeps the outcomes it already has."""
+    client, http = _client(error)
+    with pytest.raises(CollectionsOutcomeUnknownError):
+        client.send(_target(), _request())
+    assert len(http.calls) == 1

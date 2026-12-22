@@ -159,6 +159,13 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 
 ### Fixed
 
+- Fixes from the 0.4.0 review of older code:
+  - A sign-in that ends during a load (a refused token refresh, or a Salesforce CLI sign-in that expired) now stops the load as access denied, with nothing applied, instead of stopping the run with an unexpected error. Any other failure to reach Salesforce after a write was sent is now Unknown, so the job is checked rather than resent.
+  - Salesforce's error code is read on a failed result download that came back compressed.
+  - Date-times in a saved failures file are written as they were sent: a time with no time zone no longer gains a Z.
+  - A refresh token Salesforce replaces during a session is now saved, so the next start doesn't need a new sign-in. It is not saved after a Disconnect.
+  - A Salesforce CLI sign-in is checked again on each token refresh: if the alias now points at another org, user or instance, the token isn't used.
+
 - Saving on Map kept a parent key that came in from an imported `.sdl` mapping (INT-116). Before, the next saved version dropped it and the column was sent as record IDs.
 
 - The step strip follows what the Data page shows (INT-101). After an import the profile showed under an Import "here". Import and Profile share the Data page, so the strip and the page mark now say Import on the import screen and Profile when a table is open, whichever rail button opened the page.

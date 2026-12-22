@@ -155,6 +155,40 @@ def test_401_refreshes_with_the_refresh_token_and_keeps_a_rotated_one() -> None:
     assert session.refresh_token == ROTATED_REFRESH
 
 
+def test_a_token_rotated_during_the_session_is_handed_to_its_keeper() -> None:
+    """Review, Dec 22: with rotation on, the refresh grant mid-session invalidates the
+    saved refresh token, so the new one is handed on to be saved, once."""
+    opener, _, _ = _opener(
+        json_reply(grant_payload()),
+        FakeReply(401, b"[]"),
+        json_reply(grant_payload(access_token=PKCE_FRESH, refresh_token=ROTATED_REFRESH)),
+        _versions(),
+        _records(ORG_ROW),
+        _user(),
+    )
+    session = opener.sign_in(LOGIN_URL, CONSUMER_KEY, FakePrompt())
+    kept: list[str] = []
+    session.keep_rotations(kept.append)
+    session.identity()
+    assert kept == [ROTATED_REFRESH]
+
+
+def test_a_refresh_that_keeps_the_same_token_hands_nothing_on() -> None:
+    opener, _, _ = _opener(
+        json_reply(grant_payload()),
+        FakeReply(401, b"[]"),
+        json_reply(grant_payload(access_token=PKCE_FRESH, refresh_token=None)),
+        _versions(),
+        _records(ORG_ROW),
+        _user(),
+    )
+    session = opener.sign_in(LOGIN_URL, CONSUMER_KEY, FakePrompt())
+    kept: list[str] = []
+    session.keep_rotations(kept.append)
+    session.identity()
+    assert kept == []
+
+
 def test_a_refresh_that_moves_the_session_is_refused() -> None:
     moved = grant_payload(
         access_token=PKCE_FRESH, instance_url="https://elsewhere.my.salesforce.com"

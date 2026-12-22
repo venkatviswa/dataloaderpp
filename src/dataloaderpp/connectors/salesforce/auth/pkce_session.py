@@ -4,7 +4,7 @@
 (``BrowserFlow``), exchanges the code on the login host, and hands back a session whose
 access token lives in memory only. A 401 gets one refresh grant; a refresh that names a
 different instance, org or user is refused, and a rotated refresh token replaces the old
-one. The identity is the token answer's identity URL, proved against the org's own
+one and is handed to the session's keeper to be saved. The identity is the token answer's identity URL, proved against the org's own
 ``Organization`` and ``User`` records.
 
 Every token, the code and the verifier are registered with the redactor as soon as they
@@ -60,6 +60,7 @@ class PkceTokens:
         self._access = grant.access_token
         self._refresh = refresh_token
         self._redactor = redactor
+        self.on_rotated: Callable[[str], None] | None = None
         _hide(redactor, self._access, self._refresh)
 
     def __repr__(self) -> str:
@@ -86,8 +87,11 @@ class PkceTokens:
             )
             raise SalesforceReplyError(msg)
         self._access = fresh.access_token
-        if fresh.refresh_token is not None:
+        if fresh.refresh_token is not None and fresh.refresh_token != self._refresh:
             self._refresh = fresh.refresh_token
+            if self.on_rotated is not None:
+                # With rotation on, the old refresh token is dead now (review, Dec 22).
+                self.on_rotated(self._refresh)
         return self._access
 
 
@@ -105,6 +109,11 @@ class PkceSession:
     @property
     def refresh_token(self) -> str:
         return self._tokens.refresh_token
+
+    def keep_rotations(self, keeper: Callable[[str], None]) -> None:
+        """Hand each refresh token rotated later in the session to ``keeper``, which saves
+        it; the token saved at the start is dead once Salesforce rotates it."""
+        self._tokens.on_rotated = keeper
 
     def identity(self) -> OrgIdentity:
         return read_identity_for_user(

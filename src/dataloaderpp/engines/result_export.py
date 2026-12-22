@@ -4,9 +4,9 @@
 ``write_failures`` joins the plan's table with each failed or unprocessed row's error code
 and message, and writes input row, the columns that were sent (never the lineage column or
 a column marked ``exclude_from_payload``), error code and error message, in table order:
-the order the rows were sent. Values are written as text: dates as ``yyyy-MM-dd`` and
-date-times in UTC as ``yyyy-MM-ddTHH:mm:ss.SSSZ``, as they were sent, and a missing value
-as an empty field.
+the order the rows were sent. Values are written as text: dates as ``yyyy-MM-dd``,
+zoned date-times in UTC as ``yyyy-MM-ddTHH:mm:ss.SSSZ`` and naive ones without a zone, as
+the send's own text form writes them, and a missing value as an empty field.
 
 CSV is UTF-8 without a byte order mark, comma separated, quoted only where needed, and is
 streamed from the table to the file. An Excel workbook has one sheet of text cells, written
@@ -42,6 +42,7 @@ from dataloaderpp.core.result_export import (
 )
 from dataloaderpp.core.transforms import LINEAGE_NAME
 from dataloaderpp.engines.export import DATE_FORMAT, DATETIME_FORMAT
+from dataloaderpp.engines.load_values import NAIVE_FORMAT
 from dataloaderpp.engines.transforms import payload_excluded
 
 BATCH_ROWS: Final = 20_000
@@ -62,9 +63,11 @@ def _check_target(target: Path, *, overwrite: bool) -> None:
 def _as_text(name: str, dtype: pl.DataType) -> pl.Expr:
     column = pl.col(name)
     if isinstance(dtype, pl.Datetime):
-        if dtype.time_zone is not None:
-            column = column.dt.convert_time_zone("UTC")
-        return column.dt.strftime(DATETIME_FORMAT)
+        if dtype.time_zone is None:
+            # The source's local time, converted from the plan's source time zone when it
+            # is sent; a ``Z`` would make it read as UTC when the file is loaded again.
+            return column.dt.strftime(NAIVE_FORMAT)
+        return column.dt.convert_time_zone("UTC").dt.strftime(DATETIME_FORMAT)
     if isinstance(dtype, pl.Date):
         return column.dt.strftime(DATE_FORMAT)
     return column.cast(pl.String, strict=False)

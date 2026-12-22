@@ -29,6 +29,7 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.redaction import MIN_SECRET_LENGTH, Redactor
 from dataloaderpp.core.signin import (
     ConnectedAppBlockedError,
+    SalesforceReplyError,
     SfCliFailedError,
     SfCliNoSignInError,
     SfCliNotFoundError,
@@ -206,9 +207,17 @@ class SfCli:
 class SfCliTokens:
     """The session's access token, in memory only; refreshed by asking `sf` again."""
 
-    def __init__(self, cli: SfCli, target: str, *, redactor: Redactor | None = None) -> None:
+    def __init__(
+        self,
+        cli: SfCli,
+        target: str,
+        *,
+        expected: SfOrgDisplay | None = None,
+        redactor: Redactor | None = None,
+    ) -> None:
         self._cli = cli
         self._target = _checked_target(target)
+        self._expected = expected
         self._redactor = redactor
         self._token: str | None = None
 
@@ -226,6 +235,15 @@ class SfCliTokens:
         return self._token if self._token is not None else self._fetch()
 
     def refresh(self) -> str:
+        """A fresh token, once the alias is read again and still names the org, user and
+        instance the session verified: `sf org login` can repoint it meanwhile (review,
+        Dec 22)."""
+        if self._expected is not None and self._cli.display(self._target) != self._expected:
+            msg = (
+                "The Salesforce CLI alias now points at a different org, user or instance, "
+                "so its token was not used. Sign in again."
+            )
+            raise SalesforceReplyError(msg)
         return self._fetch()
 
 
@@ -269,7 +287,7 @@ class SfCliSessionOpener:
     def open_sf_cli(self, target: str) -> SfCliSession:
         self._cli.check_version()
         display = self._cli.display(target)
-        tokens = SfCliTokens(self._cli, target, redactor=self._redactor)
+        tokens = SfCliTokens(self._cli, target, expected=display, redactor=self._redactor)
         http = SalesforceHttp(
             display.instance_url,
             tokens,
