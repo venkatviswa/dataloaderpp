@@ -1,11 +1,11 @@
 # INT-127: Find a lost Bulk job
 
-- **Release:** 0.5.0 (placed there Dec 19, 2026)
+- **Release:** 0.5.0 (placed there Dec 19, 2026; built with INT-132 on a branch of its own until 0.4.0 is tagged)
 - **SPEC IDs:** §9.3 (journal, unknown submissions), reconciliation
 - **ADRs touched:** none
 - **Size:** one day part-time
-- **Status:** planned (added Dec 19, 2026 from the Bulk API 2.0 parity review; Venkat: "Rest we can plan for 0.5 or 0.6")
-- **Mockup:** a "Look for this job at Salesforce" action on an Unknown job card
+- **Status:** planned (added Dec 19, 2026 from the Bulk API 2.0 parity review; Venkat: "Rest we can plan for 0.5 or 0.6"). Dec 22, 2026: Venkat picked it as the next item ("Lost Bulk job")
+- **Mockup:** boards 33 and 34 on the mockup canvas, page "Find and keep watching (Dec 22)", and the CLI on board 36
 
 ## Why
 
@@ -19,7 +19,7 @@ If the app crashes or the network drops just after creating a job, the journal s
 
 ## Out of scope
 
-- Reopening and watching a running job automatically (backlog, his call).
+- Watching a reopened job that already has its Salesforce job ID: INT-132, paired with this one on Dec 22, 2026.
 
 ## Constraints
 
@@ -32,7 +32,7 @@ If the app crashes or the network drops just after creating a job, the journal s
 
 ## Open questions
 
-- None.
+- Waiting on Venkat's look at boards 33, 34 and 36.
 
 ## Files that change
 
