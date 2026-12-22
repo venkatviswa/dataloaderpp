@@ -14,7 +14,7 @@ DataLoader++ is a local-first desktop app and command-line tool. You import CSV,
 
 Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
-**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Still to come before a first release: the full live end-to-end run on that org, packaged Windows and macOS builds, and a hand test of the whole app. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
+**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are made on GitHub's runners, and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
 
 | Capability | Availability |
 |---|---|
@@ -41,7 +41,7 @@ DataLoader++ keeps the whole path in one place and records each step so it can b
 
 ## Quickstart
 
-DataLoader++ runs from source today. You need Python 3.14 and [uv](https://docs.astral.sh/uv/). The desktop app runs on Windows 11 x64 and macOS on Apple Silicon; the `dlpp` command line also runs on Linux.
+To run DataLoader++ from source you need Python 3.14 and [uv](https://docs.astral.sh/uv/). The desktop app runs on Windows 11 x64 and macOS on Apple Silicon; the `dlpp` command line also runs on Linux.
 
 ```bash
 git clone https://github.com/venkatviswa/dataloaderpp.git
@@ -131,7 +131,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 
 ## Current limitations
 
-- Runs from source only; no signed installers yet.
+- No signed installers yet. The unsigned preview builds (a Windows zip and a Mac disk image, each with SHA-256 checksums) come from the repository's Preview build workflow, and Windows SmartScreen and macOS Gatekeeper warn before they open. Otherwise DataLoader++ runs from source.
 - No masking or anonymization until the privacy studio (0.5.0). Exports hold real values.
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.

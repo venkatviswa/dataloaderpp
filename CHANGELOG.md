@@ -6,11 +6,16 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Highlights
 
-- Repository starter: specification v0.6, architecture, test plan, threat model, support matrix, release checklist, ADR-0001 to ADR-0019 and the MVP build plan (INT-001 to INT-049).
+Draft for 0.4.0, the first release of the loader-first MVP. This section stays "Unreleased" until the acceptance runs in docs/delivery/run-sheet-0.4.0.md pass.
+
+- A desktop app and a `dlpp` command line for the whole path from a file to Salesforce: import CSV, Excel or Parquet; profile and prepare it with recipes; map it to the target org's fields; validate it against that org; then load it through a plan you approve by typing its code.
+- Loads insert, update and upsert, through REST Collections up to 2,000 records and Bulk API 2.0 above that, with a job journal that survives a crash, results matched back to source rows, a retry table and the successes or failures saved as files.
+- Every connect confirms the org ID and user; production is read-only by default; the data stays in owner-only folders on your machine, and there is no telemetry.
+- Unsigned preview builds for Windows and macOS, each holding the app and `dlpp`, with SHA-256 checksums, an SBOM and third-party notices.
 
 ### Upgrade notes
 
-- None (no code yet).
+- None. This is the first release, so there is nothing to upgrade from.
 
 ### Added
 
@@ -180,7 +185,11 @@ Release notes for DataLoader++. Each version lists Highlights first (what a user
 
 ### Known issues
 
-- See BUILD_PLAN.md "Known issues".
+- The preview builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn before they open.
+- No masking or anonymization until the privacy studio (0.5.0); exports hold real values.
+- A Bulk job that was running when the app closed can't be reopened and watched from the app yet (0.5.0).
+- Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk isn't encrypted.
+- See BUILD_PLAN.md "Known issues" for the rest.
 
 <!--
 Template for a release:
