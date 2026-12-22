@@ -38,7 +38,7 @@ The MVP is done when a real load works end to end on a Salesforce org that holds
 
 ## How the preview build works
 
-- `.github/workflows/preview-build.yml` runs by hand or on a `v*` tag, on `windows-latest` (x64) and `macos-latest` (arm64). It never publishes a release: the files stay as run artifacts for 30 days, and the release step stays Venkat's.
+- `.github/workflows/preview-build.yml` runs by hand, on a `v*` tag or on a push to `build/0.1.0-foundation`, on `windows-latest` (x64) and `macos-latest` (arm64). It never publishes a release: the files stay as run artifacts for 30 days, and the release step stays Venkat's.
 - `packaging/dataloaderpp.spec` builds one PyInstaller folder holding the windowed `DataLoaderPP` (the real app, `packaging/app_entry.py`) and the console `dlpp` (the real CLI, `packaging/dlpp_entry.py`), with the package's own files, its version metadata and `THIRD_PARTY_NOTICES.txt`. The console program leaves Qt and `dataloaderpp.ui` out. macOS: `DataLoaderPP.app`, named DataLoader++, macOS 14 or later.
 - `packaging/third_party_notices.py` writes the notices from the `uv export` package list, the installed packages' licenses and license files, and the bundled Inter font and Lucide icons; a package with no license stops the build.
 - The SBOM is CycloneDX 1.5 from `uv.lock` (`uv export --format cyclonedx1.5`); no new tool.

@@ -2,13 +2,16 @@
 # the windowed DataLoaderPP and the console dlpp (SPEC REL-05, CLI-16), built on its own OS
 # (RELEASE.md step 9), smoke-run (GUI-07, the parts a runner allows), with third-party notices,
 # a CycloneDX SBOM from uv.lock and SHA-256 checksums. Replaces the INT-002 packaging spike.
-# Runs by hand or on a v* tag; it never publishes a release, it only keeps the files as run
-# artifacts. Versions as in gate.yml (docs/standards/ci.md "Versions checked").
+# Runs by hand, on a v* tag, or on a push to the build branch (GitHub runs a workflow by hand
+# only when the file is on main, which isn't touched before the first tag); it never publishes
+# a release, it only keeps the files as run artifacts. Versions as in gate.yml
+# (docs/standards/ci.md "Versions checked").
 name: Preview build
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["build/0.1.0-foundation"]
 permissions:
   contents: read
 concurrency:

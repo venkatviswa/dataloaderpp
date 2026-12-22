@@ -19,10 +19,12 @@ def _steps() -> str:
     return "\n".join(str(step) for step in _load()["jobs"]["build"]["steps"])
 
 
-def test_runs_by_hand_or_on_a_version_tag_only() -> None:
+def test_runs_by_hand_on_a_version_tag_or_on_a_push_to_the_build_branch_only() -> None:
+    # GitHub starts a workflow by hand only when the file is on the default branch, and main
+    # isn't touched before the first tag, so a push to the build branch starts it too.
     triggers = _load()[True]  # YAML reads the bare key `on` as True
     assert set(triggers) == {"workflow_dispatch", "push"}
-    assert triggers["push"] == {"tags": ["v*"]}
+    assert triggers["push"] == {"tags": ["v*"], "branches": ["build/0.1.0-foundation"]}
 
 
 def test_builds_each_target_on_its_own_os() -> None:
