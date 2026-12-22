@@ -17,8 +17,10 @@ concurrency:
 
 jobs:
   linux:
-    name: Full gate (ubuntu-latest)
-    runs-on: ubuntu-latest
+    name: Full gate (ubuntu-24.04)
+    # One Ubuntu release, not ubuntu-latest: the screenshot baselines (GUI-06) are drawn with
+    # the system FreeType, and a new release changes how every screen's text is drawn.
+    runs-on: ubuntu-24.04
     # GUI tests run offscreen on Linux, set on this job only, never in the app or release
     # builds (INT-048, GUI-02, Profile D).
     env:

@@ -105,7 +105,9 @@ def test_offscreen_is_set_only_in_the_linux_full_gate_job() -> None:
     offscreen = [name for name, job in jobs.items() if "QT_QPA_PLATFORM" in yaml.safe_dump(job)]
     assert offscreen == ["linux"]
     job = jobs["linux"]
-    assert job["runs-on"] == "ubuntu-latest"
+    # The screenshot baselines (GUI-06) are drawn with the system FreeType, so the reference
+    # job stays on one Ubuntu release: ubuntu-latest moved to 26.04 and changed every screen.
+    assert job["runs-on"] == "ubuntu-24.04"
     assert job["env"] == {"QT_QPA_PLATFORM": "offscreen"}
     assert "QT_QPA_PLATFORM" not in yaml.safe_dump(
         yaml.safe_load(GATE.read_text(encoding="utf-8")).get("env", {})

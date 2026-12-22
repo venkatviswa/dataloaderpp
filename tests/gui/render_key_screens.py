@@ -28,9 +28,49 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ui_screenshots.py"
 SIZE = (1280, 800)
+#: The fonts the app ships, the only fonts the screens may use.
+BUNDLED_FONTS = ROOT / "src" / "dataloaderpp" / "ui" / "fonts"
 SKINS = ("standard", "dark")
 #: The fixed clock: a weekday afternoon, so "Today" and the dates drawn never change.
 FROZEN = datetime(2026, 3, 2, 14, 30, tzinfo=UTC)
+
+
+def fontconfig_file(folder: Path) -> Path:
+    """Write a fontconfig file for the render process into `folder` and return its path.
+
+    It holds the bundled fonts only, with no system folders or settings, and draws every
+    glyph antialiased in grayscale with no hinting, so a machine's own fonts (an Inter
+    installed on the system) or font settings (sub-pixel or hinted text) can't change the
+    screens. The font cache stays in `folder`.
+    """
+    edits = "".join(
+        f'<edit name="{name}" mode="assign">{value}</edit>'
+        for name, value in (
+            ("antialias", "<bool>true</bool>"),
+            ("hinting", "<bool>false</bool>"),
+            ("hintstyle", "<const>hintnone</const>"),
+            ("rgba", "<const>none</const>"),
+            ("lcdfilter", "<const>lcdnone</const>"),
+            ("autohint", "<bool>false</bool>"),
+            ("embeddedbitmap", "<bool>false</bool>"),
+        )
+    )
+    path = folder / "fonts.conf"
+    path.write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        "<fontconfig>"
+        f"<dir>{BUNDLED_FONTS}</dir>"
+        f"<cachedir>{folder / 'cache'}</cachedir>"
+        '<match target="pattern"><edit name="family" mode="append"><string>Inter</string>'
+        "</edit></match>"
+        f'<match target="font">{edits}</match>'
+        "</fontconfig>\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 #: Screen name -> (render function in the script, file stem it writes).
 SCREENS: dict[str, tuple[str, str]] = {
     "home": ("render_home", "home"),
