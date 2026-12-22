@@ -42,9 +42,10 @@ dev = [
     "pyyaml",
     "pytest-qt>=4.5",
 ]
-# INT-002 packaging spike only; not installed by default. Polars and DuckDB moved on
-# Dec 13, 2026, keyring and truststore on Dec 14, 2026 (Venkat: "Add both").
-spike = [
+# The preview build (INT-046, packaging/), first used by the INT-002 spike; not installed by
+# default. Polars and DuckDB moved on Dec 13, 2026, keyring and truststore on Dec 14, 2026
+# (Venkat: "Add both").
+packaging = [
     "pyinstaller>=6.22",
 ]
 

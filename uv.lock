@@ -318,7 +318,7 @@ dev = [
     { name = "pyyaml" },
     { name = "ruff" },
 ]
-spike = [
+packaging = [
     { name = "pyinstaller" },
 ]
 
@@ -347,7 +347,7 @@ dev = [
     { name = "pyyaml" },
     { name = "ruff" },
 ]
-spike = [{ name = "pyinstaller", specifier = ">=6.22" }]
+packaging = [{ name = "pyinstaller", specifier = ">=6.22" }]
 
 [[package]]
 name = "duckdb"

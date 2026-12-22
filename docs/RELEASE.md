@@ -41,6 +41,8 @@ Run on a real display, on each supported OS, for every release from the 0.4.0 pr
 | Windows x64 | PyInstaller one-folder bundle in a zip, unsigned, with the windowed app and a console `dlpp.exe` (CLI-16) | Installer (builder chosen by spike) with Authenticode signing of both executables; `dlpp.exe` in a `bin` folder added to the user's PATH (option, on by default, removed on uninstall) |
 | macOS Apple Silicon | `.app` in a DMG, unsigned (users must allow it in System Settings), with `dlpp` at `Contents/MacOS/dlpp` | Developer ID signed `.app`, hardened runtime, notarized and stapled DMG, Gatekeeper test; opt-in link of `dlpp` into `~/.local/bin` |
 
+The MVP preview is built by `.github/workflows/preview-build.yml` (INT-046), by hand or on a `v*` tag: `packaging/dataloaderpp.spec`, then `packaging/smoke_bundle.py` (the runner's share of the packaged smoke test), `packaging/third_party_notices.py`, a CycloneDX SBOM from `uv.lock` and `packaging/finish_preview.py` (archive and `SHA256SUMS`). It keeps the files as run artifacts and publishes nothing.
+
 Signing keys and Apple credentials live only in protected CI secrets, never in the repository. No auto-updater in V1; upgrades are explicit, and schema migrations are transactional with recovery.
 
 ## Open items

@@ -1,0 +1,81 @@
+# INT-046 preview build: unsigned Windows x64 and macOS arm64 builds, each one folder holding
+# the windowed DataLoaderPP and the console dlpp (SPEC REL-05, CLI-16), built on its own OS
+# (RELEASE.md step 9), smoke-run (GUI-07, the parts a runner allows), with third-party notices,
+# a CycloneDX SBOM from uv.lock and SHA-256 checksums. Replaces the INT-002 packaging spike.
+# Runs by hand or on a v* tag; it never publishes a release, it only keeps the files as run
+# artifacts. Versions as in gate.yml (docs/standards/ci.md "Versions checked").
+name: Preview build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: preview-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Preview build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]   # Windows x64 and macOS arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      OUT: build/preview/out
+      DIST: build/preview/dist
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+      - name: Install CPython 3.14
+        run: uv python install 3.14
+      - name: Install from the lockfile, with the gui extra and the packaging group
+        run: uv sync --frozen --extra gui --group packaging
+      - name: Read the version
+        run: |
+          version=$(uv run --frozen --no-sync python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          case "$RUNNER_OS" in Windows) target=windows-x64 ;; macOS) target=macos-arm64 ;; esac
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+          mkdir -p "$OUT"
+      - name: Third-party notices
+        run: |
+          uv export --frozen --no-dev --extra gui --no-emit-project --no-hashes --format requirements.txt -q \
+            | uv run --frozen --no-sync python packaging/third_party_notices.py --out "$OUT/THIRD_PARTY_NOTICES.txt"
+      - name: SBOM (CycloneDX 1.5) from uv.lock
+        run: |
+          uv export --frozen --no-dev --extra gui --format cyclonedx1.5 --preview-features sbom-export \
+            -o "$OUT/DataLoaderPP-$VERSION-sbom-$TARGET.cdx.json"
+      - name: Build one folder with both executables
+        env:
+          DLPP_NOTICES: ${{ github.workspace }}/build/preview/out/THIRD_PARTY_NOTICES.txt
+        run: |
+          uv run --frozen --no-sync pyinstaller --noconfirm --log-level WARN \
+            --distpath "$DIST" --workpath build/preview/work packaging/dataloaderpp.spec
+      - name: Smoke both executables
+        run: uv run --frozen --no-sync python packaging/smoke_bundle.py --dist "$DIST" --out "$OUT/smoke-$TARGET.json"
+      - name: Console dlpp writes to this terminal
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build\preview\dist\DataLoaderPP\dlpp.exe --version
+      - name: Archive and checksums
+        run: uv run --frozen --no-sync python packaging/finish_preview.py --dist "$DIST" --out "$OUT" --version "$VERSION"
+      - name: Keep the build
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dataloaderpp-preview-${{ matrix.os }}
+          path: build/preview/out/
+          if-no-files-found: warn
+          retention-days: 30

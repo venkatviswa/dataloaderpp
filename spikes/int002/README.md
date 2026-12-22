@@ -5,7 +5,7 @@ Throwaway proof, not product code. `probe_wheels.py` checks that PySide6, Polars
 Run locally:
 
 ```bash
-uv sync --frozen --extra gui --group spike
+uv sync --frozen --extra gui --group packaging
 uv run --frozen python spikes/int002/probe_wheels.py
 uv run --frozen pyinstaller --noconfirm --distpath build/spike/dist --workpath build/spike/work spikes/int002/dataloaderpp.spec
 uv run --frozen python spikes/int002/smoke_bundle.py --dist build/spike/dist
