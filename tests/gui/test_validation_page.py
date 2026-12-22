@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import polars as pl
 import pytest
 from pytestqt.qtbot import QtBot
 
+from dataloaderpp.core.imports import CsvOptions
+from dataloaderpp.core.preview import TableChoice, TableKind
 from dataloaderpp.ui.mapping_view import TargetSession
 from dataloaderpp.ui.validation_page import ValidationPage
 from dataloaderpp.ui.validation_view import FOOTER, ValidationPresenter
-from tests.unit._workbench import Workbench, upsert_mapping
+from tests.unit._workbench import CSV, Workbench, upsert_mapping
 from tests.unit.test_mapping_view import Schema, Tables
 
 
@@ -131,3 +135,81 @@ def test_a_failed_run_is_worded_and_the_page_stays_usable(qtbot: QtBot, bench: W
     qtbot.waitUntil(lambda: not page.busy and len(words) >= 2)
     assert "Sign in once" in words[-1]
     assert page._run.isEnabled()
+
+
+class _TwoTables:
+    def __init__(self, bench: Workbench, second: str) -> None:
+        self.ids = (bench.table.id, second)
+
+    def tables(self, workspace_id: str, *, active_client: str | None) -> tuple[TableChoice, ...]:
+        return tuple(
+            TableChoice(
+                artifact_id=table_id,
+                kind=TableKind.IMPORTED,
+                rows=6,
+                created_at=datetime(2026, 12, 15, tzinfo=UTC),
+            )
+            for table_id in self.ids
+        )
+
+
+def _gated_page(
+    qtbot: QtBot, bench: Workbench, tmp_path: Path
+) -> tuple[ValidationPage, threading.Event, str]:
+    """A page with two made-up tables whose run waits on the gate."""
+    source = tmp_path / "second.csv"
+    source.write_bytes(CSV)
+    second = bench.imports.import_csv(bench.ws, source, CsvOptions(), active_client=bench.cid)
+    gate = threading.Event()
+    session = TargetSession(schema=Schema())
+
+    def target(environment_id: str | None, sign_in: bool) -> TargetSession:
+        gate.wait(5)
+        return session
+
+    presenter = ValidationPresenter(
+        bench.validation, bench.mappings, _TwoTables(bench, second.table.id), target, bench.exports
+    )
+    page = ValidationPage(presenter)
+    qtbot.addWidget(page)
+    page.show_workspace(bench.ws, bench.cid)
+    page.set_environment("env-1", "Northwind sandbox")
+    page._table.setCurrentIndex(page._table.findData(bench.table.id))
+    page._chosen()
+    return page, gate, second.table.id
+
+
+def test_picking_another_table_during_a_run_keeps_the_run_with_its_table(
+    qtbot: QtBot, bench: Workbench, tmp_path: Path
+) -> None:
+    """Review: a run's result is never shown, exported or handed on under another table."""
+    page, gate, second = _gated_page(qtbot, bench, tmp_path)
+    page._run.click()
+    assert page.busy
+    index = page._table.findData(second)
+    page._table.setCurrentIndex(index)
+    page._table.activated.emit(index)
+    gate.set()
+    qtbot.waitUntil(lambda: not page.busy)
+    qtbot.wait(20)
+    run = page.presenter.run_result
+    assert run is not None
+    assert run.table.id == bench.table.id
+    assert page.presenter.table_id == bench.table.id
+    assert page._table.currentData() == bench.table.id
+
+
+def test_a_workspace_switch_during_a_run_applies_when_it_ends(
+    qtbot: QtBot, bench: Workbench, tmp_path: Path
+) -> None:
+    """Review: a workspace switch made while the checks run waits, then applies."""
+    page, gate, _second = _gated_page(qtbot, bench, tmp_path)
+    page._run.click()
+    assert page.busy
+    page.show_workspace(None, None)
+    assert page.presenter.workspace_id == bench.ws  # the run keeps its workspace
+    gate.set()
+    qtbot.waitUntil(lambda: not page.busy)
+    qtbot.wait(20)
+    assert page.presenter.workspace_id is None
+    assert page.presenter.run_result is None

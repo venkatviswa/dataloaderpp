@@ -5,6 +5,7 @@ and value here is made up."""
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.application.jobs import ReconcileService
+from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.infrastructure.preferences import PreferencesStore
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.plan_load_panel import NOTHING_SENT, PlanLoadPanel
@@ -22,7 +24,7 @@ from dataloaderpp.ui.quick_load_view import VALIDATED_SOURCE
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.validation_view import HandOff
 from tests.unit._workbench import ACCOUNT
-from tests.unit.test_ui_quick_load_view import Setup
+from tests.unit.test_ui_quick_load_view import Runner, Setup
 
 
 @pytest.fixture
@@ -176,3 +178,89 @@ def test_the_window_still_fits_900_px_after_the_check(window: MainWindow, setup:
     assert window.minimumSizeHint().height() <= 900
     run = _child(window, QPushButton, "stepContinue")
     assert run.isVisible()
+
+
+def _second_table(setup: Setup, tmp_path: Path, rows: int) -> HandOff:
+    """A second validated table (made-up rows) on the first table's mapping."""
+    first = _handed(setup)
+    more = tmp_path / "more.csv"
+    more.write_text(
+        setup.clean.read_text(encoding="utf-8").splitlines()[0]
+        + "\n"
+        + "".join(f"QL-{i:04},Made Up {i},5,z\n" for i in range(rows)),
+        encoding="utf-8",
+    )
+    table = setup.quick.import_file(setup.ws, more, active_client=setup.cid)
+    return HandOff(table, first.mapping, first.version, 0)
+
+
+def test_a_hand_off_during_the_check_waits_for_it(
+    qtbot: QtBot, setup: Setup, tmp_path: Path
+) -> None:
+    """Review: a second Continue to Load while A's check runs must not get a plan drafted
+    from A's check; the new table opens once the check ends, with nothing to run yet."""
+    gate = threading.Event()
+    real = setup.port
+
+    def gated(environment_id: str, connected: bool) -> object:
+        if connected:
+            gate.wait(5)
+        return real(environment_id, connected)
+
+    setup.port = gated  # type: ignore[assignment]
+    panel = _panel(qtbot, setup)
+    first = _handed(setup)
+    second = _second_table(setup, tmp_path, 7)
+    panel.open_hand_off(first)
+    _child(panel, QPushButton, "planLoadCheck").click()
+    assert panel.busy
+    panel.open_hand_off(second)
+    gate.set()
+    qtbot.waitUntil(lambda: not panel.busy)
+    panel.wait()
+    assert panel.is_open
+    assert _values(panel)["Table"] == f"{VALIDATED_SOURCE} · 7 rows"
+    assert panel.presenter.approval() is None
+    assert not panel.can_run()
+
+
+class _GatedRunner(Runner):
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = threading.Event()
+
+    def __call__(self, workspace_id: str, job: JobRecord, *, active_client: str | None) -> str:
+        self.gate.wait(5)
+        return super().__call__(workspace_id, job, active_client=active_client)
+
+
+def test_a_hand_off_during_a_run_keeps_the_run_reported(
+    qtbot: QtBot, setup: Setup, tmp_path: Path
+) -> None:
+    """Review: a run's end is reported for the job that ran (Job history opens on it), and
+    the next table opens after it, not under "2 rows sent"."""
+    runner = _GatedRunner()
+    setup.runner = runner
+    panel = _panel(qtbot, setup)
+    second = _second_table(setup, tmp_path, 7)
+    panel.open_hand_off(_handed(setup))
+    _child(panel, QPushButton, "planLoadCheck").click()
+    panel.wait()
+    approval = panel.presenter.approval()
+    assert approval is not None
+    _child(panel, QLineEdit, "planLoadTyped").setText(approval.phrase)
+    opened: list[str] = []
+    panel.ran.connect(opened.append)
+    panel.run()
+    assert panel.busy
+    job = panel.presenter.job
+    assert job is not None
+    panel.open_hand_off(second)
+    runner.gate.set()
+    qtbot.waitUntil(lambda: not panel.busy)
+    panel.wait()
+    assert [ran[1] for ran in runner.ran] == [job.header.id]
+    assert opened == [job.header.id]
+    assert _values(panel)["Table"] == f"{VALIDATED_SOURCE} · 7 rows"
+    assert panel.presenter.job is None
+    assert panel.presenter.outcome == ""

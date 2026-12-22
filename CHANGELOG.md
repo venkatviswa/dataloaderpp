@@ -177,6 +177,8 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
   - Twelve errors that stopped `dlpp` with exit 4, such as a saved mapping version that is damaged or already there, a lookup check the org refused and a column missing from a preview, now refuse with exit 3. A test now checks every error in the app has an exit code.
   - `dlpp schema pull --object` with a name that isn't an API name, such as Acc-ount, is refused (exit 3) before anything is read, instead of stopping with an internal error.
   - A query that wraps a total in FORMAT() or convertCurrency(), such as `SELECT FORMAT(SUM(Amount)) FROM Opportunity`, is now seen as a total: the Query page no longer counts it as rows first, and `--bulk` refuses it before a job is made.
+  - Pressing Continue to Load again while Plan this load is checking or sending now waits for that to end. Before, the new table could get a plan made from the earlier table's check, and a finished run showed its result on the new plan instead of opening it in Job history.
+  - Validate keeps its table and mapping while the checks run, so a result is never shown, exported or handed on under another table's name. A workspace or environment change made meanwhile now applies when the checks end instead of being lost.
 
 - Saving on Map kept a parent key that came in from an imported `.sdl` mapping (INT-116). Before, the next saved version dropped it and the column was sent as record IDs.
 

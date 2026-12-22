@@ -236,6 +236,10 @@ class ValidationPage(QWidget):
         self.setObjectName("validationPage")
         self._presenter = presenter
         self._worker: threading.Thread | None = None
+        #: A workspace or environment change that came while the checks ran: it applies
+        #: when they end, so the run's result stays with what it checked.
+        self._queued_workspace: tuple[str | None, str | None] | None = None
+        self._queued_environment: tuple[str | None, str] | None = None
         self._filling = False
         self._skin: Skin = SKINS[SkinId.STANDARD]
         self._detail: IssueDetail | None = None
@@ -534,12 +538,14 @@ class ValidationPage(QWidget):
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
         if self.busy:
+            self._queued_workspace = (workspace_id, client_id)
             return
         self._presenter.set_workspace(workspace_id, client_id)
         self.refresh()
 
     def set_environment(self, environment_id: str | None, label: str) -> None:
         if self.busy:
+            self._queued_environment = (environment_id, label)
             return
         self._presenter.set_environment(environment_id, label)
         self.refresh()
@@ -678,6 +684,7 @@ class ValidationPage(QWidget):
     def _run_done(self, words: object) -> None:
         self._join()
         self.message.emit(str(words))
+        self._apply_queued()
         self.refresh()
         if self._issues.count():
             self._issues.setCurrentRow(0)
@@ -687,7 +694,17 @@ class ValidationPage(QWidget):
         self.message.emit(
             failure_text(error) if isinstance(error, BaseException) else "The checks failed."
         )
+        self._apply_queued()
         self.refresh()
+
+    def _apply_queued(self) -> None:
+        """Apply a workspace or environment change that came while the checks ran."""
+        workspace, self._queued_workspace = self._queued_workspace, None
+        environment, self._queued_environment = self._queued_environment, None
+        if workspace is not None:
+            self._presenter.set_workspace(*workspace)
+        if environment is not None:
+            self._presenter.set_environment(*environment)
 
     def _join(self) -> None:
         worker = self._worker
@@ -706,6 +723,20 @@ class ValidationPage(QWidget):
 
     def _chosen(self) -> None:
         if self._filling:
+            return
+        if self.busy:
+            # The running checks keep their table and mapping, so the result is never
+            # shown, exported or handed on under another table's name.
+            self._filling = True
+            try:
+                for box, chosen in (
+                    (self._table, self._presenter.table_id),
+                    (self._mapping, self._presenter.mapping_id),
+                ):
+                    box.setCurrentIndex(box.findData(chosen) if chosen is not None else -1)
+            finally:
+                self._filling = False
+            self.message.emit("The checks are running. Pick another table when they end.")
             return
         table, mapping = self._table.currentData(), self._mapping.currentData()
         self._presenter.choose(

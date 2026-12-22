@@ -86,6 +86,8 @@ class PlanLoadPanel(QFrame):
         self._open = False
         self._pending = ""
         self._queued: tuple[str | None, str | None] | None = None
+        #: A hand-off that came while a check or run was going: it opens when that ends.
+        self._queued_hand_off: HandOff | None = None
         self._warnings_folded = False
         self._worker = Worker("plan_load", self)
         self._worker.done.connect(self._job_done)
@@ -182,7 +184,14 @@ class PlanLoadPanel(QFrame):
         return self._open and self._presenter.from_validate
 
     def open_hand_off(self, handed: HandOff) -> None:
-        """Validate's clean rows and mapping version, planned here."""
+        """Validate's clean rows and mapping version, planned here. While a check or run
+        is going the hand-off waits for it to end, so its result stays with the table it
+        was for and a run is still reported for the job that ran."""
+        if self.busy:
+            self._queued_hand_off = handed
+            going = "load is sending" if self._pending == "run" else "check is running"
+            self.message.emit(f"A {going}. The new validated rows open here when it ends.")
+            return
         self._typed.clear()
         self._warnings_folded = False
         self._open = True
@@ -200,6 +209,10 @@ class PlanLoadPanel(QFrame):
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
         if self.busy:
+            now = self._queued[0] if self._queued is not None else self._presenter.workspace_id
+            if workspace_id != now:
+                # A hand-off made before the switch was for the workspace left behind.
+                self._queued_hand_off = None
             self._queued = (workspace_id, client_id)
             return
         if workspace_id != self._presenter.workspace_id:
@@ -310,6 +323,10 @@ class PlanLoadPanel(QFrame):
         queued, self._queued = self._queued, None
         if queued is not None:
             self.show_workspace(*queued)
+        handed, self._queued_hand_off = self._queued_hand_off, None
+        if handed is not None:
+            self.open_hand_off(handed)
+            return
         self.refresh()
 
     def _accept_toggled(self) -> None:
