@@ -57,8 +57,12 @@ from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.lookups import check_lookups
 from dataloaderpp.engines.preflight import run_preflight
 from dataloaderpp.engines.transforms import PAYLOAD_EXCLUDED_KEY, payload_excluded, schema_hash
-from dataloaderpp.engines.user_match import apply_user_match, user_match_fields
-from dataloaderpp.engines.xref import translate, translation_fields
+from dataloaderpp.engines.user_match import (
+    apply_user_match,
+    check_default_owner,
+    user_match_fields,
+)
+from dataloaderpp.engines.xref import translate, translated_ids, translation_fields
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.validation")
 _RANK: Final = {
@@ -207,7 +211,8 @@ def _owner_findings(
     tables: AbcMapping[str, UserMatchTable],
 ) -> pl.DataFrame:
     """One finding per row whose owner email, username or federation ID didn't match one
-    active user (INT-118): the user match table's codes, or unchecked with no table."""
+    active user (INT-118): the user match table's codes, or unchecked with no table. A
+    queue as the default owner of a users-only owner field is refused."""
     names = {info.name.lower(): info.name for info in describe.fields}
     columns = [entry.source for entry in entries if entry.source is not None]
     frame = pl.read_parquet(source, columns=[LINEAGE_COLUMN, *dict.fromkeys(columns)])
@@ -215,7 +220,10 @@ def _owner_findings(
     for entry in entries:
         if entry.source is None or entry.source not in frame.columns:
             continue
-        code, _ = apply_user_match(frame[entry.source], tables.get(entry.target.lower()))
+        table = tables.get(entry.target.lower())
+        if table is not None:
+            check_default_owner(table, describe)
+        code, _ = apply_user_match(frame[entry.source], table)
         found = pl.DataFrame(
             {
                 LINEAGE_COLUMN: frame[LINEAGE_COLUMN],
@@ -300,6 +308,7 @@ class ValidationService:
             item.target.lower() for item in translation_fields(mapping, describe)
         )
         matched = user_match_fields(mapping)
+        record_types = target.tables.get(ReferenceType.RECORD_TYPE) if target else None
         owner_tables = (
             self._mappings.tables_for(
                 workspace.id,
@@ -320,8 +329,15 @@ class ValidationService:
                 for part in ("pd", "pr", "ld", "lr", "xd", "xt")
             ]
             try:
+                # Source record type IDs are checked by the target IDs they translate to.
                 report = run_preflight(
-                    source, mapping, describe, options, diagnostics=paths[0], ready=paths[1]
+                    source,
+                    mapping,
+                    describe,
+                    options,
+                    diagnostics=paths[0],
+                    ready=paths[1],
+                    record_type_ids=translated_ids(record_types) if record_types else None,
                 )
                 check_lookups(
                     source,

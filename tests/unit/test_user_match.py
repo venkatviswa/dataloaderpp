@@ -2,17 +2,22 @@
 match table, and applied to rows (XREF-01, XREF-03, XREF-04, DEC-12). Every record here is
 made up."""
 
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import polars as pl
 import pytest
 
+from dataloaderpp.connectors.salesforce.schema import parse_object_describe
 from dataloaderpp.core.errors import ContractError
 from dataloaderpp.core.lookups import MAX_BATCH_VALUES
 from dataloaderpp.core.mapping import Mapping, mapping_sha256
+from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.xref import (
     DefaultOwnerInvalidError,
+    DefaultOwnerNotAllowedError,
     ReferenceQuery,
     UserKey,
     UserMatchEntry,
@@ -26,6 +31,7 @@ from dataloaderpp.core.xref import (
 from dataloaderpp.engines.user_match import (
     apply_user_match,
     build_user_match,
+    check_default_owner,
     distinct_keys,
     pick_tables,
     user_match_counts,
@@ -219,6 +225,40 @@ def test_apply_with_default_owner_fills_every_unmatched_row() -> None:
     assert code.to_list()[3:6] == ["xref_default_owner"] * 3
     assert target.to_list()[3:6] == [QUEUE] * 3
     assert target.to_list()[:3] == [JANE, JANE, BOB]
+
+
+def test_the_default_owner_covers_owners_only() -> None:
+    approver = OWNER.model_copy(update={"target": "Approver__c"})
+    table = build_user_match(
+        COLUMN,
+        approver,
+        FakeReader(USERS),
+        target_org_id=ORG,
+        default_owner="user:jane@northwind.example",
+        built_at=NOW,
+    )
+    code, target = apply_user_match(pl.Series(COLUMN), table)
+    assert code.to_list()[3:6] == ["xref_ambiguous", "xref_inactive", "xref_missing"]
+    assert target.to_list()[3:6] == [None, None, None]
+
+
+SCHEMA = Path(__file__).resolve().parents[1] / "fixtures" / "schema"
+
+
+def _account(owner_takes: list[str]) -> ObjectDescribe:
+    data = json.loads((SCHEMA / "account.json").read_bytes())
+    for field in data["fields"]:
+        if field["name"] == "OwnerId":
+            field["referenceTo"] = owner_takes
+    return parse_object_describe(json.dumps(data).encode())
+
+
+def test_a_queue_cannot_be_the_default_owner_of_a_user_only_owner_field() -> None:
+    by_queue = _table("queue:Support_Tier1")
+    with pytest.raises(DefaultOwnerNotAllowedError):
+        check_default_owner(by_queue, _account(["User"]))
+    check_default_owner(by_queue, _account(["Group", "User"]))
+    check_default_owner(_table("user:jane@northwind.example"), _account(["User"]))
 
 
 def test_apply_without_a_table_leaves_rows_unchecked_and_new_values_not_in_table() -> None:

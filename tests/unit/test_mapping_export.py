@@ -13,7 +13,7 @@ from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
 from dataloaderpp.core.mapping import Mapping, Operation, parse_mapping
 from dataloaderpp.core.mapping_import import Direction, ImportOptions, MappingOutExistsError
-from dataloaderpp.engines.sdl_export import ExportFormat, export_sdl
+from dataloaderpp.engines.sdl_export import ExportFormat, export_sdl, left_out_words
 from dataloaderpp.engines.sdl_import import parse_sdl
 from tests.unit._workbench import ACCOUNT, Workbench, upsert_mapping
 from tests.unit.test_bulk_polymorphic_header import CASE
@@ -163,6 +163,20 @@ def test_what_sdl_cannot_carry_is_named_before_writing() -> None:
     ]
     lines = [line for line in done.text.splitlines() if not line.startswith("#")]
     assert lines == ["Legacy\\ Key=Legacy_Key__c", "Company=Name", "Region=Region_Code__c"]
+
+
+def test_owners_matched_by_email_are_left_out_of_the_sdl() -> None:
+    mapping = _insert(
+        [
+            {"target": "Name", "source": "Company"},
+            {"target": "OwnerId", "source": "Owner Email", "match_user_by": "email"},
+        ]
+    )
+    done = export_sdl(mapping, ACCOUNT)
+    assert [(item.code, item.target) for item in done.left_out] == [("user_match", "OwnerId")]
+    lines = [line for line in done.text.splitlines() if not line.startswith("#")]
+    assert lines == ["Company=Name"]
+    assert "Data Loader" in left_out_words(done.left_out[0])
 
 
 def test_odd_column_names_survive_the_round_trip() -> None:

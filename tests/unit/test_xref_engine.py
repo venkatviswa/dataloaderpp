@@ -39,6 +39,7 @@ from dataloaderpp.engines.xref import (
     build_table,
     resolve_default_owner,
     translate,
+    translated_ids,
     translation_fields,
 )
 
@@ -249,6 +250,11 @@ def test_record_types_match_by_object_and_developer_name() -> None:
         "Work__c.Legacy",
         "Work__c.Direct",
     }
+
+
+def test_translated_ids_give_each_matched_source_id_its_target() -> None:
+    table, _ = _build(ReferenceType.RECORD_TYPE, [S_RT1, S_RT2, S_RT3])
+    assert translated_ids(table) == {S_RT1[:15]: T_RT1}
 
 
 def test_the_standard_price_book_matches_by_flag_others_by_name() -> None:

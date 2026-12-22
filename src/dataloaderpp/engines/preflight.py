@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from collections.abc import Mapping as AbcMapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 import polars as pl
 
-from dataloaderpp.core.mapping import Mapping, MappingReport, Operation, Readiness
+from dataloaderpp.core.mapping import FieldEntry, Mapping, MappingReport, Operation, Readiness
 from dataloaderpp.core.preflight import (
     ROW_CHECKS,
     CheckCount,
@@ -32,6 +34,7 @@ from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.schema import (
     FieldInfo,
     ObjectDescribe,
+    RecordTypeInfo,
     RecordTypePicklists,
     SchemaObjectNotFoundError,
     dependent_values,
@@ -66,7 +69,29 @@ _NUMBER: Final = r"^[+-]?\d+(?:\.\d+)?$"
 _ID: Final = r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$"
 
 _RT: Final = "__dlpp_rt"
+#: How a RecordTypeId lookup's key names a record type in the object's describe.
+_RECORD_TYPE_KEYS: Final[dict[str, Callable[[RecordTypeInfo], str]]] = {
+    "developername": lambda info: info.developer_name,
+    "name": lambda info: info.name,
+}
 _RANK: Final = {Readiness.BLOCKED: 0, Readiness.UNKNOWN: 1, Readiness.WARNING: 2}
+
+
+@dataclass(frozen=True)
+class _RecordTypes:
+    """A RecordTypeId column whose values aren't target IDs: the target record type (15
+    characters) each value stands for, by its key. ``by_name`` keys are a lookup's names
+    in lower case, the rest source record type IDs. ``flag_unknown`` blocks a value that
+    stands for none; otherwise translation reports it."""
+
+    targets: dict[str, str]
+    by_name: bool
+    flag_unknown: bool
+
+    def target(self, column: str) -> pl.Expr:
+        text = _trimmed(column)
+        key = text.str.to_lowercase() if self.by_name else text.str.slice(0, 15)
+        return key.replace_strict(self.targets, default=None, return_dtype=pl.String)
 
 
 @dataclass(frozen=True)
@@ -77,8 +102,10 @@ class _Checked:
     column: str
     clear: bool
     #: Values are users' emails, usernames or federation IDs that a user match table turns
-    #: into user IDs (INT-118), so the field's own value checks don't apply to them.
+    #: into user IDs (INT-118), or record types named by a lookup or translated from the
+    #: source org, so the field's own value checks don't apply to them as they are.
     translated: bool = False
+    record_types: _RecordTypes | None = None
 
 
 def _blank(column: str) -> pl.Expr:
@@ -129,10 +156,7 @@ def _value_checks(
             checks.append(("id_wrong_object", ok & ~text.str.starts_with(describe.key_prefix)))
         return checks
     if name == "recordtypeid":
-        available = [
-            rt.record_type_id[:15] for rt in describe.record_types if rt.active and rt.available
-        ]
-        ok = text.str.contains(_ID) & text.str.slice(0, 15).is_in(available)
+        ok = text.str.contains(_ID) & text.str.slice(0, 15).is_in(_available(describe))
         return [("record_type_unavailable", ~ok)]
     if field.type in _LENGTH_TYPES and field.length:
         checks.append(("too_long", pl.col(column).str.len_chars() > field.length))
@@ -147,6 +171,31 @@ def _value_checks(
     elif field.type == "email":
         checks.append(("bad_email", email_problem(text).is_not_null()))
     return checks
+
+
+def _available(describe: ObjectDescribe) -> list[str]:
+    """The record types (15 characters) a row of this object can take."""
+    return [rt.record_type_id[:15] for rt in describe.record_types if rt.active and rt.available]
+
+
+def _record_types(
+    entry: FieldEntry, describe: ObjectDescribe, record_type_ids: AbcMapping[str, str] | None
+) -> _RecordTypes | None:
+    """How a RecordTypeId entry's values find their target record type: by the lookup's
+    key in the describe, or through the record type translation table. None when the
+    values are target IDs already."""
+    if entry.lookup is not None:
+        key = _RECORD_TYPE_KEYS.get(entry.lookup.field.lower())
+        targets = (
+            {}
+            if key is None
+            else {key(info).lower(): info.record_type_id[:15] for info in describe.record_types}
+        )
+        return _RecordTypes(targets, by_name=True, flag_unknown=key is not None)
+    if record_type_ids is not None and entry.source is not None:
+        targets = {source[:15]: target[:15] for source, target in record_type_ids.items()}
+        return _RecordTypes(targets, by_name=False, flag_unknown=False)
+    return None
 
 
 def _required(field: FieldInfo) -> bool:
@@ -192,6 +241,14 @@ class _Run:
         if operation in (Operation.UPDATE, Operation.DELETE):
             return {"id"}
         return set()
+
+    def check_record_types(self, item: _Checked, record_types: _RecordTypes) -> None:
+        """A RecordTypeId value is checked by the target record type it stands for."""
+        target = record_types.target(item.column)
+        unavailable = ~target.fill_null("").is_in(_available(self.describe))
+        if not record_types.flag_unknown:
+            unavailable = unavailable & target.is_not_null()
+        self.flag(item.field.name, "record_type_unavailable", ~_blank(item.column) & unavailable)
 
     def check_keys(self, item: _Checked) -> None:
         field = item.field
@@ -317,9 +374,14 @@ class _Run:
 
 
 def _work_frame(
-    frame: pl.DataFrame, mapping: Mapping, describe: ObjectDescribe, options: PreflightOptions
+    frame: pl.DataFrame,
+    mapping: Mapping,
+    describe: ObjectDescribe,
+    options: PreflightOptions,
+    record_type_ids: AbcMapping[str, str] | None = None,
 ) -> tuple[pl.DataFrame, dict[str, _Checked]]:
-    """The lineage column, one text column per checkable entry and the row's record type."""
+    """The lineage column, one text column per checkable entry and the row's record type:
+    the target record type a translated or looked-up value stands for, where known."""
     by_name = {field.name.lower(): field for field in describe.fields}
     columns: dict[str, pl.Series] = {LINEAGE_COLUMN: frame[LINEAGE_COLUMN]}
     checked: dict[str, _Checked] = {}
@@ -338,22 +400,27 @@ def _work_frame(
         else:
             continue
         columns[column] = series
+        record_types = (
+            _record_types(entry, describe, record_type_ids) if name == "recordtypeid" else None
+        )
         checked[name] = _Checked(
             field=field,
             column=column,
             clear=entry.clear,
-            translated=entry.match_user_by is not None,
+            translated=entry.match_user_by is not None or record_types is not None,
+            record_types=record_types,
         )
     work = pl.DataFrame(columns)
     default = options.default_record_type[:15] if options.default_record_type else None
     record_type = checked.get("recordtypeid")
     rt_expr: pl.Expr = pl.lit(default, dtype=pl.String)
     if record_type is not None:
-        rt_expr = (
-            pl.when(_blank(record_type.column))
-            .then(rt_expr)
-            .otherwise(_trimmed(record_type.column).str.slice(0, 15))
+        value = (
+            _trimmed(record_type.column).str.slice(0, 15)
+            if record_type.record_types is None
+            else record_type.record_types.target(record_type.column)
         )
+        rt_expr = pl.when(_blank(record_type.column)).then(rt_expr).otherwise(value)
     return work.with_columns(rt_expr.fill_null("").alias(_RT)), checked
 
 
@@ -367,6 +434,16 @@ def _address_checks(run: _Run, checked: dict[str, _Checked]) -> None:
             run.check_country_code(item, checked)
 
 
+def _own_checks(run: _Run, item: _Checked, blank: pl.Expr) -> None:
+    """The field's own value checks; a translated or looked-up record type is checked by
+    the target record type it stands for."""
+    if not item.translated:
+        for code, mask in _value_checks(item.field, item.column, run.describe, run.options):
+            run.flag(item.field.name, code, ~blank & mask)
+    if item.record_types is not None:
+        run.check_record_types(item, item.record_types)
+
+
 def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
     keys = run.keys(checked)
     operation = run.mapping.operation
@@ -377,9 +454,7 @@ def _run_checks(run: _Run, checked: dict[str, _Checked]) -> None:
             run.check_keys(item)
         elif operation in (Operation.INSERT, Operation.UPSERT) and _required(item.field):
             run.flag(item.field.name, "required_blank", blank)
-        if not item.translated:
-            for code, mask in _value_checks(item.field, item.column, run.describe, run.options):
-                run.flag(item.field.name, code, ~blank & mask)
+        _own_checks(run, item, blank)
         if item.field.type in _PICKLIST_TYPES:
             passed[name] = run.check_picklist(item)
     _address_checks(run, checked)
@@ -418,9 +493,13 @@ def run_preflight(
     *,
     diagnostics: Path,
     ready: Path,
+    record_type_ids: AbcMapping[str, str] | None = None,
 ) -> PreflightReport:
     """Check ``table`` against ``mapping`` and ``describe``; write the row diagnostics to
-    ``diagnostics`` and the rows with no blocking finding to ``ready``."""
+    ``diagnostics`` and the rows with no blocking finding to ``ready``.
+    ``record_type_ids`` are the source record type IDs a record type translation table
+    gives a target ID, with that ID: given, a RecordTypeId column is read as source IDs and
+    checked, and gives each row its record type, by the target ID."""
     options = options or PreflightOptions()
     if options.source_time_zone is not None:
         check_time_zone(options.source_time_zone)
@@ -430,7 +509,7 @@ def run_preflight(
     marks = payload_excluded(table)
     columns = [name for name in frame.columns if name != LINEAGE_COLUMN]
     mapping_report: MappingReport = check_mapping(mapping, describe, columns)
-    work, checked = _work_frame(frame, mapping, describe, options)
+    work, checked = _work_frame(frame, mapping, describe, options, record_type_ids)
     run = _Run(work, mapping, describe, options)
     if not any(f.code == "object_mismatch" for f in mapping_report.findings):
         _run_checks(run, checked)

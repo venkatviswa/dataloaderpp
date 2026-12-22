@@ -169,6 +169,9 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
   - Opening a workspace no longer empties its temporary folder while a run, here or in a terminal, is saving result files there.
   - Two copies of the app opening the same workspace or client list right after an upgrade no longer both run the upgrade.
   - An export without Replace no longer writes over a file already at its manifest's name.
+  - Record types brought from another org through a record type translation table no longer block every row on Validate as unavailable. Validate now checks the record type each one becomes in the target org, and checks picklist values against that record type; a record type given by its developer name is checked the same way.
+  - A queue as the plan's default owner is now refused, as it already was for owners given as IDs, when owners are matched by email, username or federation ID on an object whose owner can only be a user. The default owner now takes only the owner field's unmatched rows, not those of another user field such as an approver.
+  - Exporting a mapping as a Data Loader `.sdl` file now leaves out a column of owners matched by email, username or federation ID and says why, instead of writing a line that sent the emails as owner IDs.
 
 - Saving on Map kept a parent key that came in from an imported `.sdl` mapping (INT-116). Before, the next saved version dropped it and the column was sent as record IDs.
 

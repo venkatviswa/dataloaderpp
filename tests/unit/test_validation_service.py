@@ -5,15 +5,18 @@ import io
 import json
 import logging
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from dataloaderpp.application.validation import ISSUES_COLUMN, TargetChecks
+from dataloaderpp.connectors.salesforce.schema import parse_object_describe
 from dataloaderpp.core.exports import ExportFormat
+from dataloaderpp.core.imports import CsvOptions
 from dataloaderpp.core.lookups import LookupAccessDeniedError
-from dataloaderpp.core.mapping import Readiness
+from dataloaderpp.core.mapping import Mapping, Readiness
 from dataloaderpp.core.redaction import Redactor, configure_logging
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.validation_runs import (
@@ -24,7 +27,14 @@ from dataloaderpp.core.validation_runs import (
     ValidationNotATableError,
     ValidationNothingToKeepError,
 )
-from tests.unit._workbench import ACCOUNT, Workbench, upsert_mapping
+from dataloaderpp.core.xref import (
+    MatchMethod,
+    ReferenceType,
+    TranslationTable,
+    XrefEntry,
+    XrefStatus,
+)
+from tests.unit._workbench import ACCOUNT, SCHEMA, Workbench, upsert_mapping
 
 PARENT = {
     "target": "ParentId",
@@ -134,6 +144,74 @@ def test_owner_fields_go_to_translation_not_to_the_finder(bench: Workbench) -> N
     run = _run(bench, mapping, target=TargetChecks(finder=finder))
     assert finder.asked == []
     assert _counts(run)[("xref_wrong_type", "OwnerId")] == 4
+
+
+def test_record_types_from_the_source_org_are_checked_after_translation(
+    bench: Workbench,
+) -> None:
+    data = json.loads((SCHEMA / "account.json").read_bytes())
+    data["fields"].append(
+        {
+            "name": "RecordTypeId",
+            "label": "Record Type ID",
+            "type": "reference",
+            "referenceTo": ["RecordType"],
+            "length": 18,
+            "createable": True,
+            "updateable": True,
+            "nillable": True,
+        }
+    )
+    describe = parse_object_describe(json.dumps(data).encode())
+    partner, legacy = "012Aa0000000SrPAAA", "012Aa0000000SrLAAA"
+    source = bench.tmp / "record-types.csv"
+    source.write_bytes(f"Company,Record Type\nNorthwind,{partner}\nContoso,{legacy}\n".encode())
+    table = bench.imports.import_csv(bench.ws, source, CsvOptions(), active_client=bench.cid)
+    mapping = Mapping.model_validate(
+        {
+            "mapping_id": "account-types",
+            "object": "Account",
+            "operation": "insert",
+            "fields": [
+                {"target": "Name", "source": "Company"},
+                {"target": "RecordTypeId", "source": "Record Type"},
+            ],
+        }
+    )
+    bench.mappings.save(bench.ws, mapping, active_client=bench.cid)
+
+    def entry(source_id: str, target_id: str | None, status: XrefStatus) -> XrefEntry:
+        return XrefEntry(
+            source_id=source_id,
+            source_key="Account." + source_id[-6:],
+            target_id=target_id,
+            match_method=MatchMethod.RECORD_TYPE,
+            status=status,
+        )
+
+    types = TranslationTable(
+        reference_type=ReferenceType.RECORD_TYPE,
+        source_binding_id="bind_" + "1" * 32,
+        target_binding_id="bind_" + "2" * 32,
+        target_org_id="00DDn0000000TgtAAA",
+        entries=(
+            entry(partner, "012Dn0000000SynAAA", XrefStatus.MATCHED),
+            entry(legacy, None, XrefStatus.MISSING),
+        ),
+        built_at=datetime(2026, 12, 22, 9, 0, tzinfo=UTC),
+    )
+    run = bench.validation.run(
+        bench.ws,
+        table.table.id,
+        "account-types",
+        describe,
+        active_client=bench.cid,
+        target=TargetChecks(finder=Finder(), tables={ReferenceType.RECORD_TYPE: types}),
+    )
+    # The partner row translates to an available record type; the other isn't in the target
+    # org, which translation says.
+    assert _counts(run) == {("xref_missing", "RecordTypeId"): 1}
+    assert run.rows_with("xref_missing", "RecordTypeId") == [2]
 
 
 def test_an_older_version_can_be_validated(bench: Workbench) -> None:

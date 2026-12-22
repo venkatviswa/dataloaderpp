@@ -13,8 +13,9 @@ reader, which reads ISO-8859-1, gets the same text. What the format can't carry 
 of the file and named in ``left_out``, for the caller to show before anything is written:
 the upsert key (Data Loader asks for it when the load starts), the description, a second
 field filled from the same column (one line per column), a blank-sets-null mark (Data
-Loader has one setting for the whole load) and a constant with no letter or digit (Data
-Loader's reader refuses it).
+Loader has one setting for the whole load), a constant with no letter or digit (Data
+Loader's reader refuses it) and a column of users' emails, usernames or federation IDs
+(Data Loader sends the column as it is, so it needs user IDs).
 """
 
 from __future__ import annotations
@@ -36,7 +37,9 @@ class ExportFormat(StrEnum):
 
 SUFFIXES: Final = {ExportFormat.JSON: ".mapping.json", ExportFormat.SDL: ".sdl"}
 
-LeftOutCode = Literal["upsert_key", "description", "second_field", "clear", "constant_unwritable"]
+LeftOutCode = Literal[
+    "upsert_key", "description", "second_field", "clear", "constant_unwritable", "user_match"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +149,22 @@ def left_out_words(item: LeftOut) -> str:
             )
         case "constant_unwritable":
             return f"{target}: its constant has no letter or digit, which Data Loader can't read."
+        case "user_match":
+            return (
+                f"{target}: its column holds users' emails, usernames or federation IDs, and "
+                "Data Loader needs user IDs."
+            )
+
+
+def _skipped(entry: FieldEntry, columns: set[str]) -> LeftOut | None:
+    """Why ``entry`` gets no line in the file, or None when it gets one."""
+    if entry.match_user_by is not None:
+        return LeftOut("user_match", entry.target)
+    if entry.source is not None and entry.source in columns:
+        return LeftOut("second_field", entry.target)
+    if entry.constant is not None and not any(ch.isalnum() for ch in entry.constant):
+        return LeftOut("constant_unwritable", entry.target)
+    return None
 
 
 def export_sdl(mapping: Mapping, describe: ObjectDescribe | None) -> SdlExport:
@@ -161,11 +180,9 @@ def export_sdl(mapping: Mapping, describe: ObjectDescribe | None) -> SdlExport:
     constants: dict[str, int] = {}
     columns: set[str] = set()
     for entry in mapping.fields:
-        if entry.source is not None and entry.source in columns:
-            left_out.append(LeftOut("second_field", entry.target))
-            continue
-        if entry.constant is not None and not any(ch.isalnum() for ch in entry.constant):
-            left_out.append(LeftOut("constant_unwritable", entry.target))
+        skipped = _skipped(entry, columns)
+        if skipped is not None:
+            left_out.append(skipped)
             continue
         if entry.clear:
             left_out.append(LeftOut("clear", entry.target))

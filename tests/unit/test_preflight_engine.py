@@ -416,6 +416,60 @@ def test_record_type_ids_must_be_available(run: Run) -> None:
     assert report.rows_blocked == 3
 
 
+#: Made-up record type IDs of a source org, which a record type translation table turns
+#: into the target's IDs.
+SRC_PARTNER, SRC_OLD, SRC_UNKNOWN = "012Aa0000000SrPAAA", "012Aa0000000SrOAAA", "012Aa0000000SrUAAA"
+
+
+def test_translated_record_types_are_checked_by_their_target_id(run: Run) -> None:
+    data = {
+        "Name": ["A", "B", "C", "D"],
+        "RecordTypeId": [SRC_PARTNER, SRC_OLD, SRC_UNKNOWN, ""],
+        "Type": ["Customer", "Customer", "Customer", "Customer"],
+    }
+    table = _table(run.tmp, data)
+    report = run_preflight(
+        table,
+        _mapping("insert", _src(*data)),
+        ACCOUNT,
+        _partner(),
+        diagnostics=run.diagnostics,
+        ready=run.ready,
+        record_type_ids={SRC_PARTNER[:15]: SYN, SRC_OLD: OLD},
+    )
+    # Row 1 is a partner account in the target, so its Type follows that record type; row
+    # 2's target record type isn't available; row 3 isn't in the table, which translation
+    # reports, so it isn't blocked here.
+    assert run.found() == {
+        (1, "Type", "picklist_value_unlisted"),
+        (2, "RecordTypeId", "record_type_unavailable"),
+    }
+    assert report.rows_blocked == 1
+
+
+def test_record_type_by_developer_name_is_checked_by_the_record_type_it_names(run: Run) -> None:
+    fields = [
+        {"target": "Name", "source": "Name"},
+        {
+            "target": "RecordTypeId",
+            "source": "Record Type",
+            "lookup": {"object": "RecordType", "field": "DeveloperName"},
+        },
+        {"target": "Type", "source": "Type"},
+    ]
+    data = {
+        "Name": ["A", "B", "C", "D"],
+        "Record Type": ["partner_account", "Old_Type", "No_Such_Type", "Master"],
+        "Type": ["Customer", "Customer", "Customer", "Customer"],
+    }
+    run(data, _mapping("insert", fields), options=_partner())
+    assert run.found() == {
+        (1, "Type", "picklist_value_unlisted"),
+        (2, "RecordTypeId", "record_type_unavailable"),
+        (3, "RecordTypeId", "record_type_unavailable"),
+    }
+
+
 def test_dependent_picklists_from_describe(run: Run) -> None:
     data = {
         "Name": ["A", "B", "C", "D"],

@@ -653,6 +653,16 @@ class _Lookup:
         return f"xref_{entry.status.value}", None
 
 
+def translated_ids(table: TranslationTable) -> dict[str, str]:
+    """Each source ID (15 characters) that ``table`` gives a target ID, with that target
+    ID: the matched and overridden entries, as ``translate`` sends them."""
+    return {
+        entry.source_id[:15]: entry.target_id
+        for entry in table.entries
+        if entry.status in (XrefStatus.MATCHED, XrefStatus.OVERRIDDEN) and entry.target_id
+    }
+
+
 def _check_default_owner(
     default_owner_id: str | None, fields: Sequence[XrefField], describe: ObjectDescribe
 ) -> None:
@@ -781,5 +791,6 @@ __all__ = [
     "build_table",
     "resolve_default_owner",
     "translate",
+    "translated_ids",
     "translation_fields",
 ]

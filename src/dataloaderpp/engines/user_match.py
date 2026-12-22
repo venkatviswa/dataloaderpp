@@ -5,8 +5,9 @@ Most migrations carry owners as the source user's email. ``build_user_match`` re
 target org's users that have each distinct key from the file, in bounded read-only batches,
 and records one outcome per key: one active user (matched), several active users
 (ambiguous), only inactive users (inactive) or none (missing). With a default owner, the
-plan's user or queue takes every key that didn't match; nothing ever falls back to the user
-running the load.
+plan's user or queue takes every key of an owner field that didn't match, and
+``check_default_owner`` refuses a queue where the owner field takes users only; nothing
+ever falls back to the user running the load.
 
 ``user_match_fields`` names the mapping's entries that match users, ``pick_tables`` finds
 the saved table each one uses, ``apply_user_match`` gives each row's check code and target
@@ -30,8 +31,10 @@ from dataloaderpp.core.mapping import FieldEntry, Mapping, Operation
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.xref import (
+    QUEUE_PREFIX,
     USER_KEY_FIELDS,
     USER_MATCH_KEYS,
+    DefaultOwnerNotAllowedError,
     ReferenceQuery,
     ReferenceReader,
     ReferenceRecord,
@@ -141,6 +144,18 @@ def build_user_match(
     return table
 
 
+def check_default_owner(table: UserMatchTable, describe: ObjectDescribe) -> None:
+    """Refuse a queue as the default owner of an owner field that takes users only, as
+    translation does (DEC-12). Other fields never take the default owner."""
+    if table.default_owner_id is None or not table.default_owner_id.startswith(QUEUE_PREFIX):
+        return
+    if table.field.lower() != "ownerid":
+        return
+    found = next((info for info in describe.fields if info.name.lower() == "ownerid"), None)
+    if found is not None and "Group" not in found.reference_to:
+        raise DefaultOwnerNotAllowedError
+
+
 def fits(table: UserMatchTable, entry: FieldEntry, mapping: Mapping, org_id: str | None) -> bool:
     """Whether ``table`` was built for this entry, this mapping's default owner and (when
     known) this org."""
@@ -245,6 +260,7 @@ __all__ = [
     "apply_user_match",
     "build_user_match",
     "can_match_users",
+    "check_default_owner",
     "distinct_keys",
     "fits",
     "pick_tables",

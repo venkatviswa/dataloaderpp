@@ -602,7 +602,8 @@ class UserMatchTable(_Checked):
         return self._index
 
     def outcome(self, value: str | None) -> tuple[str | None, str | None]:
-        """The check code (None when it matched) and the target ID for one file value."""
+        """The check code (None when it matched) and the target ID for one file value. The
+        default owner takes only an owner field's unmatched values, as in translation."""
         key = user_match_key(value or "")
         if not key:
             return None, None
@@ -611,7 +612,7 @@ class UserMatchTable(_Checked):
             return "xref_not_in_table", None
         if found.status is XrefStatus.MATCHED:
             return None, found.target_id
-        if self.default_owner_id is not None:
+        if self.default_owner_id is not None and self.field.lower() == "ownerid":
             return "xref_default_owner", self.default_owner_id
         return f"xref_{found.status.value}", None
 

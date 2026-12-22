@@ -18,7 +18,7 @@ from dataloaderpp.core.journal import JobNotSendableError, JobRecord, SendRefusa
 from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.quick_load import QuickCheck
-from dataloaderpp.core.xref import DEFAULT_OWNER_SETTING, XrefStatus
+from dataloaderpp.core.xref import DEFAULT_OWNER_SETTING, DefaultOwnerNotAllowedError, XrefStatus
 from tests.unit._workbench import ACCOUNT
 from tests.unit.test_quick_load_service import NOW
 from tests.unit.test_send_service import SendSetup, committed, sinks
@@ -194,12 +194,21 @@ def test_default_owner_takes_unmatched_rows_as_a_warning(setup: OwnerSetup) -> N
     assert run.summary.rows_warning == 1
 
 
+def test_a_queue_cannot_own_rows_of_an_object_whose_owners_are_users_only(
+    setup: OwnerSetup,
+) -> None:
+    table_id = setup.imported(OWNERS)
+    setup.check_owners(table_id, setup.mapping("queue:Support_Tier1"))
+    with pytest.raises(DefaultOwnerNotAllowedError):
+        setup.validation.run(setup.ws, table_id, "owners", ACCOUNT, active_client=setup.cid)
+
+
 def test_the_plan_freezes_the_owner_tables_and_default_owner(setup: OwnerSetup) -> None:
-    job = setup.started_owners(setup.mapping("queue:Support_Tier1"))
+    job = setup.started_owners(setup.mapping("user:jane@northwind.example"))
     plan = setup.sender.plan_of(setup.ws, job.header.id, active_client=setup.cid)
     [saved] = setup.mappings.user_matches(setup.ws, active_client=setup.cid)
     assert plan.translation_version == saved.version
-    assert (DEFAULT_OWNER_SETTING, "queue:Support_Tier1") in plan.settings
+    assert (DEFAULT_OWNER_SETTING, "user:jane@northwind.example") in plan.settings
 
 
 def test_collections_send_carries_user_ids_not_emails(setup: OwnerSetup) -> None:
