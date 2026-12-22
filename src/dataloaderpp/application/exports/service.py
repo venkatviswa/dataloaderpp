@@ -21,6 +21,7 @@ from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.exports import (
+    ExportExistsError,
     ExportFormat,
     ExportManifest,
     ExportNotATableError,
@@ -94,6 +95,9 @@ class ExportService:
         if table is None or not is_table(table.step_version):
             raise ExportNotATableError
         target = Path(path).absolute()
+        manifest_path = target.with_name(f"{target.name}{MANIFEST_SUFFIX}")
+        if manifest_path.exists() and not overwrite:
+            raise ExportExistsError
         export_id = new_id("exp")
         with self._store.database(workspace.folder):
             table_path = self._workspaces.artifact_path(
@@ -116,7 +120,6 @@ class ExportService:
                 "source": source,
             },
         )
-        manifest_path = target.with_name(f"{target.name}{MANIFEST_SUFFIX}")
         partial = manifest_path.with_name(f".{manifest_path.name}.dlpp-partial")
         try:
             partial.write_text(

@@ -243,3 +243,13 @@ def test_the_text_size_still_counts_every_column_of_a_wide_file(con, tmp_path: P
     source = _write(con, tmp_path, f"SELECT {columns} FROM range(100)")
     with pytest.raises(ParquetTooLargeError):
         parse_parquet(con, source, tmp_path / "out.parquet", max_uncompressed=width * 100 * 10 - 1)
+
+
+def test_names_that_differ_only_by_case_match_the_stored_table(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """Review, Dec 22: the names reported (and hashed) are the ones the stored table holds."""
+    source = tmp_path / "in.parquet"
+    pl.DataFrame({"Name": ["Ann"], "name": ["Bob"]}).write_parquet(source)
+    parsed, table = _parse(con, tmp_path, source)
+    assert parsed.columns == ("Name", "name_1")
+    assert table.columns[1:] == ["Name", "name_1"]
+    assert table.row(0)[1:] == ("Ann", "Bob")

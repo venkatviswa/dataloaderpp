@@ -213,3 +213,11 @@ def test_header_only_gives_zero_rows(con, tmp_path: Path) -> None:  # type: igno
     assert parsed.rows == 0
     assert parsed.columns == ("A", "B")
     assert table.height == 0
+
+
+def test_names_that_differ_only_by_case_are_made_unique(con, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """Review, Dec 22: DuckDB and Salesforce read column names without regard to case, so
+    ``Name`` and ``name`` are the same name and the second one gets ``_1``."""
+    parsed, table = _parse(con, tmp_path, b"Name,name,NAME\nAnn,Bob,Cy\n")
+    assert parsed.columns == ("Name", "name_1", "NAME_2")
+    assert table.row(0) == (1, "Ann", "Bob", "Cy")

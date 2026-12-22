@@ -123,6 +123,8 @@ class SqliteRegistry:
             raise RegistryVersionError(found, SCHEMA_VERSION)
         for version in range(found, SCHEMA_VERSION):
             with self._transaction():
+                if int(self._db.execute("PRAGMA user_version").fetchone()[0]) > version:
+                    continue  # another process ran this step while this one waited
                 for statement in MIGRATIONS[version]:
                     self._db.execute(statement)
                 self._db.execute(f"PRAGMA user_version = {version + 1}")

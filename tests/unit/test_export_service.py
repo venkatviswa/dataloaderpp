@@ -203,3 +203,15 @@ def test_log_holds_ids_and_counts_only(tmp_path: Path) -> None:
 def test_bootstrap_wiring(tmp_path: Path) -> None:
     with export_service({"DLPP_DATA_DIR": str(tmp_path)}) as service:
         assert isinstance(service, ExportService)
+
+
+def test_an_existing_manifest_name_is_refused_unless_overwrite(setup: Setup) -> None:
+    """Without overwrite, a file already at the manifest's name is kept, and nothing is
+    written, the export itself included."""
+    first = setup.export(setup.marked.id)
+    first.path.unlink()
+    kept = first.manifest_path.read_bytes()
+    with pytest.raises(ExportExistsError):
+        setup.export(setup.marked.id)
+    assert first.manifest_path.read_bytes() == kept
+    assert not first.path.exists()

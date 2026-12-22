@@ -100,4 +100,25 @@ class FileRunLocks:
             os.close(handle)
 
 
-__all__ = ["LOCKS", "FileRunLocks"]
+def any_held(folder: str) -> bool:
+    """Whether a run in any process holds one of the workspace's run locks now. Used to
+    leave ``tmp/`` alone while a run streams files into it."""
+    locks = Path(folder) / LOCKS
+    if not locks.is_dir():
+        return False
+    for path in locks.iterdir():
+        if path.is_symlink() or not path.is_file() or path.suffix != ".lock":
+            continue
+        if _JOB_ID.fullmatch(path.stem) is None:
+            continue
+        handle = os.open(path, os.O_RDWR)
+        try:
+            if not _try_lock(handle):
+                return True
+            _unlock(handle)
+        finally:
+            os.close(handle)
+    return False
+
+
+__all__ = ["LOCKS", "FileRunLocks", "any_held"]

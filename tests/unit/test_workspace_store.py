@@ -410,3 +410,17 @@ def test_migration_8_adds_a_parquet_imports_table(
         ]
         with pytest.raises(sqlite3.DatabaseError):
             raw.execute("DELETE FROM parquet_imports")
+
+
+def test_a_migration_another_process_finished_first_is_not_run_again(
+    store: FileWorkspaceStore, state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two processes opening a workspace after an upgrade both read the old version; the
+    one that waits for the write lock must see the version the other left, not rerun it."""
+    from dataloaderpp.infrastructure.workspace import store as module
+
+    folder = _created(store, state)
+    real = module._version
+    reads = iter([STATE_SCHEMA_VERSION - 1])
+    monkeypatch.setattr(module, "_version", lambda db: next(reads, None) or real(db))
+    assert store.read_state(str(folder)).schema_version == STATE_SCHEMA_VERSION

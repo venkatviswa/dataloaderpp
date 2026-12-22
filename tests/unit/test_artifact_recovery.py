@@ -133,3 +133,20 @@ def test_a_commit_interrupted_before_its_end_is_cleaned_on_open(
     assert (folder / "artifacts" / artifact.id).exists()  # the file got there
     assert store.recover(str(folder)) >= 1
     assert list((folder / "artifacts").iterdir()) == []
+
+
+def test_tmp_is_left_alone_while_a_run_sends_a_job(store: FileWorkspaceStore, folder: Path) -> None:
+    """A run (a `dlpp run` in a terminal, or the window) streams result files into
+    ``tmp/`` while it holds its job's run lock. Opening the workspace elsewhere must not
+    remove them; the next open after the run ends does."""
+    from dataloaderpp.infrastructure.workspace import FileRunLocks
+
+    result = folder / "tmp" / "res-streaming.csv"
+    with FileRunLocks().hold(str(folder), new_id("job")):
+        result.write_text("sf__Id,sf__Created\n", encoding="utf-8")
+        assert store.recover(str(folder)) == 0
+        with store.database(str(folder)):
+            pass
+        assert result.is_file()
+    store.recover(str(folder))
+    assert not result.exists()

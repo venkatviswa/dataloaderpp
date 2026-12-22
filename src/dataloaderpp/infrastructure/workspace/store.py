@@ -68,6 +68,7 @@ from dataloaderpp.core.workspace import (
     folder_part,
 )
 from dataloaderpp.infrastructure.workspace import duckdb_store
+from dataloaderpp.infrastructure.workspace.run_lock import any_held
 from dataloaderpp.infrastructure.workspace.state_migrations import MIGRATIONS, SCHEMA_VERSION
 
 STATE_FILE: Final = "state.sqlite"
@@ -132,6 +133,8 @@ def _migrate(db: sqlite3.Connection) -> None:
         raise WorkspaceVersionError(found, SCHEMA_VERSION)
     for version in range(found, SCHEMA_VERSION):
         with _transaction(db):
+            if _version(db) > version:
+                continue  # another process ran this step while this one waited for the lock
             for statement in MIGRATIONS[version]:
                 db.execute(statement)
             db.execute(f"PRAGMA user_version = {version + 1}")
@@ -240,13 +243,14 @@ class FileWorkspaceStore:
     def database(self, folder: str) -> Iterator[duckdb.DuckDBPyConnection]:
         """The workspace's ``data.duckdb``, locked to its own folder (STO-07). Orphaned
         spill files are removed once the database is open, so a running session's files
-        are never touched."""
+        are never touched, and not at all while a run holds a job's run lock."""
         root = Path(folder)
         self._state_path(folder)
         tmp = root / TMP
         _owner_only_dir(tmp)
         with duckdb_store.connect(root, tmp=tmp, readable=(root / ARTIFACTS, tmp)) as db:
-            _empty(tmp)
+            if not any_held(folder):
+                _empty(tmp)
             yield db
 
     def _state_path(self, folder: str) -> Path:
@@ -298,7 +302,7 @@ class FileWorkspaceStore:
 
     def scratch(self, folder: str) -> Path:
         """The workspace's ``tmp/`` folder, for files that live only during one step. It is
-        emptied each time the workspace database opens."""
+        emptied each time the workspace database opens, unless a run is in progress."""
         self._state_path(folder)
         tmp = Path(folder) / TMP
         _owner_only_dir(tmp)
@@ -957,11 +961,13 @@ class FileWorkspaceStore:
 
     def recover(self, folder: str) -> int:
         """Empty ``tmp/`` and remove every file or folder in ``artifacts/`` that no live
-        row names. Returns how many were removed."""
+        row names. Returns how many were removed. While a run holds a job's run lock, here
+        or in another process, ``tmp/`` is left as it is: the run may be streaming a result
+        file into it."""
         root = Path(folder)
         tmp = root / TMP
         _owner_only_dir(tmp)
-        removed = _empty(tmp)
+        removed = 0 if any_held(folder) else _empty(tmp)
         artifacts = root / ARTIFACTS
         _owner_only_dir(artifacts)
         with _connect(self._state_path(folder)) as db:

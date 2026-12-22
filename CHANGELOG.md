@@ -165,6 +165,10 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
   - Date-times in a saved failures file are written as they were sent: a time with no time zone no longer gains a Z.
   - A refresh token Salesforce replaces during a session is now saved, so the next start doesn't need a new sign-in. It is not saved after a Disconnect.
   - A Salesforce CLI sign-in is checked again on each token refresh: if the alias now points at another org, user or instance, the token isn't used.
+  - Column names that differ only by case, such as Name and name, are made unique on import, as DuckDB treats them as one.
+  - Opening a workspace no longer empties its temporary folder while a run, here or in a terminal, is saving result files there.
+  - Two copies of the app opening the same workspace or client list right after an upgrade no longer both run the upgrade.
+  - An export without Replace no longer writes over a file already at its manifest's name.
 
 - Saving on Map kept a parent key that came in from an imported `.sdl` mapping (INT-116). Before, the next saved version dropped it and the column was sent as record IDs.
 

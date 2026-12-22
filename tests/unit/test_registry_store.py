@@ -491,3 +491,21 @@ def test_a_background_job_can_read_and_write_while_the_window_does(
     worker.join(30)
     assert not errors
     assert len(store.list_clients(include_archived=False)) == 40
+
+
+def test_a_migration_another_process_finished_first_is_not_run_again(
+    path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two processes opening the registry after an upgrade both read the old version; the
+    one that waits for the write lock must see the version the other left, not rerun it."""
+    SqliteRegistry.open(path).close()
+    real = SqliteRegistry.schema_version
+    reads = iter([SCHEMA_VERSION - 1])
+    monkeypatch.setattr(
+        SqliteRegistry, "schema_version", lambda self: next(reads, None) or real(self)
+    )
+    opened = SqliteRegistry.open(path)
+    try:
+        assert real(opened) == SCHEMA_VERSION
+    finally:
+        opened.close()

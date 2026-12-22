@@ -13,7 +13,7 @@ import pytest
 from dataloaderpp.core.journal import JobRunningError
 from dataloaderpp.core.models import new_id
 from dataloaderpp.infrastructure.workspace import FileRunLocks
-from dataloaderpp.infrastructure.workspace.run_lock import LOCKS
+from dataloaderpp.infrastructure.workspace.run_lock import LOCKS, any_held
 
 HOLD = textwrap.dedent(
     """
@@ -58,6 +58,7 @@ def test_a_lock_held_in_another_process_is_seen_and_goes_with_it(tmp_path: Path)
         try:
             assert child.stdout.readline().strip() == "held"
             assert locks.held(str(tmp_path), job)
+            assert any_held(str(tmp_path))
             with pytest.raises(JobRunningError), locks.hold(str(tmp_path), job):
                 pass
         finally:
@@ -65,6 +66,7 @@ def test_a_lock_held_in_another_process_is_seen_and_goes_with_it(tmp_path: Path)
             child.stdin.flush()
             child.wait(30)
     assert not locks.held(str(tmp_path), job)
+    assert not any_held(str(tmp_path))
 
 
 def test_the_lock_file_is_owner_only_in_the_workspace(tmp_path: Path) -> None:
