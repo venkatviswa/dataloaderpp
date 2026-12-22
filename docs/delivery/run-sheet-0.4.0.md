@@ -1,49 +1,74 @@
 # 0.4.0 run sheet for Venkat
 
-What's left before the v0.4.0 tag that only a person on a real machine can do. Use the made-up test data only (the Dec 17 test-data zip: `data/`, `mappings/`, `recipes/`) and the Developer Edition org, never a client org. Note the result of each part; a short line per part is enough.
+What's left before the v0.4.0 tag that only a person on a real machine can do. Each step has a number, what to do and what you should see. Record each result as Pass, Fail or Skip on the private test page in the build task, which holds the same steps; when you're done, say "results are in" in the chat or on the task and send screenshots of any failure there.
 
-## 1. Get the preview builds
+Use the made-up test data only (the Dec 17 test-data zip: `data/`, `mappings/`, `recipes/`) and the Developer Edition org, never a client org.
 
-From the Preview build run on GitHub (Actions → Preview build → the run → Artifacts):
+## S. Get ready
 
-- Windows: `DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip` and `SHA256SUMS-windows-x64.txt`
-- Mac: `DataLoaderPP-0.4.0-preview-unsigned-macos-arm64.dmg` and `SHA256SUMS-macos-arm64.txt`
+Once, before the runs. Use the made-up test data and your Developer Edition org only, never a client org.
 
-Check the download against its checksum file: `certutil -hashfile FILE SHA256` on Windows, `shasum -a 256 FILE` on the Mac. The run also keeps the smoke report, the SBOM and the license notices.
+- **S1 Download the Windows build.** On github.com, signed in, open venkatviswa/dataloaderpp › Actions › Preview build. Open the newest run on build/0.1.0-foundation and download dataloaderpp-preview-windows-latest from Artifacts. *You should see:* A zip holding DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip, SHA256SUMS-windows-x64.txt, an SBOM, the license notices and a smoke report. GitHub keeps them for 30 days.
+- **S2 Download the Mac build.** From the same run, download dataloaderpp-preview-macos-latest. *You should see:* A zip holding DataLoaderPP-0.4.0-preview-unsigned-macos-arm64.dmg and SHA256SUMS-macos-arm64.txt, with the same extra files.
+- **S3 Check the checksums.** Windows, in PowerShell in the download folder: certutil -hashfile DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip SHA256. Mac, in Terminal: shasum -a 256 DataLoaderPP-0.4.0-preview-unsigned-macos-arm64.dmg. *You should see:* The 64 characters printed match that file's line in its SHA256SUMS file (certutil prints them in groups; letters may differ only in case).
+- **S4 Unzip the test data.** Unzip the Dec 17 test data zip (dataloaderpp-test-data-2026-12-17.zip) on each machine. *You should see:* Folders data, mappings and recipes. The files used below: data/01_accounts_clean.csv, data/02_contacts_clean.csv, data/04_accounts_messy_cp1252.csv, recipes/04_accounts_messy.recipe.json, mappings/01_accounts_insert.sdl.
+- **S5 Check the key field in the org.** In your Developer Edition org: Setup › Object Manager › Account › Fields & Relationships. Do the same for Contact. *You should see:* A field DLPP Key (DLPP_Key__c), Text(20), External ID and Unique, on both. If it's missing, create it with those settings and give your profile edit access.
+- **S6 Clear the Dec 17 records.** Setup › Mass Delete Records › Mass Delete Accounts. Criteria: DLPP Key starts with ACC-. Search, tick all, Delete. Then Mass Delete Contacts with DLPP Key starts with CON-. *You should see:* No accounts or contacts with those keys are left, so the loads below create new records instead of failing as duplicates. Mass Delete Accounts takes their contacts too. Skip this if the org has none.
 
-## 2. Packaged run on Windows
+## W. Packaged run on Windows
 
-1. Unzip anywhere. The build is unsigned, so SmartScreen may stop it: More info, then Run anyway.
-2. Start `DataLoaderPP\DataLoaderPP.exe`. Create a workspace and import `data/04_accounts_messy_cp1252.csv` with the encoding set to Windows-1252: 115 rows, 9 columns.
-3. In Prepare, use Import recipe to open `recipes/04_accounts_messy.recipe.json`, then run it: 104 rows come out.
-4. Quit from the window. Nothing should be left running in Task Manager.
-5. In a new terminal: `DataLoaderPP\dlpp.exe --version` prints `dlpp 0.4.0`, and `DataLoaderPP\dlpp.exe` alone prints the welcome in the same terminal.
+On the Windows machine.
 
-## 3. Packaged run on the Mac
+- **W1 Unzip the app.** Unzip DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip anywhere, such as the Desktop. *You should see:* A DataLoaderPP folder holding DataLoaderPP.exe and dlpp.exe.
+- **W2 Open it the first time.** Double-click DataLoaderPP\DataLoaderPP.exe. *You should see:* SmartScreen shows "Windows protected your PC". Choose More info, then Run anyway. The app opens on Home, titled DataLoader++.
+- **W3 Import the cp1252 file.** Make a new workspace (any name). Import data/04_accounts_messy_cp1252.csv and pick the encoding Windows (cp1252). *You should see:* 115 rows and 9 columns, delimiter semicolon, and accented names read correctly.
+- **W4 Run the recipe.** Go to Prepare. Use Import recipe to open recipes/04_accounts_messy.recipe.json, then Replay all, and confirm when it asks before dropping rows. *You should see:* 104 rows come out: 4 set aside by revenue and 2 by employees.
+- **W5 Quit cleanly.** Quit from the window. *You should see:* No DataLoaderPP left in Task Manager.
+- **W6 Check the command line version.** In a new terminal, in the folder that holds DataLoaderPP: .\DataLoaderPP\dlpp.exe --version *You should see:* It prints dlpp 0.4.0.
+- **W7 Check the command line welcome.** Run .\DataLoaderPP\dlpp.exe with nothing after it. *You should see:* The welcome and first commands print in the same terminal, not a new window.
 
-1. Open the DMG and copy `DataLoaderPP.app` to Applications. It is unsigned: the first time, open it, then allow it in System Settings → Privacy & Security → Open Anyway.
-2. While it runs, Cmd-Tab and the menu bar show DataLoader++ with the DL++ icon, not Python.
-3. Steps 2 to 4 of the Windows run: 115 rows in, 104 out, quit cleanly.
-4. In Terminal: `/Applications/DataLoaderPP.app/Contents/MacOS/dlpp --version` prints `dlpp 0.4.0`.
+## M. Packaged run on the Mac
 
-## 4. One whole load in the Developer Edition org
+On the Mac.
 
-Set up as the test-data README's "Before you load" says (the `DLPP_Key__c` fields on Account, Contact and Opportunity, and the state code columns if state picklists are on). Then, in the installed app on either machine:
+- **M1 Install the app.** Open the downloaded disk image and drag DataLoaderPP.app to Applications. *You should see:* DataLoaderPP is in Applications.
+- **M2 Open it the first time.** Open DataLoaderPP from Applications. *You should see:* macOS says it can't check the app for malware, with Done and Move to Trash. Choose Done, then System Settings › Privacy & Security, scroll to the message about DataLoaderPP and choose Open Anyway, then your password. The app opens on Home.
+- **M3 Check the app's name and icon.** While it runs, press Cmd-Tab and look at the menu bar. *You should see:* DataLoader++ with the DL++ icon, not Python.
+- **M4 Import the cp1252 file.** Make a new workspace (any name). Import data/04_accounts_messy_cp1252.csv and pick the encoding Windows (cp1252). *You should see:* 115 rows and 9 columns, delimiter semicolon.
+- **M5 Run the recipe.** Prepare › Import recipe › recipes/04_accounts_messy.recipe.json › Replay all, and confirm. *You should see:* 104 rows come out.
+- **M6 Quit cleanly.** Press Cmd-Q. *You should see:* No DataLoaderPP left in Activity Monitor.
+- **M7 Check the command line.** In Terminal: /Applications/DataLoaderPP.app/Contents/MacOS/dlpp --version *You should see:* It prints dlpp 0.4.0. If macOS blocks dlpp, allow it in Privacy & Security the same way, then note that here.
 
-1. Connect the Developer Edition environment and confirm its org.
-2. 01 Accounts: Import → Map (Import `mappings/01_accounts_insert.sdl`, or Auto-suggest) → Validate → Load: plan, type the code, Run. Expect 100 created, 0 failed.
-3. On the Jobs page, Save results for the successes: one row per account with its new record ID.
+## L. Load 100 Accounts into your Developer Edition org
 
-## 5. Contacts linked to their accounts by key (INT-116)
+In the installed app, on either machine. Pick the machine at the top of the page first.
 
-Load `data/02_contacts_clean.csv` (250 rows) twice, so each path is tried once. Delete the first 250 contacts in between, or load half the rows each time.
+- **L1 Connect the org.** Open Environments at the top. Pick your Developer Edition environment, or Add environment if this install doesn't show it, then Connect and sign in. *You should see:* The org ID shown is your Developer Edition's, and the environment reads Connected.
+- **L2 Import the accounts.** Make a workspace for that environment. Import data/01_accounts_clean.csv. *You should see:* 100 rows and 15 columns, delimiter comma.
+- **L3 Map.** Go to Map: Account, Insert. Press Load fields if no fields are listed. Use Import to open mappings/01_accounts_insert.sdl, or Auto-suggest then Keep all suggestions. If state picklists are on in the org, set the BillingState column to Not mapped. Save mapping. *You should see:* Each column you kept fills a field, DLPP_Key__c included, and the mapping saves as v1.
+- **L4 Validate.** Go to Validate and press Run checks. *You should see:* 100 rows ready and nothing blocked. Continue to Load is on.
+- **L5 Plan, approve and run.** Press Continue to Load. In Plan this load press Check and plan, type the code it shows, then press Run insert on your environment. *You should see:* The job ends with 100 created and 0 failed, on REST Collections. Job history shows the job without leaving the page.
+- **L6 Save the successes.** On the job, press Save successes… and save a CSV. *You should see:* A file with 100 rows, each with its new record ID (starting 001) and whether it was created.
+- **L7 Check in Salesforce.** Open the Accounts tab in the org. *You should see:* 100 accounts with keys ACC-0001 to ACC-0100.
 
-1. From Map: on the AccountId row, set Match parent by to `DLPP_Key__c`, then Validate → Load.
-2. From Quick Load: the same picker on its mapping step.
+## C. Contacts linked to their accounts by key
 
-Expect, each time: every contact created under its own account; names in other scripts and accents show correctly in Salesforce.
+After part L, with the same org. The 250 contacts are loaded twice: once from Map, then once from Quick Load.
 
-## 6. Disconnect or Delete for a saved sign-in
+- **C1 Import the contacts.** In the workspace from part L, Import data/02_contacts_clean.csv. *You should see:* 250 rows and 13 columns.
+- **C2 Map with Match parent by.** Map: Contact, Insert, Auto-suggest, Keep all suggestions. On the row where Account_Key fills AccountId, set Match parent by to DLPP Key (Account). If state picklists are on, set MailingState to Not mapped. Save mapping. *You should see:* No row says Pick how, and the details show the header Account.DLPP_Key__c.
+- **C3 Validate.** Run checks. *You should see:* 250 rows ready; every account key is found in the org.
+- **C4 Load.** Continue to Load, Check and plan, type the code, Run. *You should see:* 250 created and 0 failed.
+- **C5 Check in Salesforce.** Open three of the accounts. *You should see:* Each has its own contacts. Names in Chinese, Korean, Arabic, Cyrillic, Greek and with accents look right.
+- **C6 Clear the contacts.** Setup › Mass Delete Records › Mass Delete Contacts, DLPP Key starts with CON-, tick all, Delete. *You should see:* The 250 contacts are gone, and the accounts stay.
+- **C7 Quick Load with Match parent by.** Open Quick Load. Target: your environment, Contact, Insert. File: data/02_contacts_clean.csv. Mapping: Account_Key fills AccountId with Match parent by DLPP Key (Account); MailingState Not mapped if state picklists are on. Check, then Approve and run with the code. *You should see:* 250 created and 0 failed.
+- **C8 Check in Salesforce again.** Open the same three accounts. *You should see:* Each has its contacts again.
+
+## If a step fails
+
+Mark it Fail on the page with a line on what happened, and send a screenshot in the chat or on the task. Say which step and which machine. If the app shows an error code or a job ID, include it; never send client data.
+
+## Not a test: Disconnect or Delete for a saved sign-in
 
 This is your choice before the tag. What the app does today:
 

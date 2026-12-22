@@ -14,12 +14,12 @@ DataLoader++ is a local-first desktop app and command-line tool. You import CSV,
 
 Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
-**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are made on GitHub's runners, and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
+**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are built on GitHub's runners (see [Install a preview build](#install-a-preview-build)), and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
 
 | Capability | Availability |
 |---|---|
-| Insert, update, upsert | ✅ Quick Load in the app, `dlpp run` on the command line |
-| SOQL query and export | ✅ Query screen in the app |
+| Insert, update, upsert | ✅ The Load step and Quick Load in the app, `dlpp run` on the command line |
+| SOQL query and export | ✅ Query screen in the app, `dlpp query` on the command line, Bulk API 2.0 for large results |
 | Files in: CSV, Excel `.xlsx`, Parquet | ✅ Export to CSV or Parquet |
 | REST Collections and Bulk API 2.0 | ✅ Chosen automatically: Collections up to 2,000 records, Bulk API 2.0 above |
 | Delete | Planned for 0.6.0 |
@@ -54,6 +54,20 @@ uv run dlpp                      # the command line: a welcome and the first com
 
 Connected features need a Salesforce org you are allowed to use, and either the Salesforce CLI (`sf`) signed in to it or an External Client App that its admin set up.
 
+## Install a preview build
+
+Unsigned preview builds of 0.4.0 are made by the [Preview build](https://github.com/venkatviswa/dataloaderpp/actions/workflows/preview-build.yml) workflow on each push to `build/0.1.0-foundation`. Open the newest run, sign in to GitHub, and download from Artifacts:
+
+- **Windows 11 x64:** `dataloaderpp-preview-windows-latest`, holding `DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip` and `SHA256SUMS-windows-x64.txt`.
+- **macOS 14 or later on Apple Silicon:** `dataloaderpp-preview-macos-latest`, holding `DataLoaderPP-0.4.0-preview-unsigned-macos-arm64.dmg` and `SHA256SUMS-macos-arm64.txt`.
+
+GitHub keeps each run's files for 30 days. Each download also holds the third-party notices, a software bill of materials and the build's smoke report. Check the file against its checksum line first: `certutil -hashfile FILE SHA256` on Windows, `shasum -a 256 FILE` on the Mac.
+
+The builds aren't signed yet, so the first open needs one extra step:
+
+- **Windows:** unzip anywhere and start `DataLoaderPP\DataLoaderPP.exe`. SmartScreen shows "Windows protected your PC": choose More info, then Run anyway. The command line is `DataLoaderPP\dlpp.exe`.
+- **Mac:** open the disk image and drag `DataLoaderPP.app` to Applications, then open it. macOS says it can't check the app for malware: choose Done, open System Settings › Privacy & Security, and choose Open Anyway. The command line is `/Applications/DataLoaderPP.app/Contents/MacOS/dlpp`.
+
 ## Try it in five minutes, offline
 
 The `examples/` folder holds a small, made-up accounts file with the usual problems: untidy state names, mixed date formats, two invalid dates, repeated rows and stray spaces. No org is needed.
@@ -75,10 +89,10 @@ The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three r
 - **Import:** CSV with delimiter guessing (UTF-8, UTF-16, cp1252, Latin-1), Excel `.xlsx` one sheet at a time, and Parquet.
 - **Explore and prepare:** column profiling, a fast grid for large tables, and a Prepare screen with a filter builder and a live preview of each step. Recipes record the steps so the same file can be prepared again the same way, and run as a stream with a memory guard.
 - **Org metadata and queries:** a local cache of the target org's objects and fields, and a SOQL workbench with Bulk API 2.0 for large results (in the app).
-- **Mapping:** drag and drop, saved versions, and import of Data Loader `.sdl` files and Excel mapping sheets. Translation tables carry record IDs from one org to another.
+- **Mapping:** drag and drop, saved versions, and import of Data Loader `.sdl` files and Excel mapping sheets. Lookups can find their parent by an External ID of the parent object, polymorphic lookups such as WhoId included, and owners can be matched by email, username or Federation ID. A saved mapping can be exported as a mapping file or an `.sdl` file, or opened in another workspace of the same client. Translation tables carry record IDs from one org to another.
 - **Validation:** required fields, data types, picklist values by record type, state and country picklists, dates, email addresses and lookups, checked against the target org before anything is sent.
-- **Plans and loading:** insert, update and upsert through a frozen plan that a person approves. Loads of up to and including 2,000 records use REST Collections; larger loads use Bulk API 2.0.
-- **Jobs and retry:** a job journal that survives a crash, results matched back to source rows, errors grouped by cause, a retry table of the rows certainly not in Salesforce, and the successes (with their new record IDs) or failures saved as a CSV or Excel file.
+- **Plans and loading:** insert, update and upsert through a frozen plan that a person approves. Loads of up to and including 2,000 records use REST Collections; larger loads use Bulk API 2.0, and a table over one Bulk job's limits goes as several jobs under the same approval.
+- **Jobs and retry:** a job journal that survives a crash, results matched back to source rows, errors grouped by cause, a retry table of the rows certainly not in Salesforce, and the successes (with their new record IDs) or failures saved as a CSV or Excel file. For Bulk jobs, the Jobs page and `dlpp job show` also show what Salesforce reported about each part, such as retries and processing time.
 - **Load Advisor:** rule-based advice on object order, parent links, which API to use and what wasn't checked. Review in Advisor groups a finished job's failures by error code and field, with a suggested fix for each group; it is optional, and warnings from past failures stay off unless you turn them on.
 - **Command line:** `dlpp` covers most of the same work for scripted loads, with `--json` on every command. See the [CLI guide](docs/CLI_GUIDE.md).
 
@@ -135,8 +149,9 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 - No masking or anonymization until the privacy studio (0.5.0). Exports hold real values.
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
-- A Bulk job that was running when the app closed can't yet be reopened and watched from the app.
-- The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only.
+- A Bulk job that was running when the app closed can't yet be reopened and watched from the app (0.5.0).
+- A Bulk load can stay Running in Job history if Salesforce stops answering partway through. The app sends none of its rows again and won't make a retry table from it, so nothing goes twice by itself. Read the job's counts in Setup › Bulk Data Load Jobs and load only the rows not saved; the [changelog](CHANGELOG.md) has the steps.
+- The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only; `dlpp query` runs SOQL from the command line.
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Full encryption comes before 1.0.
 - The app's own text is English only. Data in any language is fine.
 - Only one live load has run so far: an insert of 100 made-up Accounts into a Developer Edition org. Updates, upserts and Bulk API 2.0 loads are tested against a stand-in for Salesforce until the full live run.
