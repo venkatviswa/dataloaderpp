@@ -190,8 +190,7 @@ def test_picking_another_table_during_a_run_keeps_the_run_with_its_table(
     page._table.setCurrentIndex(index)
     page._table.activated.emit(index)
     gate.set()
-    qtbot.waitUntil(lambda: not page.busy)
-    qtbot.wait(20)
+    qtbot.waitUntil(lambda: not page.busy and page.presenter.run_result is not None)
     run = page.presenter.run_result
     assert run is not None
     assert run.table.id == bench.table.id
@@ -209,7 +208,5 @@ def test_a_workspace_switch_during_a_run_applies_when_it_ends(
     page.show_workspace(None, None)
     assert page.presenter.workspace_id == bench.ws  # the run keeps its workspace
     gate.set()
-    qtbot.waitUntil(lambda: not page.busy)
-    qtbot.wait(20)
-    assert page.presenter.workspace_id is None
+    qtbot.waitUntil(lambda: not page.busy and page.presenter.workspace_id is None)
     assert page.presenter.run_result is None
