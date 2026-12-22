@@ -124,6 +124,8 @@ def query_connector(
     Bulk query service, the org's limits and the workspace tables (INT-123)."""
 
     def connect(environment_id: str) -> QuerySession:
+        environment = services.registry.get_environment(environment_id)
+        client_id = services.registry.get_family(environment.org_family_id).client_id
         reads = open_connected_reads(environ, environment_id)
         org_id = reads.identity.org_id
         bench = SoqlWorkbench(
@@ -133,6 +135,7 @@ def query_connector(
             services.exports,
             org_id=org_id,
             api_version=reads.binding.api_version,
+            client_id=client_id,
         )
         bulk = None
         if reads.bulk_query is not None:
@@ -140,6 +143,7 @@ def query_connector(
                 reads.bulk_query,
                 services.workspaces,
                 services.imports,
+                client_id=client_id,
                 policy=QueryPolicy(max_page_bytes=QUERY_PAGE_BYTES),
             )
         return QuerySession(

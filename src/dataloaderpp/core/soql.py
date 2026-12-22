@@ -39,6 +39,8 @@ _OBJECT: Final = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NUMBER: Final = re.compile(r"(?<![A-Za-z0-9_.])[+-]?\d+(?:\.\d+)?(?![A-Za-z0-9_])")
 _DATETIME: Final = re.compile(r"\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:\d{2})?)?")
 _AGGREGATES: Final = re.compile(r"\b(COUNT_DISTINCT|COUNT|SUM|AVG|MIN|MAX)\s*\(", re.IGNORECASE)
+#: A wrapper that keeps an aggregate the query's own: FORMAT(SUM(Amount)).
+_AGGREGATE_WRAPPER: Final = re.compile(r"\b(?:FORMAT|convertCurrency)\s*\(\s*$", re.IGNORECASE)
 _CHILD_QUERY: Final = re.compile(r"\(\s*SELECT\b", re.IGNORECASE)
 _FIELDS_FUNCTION: Final = re.compile(r"\bFIELDS\s*\(", re.IGNORECASE)
 _TYPEOF: Final = re.compile(r"\bTYPEOF\b", re.IGNORECASE)
@@ -179,6 +181,20 @@ def _depths(masked: str) -> list[int]:
     return found
 
 
+def _own_aggregates(select_list: str) -> Iterator[re.Match[str]]:
+    """The aggregates the query itself computes: at depth 0, or directly inside FORMAT( or
+    convertCurrency( at depth 0 (0.4.0 review). One in a child query is the child's."""
+    inner = _depths(select_list)
+    for match in _AGGREGATES.finditer(select_list):
+        depth = inner[match.start()]
+        if depth == 0:
+            yield match
+        elif depth == 1:
+            wrapper = _AGGREGATE_WRAPPER.search(select_list, 0, match.start())
+            if wrapper is not None and inner[wrapper.start()] == 0:
+                yield match
+
+
 def _keyword(masked: str, depths: list[int], word: str, start: int = 0) -> int:
     """Where ``word`` (one or two words) first stands at depth 0 from ``start``, or -1."""
     parts = word.split()
@@ -253,7 +269,7 @@ def parse_select(text: str) -> SoqlStatement:
         limit = int(value.group(1))
     grouped = _keyword(masked, depths, "GROUP BY", object_end) >= 0
     select_list = masked[start:from_at]
-    counted = any(_depths(select_list)[m.start()] == 0 for m in _AGGREGATES.finditer(select_list))
+    counted = any(True for _ in _own_aggregates(select_list))
     return SoqlStatement(
         text=text,
         object_name=name.group(0),
@@ -283,12 +299,11 @@ def bulk_refusal(text: str, compound_fields: frozenset[str] = frozenset()) -> st
     start, masked, depths = _read_only(text)
     from_at = _keyword(masked, depths, "FROM", start)
     select_list = masked[start:from_at]
-    inner = _depths(select_list)
     names: list[str] = []
     if _keyword(masked, depths, "GROUP BY", statement._object_end) >= 0:
         names.append("GROUP BY")
-    for match in _AGGREGATES.finditer(select_list):
-        if inner[match.start()] == 0 and (name := f"{match.group(1).upper()}()") not in names:
+    for match in _own_aggregates(select_list):
+        if (name := f"{match.group(1).upper()}()") not in names:
             names.append(name)
     if _keyword(masked, depths, "OFFSET", statement._object_end) >= 0:
         names.append("OFFSET")

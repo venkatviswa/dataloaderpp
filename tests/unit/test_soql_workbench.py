@@ -27,7 +27,7 @@ from dataloaderpp.core.soql import (
     SoqlRowCapError,
     query_sha256,
 )
-from dataloaderpp.core.workspace import VolumeStatus
+from dataloaderpp.core.workspace import VolumeStatus, WorkspaceEnvironmentMismatchError
 from dataloaderpp.infrastructure.registry import SqliteRegistry
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 from tests.unit._reads_fakes import SOURCE_ORG
@@ -103,6 +103,7 @@ class Setup:
             self.exports,
             org_id=SOURCE_ORG,
             api_version="62.0",
+            client_id=self.client.id,
             row_cap=row_cap,
             logger=logger,
         )
@@ -185,6 +186,19 @@ def test_open_as_dataset_keeps_a_restricted_table(setup: Setup) -> None:
     assert table.classification is Classification.RAW_RESTRICTED
     artifacts = setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id)
     assert table.id in {a.id for a in artifacts}
+
+
+def test_a_result_is_kept_only_in_the_orgs_own_clients_workspace(setup: Setup) -> None:
+    """0.4.0 review (ENV-09): not in another client's workspace, nor an Unassigned one."""
+    other = setup.registry.create_client("Fabrikam")
+    theirs = setup.workspaces.create(other.id, "Theirs").workspace
+    loose = setup.workspaces.create(None, "Loose").workspace
+    bench = setup.bench(FakeReader(5))
+    result = bench.run(SOQL, include_deleted=False)
+    for workspace, client_id in ((theirs, other.id), (loose, None)):
+        with pytest.raises(WorkspaceEnvironmentMismatchError):
+            bench.open_as_dataset(workspace.id, result, active_client=client_id)
+        assert setup.workspaces.list_artifacts(workspace.id, active_client=client_id) == []
 
 
 def test_a_capped_result_is_not_kept(setup: Setup) -> None:

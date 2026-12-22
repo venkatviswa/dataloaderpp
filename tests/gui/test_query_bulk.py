@@ -111,7 +111,7 @@ def _page(
     workspace: tuple[str, str],
     bulk: ScriptedBulk,
 ) -> QueryPage:
-    opened = Opened(services, 3)
+    opened = Opened(services, 3, workspace[1])
 
     def connect(environment_id: str) -> QuerySession:
         return QuerySession(

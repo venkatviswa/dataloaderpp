@@ -14,6 +14,7 @@ environment's cache before anything is read from it.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from typing import Final
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.schema import (
     MIN_API_VERSION,
+    NAME_PATTERN,
     ApiVersion,
     ConditionalSchemaSource,
     GlobalDescribe,
@@ -31,6 +33,7 @@ from dataloaderpp.core.schema import (
     RecordTypePicklists,
     SchemaCache,
     SchemaKey,
+    SchemaNameInvalidError,
     SchemaNotCachedError,
     SchemaSource,
     SchemaWarning,
@@ -42,6 +45,7 @@ from dataloaderpp.core.schema import (
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.schema")
 GLOBAL_ENTRY: Final = "global"
+_NAME: Final = re.compile(NAME_PATTERN)
 
 
 def _utc_now() -> datetime:
@@ -49,6 +53,12 @@ def _utc_now() -> datetime:
 
 
 def _object_entry(object_name: str) -> str:
+    """The cache entry of an object. A name that is not an API name refuses here, before
+    the cache or the org is touched (0.4.0 review)."""
+    if not isinstance(object_name, str) or not _NAME.fullmatch(object_name):
+        raise SchemaNameInvalidError(
+            "An object API name must start with a letter and hold only letters, digits and _."
+        )
     return f"object/{object_name.lower()}"
 
 

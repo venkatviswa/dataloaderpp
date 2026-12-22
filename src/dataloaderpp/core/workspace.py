@@ -120,6 +120,26 @@ class WorkspaceScopeError(DataLoaderError):
         super().__init__(_NOT_FOUND)
 
 
+class WorkspaceEnvironmentMismatchError(DataLoaderError):
+    """A connected read would put one client's org data in another client's workspace, or
+    in an Unassigned one (ENV-09, 0.4.0 review)."""
+
+    code = "workspace_environment_mismatch"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "That environment does not belong to this workspace's client. Assign an "
+            "Unassigned workspace to the client first. Nothing was read."
+        )
+
+
+def check_environment_scope(workspace_client_id: str | None, environment_client_id: str) -> None:
+    """Refuse a connected read into a workspace unless the environment is its client's;
+    an Unassigned workspace is assigned first (ENV-09)."""
+    if workspace_client_id is None or workspace_client_id != environment_client_id:
+        raise WorkspaceEnvironmentMismatchError
+
+
 class WorkspaceMismatchError(DataLoaderError):
     code = "workspace_mismatch"
 

@@ -43,7 +43,12 @@ from dataloaderpp.core.registry import (
     name_key,
 )
 from dataloaderpp.core.transforms import is_reserved_name
-from dataloaderpp.core.workspace import ArtifactNotFoundError, Workspace, WorkspaceNotFoundError
+from dataloaderpp.core.workspace import (
+    ArtifactNotFoundError,
+    Workspace,
+    WorkspaceNotFoundError,
+    check_environment_scope,
+)
 
 _CLIENT_PREFIX: Final = "client_"
 _FAMILY_PREFIX: Final = "family_"
@@ -130,6 +135,17 @@ def find_environment(service: RegistryService, refs: list[str]) -> Environment:
         if name_key(environment.alias) == key:
             return environment
     raise RegistryNotFoundError("environment")
+
+
+def check_connected_scope(
+    service: RegistryService, workspace: Workspace, environment: Environment
+) -> str:
+    """The client ``environment`` belongs to. Refuses, before any sign-in, to read its org
+    into ``workspace`` unless that is the workspace's client too; an Unassigned workspace
+    is assigned first (ENV-09)."""
+    family = service.get_family(environment.org_family_id)
+    check_environment_scope(workspace.client_id, family.client_id)
+    return family.client_id
 
 
 def find_workspace(

@@ -1,9 +1,13 @@
 """INT-008: the exit-code table is fixed and every typed error maps to a code (ADR-0020)."""
 
+import importlib
 import inspect
+import pkgutil
+from collections.abc import Iterator
 
 import pytest
 
+import dataloaderpp
 from dataloaderpp.cli.exit_codes import EXIT_FOR_ERROR, ExitCode, exit_code_for
 from dataloaderpp.core import (
     errors,
@@ -58,6 +62,32 @@ def test_every_typed_error_has_an_exit_code() -> None:
     ]
     assert classes
     missing = [cls.__name__ for cls in classes if cls.code not in EXIT_FOR_ERROR]
+    assert missing == []
+
+
+def _subclasses(cls: type[DataLoaderError]) -> Iterator[type[DataLoaderError]]:
+    for sub in cls.__subclasses__():
+        yield sub
+        yield from _subclasses(sub)
+
+
+def test_every_error_in_the_package_has_an_exit_code() -> None:
+    """0.4.0 review: every typed error anywhere in the package (but the window) maps to a
+    code, so none falls through to 4 as an internal error."""
+    for found in pkgutil.walk_packages(dataloaderpp.__path__, "dataloaderpp."):
+        name = found.name
+        if name.startswith("dataloaderpp.ui") or name.endswith("__main__"):
+            continue
+        importlib.import_module(name)
+    missing = sorted(
+        {
+            f"{cls.__module__}.{cls.__name__}: {cls.code}"
+            for cls in _subclasses(DataLoaderError)
+            if cls.__module__.startswith("dataloaderpp.")
+            and not cls.__module__.startswith("dataloaderpp.ui")
+            and cls.code not in EXIT_FOR_ERROR
+        }
+    )
     assert missing == []
 
 

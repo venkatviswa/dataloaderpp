@@ -92,6 +92,31 @@ def test_aggregates_get_no_count_preview() -> None:
 
 
 @pytest.mark.parametrize(
+    ("soql", "named"),
+    [
+        ("SELECT FORMAT(SUM(Amount)) FROM Opportunity", "SUM()"),
+        ("SELECT convertCurrency(MAX(Amount)) FROM Opportunity", "MAX()"),
+        ("SELECT format( count(Id) ) FROM Opportunity", "COUNT()"),
+    ],
+)
+def test_an_aggregate_inside_format_or_convert_currency_is_an_aggregate(
+    soql: str, named: str
+) -> None:
+    """0.4.0 review: FORMAT( and convertCurrency( wrap an aggregate without hiding it, so
+    there is no count preview and Bulk refuses it."""
+    assert parse_select(soql).aggregate is True
+    assert count_soql(parse_select(soql)) is None
+    reason = bulk_refusal(soql)
+    assert reason is not None
+    assert named in reason
+
+
+def test_an_aggregate_in_a_child_query_inside_format_is_not_the_querys() -> None:
+    soql = "SELECT Id, FORMAT(Amount), (SELECT FORMAT(SUM(Amount)) FROM Lines) FROM Order"
+    assert parse_select(soql).aggregate is False
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "DELETE FROM Account",

@@ -27,7 +27,7 @@ class ExitCode(IntEnum):
 
 
 #: Exit code for each typed error, by its stable ``code``. A test checks every
-#: ``DataLoaderError`` subclass in ``core`` appears here.
+#: ``DataLoaderError`` subclass in the package (but the window) appears here.
 EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "dataloader_error": ExitCode.INTERNAL,
     "contract_invalid": ExitCode.REFUSED,
@@ -44,6 +44,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "workspace_not_found": ExitCode.REFUSED,
     "workspace_scope": ExitCode.REFUSED,
     "workspace_mismatch": ExitCode.REFUSED,
+    # 0.4.0 review (ENV-09): an org read into another client's or an Unassigned workspace.
+    "workspace_environment_mismatch": ExitCode.REFUSED,
     "workspace_version": ExitCode.INTERNAL,
     "artifact_not_found": ExitCode.REFUSED,
     "artifact_exists": ExitCode.REFUSED,
@@ -240,6 +242,20 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "review_not_ended": ExitCode.REFUSED,
     "review_job_part": ExitCode.REFUSED,
     "review_no_failures": ExitCode.REFUSED,
+    # 0.4.0 review: typed errors that had no code and exited 4. Each refused before
+    # anything was changed.
+    "mapping_version_exists": ExitCode.REFUSED,
+    "mapping_version_damaged": ExitCode.REFUSED,
+    "user_match_not_set": ExitCode.REFUSED,
+    "lookup_access_denied": ExitCode.REFUSED,
+    "lookup_query_failed": ExitCode.REFUSED,
+    "lookup_response_invalid": ExitCode.REFUSED,
+    "lookup_name_invalid": ExitCode.REFUSED,
+    "lookup_not_a_table": ExitCode.REFUSED,
+    "preflight_not_a_table": ExitCode.REFUSED,
+    "result_export_failed": ExitCode.REFUSED,
+    "preview_column_missing": ExitCode.REFUSED,
+    "rebind_not_needed": ExitCode.REFUSED,
 }
 
 

@@ -60,7 +60,9 @@ class FixtureSchema:
 
 
 class Opened:
-    def __init__(self, services: FakeServices, total: int) -> None:
+    def __init__(
+        self, services: FakeServices, total: int, client_id: str = "client_" + "0" * 32
+    ) -> None:
         self.reader = FakeReader(total)
         files = FileWorkspaceStore(services.data_dir)
         self.bench = SoqlWorkbench(
@@ -70,6 +72,7 @@ class Opened:
             ExportService(services.workspaces, files),
             org_id=SOURCE_ORG,
             api_version="62.0",
+            client_id=client_id,
         )
         self.schema = FixtureSchema()
         self.asked: list[str] = []
@@ -87,8 +90,8 @@ def workspace(fake_services: FakeServices) -> tuple[str, str]:
 
 
 @pytest.fixture
-def opened(fake_services: FakeServices) -> Opened:
-    return Opened(fake_services, 250)
+def opened(fake_services: FakeServices, workspace: tuple[str, str]) -> Opened:
+    return Opened(fake_services, 250, workspace[1])
 
 
 @pytest.fixture
@@ -270,10 +273,10 @@ def test_no_environment_means_no_run(qtbot: QtBot, opened: Opened) -> None:
 
 
 def test_the_window_shows_the_query_page_for_the_selected_environment(
-    qtbot: QtBot, fake_services: FakeServices, opened: Opened
+    qtbot: QtBot, fake_services: FakeServices, opened: Opened, workspace: tuple[str, str]
 ) -> None:
     registry = fake_services.registry
-    client = registry.create_client("Northwind")
+    client = registry.get_client(workspace[1])
     sales = registry.create_family(client.id, "Sales")
     prod = registry.create_environment(sales.id, "PROD", ExpectedType.PRODUCTION)
     shell = ShellPresenter(

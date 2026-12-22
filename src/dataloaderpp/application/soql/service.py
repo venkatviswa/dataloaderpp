@@ -43,6 +43,7 @@ from dataloaderpp.core.soql import (
     parse_select,
     query_sha256,
 )
+from dataloaderpp.core.workspace import check_environment_scope
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.soql")
 #: The result is written as UTF-8 CSV with a comma and LF line endings for the import.
@@ -59,7 +60,9 @@ def _never() -> bool:
 
 
 class SoqlWorkbench:
-    """Read-only SOQL against one verified session (the reader's), into one org's data."""
+    """Read-only SOQL against one verified session (the reader's), into one org's data.
+    ``client_id`` is the client the environment belongs to: a result is kept only in one of
+    its workspaces, never another client's or an Unassigned one (ENV-09)."""
 
     def __init__(
         self,
@@ -70,6 +73,7 @@ class SoqlWorkbench:
         *,
         org_id: str,
         api_version: str,
+        client_id: str,
         row_cap: int = DEFAULT_ROW_CAP,
         clock: Callable[[], float] = time.monotonic,
         logger: logging.Logger | None = None,
@@ -82,6 +86,7 @@ class SoqlWorkbench:
         self._exports = exports
         self._org_id = org_id
         self._api_version = api_version
+        self._client_id = client_id
         self._row_cap = row_cap
         self._clock = clock
         self._logger = logger if logger is not None else _LOGGER
@@ -197,6 +202,7 @@ class SoqlWorkbench:
         if not result.columns:
             raise SoqlInputError("The query returned no columns, so there is nothing to keep.")
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        check_environment_scope(workspace.client_id, self._client_id)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         imported = self._imports.import_csv_stream(

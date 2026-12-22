@@ -32,7 +32,7 @@ from dataloaderpp.core.models import Classification
 from dataloaderpp.core.redaction import Redactor, configure_logging
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.soql import SoqlBulkUnsupportedError
-from dataloaderpp.core.workspace import VolumeStatus
+from dataloaderpp.core.workspace import VolumeStatus, WorkspaceEnvironmentMismatchError
 from dataloaderpp.infrastructure.registry import SqliteRegistry
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
@@ -124,6 +124,7 @@ class Setup:
             source,
             self.workspaces,
             self.imports,
+            client_id=self.client.id,
             policy=policy,
             clock=self.timer.clock,
             sleep=self.timer.sleep,
@@ -209,6 +210,22 @@ def test_query_all_is_passed_on(setup: Setup) -> None:
     export = setup.run(source, request=request)
     assert source.calls[0] == ("create", QueryOperation.QUERY_ALL)
     assert export.operation is QueryOperation.QUERY_ALL
+
+
+def test_a_job_runs_only_into_the_orgs_own_clients_workspace(setup: Setup) -> None:
+    """0.4.0 review (ENV-09): refused before any job, for another client's workspace or
+    an Unassigned one."""
+    other = setup.registry.create_client("Fabrikam")
+    theirs = setup.workspaces.create(other.id, "Theirs").workspace
+    loose = setup.workspaces.create(None, "Loose").workspace
+    for workspace, client_id in ((theirs, other.id), (loose, None)):
+        source = FakeSource(COMPLETE, _two_pages())
+        with pytest.raises(WorkspaceEnvironmentMismatchError):
+            setup.service(source).run(
+                workspace.id, QueryRequest(soql=SOQL), active_client=client_id
+            )
+        assert source.calls == []
+        assert setup.workspaces.list_artifacts(workspace.id, active_client=client_id) == []
 
 
 def test_failed_job_stores_nothing(setup: Setup) -> None:

@@ -29,6 +29,7 @@ from dataloaderpp.cli.commands._shared import (
     ClientOpt,
     UnassignedOpt,
     WorkspaceOpt,
+    check_connected_scope,
     connected,
     find_environment,
     offline,
@@ -168,8 +169,13 @@ def run_query(
         raise typer.BadParameter("Name a .csv or .parquet file for --out.")
     operation = QueryOperation.QUERY_ALL if include_deleted else QueryOperation.QUERY
     json_output = state_of(ctx).json_output
+    # The query is read before anything else, so a bad one is a usage error (2) with or
+    # without --bulk, before any sign-in.
+    parse_select(soql)
+    request = parse_contract(QueryRequest, {"soql": soql, "operation": operation}) if bulk else None
     with offline(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client_id):
         leaf = find_environment(services.registry, _environment_refs(env_ref))
+        environment_client = check_connected_scope(services.registry, workspace, leaf)
         with connected(ctx, leaf) as reads:
             org_id = reads.identity.org_id
             source = parse_contract(
@@ -189,6 +195,7 @@ def run_query(
                     services.exports,
                     org_id=org_id,
                     api_version=reads.binding.api_version,
+                    client_id=environment_client,
                 )
                 result = bench.run(soql, include_deleted=include_deleted)
                 table = bench.open_as_dataset(workspace.id, result, active_client=client_id)
@@ -220,19 +227,20 @@ def run_query(
                     text="\n".join(lines),
                 )
                 return
-            if reads.bulk_query is None:
+            if reads.bulk_query is None or request is None:
                 raise DataLoaderError(NO_BULK)
             service = BulkQueryService(
                 reads.bulk_query,
                 services.workspaces,
                 services.imports,
+                client_id=environment_client,
                 policy=QueryPolicy(max_page_bytes=QUERY_PAGE_BYTES),
             )
             compound = _compound_fields(reads, soql)
             with _interruptible() as cancelled:
                 export = service.run(
                     workspace.id,
-                    QueryRequest(soql=soql, operation=operation),
+                    request,
                     active_client=client_id,
                     compound_fields=compound,
                     on_progress=_progress(json_output),

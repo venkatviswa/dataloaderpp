@@ -126,6 +126,18 @@ def test_schema_pull_refresh_fetches_in_full(
     assert opener.http["source-dev"].requests[0][2] == ()
 
 
+@pytest.mark.parametrize("name", ["Acc-ount", "Account Name", "Ac/count"])
+def test_schema_pull_refuses_a_bad_object_name(
+    env: dict[str, str], opener: ReadOpener, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """0.4.0 review: a name that is not an API name refuses (3) before the cache or the
+    org is touched, instead of failing inside the cache as an internal error (4)."""
+    document = _run(env, capsys, "schema", "pull", *UAT, "--object", name, code=3)
+    assert document["error"] == "schema_name_invalid"
+    assert name not in document["message"]
+    assert opener.http["source-dev"].reads == []
+
+
 def test_schema_pull_text_says_the_age(
     env: dict[str, str], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -289,6 +301,43 @@ def test_xref_build_needs_two_environments(
         code=ExitCode.USAGE,
     )  # fmt: skip
     assert document["ok"] is False
+    assert not (tmp_path / "x").exists()
+
+
+@pytest.mark.usefixtures("readers")
+@pytest.mark.parametrize("scope", [["--client", "Other"], ["--unassigned"]])
+def test_xref_build_refuses_a_workspace_of_another_client(
+    env: dict[str, str],
+    opener: ReadOpener,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    scope: list[str],
+) -> None:
+    """0.4.0 review (ENV-09): both environments must be the workspace's client's; an
+    Unassigned workspace is assigned first. Refused before any sign-in."""
+    assert main(["client", "create", "Other"], environ=env) == 0
+    if scope == ["--unassigned"]:
+        assert main(["workspace", "create", "Theirs", "--unassigned"], environ=env) == 0
+    else:
+        assert main(["workspace", "create", "Theirs", "--client", "Other"], environ=env) == 0
+    capsys.readouterr()
+    work = tmp_path / "work.csv"
+    work.write_text(f"Name,Owner\nOne,{S_JANE}\n", encoding="utf-8")
+    theirs = ["--workspace", "Theirs", *scope]
+    table = _run(env, capsys, "import", str(work), *theirs)["result"]["table_id"]
+    mapping = tmp_path / "work.json"
+    mapping.write_text(json.dumps(WORK_MAPPING), encoding="utf-8")
+    source, target = _env_id(env, capsys, "UAT"), _env_id(env, capsys, "QA")
+    signed_in = list(opener.targets)
+    document = _run(
+        env,
+        capsys,
+        "xref", "build", "--source", source, "--target", target, "--mapping", str(mapping),
+        *theirs, "--table", table, "--out", str(tmp_path / "x"),
+        code=ExitCode.REFUSED,
+    )  # fmt: skip
+    assert document["error"] == "workspace_environment_mismatch"
+    assert opener.targets == signed_in
     assert not (tmp_path / "x").exists()
 
 

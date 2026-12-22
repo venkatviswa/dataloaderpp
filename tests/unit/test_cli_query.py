@@ -189,3 +189,63 @@ def test_bulk_all_asks_for_query_all(
 ) -> None:
     _run(env, capsys, "query", SOQL, "--env", UAT, *SCOPE, "--bulk", "--all")
     assert json.loads(_http(opener).writes[0][2])["operation"] == "queryAll"
+
+
+@pytest.mark.parametrize(
+    ("soql", "error"),
+    [
+        ("UPDATE Account SET Name = 'x'", "soql_not_a_query"),
+        ("FIND {Acme}", "soql_not_a_query"),
+        ("SELECT Id FROM Account WHERE Name = 'a\x0bb'", "soql_input_invalid"),
+        ("  ", "soql_input_invalid"),
+    ],
+)
+@pytest.mark.parametrize("extra", [[], ["--bulk"]])
+def test_a_bad_query_is_a_usage_error_before_signing_in(
+    env: dict[str, str],
+    opener: ReadOpener,
+    capsys: pytest.CaptureFixture[str],
+    soql: str,
+    error: str,
+    extra: list[str],
+) -> None:
+    """0.4.0 review: with or without --bulk, a query that isn't one SELECT exits 2 with the
+    same error, before any sign-in, instead of 4 for --bulk."""
+    signed_in = list(opener.targets)
+    document = _run(env, capsys, "query", soql, "--env", UAT, *SCOPE, *extra, code=ExitCode.USAGE)
+    assert document["error"] == error
+    assert opener.targets == signed_in
+    assert _http(opener).requests == []
+    assert _http(opener).writes == []
+
+
+@pytest.mark.parametrize("bulk", [[], ["--bulk"]])
+@pytest.mark.parametrize("scope", [["--client", "Other"], ["--unassigned"]])
+def test_a_query_refuses_a_workspace_of_another_client(
+    env: dict[str, str],
+    opener: ReadOpener,
+    capsys: pytest.CaptureFixture[str],
+    scope: list[str],
+    bulk: list[str],
+) -> None:
+    """0.4.0 review (ENV-09): Acme's org is never read into another client's workspace,
+    nor into an Unassigned one before it is assigned. Refused before any sign-in."""
+    assert main(["client", "create", "Other"], environ=env) == 0
+    if scope == ["--unassigned"]:
+        assert main(["workspace", "create", "Theirs", "--unassigned"], environ=env) == 0
+    else:
+        assert main(["workspace", "create", "Theirs", "--client", "Other"], environ=env) == 0
+    capsys.readouterr()
+    signed_in = list(opener.targets)
+    document = _run(
+        env,
+        capsys,
+        "query", SOQL, "--env", UAT, "--workspace", "Theirs", *scope, *bulk,
+        code=ExitCode.REFUSED,
+    )  # fmt: skip
+    assert document["error"] == "workspace_environment_mismatch"
+    assert opener.targets == signed_in
+    assert _http(opener).requests == []
+    assert _http(opener).writes == []
+    listed = _run(env, capsys, "workspace", "show", "Theirs", *scope)
+    assert listed["ok"] is True

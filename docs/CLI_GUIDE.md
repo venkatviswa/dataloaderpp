@@ -30,6 +30,8 @@ Code 11 is kept for the privacy studio. Changing any code is a breaking change.
 
 Most commands work inside one workspace. They take `--workspace` (an ID or the exact name of an active workspace) and either `--client` (an ID or exact name) or `--unassigned` for workspaces that belong to no client.
 
+The commands that read an org for a workspace, `query` and `xref build`, need the environment and the workspace to be the same client's. Another client's workspace, or an Unassigned one, is refused with exit code 3 before signing in; `dlpp workspace assign` gives an Unassigned workspace its client first.
+
 ## Commands
 
 | Command | What it does |

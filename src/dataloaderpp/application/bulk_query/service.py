@@ -44,6 +44,7 @@ from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.soql import check_bulk
+from dataloaderpp.core.workspace import check_environment_scope
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.bulk_query")
 #: Bulk 2.0 results are UTF-8 CSV with a comma and LF line endings, as the job asked.
@@ -91,6 +92,7 @@ class BulkQueryService:
         workspaces: WorkspaceService,
         imports: ImportService,
         *,
+        client_id: str,
         policy: QueryPolicy | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -99,6 +101,7 @@ class BulkQueryService:
         self._source = source
         self._workspaces = workspaces
         self._imports = imports
+        self._client_id = client_id
         self._policy = policy if policy is not None else QueryPolicy()
         self._clock = clock
         self._sleep = sleep
@@ -215,11 +218,12 @@ class BulkQueryService:
         on_progress: Callable[[QueryProgress], None] | None = None,
         cancelled: Callable[[], bool] = _never,
     ) -> QueryExport:
-        """Run ``request`` as a Bulk 2.0 query job and keep the result in the workspace.
-        ``compound_fields`` are the FROM object's address and location fields, casefolded,
+        """Run ``request`` as a Bulk 2.0 query job and keep the result in the workspace,
+        which must be one of the environment's client's (ENV-09). ``compound_fields`` are the FROM object's address and location fields, casefolded,
         for the Bulk gate."""
         check_bulk(request.soql, compound_fields)
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        check_environment_scope(workspace.client_id, self._client_id)
         if not workspace.active:
             raise RegistryArchivedError("workspace")
 

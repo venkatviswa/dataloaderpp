@@ -23,6 +23,7 @@ from dataloaderpp.cli.commands._shared import (
     ClientOpt,
     UnassignedOpt,
     WorkspaceOpt,
+    check_connected_scope,
     connected,
     find_environment,
     offline,
@@ -86,6 +87,9 @@ def build(
         target_env = find_environment(services.registry, [target])
         if source_env.id == target_env.id:
             raise typer.BadParameter("--source and --target must be different environments.")
+        # Both orgs are the workspace's client's (ENV-09), checked before either sign-in.
+        check_connected_scope(services.registry, found, source_env)
+        check_connected_scope(services.registry, found, target_env)
         path = table_file(services, found, table, client_id)
         if path is None:
             raise XrefTableError
