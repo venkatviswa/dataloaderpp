@@ -288,3 +288,23 @@ def test_the_data_page_is_named_and_reachable_by_tab_under_each_skin(
         assert unreachable_by_tab(window) == []
     finally:
         shell.shutdown()
+
+
+def test_another_table_clears_the_search_box(
+    qtbot: QtBot, page: DataPage, fake_services: FakeServices, tmp_path: Path
+) -> None:
+    """Review fix: the search resets with the table, so the box doesn't keep old words."""
+    workspace, client = page.presenter.workspace_id, page.presenter._scope
+    assert workspace is not None
+    second = tmp_path / "contacts.csv"
+    second.write_bytes(b"Name\nSynthetic Z\n")
+    fake_services.imports.import_csv(workspace, second, CsvOptions(), active_client=client)
+    page.reload(workspace, client)
+    box = find(page, QLineEdit, "searchBox")
+    qtbot.keyClicks(box, "555.201")
+    qtbot.waitUntil(lambda: page.presenter.search_text == "555.201")
+    tables = find(page, QComboBox, "tableCombo")
+    assert tables.count() == 2
+    tables.setCurrentIndex(1 - tables.currentIndex())
+    assert page.presenter.search_text == ""
+    assert box.text() == ""

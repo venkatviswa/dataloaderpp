@@ -487,7 +487,8 @@ class MappingPresenter:
             return
         state.environment_id, state.label = environment_id, label
         state.target, state.target_error = None, None
-        state.parents = {}
+        # Owner counts belong to the org that was checked, so another org reads its own.
+        state.parents, state.owners = {}, {}
         if environment_id is not None:
             try:
                 state.target = self._target(environment_id, False)
@@ -579,8 +580,10 @@ class MappingPresenter:
         op = Operation(operation)
         if object_name == state.object_name and op is state.operation:
             return
+        changed = object_name.strip().casefold() != state.object_name.casefold()
         state.object_name, state.operation = object_name.strip(), op
-        if op is not Operation.UPSERT:
+        if op is not Operation.UPSERT or changed:
+            # Another object's match key is not this object's: pick it again (review fix).
             state.external_id = None
         state.version, state.dirty = None, bool(state.rows and any(r.target for r in state.rows))
         self._describe()

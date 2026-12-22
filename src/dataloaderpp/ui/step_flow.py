@@ -61,7 +61,9 @@ class PageFacts:
     last run, None before a run; ``recipe_steps`` is how many steps Prepare shows, None when
     the page doesn't say (INT-094); ``stale`` is True when Validate's last run was made with
     an older mapping version than the newest saved (INT-097); ``parents_to_pick`` is Map's
-    lookup rows whose values are keys with no Match parent by yet (INT-116)."""
+    lookup rows whose values are keys with no Match parent by yet (INT-116); ``prepared`` is
+    False when Prepare's steps on screen are not the ones the last Replay all ran, so Map
+    would get the unprepared table (review fix), None when the page doesn't say."""
 
     unsaved: bool = False
     to_review: int = 0
@@ -69,6 +71,7 @@ class PageFacts:
     recipe_steps: int | None = None
     stale: bool = False
     parents_to_pick: int = 0
+    prepared: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +154,9 @@ def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead
     elif step is Step.PREPARE and facts.recipe_steps == 0 and _past(progress, Step.IMPORT):
         # Prepare is optional (INT-094): with no steps, Map gets the imported table as is.
         return Lead(target=target, enabled=True, reason=NO_RECIPE)
+    elif step is Step.PREPARE and facts.recipe_steps and facts.prepared is False:
+        # Steps changed since Replay all (or none ran yet): Map would get the raw table.
+        reason = _OFF[step]
     else:
         reason = None if _past(progress, step) else _OFF[step]
     if reason is None:

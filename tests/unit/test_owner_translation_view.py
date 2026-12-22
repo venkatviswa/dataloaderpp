@@ -255,3 +255,33 @@ def test_saved_and_reopened_mapping_keeps_the_match_and_its_counts(bench: Bench)
     assert view is not None
     assert view.checked.startswith("User list read from ")
     assert ("Go to the default queue", "3 rows") in view.lines
+
+
+def test_owner_counts_from_one_org_do_not_show_for_another(bench: Bench) -> None:
+    other = "00DDn0000000OthAAA"
+
+    def target(environment_id: str, sign_in: bool) -> TargetSession:
+        org = ORG if environment_id == "env-1" else other
+        return TargetSession(
+            schema=Schema(),
+            org_id=org if sign_in or environment_id != "env-1" else "",
+            references=bench.reader if sign_in else None,
+        )
+
+    presenter = MappingPresenter(bench.mappings, OwnerTables(bench.owners.id), target)
+    presenter.set_workspace(bench.ws, bench.cid)
+    presenter.set_environment("env-1", "Northwind sandbox")
+    assert presenter.choose_table(bench.owners.id) is None
+    presenter.set_object("Account", Operation.INSERT)
+    presenter.link("Owner Email", "OwnerId")
+    index = _owner_row(presenter)
+    presenter.set_owner_match(index, "email")
+    presenter.check_owners_at(index)
+    view = presenter.owner_view_at(index)
+    assert view is not None
+    assert view.lines
+    presenter.set_environment("env-2", "Contoso sandbox")
+    view = presenter.owner_view_at(index)
+    assert view is not None
+    assert view.lines == ()
+    assert view.checked == ""

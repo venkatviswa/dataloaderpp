@@ -292,6 +292,8 @@ class MappingPage(QWidget):
         #: The picked link: a column and its field (None for a column not mapped).
         self._picked: tuple[str, str | None] | None = None
         self._worker: threading.Thread | None = None
+        #: A workspace picked while a job ran, applied when it ends (review fix).
+        self._next_workspace: tuple[str | None, str | None] | None = None
         self._bridge = _Bridge(self)
         self._bridge.done.connect(self._load_done)
         self._bridge.failed.connect(self._load_failed)
@@ -896,9 +898,16 @@ class MappingPage(QWidget):
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
         if self.busy:
+            self._next_workspace = (workspace_id, client_id)
             return
         self._presenter.set_workspace(workspace_id, client_id)
         self.refresh()
+
+    def _take_next_workspace(self) -> None:
+        """Apply a workspace picked while the job ran, so Map and Save follow it."""
+        picked, self._next_workspace = self._next_workspace, None
+        if picked is not None:
+            self._presenter.set_workspace(*picked)
 
     def set_environment(self, environment_id: str | None, label: str) -> None:
         if self.busy:
@@ -931,6 +940,7 @@ class MappingPage(QWidget):
     def _load_done(self, words: object) -> None:
         owners = self._worker is not None and self._worker.name == _OWNERS_WORKER
         self._join()
+        self._take_next_workspace()
         self.refresh()
         if owners and self._owner_box.isVisible():
             # The counts sit under the picker: bring them into view (board 06).
@@ -939,6 +949,7 @@ class MappingPage(QWidget):
 
     def _load_failed(self, error: object) -> None:
         self._join()
+        self._take_next_workspace()
         self.refresh()
         self.message.emit(
             failure_text(error) if isinstance(error, BaseException) else "Loading fields failed."

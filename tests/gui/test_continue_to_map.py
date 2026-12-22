@@ -123,3 +123,27 @@ def test_after_replay_all_it_takes_the_new_table(window: MainWindow) -> None:
     _button(window).click()
     assert window.current_page() == "map"
     assert _map_table(window) == made
+
+
+def test_a_step_added_after_replay_all_turns_continue_off(window: MainWindow) -> None:
+    """Review fix: Continue never opens the raw table while saying it opens the prepared
+    one. A step changed after Replay all needs Replay all again."""
+    page = _prepare(window)
+    _replay(page, "Company")
+    assert _button(window).isEnabled()
+    page.add_step("trim")
+    field = page.findChild(ColumnList, "field_columns")
+    assert field is not None
+    field.set_picked(["Legacy Key"])
+    apply = page.findChild(QPushButton, "applyButton")
+    assert apply is not None
+    apply.click()
+    button = _button(window)
+    assert not button.isEnabled()
+    assert button.toolTip() == "Replay all first, so Map gets the prepared rows."
+    replay = page.findChild(QPushButton, "replayButton")
+    assert replay is not None
+    replay.click()
+    assert _button(window).isEnabled()
+    _button(window).click()
+    assert _map_table(window) == page.presenter.map_table_id() != page.presenter.table_id

@@ -490,3 +490,31 @@ def test_age_words_read_plainly() -> None:
     assert age_words(timedelta(minutes=45)) == "45 minutes ago"
     assert age_words(timedelta(hours=5)) == "5 hours ago"
     assert age_words(timedelta(days=1)) == "1 day ago"
+
+
+class _TwoObjects(Schema):
+    """Account has the external ID Legacy_Key__c; Contact has none but Id."""
+
+    def describe(self, object_name: str, *, refresh: bool = False) -> ObjectDescribe:
+        self.asked.append(object_name)
+        if object_name == "Contact":
+            return ACCOUNT.model_copy(
+                update={
+                    "name": "Contact",
+                    "label": "Contact",
+                    "fields": tuple(f for f in ACCOUNT.fields if not f.external_id),
+                }
+            )
+        return ACCOUNT
+
+
+def test_another_object_drops_a_match_key_it_does_not_have(bench: Workbench) -> None:
+    presenter = _presenter(bench, _TwoObjects())
+    presenter.choose_table(bench.table.id)
+    presenter.set_object("Account", Operation.UPSERT)
+    presenter.set_external_id("Legacy_Key__c")
+    presenter.set_object("Contact", Operation.UPSERT)
+    assert "Legacy_Key__c" not in presenter.external_id_choices()
+    assert presenter.external_id is None
+    presenter.set_target("Company", "Name")
+    assert presenter.can_save() == "Pick the external ID field that upsert matches on."

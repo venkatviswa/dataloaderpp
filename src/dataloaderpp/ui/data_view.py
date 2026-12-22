@@ -348,6 +348,11 @@ class DataPresenter:
         if self.can_previous():
             self._set(offset=max(0, self._query.offset - self._page_size))
 
+    @property
+    def search_text(self) -> str:
+        """The search the grid applies now; a new table or workspace starts with none."""
+        return self._query.search
+
     def set_search(self, text: str) -> None:
         self._set(search=text, offset=0)
 

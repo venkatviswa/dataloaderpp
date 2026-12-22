@@ -114,3 +114,17 @@ def test_without_an_environment_the_button_is_hidden(qtbot: QtBot, bench: Workbe
     qtbot.addWidget(page)
     page.show_workspace(bench.ws, bench.cid)
     assert not page._load_fields.isVisibleTo(page)
+
+
+def test_a_workspace_switch_during_load_fields_applies_when_it_ends(
+    qtbot: QtBot, bench: Workbench
+) -> None:
+    """Review fix: a switch while Load fields runs is kept and applied when it ends, so
+    Map (and Save) never stays on the old workspace."""
+    page = _page(qtbot, bench, Org())
+    _choose_object(page)
+    page._load_fields.click()
+    assert page.busy
+    page.show_workspace("ws_other_example", bench.cid)
+    qtbot.waitUntil(lambda: not page.busy, timeout=5000)
+    assert page.presenter.workspace_id == "ws_other_example"

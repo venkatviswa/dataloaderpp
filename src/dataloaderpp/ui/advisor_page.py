@@ -301,6 +301,8 @@ class AdvisorPage(QWidget):
         self._shown: AdviceView | None = None
         self._decision_icons: list[tuple[QLabel, str, str]] = []
         self._worker = Worker("advisor", self)
+        #: A workspace picked while advice ran, applied when it ends (review fix).
+        self._next_workspace: tuple[str | None, str | None] | None = None
         self._worker.done.connect(self._advice_done)
         self._worker.failed.connect(self._advice_failed)
         self._build()
@@ -647,7 +649,9 @@ class AdvisorPage(QWidget):
 
     def show_workspace(self, workspace_id: str | None, client_id: str | None) -> None:
         if self.busy:
+            self._next_workspace = (workspace_id, client_id)
             return
+        self._next_workspace = None
         self._presenter.set_workspace(workspace_id, client_id)
         if self.review is not None:
             self.review.presenter.set_workspace(workspace_id, client_id)
@@ -946,14 +950,22 @@ class AdvisorPage(QWidget):
         if isinstance(outcome, tuple):
             view = self._presenter.show(outcome)
             self.message.emit(f"{view.mode_text} advice: {self._presenter.summary}")
-        self.refresh()
+        self._take_next_workspace()
 
     def _advice_failed(self, error: object) -> None:
         self._worker.finish()
         self.message.emit(
             failure_text(error) if isinstance(error, BaseException) else "The advice failed."
         )
-        self.refresh()
+        self._take_next_workspace()
+
+    def _take_next_workspace(self) -> None:
+        """Show a workspace picked while advice ran (it refreshes), else just refresh."""
+        picked, self._next_workspace = self._next_workspace, None
+        if picked is None:
+            self.refresh()
+            return
+        self.show_workspace(*picked)
 
     def wait(self) -> None:
         """Wait for running advice (tests)."""

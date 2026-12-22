@@ -179,3 +179,19 @@ def test_out_of_date_checks_show_validate_as_not_done() -> None:
     shown = reopen(_progress(Step.IMPORT, Step.MAP, Step.VALIDATE), Step.VALIDATE)
     assert shown.states[STEPS.index(Step.VALIDATE)] is StepState.CURRENT
     assert shown.states[STEPS.index(Step.MAP)] is StepState.DONE
+
+
+def test_prepare_with_steps_since_the_last_replay_stays_off() -> None:
+    """Review fix: a prepared table that doesn't match the steps on screen doesn't count,
+    so Continue never opens the raw table as if it were prepared."""
+    done = _progress(Step.IMPORT, Step.PREPARE)
+    found = lead(Step.PREPARE, done, PageFacts(recipe_steps=2, prepared=False))
+    assert found is not None
+    assert not found.enabled
+    assert found.reason == "Replay all first, so Map gets the prepared rows."
+    replayed = lead(Step.PREPARE, done, PageFacts(recipe_steps=2, prepared=True))
+    assert replayed is not None
+    assert replayed.enabled
+    no_steps = lead(Step.PREPARE, done, PageFacts(recipe_steps=0, prepared=False))
+    assert no_steps is not None
+    assert no_steps.enabled

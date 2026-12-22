@@ -179,6 +179,13 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
   - A query that wraps a total in FORMAT() or convertCurrency(), such as `SELECT FORMAT(SUM(Amount)) FROM Opportunity`, is now seen as a total: the Query page no longer counts it as rows first, and `--bulk` refuses it before a job is made.
   - Pressing Continue to Load again while Plan this load is checking or sending now waits for that to end. Before, the new table could get a plan made from the earlier table's check, and a finished run showed its result on the new plan instead of opening it in Job history.
   - Validate keeps its table and mapping while the checks run, so a result is never shown, exported or handed on under another table's name. A workspace or environment change made meanwhile now applies when the checks end instead of being lost.
+  - On Map, changing the object clears Match rows on, so an upsert key the new object doesn't have is no longer saved with the mapping.
+  - Editing a Prepare filter whose column is gone at that step keeps the condition; before, Apply dropped it without a word.
+  - Switching workspace while Map loads fields or checks owners, or while the Load Advisor gets advice, now moves the page to the new workspace when the job ends, so Save writes the mapping to the workspace on screen.
+  - Continue to Map is off, saying "Replay all first", when Prepare's steps changed since the last Replay all or none ran since the app started; before, it opened the unprepared table while saying it opened the prepared one.
+  - A Bulk query job that finishes after a workspace switch is read from the workspace it ran in, so it no longer shows as failed; Open as dataset and Export stay off in the other workspace.
+  - Owner counts from Check owners no longer carry over to an environment in another org.
+  - The Data page's search box empties when another table opens, as the search itself does.
 
 - Saving on Map kept a parent key that came in from an imported `.sdl` mapping (INT-116). Before, the next saved version dropped it and the column was sent as record IDs.
 

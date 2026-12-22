@@ -956,7 +956,8 @@ class PreparePresenter:
 
     def step_columns(self) -> tuple[str, ...]:
         """The columns the step being edited can pick: those that exist where it stands,
-        then any it already names that are gone there, so an old step still opens."""
+        then any it already names that are gone there (a filter's conditions too), so an
+        old step still opens."""
         index = len(self._steps) if self._draft_index is None else self._draft_index
         names = list(columns_after(self._columns, self._steps[:index]))
         for name in ("columns", "keys", "column", "order_by"):
@@ -964,6 +965,11 @@ class PreparePresenter:
             for item in value if isinstance(value, list | tuple) else [value]:
                 if item and str(item) not in names:
                     names.append(str(item))
+        conditions = self._draft.get("conditions")
+        for condition in conditions if isinstance(conditions, list | tuple) else []:
+            column = condition[0] if isinstance(condition, list | tuple) and condition else None
+            if column and str(column) not in names:
+                names.append(str(column))
         return tuple(names)
 
     def can_delete(self) -> bool:
@@ -1538,6 +1544,11 @@ class PreparePresenter:
             and replayed[0] == self.table_id
             and replayed[1] == dump_recipe(recipe)
         )
+
+    @property
+    def prepared(self) -> bool:
+        """Whether the last Replay all ran the table and the steps on screen now."""
+        return self._replay_matches()
 
     def map_table_id(self) -> str | None:
         """The table the step footer's Continue to Map opens (INT-079, INT-086): the one the last Replay all made while the table

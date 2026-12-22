@@ -226,3 +226,49 @@ def test_cancel_job_stops_the_running_job(
     qtbot.waitUntil(lambda: page._worker is None, timeout=10000)
     assert _panel(page).property("bulkState") == "failed"
     assert "cancelled" in find(page, QLabel, "bulkMessage").text()
+
+
+class GatedBulk(ScriptedBulk):
+    """Waits for ``release`` before keeping its rows, so a test can switch workspace."""
+
+    def __init__(self, services: FakeServices) -> None:
+        super().__init__(services)
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def run(self, workspace_id: str, request: QueryRequest, **kwargs: object) -> QueryExport:
+        self.entered.set()
+        self.release.wait(10)
+        return super().run(workspace_id, request, **kwargs)  # type: ignore[arg-type]
+
+
+def test_a_workspace_switch_during_a_job_keeps_its_result_in_its_own_workspace(
+    qtbot: QtBot, fake_services: FakeServices, workspace: tuple[str, str]
+) -> None:
+    """Review fix: the job's table is read from the workspace it was kept in, and Open as
+    dataset or Export never use it in another workspace."""
+    gated = GatedBulk(fake_services)
+    page = _page(qtbot, fake_services, workspace, gated)
+    try:
+        other = fake_services.workspaces.create(workspace[1], "Contact cleanup Q1").workspace
+        _review(qtbot, page)
+        find(page, QPushButton, "bulkStart").click()
+        qtbot.waitUntil(gated.entered.is_set, timeout=10000)
+        page.show_workspace(other.id, workspace[1])
+        gated.release.set()
+        qtbot.waitUntil(lambda: page._worker is None, timeout=10000)
+        assert _panel(page).property("bulkState") != "failed"
+        assert find(page, QLabel, "queryStatus").text() == BULK_KEPT
+        opened = find(page, QPushButton, "openDatasetButton")
+        assert not opened.isEnabled()
+        assert opened.toolTip() == "This Bulk result was kept in another workspace."
+        page.show_workspace(*workspace)
+        assert opened.isEnabled()
+        shown: list[str] = []
+        page.datasetOpened.connect(shown.append)
+        opened.click()
+        kept = page._presenter.bulk_table()
+        assert kept is not None
+        assert shown == [kept]
+    finally:
+        page.shutdown()

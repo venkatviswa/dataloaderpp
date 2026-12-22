@@ -123,3 +123,23 @@ def test_two_cards_fit_the_editor_panel(page: PreparePage) -> None:
     cards = find(page, ConditionCards, "field_conditions")
     assert cards.minimumSizeHint().width() <= 300
     assert not find(page, QPushButton, "removeCondition_2").isHidden()
+
+
+def test_a_condition_on_a_column_gone_at_its_step_survives_an_edit(page: PreparePage) -> None:
+    """Review fix: a filter moved below a step that drops its column still opens with that
+    condition, so Apply doesn't silently lose it."""
+    p = page.presenter
+    p.add_step("filter_rows")
+    p.set_field("conditions", [("Name", "starts_with", "B"), ("BillingState", "equals", "va")])
+    assert p.apply() is None, p.message()
+    p.add_step("exclude", "Name")
+    assert p.apply() is None, p.message()
+    p.move_step(1, 0)
+    page.refresh()
+    page._step_chosen(1)
+    cards = find(page, ConditionCards, "field_conditions")
+    assert [c for c, _t, _v in cards.conditions()] == ["Name", "BillingState"]
+    find(cards, QLineEdit, "conditionValue_2").setText("md")
+    page._apply_clicked()
+    kept = p.recipe().steps[1].model_dump()["conditions"]
+    assert [c["column"] for c in kept] == ["Name", "BillingState"]

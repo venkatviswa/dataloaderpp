@@ -6,6 +6,7 @@ Synthetic only; no request is made."""
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from dataloaderpp.ui.advisor_view import (
     READ_ONLY_NOTE,
     RULES_NOTE,
     AdvisorPresenter,
+    AdvisorSources,
 )
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.shell import MainWindow
@@ -113,6 +115,29 @@ def test_offline_advice_from_typed_counts(qtbot: QtBot) -> None:
     assert all("\nCites " in text for text in _cells(lines, 2))
     assert _find(page, QLabel, "advNotCheckedText").text().startswith("? ")
     assert _find(page, QPushButton, "advExportJson").isEnabled()
+
+
+def test_a_workspace_switch_while_advising_applies_when_it_ends(qtbot: QtBot) -> None:
+    """Review fix: the advisor keeps a workspace switch made while advice runs and applies
+    it when the advice ends."""
+    release = threading.Event()
+
+    class Slow(FakeSources):
+        def __call__(self, environment_id: str, connected: bool) -> AdvisorSources | None:
+            if connected:
+                release.wait(5)
+            return super().__call__(environment_id, connected)
+
+    page, _messages = _make(qtbot, Slow())
+    page.set_environment("env_uat", "Northwind / Sales / UAT")
+    _find(page, QCheckBox, "advSnapshot").setChecked(False)
+    _describe_two(page)
+    _find(page, QPushButton, "advGo").click()
+    assert page.busy
+    page.show_workspace("ws_2", "cl_1")
+    release.set()
+    _wait_for_advice(qtbot, page)
+    assert page.presenter._state.workspace_id == "ws_2"
 
 
 def test_a_target_uses_the_snapshot_until_it_is_turned_off(qtbot: QtBot) -> None:

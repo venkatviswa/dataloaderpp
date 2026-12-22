@@ -721,6 +721,11 @@ class DataPage(QWidget):
             # with a single table named it twice (INT-104).
             self._tables.setVisible(len(p.table_labels()) > 1)
             self._fill_columns_menu()
+            if not p.search_text and not self._search_timer.isActive():
+                # A new table resets the search, so the box drops the old words too.
+                self._search_box.blockSignals(True)
+                self._search_box.clear()
+                self._search_box.blockSignals(False)
         finally:
             self._syncing = False
         empty = p.empty_text()

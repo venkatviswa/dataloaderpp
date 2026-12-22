@@ -80,6 +80,8 @@ BULK_REFUSES: Final = (
 BULK_KEPT: Final = (
     "The rows are kept as a workspace table, as a normal run's result is. Grid shows the first 100."
 )
+#: A Bulk job's table stays in the workspace it ran in (review fix).
+OTHER_WORKSPACE: Final = "This Bulk result was kept in another workspace."
 BULK_STAGES: Final = ("Created", "Accepted", "In progress", "Fetching files", "Done")
 BULK_CANCELLED: Final = (
     "You cancelled the Bulk query job, so it was stopped in Salesforce. Nothing was kept."
@@ -211,6 +213,9 @@ class BulkCard:
 class _BulkRun:
     review: BulkReview
     started: float
+    #: The workspace (and client) the job keeps its table in, whatever is open later.
+    workspace_id: str
+    client_id: str | None
     export: QueryExport | None = None
     preview: TablePagePort | None = None
     seconds: float = 0.0
@@ -617,12 +622,18 @@ class QueryPresenter:
             raise DataLoaderError(review.refusal or review.start_reason or NO_BULK)
         if session is None or session.bulk is None or state.workspace_id is None:
             raise DataLoaderError(NO_BULK if session is not None else SIGN_IN_HINT)
-        state.bulk = _BulkRun(review=review, started=self._clock())
+        bulk = _BulkRun(
+            review=review,
+            started=self._clock(),
+            workspace_id=state.workspace_id,
+            client_id=state.client_id,
+        )
+        state.bulk = bulk
         operation = QueryOperation.QUERY_ALL if review.include_deleted else QueryOperation.QUERY
         return session.bulk.run(
-            state.workspace_id,
+            bulk.workspace_id,
             QueryRequest(soql=review.text, operation=operation),
-            active_client=state.client_id,
+            active_client=bulk.client_id,
             compound_fields=review.compound_fields,
             on_progress=on_progress,
             cancelled=cancelled,
@@ -631,14 +642,10 @@ class QueryPresenter:
     def open_bulk_table(self, export: QueryExport) -> TablePagePort | None:
         """Read the kept table for the grid (on the same worker thread), or none."""
         state = self._state
-        session = state.session
-        if export.table is None or session is None or session.tables is None:
+        session, bulk = state.session, state.bulk
+        if export.table is None or session is None or session.tables is None or bulk is None:
             return None
-        if state.workspace_id is None:
-            return None
-        return session.tables.open(
-            state.workspace_id, export.table.id, active_client=state.client_id
-        )
+        return session.tables.open(bulk.workspace_id, export.table.id, active_client=bulk.client_id)
 
     def bulk_card(self, progress: QueryProgress) -> BulkCard:
         """Board 27's running card for one progress report."""
@@ -733,10 +740,12 @@ class QueryPresenter:
         session = state.session
         if export is None or export.table is None:
             raise DataLoaderError("The job found no rows, so there is nothing to export.")
-        if session is None or session.tables is None or state.workspace_id is None:
+        if session is None or session.tables is None:
             raise DataLoaderError(NO_WORKSPACE)
+        if bulk.workspace_id != state.workspace_id:
+            raise DataLoaderError(OTHER_WORKSPACE)
         session.tables.export(
-            state.workspace_id, export.table.id, path, _FORMATS[fmt], active_client=state.client_id
+            bulk.workspace_id, export.table.id, path, _FORMATS[fmt], active_client=bulk.client_id
         )
         return f"Exported {export.rows:,} rows as {fmt}, with a manifest beside it."
 
@@ -857,6 +866,8 @@ class QueryPresenter:
         """Why the result can't be kept or exported, or none when it can."""
         state = self._state
         if state.bulk is not None and state.bulk.export is not None:
+            if state.bulk.workspace_id != state.workspace_id:
+                return OTHER_WORKSPACE
             return None if state.bulk.export.table is not None else "The job found no rows."
         if state.result is None:
             return "Run a query first."
@@ -884,6 +895,8 @@ class QueryPresenter:
         state = self._state
         bulk = state.bulk
         if bulk is not None and bulk.export is not None and bulk.export.table is not None:
+            if bulk.workspace_id != state.workspace_id:
+                raise DataLoaderError(OTHER_WORKSPACE)
             return bulk.export.table
         reason = self.keep_reason()
         if reason is not None or state.session is None or state.result is None:
