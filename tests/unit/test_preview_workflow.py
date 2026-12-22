@@ -52,3 +52,14 @@ def test_every_release_step_from_the_checklist_is_there() -> None:
 
 def test_the_packaging_spike_workflow_is_gone() -> None:
     assert not (ROOT / ".github" / "workflows" / "spike-packaging.yml").exists()
+
+
+def test_a_tag_build_stops_when_the_tag_and_the_version_differ() -> None:
+    steps = _steps()
+    assert "refs/tags/" in steps
+    assert "GITHUB_REF_NAME#v" in steps
+    assert "exit 1" in steps
+
+
+def test_the_windows_console_check_needs_printed_output() -> None:
+    assert 'findstr /B /C:"dlpp "' in _steps()

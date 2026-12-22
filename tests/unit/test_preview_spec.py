@@ -218,3 +218,16 @@ def test_macos_app_is_named_and_needs_macos_14(monkeypatch: pytest.MonkeyPatch) 
     assert plist["CFBundleName"] == plist["CFBundleDisplayName"] == "DataLoader++"
     assert plist["LSMinimumSystemVersion"] == "14.0"
     assert plist["NSHighResolutionCapable"] is True
+
+
+def test_a_short_version_still_gives_four_windows_version_numbers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = types.ModuleType("tomllib")
+    fake.load = lambda _handle: {"project": {"version": "1.0"}}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "tomllib", fake)
+    rec = _run_spec("win32", monkeypatch)
+    for exe in rec.exes:
+        ffi = exe["version"].kwargs["ffi"]
+        assert ffi.kwargs["filevers"] == (1, 0, 0, 0)
+        assert ffi.kwargs["prodvers"] == (1, 0, 0, 0)

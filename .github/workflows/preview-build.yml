@@ -46,6 +46,10 @@ jobs:
         run: |
           version=$(uv run --frozen --no-sync python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           case "$RUNNER_OS" in Windows) target=windows-x64 ;; macOS) target=macos-arm64 ;; esac
+          if [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match version $version in pyproject.toml" >&2
+            exit 1
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TARGET=$target" >> "$GITHUB_ENV"
           mkdir -p "$OUT"
@@ -68,7 +72,7 @@ jobs:
       - name: Console dlpp writes to this terminal
         if: runner.os == 'Windows'
         shell: cmd
-        run: build\preview\dist\DataLoaderPP\dlpp.exe --version
+        run: build\preview\dist\DataLoaderPP\dlpp.exe --version | findstr /B /C:"dlpp "
       - name: Archive and checksums
         run: uv run --frozen --no-sync python packaging/finish_preview.py --dist "$DIST" --out "$OUT" --version "$VERSION"
       - name: Keep the build

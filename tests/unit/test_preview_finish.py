@@ -134,3 +134,43 @@ def test_a_package_this_platform_skips_is_left_out_but_others_must_exist() -> No
     assert skipped == ["colorama-not-here"]
     with pytest.raises(notices.metadata.PackageNotFoundError):
         notices.installed(["colorama-not-here==0.4"])
+
+
+class _File:
+    """Stands in for an importlib.metadata PackagePath."""
+
+    def __init__(self, path: str, data: bytes | None) -> None:
+        self.path = path
+        self.data = data
+
+    def __str__(self) -> str:
+        return self.path
+
+    def read_binary(self) -> bytes:
+        if self.data is None:
+            raise FileNotFoundError(self.path)
+        return self.data
+
+
+def test_license_texts_come_from_the_package_metadata_only() -> None:
+    files = [
+        _File("example-1.0.dist-info/LICENSE", b"MIT text"),
+        _File("example-1.0.dist-info/licenses/NOTICE.md", b"notice text"),
+        _File("example/license.py", b"def license(): ..."),
+        _File("example/LICENSE_helpers/__init__.py", b"code"),
+    ]
+    assert notices.license_texts(files) == (
+        ("example-1.0.dist-info/LICENSE", "MIT text"),
+        ("example-1.0.dist-info/licenses/NOTICE.md", "notice text"),
+    )
+
+
+def test_a_license_not_in_utf8_or_missing_does_not_stop_the_notices() -> None:
+    files = [
+        _File("legacy-2.0.dist-info/LICENSE.txt", "Copyright \u00a9 Example".encode("cp1252")),
+        _File("legacy-2.0.dist-info/AUTHORS", None),
+    ]
+    [(path, text)] = notices.license_texts(files)
+    assert path == "legacy-2.0.dist-info/LICENSE.txt"
+    assert text.startswith("Copyright ")
+    assert text.endswith(" Example")

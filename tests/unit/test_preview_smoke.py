@@ -186,3 +186,72 @@ def test_main_writes_the_report_and_exits_1_on_a_missing_folder(tmp_path: Path) 
     code = smoke.main(["--dist", str(tmp_path / "none"), "--out", str(out)])
     assert code == 1
     assert json.loads(out.read_text(encoding="utf-8"))["ok"] is False
+
+
+class _HangingWindow(_FakeRunner):
+    """A windowed app that never closes: the smoke run times it out."""
+
+    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if Path(args[0]).stem == "DataLoaderPP":
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return super().__call__(args, **kwargs)
+
+
+class _NoTable(_FakeRunner):
+    """An import that reports its rows but no table."""
+
+    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "import" in args[1:]:
+            body = json.dumps({"ok": True, "exit_code": 0, "result": {"rows": 42}})
+            return subprocess.CompletedProcess(args, 0, body, "")
+        return super().__call__(args, **kwargs)
+
+
+class _RecipeRefused(_FakeRunner):
+    """`dlpp recipe run` exits 3 and reads the wrong number of rows."""
+
+    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "recipe" in args[1:]:
+            result = {"rows_in": 41, "rows_out": 37}
+            body = json.dumps({"ok": False, "exit_code": 3, "result": result})
+            return subprocess.CompletedProcess(args, 3, body, "")
+        return super().__call__(args, **kwargs)
+
+
+def test_a_program_that_hangs_is_reported_not_raised(tmp_path: Path) -> None:
+    _mac_app(tmp_path / "dist")
+    report = smoke.run_smoke(
+        tmp_path / "dist",
+        "Darwin",
+        expected_version="0.4.0",
+        runner=_HangingWindow(),
+        work=tmp_path / "w",
+    )
+    assert report["ok"] is False
+    assert any("window timed out" in e for e in report["errors"]), report["errors"]
+
+
+def test_an_import_with_no_table_is_reported_not_raised(tmp_path: Path) -> None:
+    _mac_app(tmp_path / "dist")
+    report = smoke.run_smoke(
+        tmp_path / "dist",
+        "Darwin",
+        expected_version="0.4.0",
+        runner=_NoTable(),
+        work=tmp_path / "w",
+    )
+    assert report["ok"] is False
+    assert any("import: no table" in e for e in report["errors"]), report["errors"]
+
+
+def test_errors_name_the_command_and_both_row_counts(tmp_path: Path) -> None:
+    _mac_app(tmp_path / "dist")
+    report = smoke.run_smoke(
+        tmp_path / "dist",
+        "Darwin",
+        expected_version="0.4.0",
+        runner=_RecipeRefused(),
+        work=tmp_path / "w",
+    )
+    assert "dlpp recipe run exited 3" in report["errors"]
+    assert any("rows_in 41" in e and "rows_out 37" in e for e in report["errors"]), report["errors"]

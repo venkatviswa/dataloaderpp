@@ -45,6 +45,8 @@ WORKSPACE = "Smoke"
 PE_CONSOLE = 3
 PE_WINDOWED = 2
 TIMEOUT_SECONDS = 180
+#: The return code recorded for a program the smoke run had to stop.
+TIMED_OUT = -1
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
@@ -89,6 +91,17 @@ def find_executables(dist: Path, system: str) -> Executables:
     return Executables(folder=folder, window=window, console=console)
 
 
+def _command_name(args: Sequence[str]) -> str:
+    """`dlpp` and its command words, without --json or the file and table arguments."""
+    words = [a for a in args if a != "--json"]
+    head = []
+    for word in words[:2]:
+        if not word.isalpha():
+            break
+        head.append(word)
+    return " ".join(["dlpp", *(head or words[:1])])
+
+
 def _result(run: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     try:
         body = json.loads(run.stdout or "")
@@ -108,12 +121,17 @@ def _recipe_check(
     if imported.get("rows") != SAMPLE_ROWS_IN:
         errors.append(f"import: rows {imported.get('rows')!r}, expected {SAMPLE_ROWS_IN}")
         return {}
-    ran = _result(
-        console("--json", "recipe", "run", str(RECIPE), str(imported["table_id"]), *scope)
-    )
+    table = imported.get("table_id")
+    if not table:
+        errors.append("import: no table in the result")
+        return {}
+    ran = _result(console("--json", "recipe", "run", str(RECIPE), str(table), *scope))
     recipe = {"rows_in": ran.get("rows_in"), "rows_out": ran.get("rows_out")}
     if recipe != {"rows_in": SAMPLE_ROWS_IN, "rows_out": SAMPLE_ROWS_OUT}:
-        errors.append(f"recipe: rows_out {recipe.get('rows_out')!r}, expected {SAMPLE_ROWS_OUT}")
+        errors.append(
+            f"recipe: rows_in {recipe['rows_in']!r}, rows_out {recipe['rows_out']!r}, "
+            f"expected {SAMPLE_ROWS_IN} and {SAMPLE_ROWS_OUT}"
+        )
     return recipe
 
 
@@ -148,20 +166,25 @@ def run_smoke(
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["DLPP_DATA_DIR"] = str(work_dir / "data")
 
-    def run(program: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        return runner(
-            [str(program), *args],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_SECONDS,
-            env=env,
-            check=False,
-        )
+    def run(program: Path, *args: str, name: str) -> subprocess.CompletedProcess[str]:
+        try:
+            return runner(
+                [str(program), *args],
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_SECONDS,
+                env=env,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            errors.append(f"{name} timed out after {TIMEOUT_SECONDS} s")
+            return subprocess.CompletedProcess([str(program), *args], TIMED_OUT, "", "")
 
     def console(*args: str) -> subprocess.CompletedProcess[str]:
-        done = run(found.console, *args)
-        if done.returncode != 0:
-            errors.append(f"dlpp {' '.join(args[:2])} exited {done.returncode}")
+        name = _command_name(args)
+        done = run(found.console, *args, name=name)
+        if done.returncode not in (0, TIMED_OUT):
+            errors.append(f"{name} exited {done.returncode}")
         return done
 
     shown = (console("--version").stdout or "").strip()
@@ -170,8 +193,8 @@ def run_smoke(
     if WELCOME_TITLE not in (console().stdout or ""):
         errors.append("dlpp output lacks the welcome")
     recipe = _recipe_check(console, errors)
-    window = run(found.window, "--smoke")
-    if window.returncode != 0:
+    window = run(found.window, "--smoke", name="window")
+    if window.returncode not in (0, TIMED_OUT):
         errors.append(f"window exited {window.returncode}")
     subsystems = _pe_check(found, errors) if system == "Windows" else None
     plist_names = _plist_check(found, errors) if system == "Darwin" else None

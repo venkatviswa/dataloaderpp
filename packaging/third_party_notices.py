@@ -14,10 +14,16 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+from typing import Protocol
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "src" / "dataloaderpp" / "ui"
-LICENSE_FILE = re.compile(r"(^|/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.IGNORECASE)
+#: A license file in a package's metadata folder (`*.dist-info/`, its `licenses/` included),
+#: never a module of the package that happens to be called license.
+LICENSE_FILE = re.compile(
+    r"\.dist-info/(?:licenses/(?:.*/)?)?(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$",
+    re.IGNORECASE,
+)
 NAME = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(==|@|;|\\|$)")
 
 
@@ -85,17 +91,35 @@ def read_package(name: str) -> Package:
     meta = dist.metadata
     fields = {key: meta.get(key) or "" for key in ("License-Expression", "License")}
     classifiers = meta.get_all("Classifier") or []
-    texts = []
-    for item in dist.files or []:
-        if LICENSE_FILE.search(str(item)):
-            text = item.read_text(encoding="utf-8")
-            texts.append((str(item), text))
     return Package(
         name=meta["Name"],
         version=dist.version,
         license=license_of(fields, classifiers),
-        files=tuple(texts),
+        files=license_texts(dist.files or []),
     )
+
+
+class _ReadableFile(Protocol):
+    def read_binary(self) -> bytes: ...
+
+
+def license_texts(files: Iterable[_ReadableFile]) -> tuple[tuple[str, str], ...]:
+    """The license files of one package's metadata, as text.
+
+    A file listed in the package's RECORD but not on disk is left out, and one that isn't
+    UTF-8 is read with replacement characters, so neither stops the build.
+    """
+    texts = []
+    for item in files:
+        path = str(item).replace("\\", "/")
+        if not LICENSE_FILE.search(path):
+            continue
+        try:
+            data = item.read_binary()
+        except FileNotFoundError:
+            continue
+        texts.append((path, data.decode("utf-8", errors="replace")))
+    return tuple(texts)
 
 
 def bundled_assets() -> list[tuple[str, str]]:

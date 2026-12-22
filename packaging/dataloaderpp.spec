@@ -24,7 +24,8 @@ ICO = os.path.join(BRAND, "DLPP.ico")
 QT = ["PySide6", "shiboken6"]
 with open(os.path.join(ROOT, "pyproject.toml"), "rb") as handle:
     VERSION = tomllib.load(handle)["project"]["version"]
-NUMBERS = tuple(int(part) for part in re.findall(r"\d+", VERSION)[:3])
+# Three numbers for the Windows version resource, padded: "1.0" gives (1, 0, 0).
+NUMBERS = (*(int(part) for part in re.findall(r"\d+", VERSION)[:3]), 0, 0, 0)[:3]
 
 # The package's own files (fonts, icons, brand, help, JSON schemas) and its version metadata,
 # which `dlpp --version` and About read through importlib.metadata.
