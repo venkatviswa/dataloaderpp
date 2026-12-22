@@ -40,7 +40,10 @@ def render(widget: QWidget, width: int, height: int) -> QImage:
 
 
 def _pixels(image: QImage) -> bytes:
-    return bytes(image.convertToFormat(FORMAT).constBits())
+    # Keep the converted image alive while its bytes are copied: a PNG read from disk is
+    # converted into a new image, and the buffer of a dropped temporary can be freed first.
+    converted = image.convertToFormat(FORMAT)
+    return bytes(converted.constBits())
 
 
 def compare(

@@ -93,6 +93,25 @@ done: 1,284,330 rows, 4 files
 wrote accounts.csv
 ```
 
+## Every step from the command line
+
+Each step of the app, and each tool beside the steps, has a way through `dlpp` or a file you write and check (CLI-15). Mappings, recipes and translation overrides are files checked with `dlpp validate --kind`; there is no editor on the command line.
+
+| Step | In the app | From the command line |
+|---|---|---|
+| Clients and workspaces | Home, the client picker and New workspace | `dlpp client create`, `dlpp workspace create`, `dlpp workspace list` |
+| Environments and sign-in | Environment Manager: add an environment, Connect, Reconnect | `dlpp env create`, `dlpp login`, `dlpp verify` |
+| Import | Import a file into the workspace | `dlpp import`, `dlpp sheets` for a workbook |
+| Profile | The column profile | `dlpp profile` |
+| Prepare | Recipe steps | A recipe file, checked with `dlpp validate --kind recipe` and run with `dlpp recipe run` |
+| Map | Map columns to fields, saved mappings | A mapping file from `dlpp mapping import` or written by hand, checked with `dlpp validate --kind mapping` and `dlpp mapping check`; `dlpp mapping export` writes a saved one |
+| Validate | The checks against the org's fields | `dlpp mapping check`, then `dlpp plan create`, which runs the same checks and stops with exit code 10 when they block |
+| Load | Plan this load, approve, run | `dlpp budget estimate`, `dlpp plan create`, `dlpp plan approve`, `dlpp run` |
+| Jobs | The Jobs page: results, errors, retry, save results | `dlpp job list`, `dlpp job show`, `dlpp job errors`, `dlpp job retry`, `dlpp job export` |
+| Quick Load | The one-screen load | The same as Load: `dlpp plan create` and `dlpp run` |
+| Query | The SOQL workbench | `dlpp query` |
+| Advisor | Load Advisor and Review in Advisor | `dlpp advise`, `dlpp advise failures` |
+
 ## A load from the command line
 
 ```bash
