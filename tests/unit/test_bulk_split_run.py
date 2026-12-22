@@ -11,7 +11,12 @@ from pathlib import Path
 import pytest
 
 from dataloaderpp.application.jobs import ReconcileService
-from dataloaderpp.core.bulk_ingest import IngestJob, IngestJobState, IngestRefusedError
+from dataloaderpp.core.bulk_ingest import (
+    IngestJob,
+    IngestJobState,
+    IngestNoAnswerError,
+    IngestRefusedError,
+)
 from dataloaderpp.core.journal import (
     JobAlreadySubmittedError,
     JobNotSendableError,
@@ -22,7 +27,7 @@ from dataloaderpp.core.journal import (
 )
 from dataloaderpp.core.load_settings import Adapter, LoadSettings
 from dataloaderpp.core.models import JobState
-from dataloaderpp.core.reconcile import RowOutcome
+from dataloaderpp.core.reconcile import ReconcileNotEndedError, RowOutcome
 from dataloaderpp.core.schema import ObjectDescribe
 from tests.unit._workbench import ACCOUNT
 from tests.unit.test_send_service import FakeBulk, SendSetup, Sinks, sinks
@@ -275,3 +280,33 @@ def test_a_one_part_load_is_sent_as_one_bulk_job_with_no_parts(setup: Split) -> 
     assert setup.parts(job) == ()
     assert result.parts == ()
     assert "Bulk jobs" not in result.line()
+
+
+class _LostSecondPart(SplitBulk):
+    """Part 1 ends at Salesforce; every status read of part 2 gets no answer."""
+
+    def status(self, job_id: str) -> IngestJob:
+        if int(job_id[-3:]) == 2:
+            self.calls.append(f"status:{job_id[-3:]}")
+            raise IngestNoAnswerError
+        return super().status(job_id)
+
+
+def test_a_load_left_running_by_a_lost_part_cannot_be_sent_or_retried_again(
+    setup: Split,
+) -> None:
+    """0.4.0 known issue: a part that gets no answer leaves the plan's job Running. Nothing
+    in the app can then send its rows a second time: the job can't be sent again, and a
+    retry table, which needs a finished job, is refused."""
+    bulk = _LostSecondPart()
+    job = setup.split_job()
+    with pytest.raises(IngestNoAnswerError):
+        setup.send(job, ACCOUNT, Sinks(collections=sinks().collections, bulk=bulk))
+    assert setup.record(job.header.id).last.state is JobState.RUNNING
+    assert bulk.calls.count("create") == 2
+    with pytest.raises(JobNotSendableError) as refused:
+        setup.sender.prepare(setup.ws, job.header.id, ACCOUNT, active_client=setup.cid)
+    assert refused.value.reason is SendRefusal.NOT_APPROVED
+    with pytest.raises(ReconcileNotEndedError):
+        setup.reconciler.create_retry(setup.ws, job.header.id, active_client=setup.cid)
+    assert bulk.calls.count("create") == 2

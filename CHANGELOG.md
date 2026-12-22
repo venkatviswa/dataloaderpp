@@ -216,6 +216,7 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 - The preview builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn before they open.
 - No masking or anonymization until the privacy studio (0.5.0); exports hold real values.
 - A Bulk job that was running when the app closed can't be reopened and watched from the app yet (0.5.0).
+- A Bulk load can stay Running in Job history after the app stops waiting for Salesforce: when one part of a load sent as parts gets no answer or is still running at the time limit, or when closing a Bulk job gets no answer and the status check after it fails too. The app then sends none of its rows again, and Create retry table and `dlpp job retry` wait for the job to finish, so nothing goes twice by itself. What to do: open Setup › Bulk Data Load Jobs in the org, find the job by its ID (shown under the job in Job history and by `dlpp job show`) and read its processed and failed counts and result files there. Don't plan the whole table again, since rows Salesforce already saved would be created a second time; load only the rows its results show weren't saved. Picking such a job up again in the app comes in 0.5.0.
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk isn't encrypted.
 - See BUILD_PLAN.md "Known issues" for the rest.
 
