@@ -27,6 +27,7 @@ from dataloaderpp.cli.commands import (
     diffs,
     environments,
     exports,
+    fake,
     imports,
     jobs,
     mapping,
@@ -152,6 +153,7 @@ def build_app() -> typer.Typer:
     app.add_typer(jobs.app, name="job")
     app.command("run")(runs.run)
     app.command("trace")(trace.trace)
+    app.command("fake")(fake.fake)
     app.add_typer(mcp.app, name="mcp")
     app.command("query")(query.run_query)
     app.command("login")(signin.login)

@@ -103,6 +103,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "budget_dropped": ExitCode.BUDGET_BLOCKED,
     "scenario_too_large": ExitCode.REFUSED,
     "advice_target_exists": ExitCode.REFUSED,
+    # INT-135: `dlpp fake`. A bad row count, seed or locale is a usage error; an object with
+    # nothing that can be made up stores nothing.
+    "fake_data_request_invalid": ExitCode.USAGE,
+    "fake_data_nothing_to_fill": ExitCode.REFUSED,
     # INT-123: `dlpp query`. A query that can't be read as one SELECT, or one Bulk can't
     # run, is a usage error; a refusal from the org, or the row cap, changed nothing.
     "soql_input_invalid": ExitCode.USAGE,

@@ -144,4 +144,5 @@ The advisor is rule-based and works offline. It only reads and recommends. The f
 - Every command prints text or, with `--json` before the command, one JSON document.
 - Exit codes are stable: see the [CLI guide](CLI_GUIDE.md).
 - Arguments that look like secrets are refused before anything runs.
+- `dlpp fake` makes up rows for one object from the schema saved for an environment (unique `@example.com` emails, 555-01xx phones, ZIP codes that match the state, picklist values the schema allows, a seed to make the same rows again) and stores them as a table to map and validate; it sends nothing and loads nothing. Parent and child records come later (0.8.0).
 - `dlpp mcp serve` runs DataLoader++ as an MCP server on stdio, so a coding agent or assistant can list workspaces, profile tables, check files and mappings, trace where rows went, read jobs and plans, get advice and draft a plan. Its tools answer with the same JSON as the commands and never approve or run a load: that stays with a person at a terminal.

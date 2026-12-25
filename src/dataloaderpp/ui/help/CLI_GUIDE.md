@@ -66,6 +66,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
 | `job export` | Save an ended job's successes or failures as a CSV or Excel file |
 | `trace` | Show where every input row went, stage by stage, for a table or (with `--job`) a job; rows no record explains are shown as unexplained |
+| `fake` | Make up rows for one object from the schema saved on this computer and store them as a new table; nothing is sent to an org and nothing is loaded |
 | `mcp serve` | Run DataLoader++ as an MCP server on stdio for a coding agent or assistant; its tools read, check, trace, advise and draft plans, and never approve or run a load |
 
 For a Bulk job, `job errors`, `job retry` and `job export` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
@@ -96,6 +97,24 @@ Bulk query 750SYNTH0000Q01AAA
 done: 1,284,330 rows, 4 files
 wrote accounts.csv
 ```
+
+## Made-up rows for one object
+
+`dlpp fake` makes up rows for one object from the schema saved on this computer for an environment, and stores them as a new table in the workspace. It reads no org and loads nothing: the table goes through Map, Validate and a plan like any imported file.
+
+```
+dlpp fake Contact ENV_ID --workspace "Test data" --client "Example Co" --rows 500 --seed 42
+Made 500 rows for Contact in table 01J... (seed 42, en_US).
+Filled 14 fields; left out 9: 3 not createable, 2 lookups, 1 formula, 3 optional.
+Nothing was loaded. Map and validate the table like any import.
+```
+
+- It fills the fields a record needs (`--required-only`) or every field it can make a value for. Lookups, formulas, auto-numbers, fields you can't create and fields set by code are left out, and the output says why for each.
+- Emails are unique and end in `@example.com`; phone numbers use 555-0100 to 555-0199; websites are on `www.example.com`. Each row is one made-up person with one address per address group; in en_US the ZIP code matches the state. With state and country picklists on, it fills the codes and leaves the State and Country text out.
+- Picklist values come from the saved schema, and a dependent picklist takes a value its controlling field allows. Unique and external ID fields get unique values.
+- `--seed` makes the same rows again with the same schema and app version; without it a seed is drawn and printed. `--locale` is one of en_US, en_GB, en_CA, en_AU, en_IN, de_DE, fr_FR, es_ES. `--rows` is 1 to 50,000.
+- If a required field can't be filled (a required lookup, say), the table is still stored, the field is named and the command exits 1, because a load of that table would fail.
+- The output names fields and counts, never a made-up value. The names and addresses come from the Faker library and are not real people.
 
 ## MCP server for coding agents
 

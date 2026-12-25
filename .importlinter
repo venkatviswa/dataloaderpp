@@ -110,3 +110,19 @@ source_modules =
     dataloaderpp.ui
 forbidden_modules =
     mcp_types
+
+[importlinter:contract:faker]
+name = only the fake rows engine (engines.fake_rows) imports faker
+type = forbidden
+source_modules =
+    dataloaderpp.core
+    dataloaderpp.engines
+    dataloaderpp.application
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.cli
+    dataloaderpp.ui
+forbidden_modules =
+    faker
+ignore_imports =
+    dataloaderpp.engines.fake_rows -> faker

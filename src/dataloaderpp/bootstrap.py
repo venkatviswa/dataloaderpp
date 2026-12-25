@@ -18,6 +18,7 @@ from dataloaderpp.application.environments import (
     SignInService,
 )
 from dataloaderpp.application.exports import ExportService
+from dataloaderpp.application.fake_data import FakeDataService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import (
     FailureReviewService,
@@ -264,6 +265,8 @@ class OfflineServices:
     diffs: DiffService
     mappings: MappingService
     validation: ValidationService
+    #: Made-up rows for one object, stored as a table (INT-135).
+    fake_data: FakeDataService
 
 
 @contextmanager
@@ -275,10 +278,11 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         mappings = MappingService(workspaces, files)
+        imports = ImportService(workspaces, files, resources=OsResourceProbe())
         yield OfflineServices(
             registry=registry,
             workspaces=workspaces,
-            imports=ImportService(workspaces, files, resources=OsResourceProbe()),
+            imports=imports,
             profiles=ProfileService(workspaces, files),
             previews=PreviewService(workspaces),
             recipes=RecipeService(workspaces, files, resources=OsResourceProbe()),
@@ -286,6 +290,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             diffs=DiffService(workspaces, files),
             mappings=mappings,
             validation=ValidationService(workspaces, files, mappings),
+            fake_data=FakeDataService(imports),
         )
 
 
