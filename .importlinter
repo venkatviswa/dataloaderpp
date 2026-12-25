@@ -97,3 +97,16 @@ forbidden_modules =
     dataloaderpp.connectors
     dataloaderpp.infrastructure
 allow_indirect_imports = True
+
+[importlinter:contract:mcp-types]
+name = only the MCP server (cli.mcp) imports mcp_types
+type = forbidden
+source_modules =
+    dataloaderpp.core
+    dataloaderpp.engines
+    dataloaderpp.application
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.ui
+forbidden_modules =
+    mcp_types

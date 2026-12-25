@@ -30,6 +30,7 @@ from dataloaderpp.cli.commands import (
     imports,
     jobs,
     mapping,
+    mcp,
     plans,
     profiles,
     query,
@@ -151,6 +152,7 @@ def build_app() -> typer.Typer:
     app.add_typer(jobs.app, name="job")
     app.command("run")(runs.run)
     app.command("trace")(trace.trace)
+    app.add_typer(mcp.app, name="mcp")
     app.command("query")(query.run_query)
     app.command("login")(signin.login)
     app.command("verify")(signin.verify)

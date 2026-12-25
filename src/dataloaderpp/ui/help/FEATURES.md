@@ -144,3 +144,4 @@ The advisor is rule-based and works offline. It only reads and recommends. The f
 - Every command prints text or, with `--json` before the command, one JSON document.
 - Exit codes are stable: see the [CLI guide](CLI_GUIDE.md).
 - Arguments that look like secrets are refused before anything runs.
+- `dlpp mcp serve` runs DataLoader++ as an MCP server on stdio, so a coding agent or assistant can list workspaces, profile tables, check files and mappings, trace where rows went, read jobs and plans, get advice and draft a plan. Its tools answer with the same JSON as the commands and never approve or run a load: that stays with a person at a terminal.

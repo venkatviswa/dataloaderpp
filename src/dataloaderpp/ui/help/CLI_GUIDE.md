@@ -66,6 +66,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
 | `job export` | Save an ended job's successes or failures as a CSV or Excel file |
 | `trace` | Show where every input row went, stage by stage, for a table or (with `--job`) a job; rows no record explains are shown as unexplained |
+| `mcp serve` | Run DataLoader++ as an MCP server on stdio for a coding agent or assistant; its tools read, check, trace, advise and draft plans, and never approve or run a load |
 
 For a Bulk job, `job errors`, `job retry` and `job export` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
 
@@ -95,6 +96,24 @@ Bulk query 750SYNTH0000Q01AAA
 done: 1,284,330 rows, 4 files
 wrote accounts.csv
 ```
+
+## MCP server for coding agents
+
+`dlpp mcp serve` runs DataLoader++ as an MCP server on stdin and stdout, for a coding agent or assistant that speaks the Model Context Protocol. The agent can list workspaces, profile a table, check files and mappings, trace where rows went, read jobs and plans, review a job's failures, get advice and draft a plan. No tool approves a plan, runs or retries a load, exports rows or runs a query: approving and running stay with a person at a terminal (`dlpp plan approve`, `dlpp run`).
+
+Each tool answers with the same JSON document as the `dlpp --json` command it runs, so it holds counts, codes, field names and IDs, never a record value. Paths in tool arguments must be absolute.
+
+To add it to an MCP client, point the client at the `dlpp` command:
+
+```
+{
+  "mcpServers": {
+    "dataloaderpp": { "command": "dlpp", "args": ["mcp", "serve"] }
+  }
+}
+```
+
+For Claude Code: `claude mcp add dataloaderpp -- dlpp mcp serve`.
 
 ## Every step from the command line
 

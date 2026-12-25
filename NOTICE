@@ -34,5 +34,6 @@ keyring, Copyright Jason R. Coombs and contributors. MIT License.
 truststore, Copyright Seth Michael Larson and Quentin Pradet. MIT License.
 platformdirs, Copyright platformdirs contributors. MIT License.
 tomli-w, Copyright Taneli Hukkinen. MIT License.
+mcp-types (Model Context Protocol wire types), Copyright Anthropic, PBC. MIT License.
 
 Each library may bring further dependencies under their own licenses.
