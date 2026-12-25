@@ -23,7 +23,7 @@ When a Bulk job fails or crawls, people need the reason Salesforce gave and a pl
 ## Out of scope
 
 - Changing part size automatically (the hint only suggests it).
-- Lock-friendly ordering (INT-125, 0.5.0).
+- Lock-friendly ordering (INT-125, 0.7.0).
 
 ## Constraints
 

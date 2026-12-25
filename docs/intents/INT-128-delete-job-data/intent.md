@@ -1,6 +1,6 @@
 # INT-128: Delete job data at Salesforce after results are kept
 
-- **Release:** 0.5.0 (privacy studio)
+- **Release:** 0.6.0 (privacy studio; was 0.5.0 until the Dec 25, 2026 release order, Venkat)
 - **SPEC IDs:** privacy rules (minimise data left outside the workspace)
 - **ADRs touched:** none
 - **Size:** half a day part-time

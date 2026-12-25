@@ -1,6 +1,6 @@
 # INT-125: Lock-friendly Bulk order and record-size preflight
 
-- **Release:** 0.5.0 (privacy studio release; placed there Dec 19, 2026)
+- **Release:** 0.7.0 (loader completion; placed in 0.5.0 Dec 19, 2026, moved to 0.7.0 Dec 25, 2026 by Venkat)
 - **SPEC IDs:** §9.3 (Bulk ingest), Load Advisor rules, preflight checks
 - **ADRs touched:** none
 - **Size:** one day part-time

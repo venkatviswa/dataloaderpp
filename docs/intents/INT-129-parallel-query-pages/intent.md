@@ -1,6 +1,6 @@
 # INT-129: Download Bulk query results in parallel
 
-- **Release:** 0.6.0 (loader completion; placed there Dec 19, 2026)
+- **Release:** 0.7.0 (loader completion; placed in 0.6.0 Dec 19, 2026, moved to 0.7.0 Dec 25, 2026 by Venkat)
 - **SPEC IDs:** §9.3 (large extracts)
 - **ADRs touched:** none
 - **Size:** one to two days part-time

@@ -22,8 +22,8 @@ A large load or extract should finish and reconcile, however big the result file
 
 ## Out of scope
 
-- Parallel query pages (INT-129, 0.6.0).
-- Deleting jobs at Salesforce after download (INT-128, 0.5.0).
+- Parallel query pages (INT-129, 0.7.0).
+- Deleting jobs at Salesforce after download (INT-128, 0.6.0).
 - Any change to the 64 MiB cap for ordinary REST and Collections answers, which stays.
 
 ## Constraints

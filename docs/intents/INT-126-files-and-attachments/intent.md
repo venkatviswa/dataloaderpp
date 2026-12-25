@@ -1,6 +1,6 @@
 # INT-126: Load files and attachments (ContentVersion, Attachment, Document)
 
-- **Release:** 0.6.0 (loader completion; placed there Dec 19, 2026). SPEC lists Files via ContentVersion at P2 and V1.x "selected file transfer"; this brings it into 0.6.0
+- **Release:** 0.7.0 (loader completion; placed in 0.6.0 Dec 19, 2026, moved to 0.7.0 Dec 25, 2026 by Venkat). SPEC lists Files via ContentVersion at P2 and V1.x "selected file transfer"; this brings it into 0.7.0
 - **SPEC IDs:** Files via REST/ContentVersion (P2), privacy rule "attachments are not supported in V1"
 - **ADRs touched:** likely a new ADR for file handling and privacy mode
 - **Size:** four to six days part-time; split into 126a (ContentVersion) and 126b (Attachment and Document)
@@ -51,7 +51,7 @@ Both:
 
 - [ ] Default sharing for loaded files: `FirstPublishLocationId` only, or also a `ContentDocumentLink` with `Visibility=AllUsers`?
 - [ ] Should strict privacy mode block files or allow them with a warning?
-- [ ] Spec change: move Files from P2 and V1.x into 0.6.0, and revise the privacy rule "attachments are not supported in V1" in an ADR before this is built (his call).
+- [ ] Spec change: move Files from P2 and V1.x into 0.7.0, and revise the privacy rule "attachments are not supported in V1" in an ADR before this is built (his call).
 
 ## Files that change
 

@@ -23,7 +23,7 @@ When a query is too big for the Query tool, the app already says "run larger rea
 
 ## Out of scope
 
-- Parallel result pages (INT-129, 0.6.0).
+- Parallel result pages (INT-129, 0.7.0).
 - Saved SOQL (separate undrawn detail).
 
 ## Constraints

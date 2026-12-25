@@ -175,7 +175,7 @@ Branch `build/0.4.0-mvp-loader`. Approved plans, Collections and Bulk 2.0 writes
 
 Intents are written when the MVP ships. Each release keeps every MVP rule; nothing here relaxes REL-02.
 
-Release order after 0.4.0 changed on December 25, 2026 (Venkat): the drop-off chart, an MCP server over stdio and fake data for one object move from the backlog into 0.5.0, and each later release moves one place. Masking comes one release later, so strict privacy workspaces keep refusing connected writes (REL-03) until 0.6.0. The intents below keep the releases Venkat gave them on December 19 until he moves them. Bugs found in Venkat's 0.4.0 test runs go to patch releases 0.4.1 or 0.4.2 (Venkat, Dec 25), so they don't hold the 0.4.0 tag; each patch fix is made on its own branch from the 0.4.0 tag and carried into 0.5.0 too.
+Release order after 0.4.0 changed on December 25, 2026 (Venkat): the drop-off chart, an MCP server over stdio and fake data for one object move from the backlog into 0.5.0, and each later release moves one place. Masking comes one release later, so strict privacy workspaces keep refusing connected writes (REL-03) until 0.6.0. Venkat moved INT-125, INT-126 and INT-129 to 0.7.0 and INT-128 to 0.6.0 the same day; INT-127 stays in 0.5.0. Bugs found in Venkat's 0.4.0 test runs go to patch releases 0.4.1 or 0.4.2 (Venkat, Dec 25), so they don't hold the 0.4.0 tag; each patch fix is made on its own branch from the 0.4.0 tag and carried into 0.5.0 too.
 
 | Release | Scope | SPEC |
 |---|---|---|
@@ -192,11 +192,11 @@ Written ahead of the MVP from the Bulk API 2.0 parity review. Venkat on December
 
 | Intent | Release | What | Why there |
 |---|---|---|---|
-| INT-125 | 0.5.0 | Lock-friendly Bulk order (child rows sorted by parent) and record-size preflight | Fewer lock errors and size refusals once the loader is in daily use; no new screen, so it fits beside the privacy work |
+| INT-125 | 0.7.0 | Lock-friendly Bulk order (child rows sorted by parent) and record-size preflight | Fewer lock errors and size refusals once the loader is in daily use; no new screen; loader work, so it sits with loader completion (moved from 0.5.0 Dec 25, Venkat) |
 | INT-127 | 0.5.0 | Find a lost Bulk job after a crash or dropped network and pick up its results | Stops a row being loaded twice; sits with the reopen-and-keep-watching backlog item |
-| INT-128 | 0.5.0 | Delete a job's data at Salesforce once its results are kept | A privacy setting, so it belongs in the privacy studio |
-| INT-126 | 0.6.0 | Load files and attachments by REST multipart (126a ContentVersion, 126b Attachment and Document) | Needs an ADR first that revises the privacy rule "attachments are not supported in V1" (SPEC §8) and mockup boards; 0.6.0 is the loader completion release with REST Rows and Composite |
-| INT-129 | 0.6.0 | Download Bulk query result pages in parallel | Builds on INT-122 and INT-123; a speed gain, not a gap |
+| INT-128 | 0.6.0 | Delete a job's data at Salesforce once its results are kept | A privacy setting, so it belongs in the privacy studio (moved from 0.5.0 Dec 25, Venkat) |
+| INT-126 | 0.7.0 | Load files and attachments by REST multipart (126a ContentVersion, 126b Attachment and Document) | Needs an ADR first that revises the privacy rule "attachments are not supported in V1" (SPEC §8) and mockup boards; 0.7.0 is the loader completion release with REST Rows and Composite (moved from 0.6.0 Dec 25, Venkat) |
+| INT-129 | 0.7.0 | Download Bulk query result pages in parallel | Builds on INT-122 and INT-123; a speed gain, not a gap (moved from 0.6.0 Dec 25, Venkat) |
 
 ## V1.x
 
