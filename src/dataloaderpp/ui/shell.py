@@ -137,7 +137,7 @@ from dataloaderpp.ui.workers import Worker
 #: The navigation rail, top to bottom. Settings sits at the bottom.
 #: The rail from top to bottom (INT-080): Home, the six steps in the order the step strip and
 #: Home's Continue card show them, then the tools, which aren't steps, then Settings. Mask
-#: (the privacy studio, 0.5.0) has no button until it's built.
+#: (the privacy studio, 0.6.0) has no button until it's built.
 NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("home", "Home"),
     *((STEP_PAGES[step], step.value) for step in STEPS),
@@ -1041,6 +1041,11 @@ class MainWindow(QMainWindow):
         self.go("advisor")
         self._advisor_page.open_review(job_id)
 
+    def _open_step(self, key: str) -> None:
+        """INT-133: a "Where rows went" group opens the step that holds its rows."""
+        if key in self._page_index:
+            self.go(key)
+
     def _back_to_job(self, job_id: str) -> None:
         """INT-131: Back to the job, from the failure review to the Load page."""
         if self._jobs_page is None:
@@ -1053,6 +1058,7 @@ class MainWindow(QMainWindow):
         page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
         page.liveChanged.connect(self._show_activity)
         page.reviewRequested.connect(self._review_in_advisor)
+        page.stepRequested.connect(self._open_step)
         if hasattr(self, "skin"):
             page.set_skin(self.skin)
         self._jobs_page = page

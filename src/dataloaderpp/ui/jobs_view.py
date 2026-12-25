@@ -29,7 +29,10 @@ a record value, so the detail only says that one exists; the page reads it from 
 restricted file when the person asks, and nothing here logs it.
 
 INT-130: Save successes… and Save failures… write an ended job's rows to a CSV or Excel
-file the person picks. Each button says how many rows its file holds, or why it is off: the
+file the person picks.
+
+INT-133: the "Where rows went" tab traces the table the job loaded, stage by stage, through
+the drop-off service, reusing the reconciliation the page already read. Each button says how many rows its file holds, or why it is off: the
 job hasn't finished, Salesforce's results aren't on this computer, the workspace is
 archived, or there are no such rows. Excel is offered only up to an Excel sheet's rows. The
 file holds record values and goes only where the person saves it; the presenter keeps its
@@ -40,7 +43,7 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, Protocol
 
@@ -48,6 +51,7 @@ from dataloaderpp.application.jobs import RetryTable, RevealedRows
 from dataloaderpp.application.plans import PlanView
 from dataloaderpp.core.advisor import job_hints
 from dataloaderpp.core.bulk_ingest import IngestTarget, IngestUpload
+from dataloaderpp.core.drop_off import DropOffTrace
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.journal import (
     JobApi,
@@ -74,10 +78,12 @@ from dataloaderpp.core.result_export import (
     SavedResults,
     result_counts,
 )
+from dataloaderpp.ui.drop_off_view import NO_TRACE, DropOffView, drop_off_view
 
 S = JobState
 
 NO_WORKSPACE: Final = "Open a workspace to see its jobs."
+TRACE_OFF: Final = "Where rows went isn't available in this window."
 NO_JOBS: Final = "No jobs in this workspace yet. A job appears here when an approved plan runs."
 CLOSING_NOTE: Final = (
     "Closing DataLoader++ doesn't stop jobs already sent to Salesforce. Reopen to see their "
@@ -324,6 +330,17 @@ class ReconcilePort(Protocol):
     def reveal(
         self, workspace_id: str, job_id: str, rows: tuple[int, ...], *, active_client: str | None
     ) -> RevealedRows: ...
+
+
+class DropOffPort(Protocol):
+    def for_job(
+        self,
+        workspace_id: str,
+        job_id: str,
+        *,
+        reconciliation: Reconciliation | None = None,
+        active_client: str | None,
+    ) -> DropOffTrace: ...
 
 
 class UploadsPort(Protocol):
@@ -590,6 +607,9 @@ class JobDetail:
     save: SaveState = SaveState(successes_off=_NOT_ENDED, failures_off=_NOT_ENDED)
     #: INT-131: why Review in Advisor is off ("" when it is on).
     review_off: str = REVIEW_RUNNING
+    #: INT-133: where every row went, or why that can't be shown.
+    drop_off: DropOffView | None = None
+    drop_off_note: str = NO_TRACE
 
     @property
     def review_tip(self) -> str:
@@ -791,8 +811,10 @@ class JobsPresenter:
         registry: RegistryPort,
         uploads: UploadsPort | None = None,
         exporter: ExportPort | None = None,
+        drop_off: DropOffPort | None = None,
     ) -> None:
         self._jobs = jobs
+        self._drop_off = drop_off
         self._plans = plans
         self._reconciler = reconciler
         self._registry = registry
@@ -985,7 +1007,26 @@ class JobsPresenter:
             save=(save := self._save_state(record, reconciliation, note)),
             review_off=self._review_off(record, save),
         )
+        trace, why = self._trace(job_id, reconciliation)
+        self.detail = replace(self.detail, drop_off=trace, drop_off_note=why)
         return self.detail
+
+    def _trace(
+        self, job_id: str, reconciliation: Reconciliation | None
+    ) -> tuple[DropOffView | None, str]:
+        """The job's drop-off view (INT-133), or why there is none."""
+        if self._drop_off is None or self._workspace is None:
+            return None, TRACE_OFF
+        try:
+            trace = self._drop_off.for_job(
+                self._workspace,
+                job_id,
+                reconciliation=reconciliation,
+                active_client=self._client,
+            )
+        except DataLoaderError as error:
+            return None, str(error)
+        return drop_off_view(trace), ""
 
     @staticmethod
     def _review_off(record: JobRecord, save: SaveState) -> str:

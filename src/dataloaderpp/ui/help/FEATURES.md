@@ -98,6 +98,7 @@ In the app there are two ways to send rows. Quick Load takes one simple file thr
 | Results matched back to source rows by key | Jobs | – |
 | Errors grouped by field and cause | Jobs | `dlpp job errors` |
 | Retry table of the rows certainly not in Salesforce | Jobs | `dlpp job retry` |
+| See where every input row went, stage by stage (import, prepare, validate, load), with the reason each group left; rows no record explains are shown as unexplained | Jobs (Where rows went tab) | `dlpp trace` |
 | See a failed row's values locally, after you confirm | Jobs | – |
 | Save the successes (with new record IDs) or the failures (with what was sent and the error) as CSV or Excel | Jobs | `dlpp job export` |
 

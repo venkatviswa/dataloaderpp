@@ -34,7 +34,7 @@ from dataloaderpp.core.drop_off import (
 from dataloaderpp.core.imports import ImportRecord, ParquetImportRecord, XlsxImportRecord
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.recipes import RecipeRunRecord
-from dataloaderpp.core.reconcile import RETRY_STEP
+from dataloaderpp.core.reconcile import RETRY_STEP, Reconciliation
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.transforms import TransformRecord
 from dataloaderpp.core.validation_runs import EXCLUDED_BY_USER, VALIDATED_PREFIX, ValidationManifest
@@ -122,9 +122,12 @@ class DropOffService:
         *,
         target: IngestTarget | None = None,
         upload: IngestUpload | None = None,
+        reconciliation: Reconciliation | None = None,
         active_client: str | None,
     ) -> DropOffTrace:
-        """Trace the table a job loaded, with a load stage once the job has ended."""
+        """Trace the table a job loaded, with a load stage once the job has ended. A caller
+        that already holds the job's reconciliation (the Jobs page) passes it, so the
+        results are not read twice."""
         if self._jobs is None or self._plans is None or self._reconciler is None:
             msg = "A job trace needs the job, plan and reconcile services."
             raise RuntimeError(msg)
@@ -134,9 +137,10 @@ class DropOffService:
         table_id = plan.plan.artifact_id
         steps, notes = self._steps(workspace, table_id, active_client)
         if record.last.state in ENDED:
-            reconciliation = self._reconciler.reconcile(
-                workspace.id, job_id, target=target, upload=upload, active_client=active_client
-            )
+            if reconciliation is None:
+                reconciliation = self._reconciler.reconcile(
+                    workspace.id, job_id, target=target, upload=upload, active_client=active_client
+                )
             steps.append(load_step(reconciliation))
         else:
             notes.append(NOT_ENDED_NOTE)

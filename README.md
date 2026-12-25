@@ -14,7 +14,7 @@ DataLoader++ is a local-first desktop app and command-line tool. You import CSV,
 
 Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
-**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are built on GitHub's runners (see [Install a preview build](#install-a-preview-build)), and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.5.0. Development happens on the `build/0.1.0-foundation` branch.
+**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are built on GitHub's runners (see [Install a preview build](#install-a-preview-build)), and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.6.0. Development happens on the `build/0.1.0-foundation` branch.
 
 | Capability | Availability |
 |---|---|

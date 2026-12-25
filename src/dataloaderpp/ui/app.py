@@ -451,6 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 loads.registry,
                 BulkUploads(environ, loads.sender),
                 loads.exporter,
+                loads.drop_off,
             ),
             advisor=AdvisorPresenter(
                 services.previews,

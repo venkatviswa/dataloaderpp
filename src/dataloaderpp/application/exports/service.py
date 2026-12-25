@@ -5,7 +5,7 @@ the workspace's ``tmp/`` while the workspace lock is held; the engine writes the
 the user chose. A manifest goes beside it as ``<file>.manifest.json``. ``state.sqlite`` and
 the log get IDs, the format and counts; never the path, which can name a client (STO-09),
 and never a value. Every 0.2.0 export carries the ``unmasked`` warning: there is no masking
-until the privacy studio (0.5.0).
+until the privacy studio (0.6.0).
 """
 
 from __future__ import annotations

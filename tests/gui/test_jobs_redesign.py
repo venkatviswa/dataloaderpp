@@ -163,7 +163,7 @@ def test_the_outcome_card_leads_with_the_result_and_next_actions(
     assert tabs.currentIndex() == 1
 
 
-def test_five_tabs_with_their_counts(page: JobsPage, bench: Bench) -> None:
+def test_six_tabs_with_their_counts(page: JobsPage, bench: Bench) -> None:
     job_id = bench.mixed()
     _open(page, bench)
     _pick(page, job_id)
@@ -171,6 +171,7 @@ def test_five_tabs_with_their_counts(page: JobsPage, bench: Bench) -> None:
     assert [tabs.tabText(i) for i in range(tabs.count())] == [
         "Overview",
         "Errors (2)",
+        "Where rows went",
         "Records (5)",
         "Timeline (5)",
         "Artifacts (2)",

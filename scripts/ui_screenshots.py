@@ -905,9 +905,11 @@ def render_jobs(
     ``jobs-errors-<skin>`` and ``jobs-timeline-<skin>`` at the first size (INT-064): four
     synthetic jobs on a five-row plan (one partial, one clean, one Bulk job still running
     and one ended Bulk job), with the partial one picked. ``jobs-bulk-errors-<skin>`` picks
-    the ended Bulk job, whose errors come from its rebuilt upload (INT-071). Nothing reaches
-    Salesforce."""
+    the ended Bulk job, whose errors come from its rebuilt upload (INT-071).
+    ``jobs-where-rows-went-<skin>`` is the partial job's drop-off tab (INT-133). Nothing
+    reaches Salesforce."""
     import tests.plan_setup as plan_setup
+    from dataloaderpp.application.drop_off import DropOffService
     from dataloaderpp.core.journal import JobApi
     from dataloaderpp.infrastructure.preferences import PreferencesStore
     from dataloaderpp.ui.jobs_page import JobsPage
@@ -952,8 +954,20 @@ def render_jobs(
                 shell.select_client(setup.client.id)
                 shell.open_workspace(setup.workspace.id)
                 shell.set_theme(Theme(skin))
+                drop_off = DropOffService(
+                    setup.workspaces,
+                    setup.files,
+                    jobs=setup.jobs,
+                    plans=setup.plans,
+                    reconciler=setup.reconciler,
+                )
                 presenter = JobsPresenter(
-                    setup.jobs, setup.plans, setup.reconciler, setup.registry, Uploads()
+                    setup.jobs,
+                    setup.plans,
+                    setup.reconciler,
+                    setup.registry,
+                    Uploads(),
+                    drop_off=drop_off,
                 )
                 window = MainWindow(shell, jobs=presenter)
                 window.show()
@@ -980,7 +994,7 @@ def render_jobs(
                     window.grab().save(str(target))
                     written.append(target)
                 width, height = sizes[0]
-                for index, name in ((1, "errors"), (3, "timeline")):
+                for index, name in ((1, "errors"), (2, "where-rows-went"), (4, "timeline")):
                     tabs.setCurrentIndex(index)
                     settle(width, height)
                     target = out / f"jobs-{name}-{skin}-{width}x{height}.png"

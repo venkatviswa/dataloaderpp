@@ -78,6 +78,8 @@ from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.result_export import ResultFileKind, ResultFormat
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
+from dataloaderpp.ui.drop_off_panel import DropOffPanel
+from dataloaderpp.ui.drop_off_view import NO_TRACE, DropAction
 from dataloaderpp.ui.grid.bars import DistributionBar
 from dataloaderpp.ui.grid.colors import GridColors
 from dataloaderpp.ui.jobs_view import (
@@ -132,7 +134,9 @@ _FILTERS: Final = (
     ("attention", "Needs a look"),
     ("done", "Done"),
 )
-_TABS: Final = ("Overview", "Errors", "Records", "Timeline", "Artifacts")
+_TABS: Final = ("Overview", "Errors", "Where rows went", "Records", "Timeline", "Artifacts")
+#: The stages strip's cells: Approved, Sending, Running, Collecting results, the outcome.
+_STAGE_CELLS: Final = 5
 #: The Records tab's filter: its words and the outcomes it keeps (INT-064).
 _RECORD_FILTERS: Final[tuple[tuple[str, frozenset[str]], ...]] = (
     ("All", frozenset()),
@@ -440,6 +444,8 @@ class JobsPage(QWidget):
     liveChanged = Signal(int)
     #: INT-131: Review in Advisor was pressed for this job.
     reviewRequested = Signal(str)
+    #: INT-133: a "Where rows went" group asked for the step that holds its rows.
+    stepRequested = Signal(str)
 
     def __init__(self, presenter: JobsPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -546,6 +552,9 @@ class JobsPage(QWidget):
         self._pages = components.named(QStackedWidget(), "jobTabPages")
         self._pages.addWidget(self._build_overview())
         self._pages.addWidget(self._build_errors())
+        self._drop_off = DropOffPanel()
+        self._drop_off.actionRequested.connect(self._drop_off_action)
+        self._pages.addWidget(self._drop_off)
         self._pages.addWidget(self._build_records())
         self._pages.addWidget(self._build_timeline())
         self._pages.addWidget(self._build_artifacts())
@@ -773,7 +782,7 @@ class JobsPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(SPACING["s"])
         self._stages: list[tuple[QLabel, QLabel]] = []
-        for index in range(len(_TABS)):  # five stages, as five tabs
+        for index in range(_STAGE_CELLS):
             if index:
                 row.addWidget(_icon_label(f"jobStageArrow_{index}", "arrow-right"))
             cell = QVBoxLayout()
@@ -878,6 +887,7 @@ class JobsPage(QWidget):
         self._row_delegate.set_skin(skin)
         self._timeline_delegate.set_skin(skin)
         self._distribution.set_colors(GridColors.for_skin(skin))
+        self._drop_off.set_colors(GridColors.for_skin(skin))
         self._records_model.set_skin(skin)
         qt_theme.recolor(self, skin)
         self._paint_tile_icons()
@@ -1000,6 +1010,10 @@ class JobsPage(QWidget):
         self._review.setText(self._review_words(detail))
         self._show_save(detail)
         self._advisor.setEnabled(detail is not None and not detail.review_off)
+        if detail is None:
+            self._drop_off.show_view(None, NO_TRACE)
+        else:
+            self._drop_off.show_view(detail.drop_off, detail.drop_off_note)
         self._advisor.setToolTip(detail.review_tip if detail is not None else REVIEW_RUNNING)
         self._show_tabs(detail)
         if detail is None:
@@ -1159,6 +1173,7 @@ class JobsPage(QWidget):
             counts = (
                 None,
                 len(detail.groups),
+                None,
                 len(detail.records),
                 len(detail.timeline),
                 len(detail.artifacts),
@@ -1395,6 +1410,21 @@ class JobsPage(QWidget):
         detail = self.presenter.detail
         if detail is not None and not detail.review_off:
             self.reviewRequested.emit(detail.job_id)
+
+    def _drop_off_action(self, action: str) -> None:
+        """INT-133: a group's button opens what already holds its rows."""
+        detail = self.presenter.detail
+        if detail is None:
+            return
+        if action == DropAction.VALIDATE:
+            self.stepRequested.emit("validate")
+        elif action == DropAction.ADVISOR:
+            if detail.review_off:
+                self.message.emit(detail.review_off)
+            else:
+                self.reviewRequested.emit(detail.job_id)
+        elif action == DropAction.RETRY and detail.can_retry:
+            self._retry_clicked()
 
     def _retry_clicked(self) -> None:
         try:

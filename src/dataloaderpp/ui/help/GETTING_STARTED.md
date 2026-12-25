@@ -79,7 +79,7 @@ Replace `CLEAN_TABLE_ID` with the ID of the cleaned table that the recipe run pr
 dlpp export CLEAN_TABLE_ID accounts-clean.csv --workspace demo --unassigned
 ```
 
-This writes 37 rows and a manifest file beside them (`accounts-clean.csv.manifest.json`) that records the table the rows came from, the row and column counts, and checksums of the table and the file. The first row reads `LEG-0001,Northwind Traders,Retail,VA,301-555-0171,2016-09-04,150`. Exports hold real values: DataLoader++ does not mask data until the privacy studio (0.5.0).
+This writes 37 rows and a manifest file beside them (`accounts-clean.csv.manifest.json`) that records the table the rows came from, the row and column counts, and checksums of the table and the file. The first row reads `LEG-0001,Northwind Traders,Retail,VA,301-555-0171,2016-09-04,150`. Exports hold real values: DataLoader++ does not mask data until the privacy studio (0.6.0).
 
 ### 6. Ask the Load Advisor
 

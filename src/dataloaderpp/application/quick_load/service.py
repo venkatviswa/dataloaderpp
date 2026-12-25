@@ -66,7 +66,7 @@ class PrivacyGate(Protocol):
 
 
 class NoStrictMode:
-    """Strict privacy mode arrives with the privacy studio (0.5.0); until then nothing is
+    """Strict privacy mode arrives with the privacy studio (0.6.0); until then nothing is
     strict. The refusal itself is built and tested with a strict gate."""
 
     def strict(self, client_id: str | None, workspace_id: str) -> bool:

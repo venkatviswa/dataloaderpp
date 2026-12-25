@@ -98,7 +98,7 @@ def test_title_and_regions_match_mockup_01(window: MainWindow) -> None:
 
 def test_navigation_rail_names_every_page_and_privacy_is_hidden(window: MainWindow) -> None:
     # INT-025: the rail shows icons only; each page's name is its accessible name.
-    # INT-080: the steps carry their number, and Privacy has no button until 0.5.0.
+    # INT-080: the steps carry their number, and Privacy has no button until 0.6.0.
     names = [find(window, QToolButton, f"nav_{key}").accessibleName() for key, _ in NAV_PAGES]
     assert names == RAIL
     assert window.findChild(QToolButton, "nav_privacy") is None
