@@ -90,6 +90,10 @@ _NEXT_STEPS: Final = (
     (3, "Prepare tidies it with a recipe"),
     (4, "Map matches columns to Salesforce fields"),
 )
+MAKE_UP_TIP: Final = (
+    "Make up rows for one object from the fields saved for the environment picked in the "
+    "tree. Nothing is sent to Salesforce."
+)
 _KEPT_NOTE: Final = "Your file is copied into this workspace; the original isn't changed."
 #: Import once a table is in (INT-112): what Replace does to the steps after it.
 REPLACE_NOTE: Final = (
@@ -213,6 +217,8 @@ class DataPage(QWidget):
     importRequested = Signal()
     #: Replace this file (INT-112): the window imports a new file in place of this one.
     replaceRequested = Signal()
+    #: Make up rows (INT-135, board 39): the window opens the dialog for the open workspace.
+    fakeRowsRequested = Signal()
 
     def __init__(self, presenter: DataPresenter, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -292,6 +298,11 @@ class DataPage(QWidget):
         line.addStretch(1)
         names.addLayout(line)
         row.addLayout(names, 1)
+        # INT-135 (board 39): a second way into Import, from the saved schema.
+        self._make_up = _button("Make up rows", "makeUpRowsButton", "wand-sparkles")
+        self._make_up.setToolTip(MAKE_UP_TIP)
+        self._make_up.clicked.connect(self.fakeRowsRequested.emit)
+        row.addWidget(self._make_up, 0, Qt.AlignmentFlag.AlignTop)
         self._import = _button("Import file", "importFileButton", "plus")
         self._import.setToolTip("Add a CSV, Excel or Parquet file to this workspace (Ctrl+I)")
         self._import.clicked.connect(self.importRequested.emit)
@@ -353,6 +364,23 @@ class DataPage(QWidget):
         note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         note.setWordWrap(True)
         column.addWidget(note)
+        # INT-135 (board 39): no file yet? Make up rows from the saved schema.
+        fake = QHBoxLayout()
+        fake.setSpacing(SPACE.tight)
+        fake.addStretch(1)
+        fake.addWidget(_label("No file yet?", "dropNoFile", "muted"))
+        link = components.button(
+            "Make up rows for one object",
+            "makeUpRowsLink",
+            flat=True,
+            icon="wand-sparkles",
+            accessible="Make up rows for one object",
+        )
+        link.setToolTip(MAKE_UP_TIP)
+        link.clicked.connect(self.fakeRowsRequested.emit)
+        fake.addWidget(link)
+        fake.addStretch(1)
+        column.addLayout(fake)
         column.addStretch(1)
         area.setVisible(False)
         return area
@@ -749,6 +777,8 @@ class DataPage(QWidget):
         # Import file leads until the workspace has a table, then Open in Prepare does.
         # INT-112: with a table in it adds a second one, and says so.
         self._import.setVisible(p.workspace_id is not None and not importing)
+        # Board 39: beside Import file while the workspace has no table yet.
+        self._make_up.setVisible(p.workspace_id is not None and not has_tables)
         self._import.setText("Add another table" if has_tables else "Import file")
         self._import.setToolTip(
             ADD_TABLE_TIP

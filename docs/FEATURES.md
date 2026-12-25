@@ -22,12 +22,15 @@ There is no username and password sign-in. How tokens are kept is in [Security a
 | CSV with delimiter guessing; UTF-8 (default), UTF-16, cp1252 and Latin-1 | Yes | `dlpp import --encoding` |
 | Excel `.xlsx`, one sheet at a time | Yes | `dlpp sheets`, `dlpp import --sheet` |
 | Parquet | Yes | `dlpp import` |
+| Made-up rows for one object, from the schema saved for an environment | Yes (Make up rows) | `dlpp fake` |
 
 In the app, a CSV is read as UTF-8. When it isn't UTF-8, the app asks which encoding it was saved in, shows the first lines as each choice reads them, and imports with the one you pick. Files saved as CSV by Excel on Windows are often Windows (cp1252).
 
 In the app, a file is read in the background. A bar above the page names the file, and the rest of the window keeps working. Cancel stops the import before anything is saved; on Replace this file, the old table stays.
 
 Multi-character delimiters and old `.xls` workbooks are not supported.
+
+With no file yet, Make up rows on the Import page makes rows for one object from the fields saved for the environment picked in the tree. Before any row is made, it shows how many fields it fills, which it leaves out and why, and whether a required field can't be filled (a load would fail on it). The rows are stored as a new table, like an imported file; nothing is sent to Salesforce and nothing is loaded. The people aren't real.
 
 ## Explore and prepare
 

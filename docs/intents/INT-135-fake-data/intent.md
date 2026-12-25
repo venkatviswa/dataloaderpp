@@ -28,10 +28,21 @@ Testing a load needs rows that look real and pass the org's rules: required fiel
 - Required fields that this command can't fill (for example a required lookup) are listed, and the command exits 1 (findings) after storing the table, because a load of those rows would fail.
 - Limits: 1 to 50,000 rows. Locales: en_US (default), en_GB, en_CA, en_AU, en_IN, de_DE, fr_FR, es_ES.
 
+## The screen (boards 39 and 40)
+
+Venkat said "Build it as drawn" on Dec 25.
+
+- A Make up rows button beside Import file on the Import page, and a "No file yet? Make up rows for one object" link in the drop area of an empty workspace.
+- A dialog for the open workspace and the environment picked in the tree. On the left: object (the createable objects the saved schema lists), rows (1 to 50,000), fields to fill (every field the app can fill, or only what a record needs), names and addresses (the eight locales by country) and the seed (drawn, editable; same seed, same rows).
+- On the right, redrawn with each choice: "Fills N fields" with the fields grouped by what they're made as, "Leaves out M" grouped by reason, and either "Every required field can be filled." or a warning naming the required fields a load would fail on, with the button reading "Make N rows anyway". N and M come from the plan the engine uses, never a fixed number. The boards first said 14 over a list of 15; both now say 15.
+- After making: the object "made up", rows and seed chips, "Made N rows with F fields filled. Nothing was loaded.", the locale, how many fields were left out and the Faker version, with Make again with a new seed and Continue to Profile.
+- No environment picked asks for one; no saved schema says "Connect to {environment} once first" with a Connect button that opens the Connect dialog; an object listed but not saved offers Refresh schema, which reads that object's fields through the saved sign-in, read-only, as Map's Load fields does.
+- An environment of another client is refused before anything is made, as in `dlpp fake` (ENV-09).
+- The dialog names fields, kinds and counts, never a made-up value.
+
 ## Out of scope
 
 - Parent and child records, lookups and Composite Graph seeding (0.8.0 Sandbox seeding).
-- A screen in the app: a mockup board comes first, then the screen, in a later part of this intent.
 - Record types (rows use the default), validation rules, duplicate rules and triggers in the org, which may still reject some rows.
 - Masking real data (0.6.0 Privacy studio) and a saved generation manifest (the sampling manifest of 0.8.0).
 

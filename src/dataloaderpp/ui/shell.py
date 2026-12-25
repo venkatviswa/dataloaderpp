@@ -89,6 +89,8 @@ from dataloaderpp.ui.environments import (
 )
 from dataloaderpp.ui.environments_page import EnvironmentsPage
 from dataloaderpp.ui.failure_review_view import FailureReviewPresenter
+from dataloaderpp.ui.fake_rows_dialog import FakeRowsDialog
+from dataloaderpp.ui.fake_rows_view import FakeRowsPresenter
 from dataloaderpp.ui.help_dialogs import AboutDialog, ShortcutSheet, UserGuide
 from dataloaderpp.ui.help_view import ISSUES_URL, about_facts
 from dataloaderpp.ui.home_view import (
@@ -348,9 +350,12 @@ class MainWindow(QMainWindow):
         install: InstallInfo | None = None,
         review: FailureReviewPresenter | None = None,
         summaries: SummariesPort | None = None,
+        fake_rows: FakeRowsPresenter | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
+        #: INT-135: Make up rows on the Import page (boards 39 and 40).
+        self._fake_rows = fake_rows
         #: INT-131: the Advisor's failure review and the kept failure summaries.
         self._review = review
         self._summaries = summaries
@@ -946,6 +951,7 @@ class MainWindow(QMainWindow):
         self._data_page.prepareRequested.connect(self._prepare_requested)
         self._data_page.importRequested.connect(lambda: self._import_file())
         self._data_page.replaceRequested.connect(lambda: self._import_file(replace=True))
+        self._data_page.fakeRowsRequested.connect(self._make_up_rows)
         return self._data_page
 
     def _build_prepare_page(self, presenter: PreparePresenter) -> QWidget:
@@ -2147,6 +2153,56 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(str(error), 8000)
             return
         self._start_import(_ImportJob(path, target=target, replace=replace))
+
+    def _make_up_rows(self) -> None:
+        """Make up rows (INT-135, board 39): for the open workspace, from the fields saved
+        for the environment picked in the tree. Nothing is sent to Salesforce."""
+        presenter = self._fake_rows
+        if presenter is None:
+            self.statusBar().showMessage("Making up rows isn't set up in this window.", 8000)
+            return
+        try:
+            target = self._presenter.import_target()
+        except DataLoaderError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            return
+        environment_id, label, _production = self._query_target
+        dialog = FakeRowsDialog(
+            presenter,
+            workspace_id=target.workspace_id,
+            workspace_client=target.scope,
+            active_client=self._presenter.active_client,
+            environment_id=environment_id,
+            label=label,
+            parent=self,
+        )
+        dialog.connectRequested.connect(
+            lambda env: self._env_dock.run_action("connect", NodeKind.ENVIRONMENT, env)
+        )
+        self.last_dialog = dialog
+        self.show_fake_rows(dialog)
+
+    def show_fake_rows(self, dialog: FakeRowsDialog) -> None:
+        """Show the Make up rows dialog and take in what it made; tests replace the wait."""
+        dialog.exec()
+        self.fake_rows_closed(dialog)
+
+    def fake_rows_closed(self, dialog: FakeRowsDialog) -> None:
+        """After the dialog: a made table shows on Import, and Continue to Profile opens
+        it there (board 40 A)."""
+        made = dialog.made
+        if made is None:
+            return
+        self.refresh()
+        presenter = self._presenter
+        if self._data_page is not None:
+            self._data_page.reload(presenter.open_workspace_id, presenter.open_workspace_scope)
+        if dialog.to_profile:
+            self.go("profile")
+        self.statusBar().showMessage(
+            f"{made.summary} The table is in {presenter.open_workspace_name or 'the workspace'}.",
+            8000,
+        )
 
     @property
     def importing(self) -> bool:

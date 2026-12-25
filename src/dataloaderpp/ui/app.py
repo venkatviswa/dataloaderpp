@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication
 
 from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.bulk_query import BulkQueryService
-from dataloaderpp.application.environments import ConnectionTest, SignInOutcome
+from dataloaderpp.application.environments import ConnectionTest, RegistryService, SignInOutcome
 from dataloaderpp.application.jobs import SendResult
 from dataloaderpp.application.plans import TargetPlan
 from dataloaderpp.application.preview import TablePreview
@@ -66,6 +66,7 @@ from dataloaderpp.ui.data_view import DataPresenter
 from dataloaderpp.ui.design import typography
 from dataloaderpp.ui.environments import EnvironmentPresenter
 from dataloaderpp.ui.failure_review_view import FailureReviewPresenter
+from dataloaderpp.ui.fake_rows_view import FakeRowsPresenter
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
 from dataloaderpp.ui.prepare_view import PreparePresenter
@@ -156,6 +157,16 @@ def query_connector(
         )
 
     return connect
+
+
+def _client_of(registry: RegistryService) -> Callable[[str], str]:
+    """The client an environment belongs to, for the scope check before rows are made."""
+
+    def client_of(environment_id: str) -> str:
+        environment = registry.get_environment(environment_id)
+        return registry.get_family(environment.org_family_id).client_id
+
+    return client_of
 
 
 def target_connector(environ: Mapping[str, str]) -> Callable[[str, bool], TargetSession | None]:
@@ -466,6 +477,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 loads.failures, loads.jobs, BulkUploads(environ, loads.sender)
             ),
             summaries=loads.summaries,
+            # INT-135: Make up rows on the Import page, from the saved schema only.
+            fake_rows=FakeRowsPresenter(target, services.fake_data, _client_of(registry)),
             quick_load=quick_load(environ, services, loads),
             # INT-088: Plan this load on the Load step has its own load, over the same
             # services, approval and runner as Quick Load.
