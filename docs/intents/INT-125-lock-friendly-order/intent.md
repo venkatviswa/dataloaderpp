@@ -21,7 +21,7 @@ Loading child records in parallel causes "unable to lock row" errors when rows f
 
 ## Out of scope
 
-- Serial mode (Bulk 1.0, 0.8.0).
+- Serial mode (Bulk 1.0, 0.9.0 since the Dec 25 release order).
 - Automatic Record Lock Handling (a Salesforce pilot).
 
 ## Constraints

@@ -35,7 +35,7 @@ Before anything is sent, the user should know exactly how each value will be wri
 - Sending anything: the Collections and Bulk 2.0 adapters (INT-036 onward). This intent only builds what they will send.
 - Choosing an adapter and the API budget check, which use `adapter_gaps()`: INT-035.
 - `dlpp plan` flags and the plan screen that show and set these settings: INT-045 and the 0.4.0 UI intents.
-- Set Audit Fields, serial processing and Data Loader settings import (LDS-06, 07, 09): 0.6.0.
+- Set Audit Fields, serial processing and Data Loader settings import (LDS-06, 07, 09): 0.7.0 (0.6.0 before the Dec 25 release order).
 - Date-times in a non-ISO layout (such as `31/12/2026 14:00`): a recipe step turns them into ISO first; the date order covers date fields only.
 - Salesforce `time` fields: sent as given until a later intent adds their rule.
 - Translation tables: INT-030 (DEC-12).

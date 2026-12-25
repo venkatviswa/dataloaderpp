@@ -31,7 +31,7 @@ Inputs: `DataLoaderPP_SPEC_v0.6.md` (§0 change logs, §5.4, §15.1, §15.2, §1
 | GUI-04 safety flows through real widgets | INT-023 (ENV-08 no retarget), INT-042 (cancel, retry, reopen without duplicate submit; approval dialog voided by a plan change), INT-044 (Quick Load strict refusal) | Done-when lines |
 | GUI-06 screenshot baselines, GUI-07 packaged smoke, AC-39 headless journey | **INT-049 new**, 0.4.0, before INT-046 | New intent |
 | GUI-08 GUI tests in the full gate | Rule | Rule |
-| SQL console (SQL-01 to 11, CLI-10, AC-37), notebook export (NBK) | V1 0.6.0 and V2 per DEC-16; not in this order | Out of MVP |
+| SQL console (SQL-01 to 11, CLI-10, AC-37), notebook export (NBK) | V1 0.7.0 (was 0.6.0 per DEC-16; Dec 25 release order) and V2; not in this order | Out of MVP |
 
 ## 3. Proposed build order
 

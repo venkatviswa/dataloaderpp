@@ -34,7 +34,7 @@ Before any record is written to Salesforce, the user should see exactly what wil
 - Translation tables themselves: INT-030 (blocked on DEC-12). The plan takes their version now.
 - Connection profiles and bindings: INT-020 to INT-023. The plan takes their IDs now; a rebind gives a new binding ID, which voids the approval.
 - Unattended (CI) runs with pre-approved plans: V1, per DEC-06.
-- Privacy gate checks before a write: 0.5.0.
+- Privacy gate checks before a write: 0.6.0 (0.5.0 before the Dec 25 release order).
 
 ## Constraints
 

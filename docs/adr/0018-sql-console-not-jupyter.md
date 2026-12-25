@@ -10,7 +10,7 @@ People who explore data want to ask it questions in SQL. A bundled Jupyter adds 
 
 ## Decision
 
-Ship a read-only SQL console in V1 0.6.0: one read-only statement per run over console views of the current workspace, in a locked-down DuckDB child process over a console snapshot with external access off, file system disabled, extensions off and configuration locked. The console never shows more than the Data Explorer would show the same user, audits by literal-free fingerprint, and treats results that leave as exports. In V2, Open in notebook writes a notebook and a read-only snapshot as an export. Never bundle or install a notebook server or kernel.
+Ship a read-only SQL console in V1 0.6.0 (0.7.0 since the Dec 25, 2026 release order, with loader completion): one read-only statement per run over console views of the current workspace, in a locked-down DuckDB child process over a console snapshot with external access off, file system disabled, extensions off and configuration locked. The console never shows more than the Data Explorer would show the same user, audits by literal-free fingerprint, and treats results that leave as exports. In V2, Open in notebook writes a notebook and a read-only snapshot as an export. Never bundle or install a notebook server or kernel.
 
 ## Consequences
 

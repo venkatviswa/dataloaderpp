@@ -51,7 +51,7 @@ Data Loader is a mature, supported tool and is still the right choice for a quic
 |---|---|---|
 | Desktop | macOS and Windows | Windows 11 x64 and macOS on Apple Silicon, from source; installers *not yet* |
 | Command line | Batch mode, Windows only | `dlpp` on Windows, macOS and Linux, with JSON output |
-| Masking and anonymization | – | *Not yet* (privacy studio, 0.5.0) |
+| Masking and anonymization | – | *Not yet* (privacy studio, 0.6.0) |
 | License | Salesforce product | Apache 2.0, open source |
 
 DataLoader++'s own speed measurements are in [Benchmarks](BENCHMARKS.md). They measure local preparation, not loading into Salesforce, so they aren't comparable with Data Loader's volume limit.

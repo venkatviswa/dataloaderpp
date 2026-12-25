@@ -35,7 +35,7 @@ How DataLoader++ signs in, keeps data, and makes sure a load goes where you mean
 
 - Files, tables, profiles and results stay on your machine, in a data folder that only your user account can read.
 - The app doesn't encrypt that folder itself yet. It warns you when the disk isn't encrypted; full encryption is planned before 1.0.
-- Exports hold real values. Masking and anonymization come with the privacy studio (0.5.0); until then DataLoader++ is not an anonymization tool.
+- Exports hold real values. Masking and anonymization come with the privacy studio (0.6.0); until then DataLoader++ is not an anonymization tool.
 - Logs carry IDs, counts and error codes, never record values or secrets.
 - Seeing a failed row's values in the app needs a confirmation each time, shows at most 200 rows and is logged without the values.
 - DataLoader++ has no telemetry or analytics.

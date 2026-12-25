@@ -33,7 +33,7 @@ Every offline step built so far (import, profile, recipes, export) is reachable 
 - Listing a workspace's artifacts from the CLI: backlog; the IDs come from each command's output for now.
 - Saving recipes into a workspace from the CLI (`dlpp recipe save`): backlog; `recipe run` reads the file each time.
 - Profile values (top values, numeric summaries, date ranges) on stdout: CLI-08 keeps record values off stdout, so the CLI shows counts only; the stored profile artifact keeps what the service computed.
-- `dlpp sql` (CLI-10): V1 0.6.0.
+- `dlpp sql` (CLI-10): V1 0.7.0 (0.6.0 before the Dec 25 release order).
 
 ## Constraints
 

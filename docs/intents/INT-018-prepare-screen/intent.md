@@ -85,7 +85,7 @@ Venkat approved mockup 03 on Dec 14 ("Good with mockups 02 and 03 too"). Today a
 - Steps move with Move up and Move down buttons instead of dragging, so the order can be changed by keyboard and checked in tests.
 - The presenter keeps its own undo and redo history of the step list instead of `RecipeHistory`, because a recipe on screen can have no steps yet, which a `Recipe` refuses.
 - Add fix step adds a trim step on the selected column; Exclude column adds its step at once, so its button loses the ellipsis.
-- `null_columns` and `exclude_from_payload` are left out of the Add step menu; they belong to the privacy studio (0.5.0) and still run from a recipe file.
+- `null_columns` and `exclude_from_payload` are left out of the Add step menu; they belong to the privacy studio (0.6.0 since the Dec 25 release order) and still run from a recipe file.
 - A recipe with every step off is refused, so a duplicate step whose groups still need a survivor stays on, with its warning, when it is the only step; with other steps on it starts off until every group has a survivor.
 - The preview's counts read "N rows changed", "N errors", "N left alone" and, when the step removes rows, "N removed".
 - `DiffRow.kept` added, so a row a step removes or sets aside shows as such.

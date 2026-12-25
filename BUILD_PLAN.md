@@ -175,12 +175,15 @@ Branch `build/0.4.0-mvp-loader`. Approved plans, Collections and Bulk 2.0 writes
 
 Intents are written when the MVP ships. Each release keeps every MVP rule; nothing here relaxes REL-02.
 
+Release order after 0.4.0 changed on December 25, 2026 (Venkat): the drop-off chart, an MCP server over stdio and fake data for one object move from the backlog into 0.5.0, and each later release moves one place. Masking comes one release later, so strict privacy workspaces keep refusing connected writes (REL-03) until 0.6.0. The intents below keep the releases Venkat gave them on December 19 until he moves them. Bugs found in Venkat's 0.4.0 test runs go to patch releases 0.4.1 or 0.4.2 (Venkat, Dec 25), so they don't hold the 0.4.0 tag; each patch fix is made on its own branch from the 0.4.0 tag and carried into 0.5.0 too.
+
 | Release | Scope | SPEC |
 |---|---|---|
-| 0.5.0 Privacy studio | Structured detection, masking policies, synthetic fixtures, deterministic identities, privacy gate and evidence, encryption at rest per DEC-04, CLI privacy commands | §8, PRV-01–07, ENC-01–06, CLI-03, AC-04–07, AC-33 |
-| 0.6.0 Loader completion | JWT bearer; device flow and client credentials evaluation (DEC-15); REST Rows and Composite; soft delete; Set Audit Fields, serial processing, settings import; picklist translation and file-only translation tables (per DEC-14); BUD-06; load-window checklist (per DEC-14); unattended CI runs (per DEC-06); joins; Quick Load templates and open-in-workbench; read-only SQL console (DEC-16), about 4 intents: enforcement spike, console engine and views, console UI, then CLI (`dlpp sql`), audit and export path; the console ships only if the enforcement spike passes | CON-09, CON-11, CON-12, LDS-06, LDS-07, LDS-09, XREF-06–08, BUD-06, §11.7, CLI-06, PREP-07, QL-06, QL-07, §6.1, SQL-01–11, CLI-10, AC-25, AC-27, AC-36, AC-37 |
-| 0.7.0 Sandbox seeding | Root population sampling, multi-object parent-child workflow, target key mapping, graph planner, Composite Graph pilot | §12.1, §12.3, SMP-01–09, §9.4, AC-13, AC-14, AC-30, DEC-11 |
-| 0.8.0 Differentiated APIs | Bulk 1.0 serial adapter if a locking pilot warrants it, GraphQL explorer, optional sObject Tree | §9.3, §9.5, AC-15, AC-16 |
+| 0.5.0 Traceability, MCP and test data | Drop-off chart that accounts for every input row by stage (Prepare, Validate, Load) with the rows and reasons behind each bar; MCP server over stdio wrapping the `dlpp` commands (profile, validate, advise, draft a plan), a person keeping the load approval; made-up rows for one object from its cached metadata. Shapes are suggestions until each intent and mockup board is agreed; any new library needs Venkat's yes | §2, §4, §5 (row lineage), §11.3, AC-12 |
+| 0.6.0 Privacy studio | Structured detection, masking policies, synthetic fixtures, deterministic identities, privacy gate and evidence, encryption at rest per DEC-04, CLI privacy commands | §8, PRV-01–07, ENC-01–06, CLI-03, AC-04–07, AC-33 |
+| 0.7.0 Loader completion | JWT bearer; device flow and client credentials evaluation (DEC-15); REST Rows and Composite; soft delete; Set Audit Fields, serial processing, settings import; picklist translation and file-only translation tables (per DEC-14); BUD-06; load-window checklist (per DEC-14); unattended CI runs (per DEC-06); joins; Quick Load templates and open-in-workbench; read-only SQL console (DEC-16), about 4 intents: enforcement spike, console engine and views, console UI, then CLI (`dlpp sql`), audit and export path; the console ships only if the enforcement spike passes | CON-09, CON-11, CON-12, LDS-06, LDS-07, LDS-09, XREF-06–08, BUD-06, §11.7, CLI-06, PREP-07, QL-06, QL-07, §6.1, SQL-01–11, CLI-10, AC-25, AC-27, AC-36, AC-37 |
+| 0.8.0 Sandbox seeding | Root population sampling, multi-object parent-child workflow, parent and child fake data, target key mapping, graph planner, Composite Graph pilot | §12.1, §12.3, SMP-01–09, §9.4, AC-13, AC-14, AC-30, DEC-11 |
+| 0.9.0 Differentiated APIs | Bulk 1.0 serial adapter if a locking pilot warrants it, GraphQL explorer, optional sObject Tree | §9.3, §9.5, AC-15, AC-16 |
 | 1.0.0 Public V1 | Hardening, signed Windows installer and notarized DMG, SBOM, docs pass, benchmark, usability and security review, open-source governance | §14, §17, AC-17–19 |
 
 ### V1 intents already written
@@ -206,7 +209,7 @@ Written ahead of the MVP from the Bulk API 2.0 parity review. Venkat on December
 | Scope | SPEC |
 |---|---|
 | Load Advisor LLM follow-up layer (opt-in, findings and schema only, cannot act) | ADV-10, ADR-0014 |
-| Metadata and Tooling advanced checks, conditional SOAP adapter, SDK or MCP server, advanced synthetic data, optional AI suggestions, incremental CDC | §9.3, §18.1 |
+| Metadata and Tooling advanced checks, conditional SOAP adapter, SDK (the MCP server moved to 0.5.0), advanced synthetic data, optional AI suggestions, incremental CDC | §9.3, §18.1 |
 
 ## Known issues
 
@@ -226,7 +229,7 @@ Add one line per issue under the release that will fix it. Remove the line in th
 ### Later
 
 - Signing both executables and notarizing the `.app` is TBC until signing certificates are approved (SPEC CLI-16, REL-05); INT-002 proved the two-executable bundle unsigned.
-- Whether new orgs block the OAuth device flow by default is unconfirmed (TBC in SPEC CON-11); settle in the 0.6.0 evaluation.
+- Whether new orgs block the OAuth device flow by default is unconfirmed (TBC in SPEC CON-11); settle in the 0.7.0 evaluation.
 - Code-signing certificate and Apple Developer membership are a cost for Venkat to approve before 1.0.0 (RELEASE.md).
 - The screenshot comparison tool is TBC (SPEC §16.1.1); INT-048 picks it.
 - How `dlpp login --method pkce` behaves in a terminal with no browser is TBC (SPEC CLI-14); the INT-003 sign-in spike settles it.

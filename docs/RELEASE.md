@@ -4,7 +4,7 @@ How a version goes from a green branch to a tag. CLAUDE.md §5 has the git flow;
 
 ## Versioning
 
-Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.1). Branch `build/X.Y.Z-slug`, annotated tag `vX.Y.Z`, `main` fast-forwarded to the tag.
+Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.1). Branch `build/X.Y.Z-slug`, annotated tag `vX.Y.Z`, `main` fast-forwarded to the tag. Patch releases (for example 0.4.1 after 0.4.0, Venkat, Dec 25, 2026) carry bug fixes only, on a branch `fix/X.Y.Z` cut from the release tag; each fix is also carried into the next feature release's branch.
 
 ## Checklist
 

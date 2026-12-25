@@ -189,7 +189,7 @@ MVP is the first usable release (0.4.0, DEC-01): a loader for administrators and
 | Multi-client Environment Manager | P0: registry, tree, verified bindings, isolation, safe switching (ENV-01–12) | Unchanged | Optional approved discovery and shared templates |
 | Sign-in | Delegated `sf` CLI login (CON-08), then ECA PKCE (CON-01); CON-10, CON-13 | JWT bearer (CON-09); evaluate device flow (CON-11) and client credentials (CON-12) | — |
 | Salesforce metadata, SOQL | P0: Describe, UI API, read-only SOQL workbench | Unchanged | Extended object-specific support |
-| Local data query (SQL over workspace data) | No (DEC-16: V1) | Read-only SQL console (SQL-01–11, CLI-10) in 0.6.0 | Open in notebook export (NBK-01–04), V2; launch a user-installed tool (NBK-05) |
+| Local data query (SQL over workspace data) | No (DEC-16: V1) | Read-only SQL console (SQL-01–11, CLI-10) in 0.7.0 | Open in notebook export (NBK-01–04), V2; launch a user-installed tool (NBK-05) |
 | Local storage and preferences | P0: store split, TOML preferences, client-scoped recents (STO-01–09) | Support bundle rule (STO-10) | — |
 | Field mapping and preflight | P0: VAL-01–07, VAL-09, VAL-10 | VAL-08 inventory (P2) | More domain rules |
 | Bulk operations and results | Insert, update, upsert via REST Collections and Bulk 2.0; Bulk 2.0 query export | Soft delete, REST Composite and Rows | Hard delete, additional compatibility adapters |
@@ -197,8 +197,10 @@ MVP is the first usable release (0.4.0, DEC-01): a loader for administrators and
 | Cross-object identity and references | Translation tables (XREF-01–05, 09) | Explicit parent-child migration with stable external keys; XREF-06–08 | Complex graph orchestration and cyclic repair |
 | Load settings, API budget | LDS-01–05, 08, 10; BUD-01–05 | LDS-06, 07, 09; BUD-06; load-window checklist (§11.7) | Advanced settings import |
 | Load Advisor | Rule-based adviser (ADV-01–09, 11) | Unchanged | Optional LLM follow-up layer, V2 (ADV-10) |
+| Load traceability chart | Counts in Validate and Job history only | Drop-off chart by stage with the rows and reasons behind each bar (0.5.0) | — |
+| Generated test data | No | Made-up rows for one object from cached metadata (0.5.0); parent and child with sandbox seeding (0.8.0) | Advanced synthetic data |
 | Quick Load guided path | QL-01–05 | QL-06, QL-07 | Saved template sharing |
-| Headless CLI | Offline, read, advise, plan and interactively approved run (CLI-01, 02, 04, 05, 07–09) | Privacy commands (CLI-03); unattended runs per DEC-06 (CLI-06) | SDK / MCP |
+| Headless CLI | Offline, read, advise, plan and interactively approved run (CLI-01, 02, 04, 05, 07–09) | Privacy commands (CLI-03); unattended runs per DEC-06 (CLI-06); MCP server over stdio (0.5.0, a person keeps the load approval) | SDK |
 | Sampling and multi-object seeding | No | SMP, §12.1 | In-place masking (V1.x) |
 | Installers | Unsigned one-folder preview builds for Windows x64 and macOS Apple Silicon | Signed Windows installer, notarized DMG (§17) | Auto-update |
 | In-place masking | Not supported | Not required | V1.x, separately reviewed |
@@ -394,7 +396,7 @@ flowchart LR
 flowchart TB
     UI[PySide6 desktop UI] --> APP[Application services and command handlers]
     CLI[Headless CLI from M1] --> APP
-    SDK[Future SDK or MCP] -.-> APP
+    SDK[Future SDK; MCP server in 0.5.0] -.-> APP
     APP --> WORK[Workspace and artifact service]
     APP --> REG[Client and environment registry]
     REG --> META
@@ -1567,29 +1569,33 @@ Venkat decided on December 9, 2026 to build a loader-first MVP first (DEC-01). R
 
 ### 18.1 Releases
 
+Release order after 0.4.0 changed on December 25, 2026 (Venkat): 0.5.0 now carries the drop-off chart, the MCP server over stdio and fake data for one object, and each later V1 release moves one place (privacy studio 0.6.0, loader completion 0.7.0, sandbox seeding 0.8.0, differentiated APIs 0.9.0). Strict privacy workspaces keep refusing connected writes (REL-03) until the privacy studio ships in 0.6.0. Bugs found in Venkat's 0.4.0 test runs go to patch releases 0.4.1 or 0.4.2 (Venkat, Dec 25), so they don't hold the 0.4.0 tag; each patch fix is made on its own branch from the 0.4.0 tag and carried into 0.5.0 too.
+
 | Release | Track | Milestone content | Deliverables | Exit gate |
 |---|---|---|---|---|
 | 0.1.0 Foundation | MVP | M0 | Repo on Python 3.14 + uv + standards (STD-01–05), model allowlist (STD-08), core contracts, registry persistence, client-scoped workspace and artifact store, storage layout (§5.4: `registry.sqlite`, workspace `state.sqlite`, `data.duckdb`, `tmp/`), CLI skeleton, headless CI job without PySide6 (CLI-17), full-gate test-first rule (STD-04); spikes: wheels and packaging, sign-in (delegated `sf` CLI, ECA PKCE), encryption and volume detection | Gates green on Windows x64 and macOS Apple Silicon; spike evidence committed; DEC-02, DEC-03 decided; DEC-04 decided or explicitly deferred with the MVP storage rule in §18.2 |
 | 0.2.0 Offline studio | MVP | M1 | Import (CSV, XLSX), virtual grid, profiling, transformations, recipes, exact dedup, clean export, drop/null field handling, Environment Manager dock (offline), `preferences.toml` and client-scoped recents (STO-02–04, STO-08), CLI offline and setup commands (CLI-11–13), GUI test harness (GUI-02, 03, 05) | AC-01–03, AC-20, AC-32 (offline), AC-34, AC-38; baseline performance measured |
 | 0.3.0 Connected read | MVP | M3 (MVP subset) | Delegated CLI sign-in, then ECA PKCE; verification and binding; connect, switch, rebind; Describe/UI API; SOQL workbench; mapping and validation; `.sdl` and Excel mapping import; translation tables (build); CLI read commands, `dlpp login` and `verify` (CLI-14), and `advise` offline | AC-08, AC-21–26, AC-28, AC-36 (MVP part) |
 | **0.4.0 MVP** | MVP | M4 (MVP subset) | Frozen plans and approval records; load settings; API router and budget preflight; job journal; REST Collections and Bulk 2.0 ingest and query; reconciliation and error workbench; Load Advisor (rule-based); Quick Load; CLI plan and interactive run; unsigned preview builds with the console `dlpp` (CLI-16); GUI safety flows, screenshots and packaged smoke (GUI-04, 06, 07) | AC-09–12, AC-27, AC-29, AC-31, AC-32, AC-35, AC-39, AC-40; one end-to-end run on a Developer Edition or scratch org with synthetic data |
-| 0.5.0 Privacy studio | V1 | M2 | Structured detection, policies, synthetic fixtures, deterministic identities, privacy gate, encryption at rest per DEC-04, CLI privacy commands | AC-04–07, AC-33 |
-| 0.6.0 Loader completion | V1 | M3, M4 remainder | JWT bearer (CON-09); device flow and client credentials evaluation (CON-11, CON-12); REST Rows and Composite; soft delete; LDS-06, 07, 09; XREF-06–08 (per DEC-14); BUD-06; load-window checklist (§11.7, per DEC-14); unattended runs (CLI-06, per DEC-06); joins (PREP-07); QL-06, 07; read-only SQL console (SQL-01–11, CLI-10) | AC-25 (JWT part), AC-27 (audit fields), AC-36 (V1 part), AC-37 |
-| 0.7.0 Sandbox seeding | V1 | M5 | Root population sampling (SMP), multi-object parent-child workflow, target key mapping, graph planner and Composite Graph pilot | AC-13, AC-14, AC-30; Graph deferred if the pilot fails (DEC-11) |
-| 0.8.0 Differentiated APIs | V1 | M6 | Bulk 1.0 serial adapter if a locking pilot warrants it, GraphQL explorer, optional sObject Tree evaluation | AC-15–16 for shipped adapters; nothing in 1.0 depends on them |
+| 0.5.0 Traceability, MCP and test data | V1 | — | Drop-off chart by stage (Prepare, Validate, Load) over row lineage and reconciliation; MCP server over stdio wrapping the `dlpp` commands, never running a load without a person's approval; made-up rows for one object from cached metadata | Every input row accounted for in the chart; the MCP server cannot start a load; fake rows pass Validate for the chosen object |
+| 0.6.0 Privacy studio | V1 | M2 | Structured detection, policies, synthetic fixtures, deterministic identities, privacy gate, encryption at rest per DEC-04, CLI privacy commands | AC-04–07, AC-33 |
+| 0.7.0 Loader completion | V1 | M3, M4 remainder | JWT bearer (CON-09); device flow and client credentials evaluation (CON-11, CON-12); REST Rows and Composite; soft delete; LDS-06, 07, 09; XREF-06–08 (per DEC-14); BUD-06; load-window checklist (§11.7, per DEC-14); unattended runs (CLI-06, per DEC-06); joins (PREP-07); QL-06, 07; read-only SQL console (SQL-01–11, CLI-10) | AC-25 (JWT part), AC-27 (audit fields), AC-36 (V1 part), AC-37 |
+| 0.8.0 Sandbox seeding | V1 | M5 | Root population sampling (SMP), multi-object parent-child workflow and its fake data, target key mapping, graph planner and Composite Graph pilot | AC-13, AC-14, AC-30; Graph deferred if the pilot fails (DEC-11) |
+| 0.9.0 Differentiated APIs | V1 | M6 | Bulk 1.0 serial adapter if a locking pilot warrants it, GraphQL explorer, optional sObject Tree evaluation | AC-15–16 for shipped adapters; nothing in 1.0 depends on them |
 | **1.0.0 Public V1** | V1 | M7 | Hardening, signed and notarized installers, SBOM, docs, benchmark, usability and security review, open-source governance | AC-17–19 and every earlier gate; no unresolved critical security defect |
 | V1.x | V1.x | — | In-place sandbox masking, local NER (allowlisted models only), advanced relationship cases, optional GraphQL writes, selected file transfer | Separate privacy and security acceptance |
-| V2+ | V2 | — | Load Advisor LLM follow-up layer (ADV-10), Open in notebook export (NBK-01–04), later launch of a user-installed notebook tool (NBK-05), Metadata/Tooling advanced checks, conditional SOAP adapter, SDK/MCP, advanced synthetic data, optional AI suggestions, incremental CDC | Demonstrated demand and new threat model |
+| V2+ | V2 | — | Load Advisor LLM follow-up layer (ADV-10), Open in notebook export (NBK-01–04), later launch of a user-installed notebook tool (NBK-05), Metadata/Tooling advanced checks, conditional SOAP adapter, SDK, advanced synthetic data, optional AI suggestions, incremental CDC | Demonstrated demand and new threat model |
 
 ```mermaid
 flowchart LR
     R1[0.1.0 Foundation and spikes] --> R2[0.2.0 Offline studio]
     R2 --> R3[0.3.0 Connected read]
     R3 --> R4[0.4.0 MVP loader]
-    R4 --> R5[0.5.0 Privacy studio]
-    R5 --> R6[0.6.0 Loader completion]
-    R6 --> R7[0.7.0 Sandbox seeding]
-    R6 --> R8[0.8.0 Serial and GraphQL]
+    R4 --> R45[0.5.0 Traceability, MCP and test data]
+    R45 --> R5[0.6.0 Privacy studio]
+    R5 --> R6[0.7.0 Loader completion]
+    R6 --> R7[0.8.0 Sandbox seeding]
+    R6 --> R8[0.9.0 Serial and GraphQL]
     R7 --> V1[1.0.0 Public V1]
     R8 -. optional release gate .-> V1
     V1 --> V1x[V1.x]
@@ -1653,7 +1659,7 @@ Each decision has an owner (default Venkat), the milestone that needs it, and a 
 | DEC-03 | Qt modules and redistribution approach (LGPL compliance, one-folder bundles) | Venkat (with counsel for license review) | M0 | **Decided December 13, 2026: PySide6-Essentials (Widgets-only module set) in PyInstaller one-folder bundles** ("Record both"), proven by INT-002. Counsel license review before public release stays open |
 | DEC-04 | Encryption at rest mechanism | Venkat | 0.1.0 spike (INT-004); answer or confirm the interim MVP storage rule (§18.2) before INT-036 | **Deferred for the MVP on December 14, 2026** ("Interim rule for MVP"): the MVP uses the §18.2 interim storage rule. The full mechanism (recommended §13.1 layering: OS volume gate + DuckDB encryption + Parquet modular encryption + AES-GCM envelope; no SQLCipher) stays open and is decided before 1.0 |
 | DEC-05 | Approved OAuth registration and redirect model per client | Venkat | M3 | **Decided December 14, 2026: an External Client App per client with PKCE is the main way in, delegated `sf` CLI login is the fallback, and JWT is for CI only** ("Sure go ahead with 2 and 3 as per spec suggestion"). INT-003's live run backs it |
-| DEC-06 | Whether headless writes are allowed at all in V1 (CLI-06) | Venkat | 0.6.0 | Recommend allow for sandboxes only, with pre-approved plan hashes; never production in V1. Open; the MVP has interactive approval only (CLI-05) |
+| DEC-06 | Whether headless writes are allowed at all in V1 (CLI-06) | Venkat | 0.7.0 | Recommend allow for sandboxes only, with pre-approved plan hashes; never production in V1. Open; the MVP has interactive approval only (CLI-05) |
 | DEC-07 | Managed-host requirements for raw regulated data | Venkat | M2 | Document as client-specific deployment prerequisite |
 | DEC-08 | Exact supported object/operation matrix for V1 | Venkat | M3 | Start with Account, Contact, Lead, Case, Opportunity, custom objects; Person Accounts and polymorphic owners behind capability flags |
 | DEC-09 | Masking fixture governance (who approves fixture sets, how they are versioned) | Venkat | M2 | Fixtures versioned in repo for synthetic demos; client fixtures held per client, never in repo |
@@ -1662,8 +1668,8 @@ Each decision has an owner (default Venkat), the milestone that needs it, and a 
 | DEC-12 | Default owner policy for unresolved owners (XREF-03) | Venkat | M4 | **Decided December 14, 2026: block by default, with an optional default owner or queue named in each plan as the override** ("Okay blocking and giving a default owner as override will help"). No silent fallback to the running user (XREF-03) |
 | DEC-13 | API budget thresholds (BUD-04) | Venkat | M4 | Warn below 20% remaining, block below 5%, overridable per client policy |
 | DEC-14 | Keep or strike the beyond-review additions B1–B6 | Venkat | Before 0.3.0 (B3, B4 are in MVP load settings) | **Decided December 14, 2026: B1–B5 kept as written** ("Sure go ahead with 2 and 3 as per spec suggestion"). B3 (explicit assignment rule) and B4 (no silent truncation) are in the MVP; B1, B2 and B5 are in V1. B6 is answered by DEC-01 |
-| DEC-15 | Whether V1 adopts device flow (CON-11) and client credentials (CON-12) | Venkat | 0.6.0 | Decide on the V1 evaluation: adopt only for a named client need that CON-08 and CON-09 cannot meet |
-| DEC-16 | Release for the read-only SQL console (§6.1) | Venkat | Before 0.3.0 (MVP scope) | **Decided December 12, 2026: V1 0.6.0** ("Yes. I will go with your suggestion"), about 4 intents; not in the MVP |
+| DEC-15 | Whether V1 adopts device flow (CON-11) and client credentials (CON-12) | Venkat | 0.7.0 | Decide on the V1 evaluation: adopt only for a named client need that CON-08 and CON-09 cannot meet |
+| DEC-16 | Release for the read-only SQL console (§6.1) | Venkat | Before 0.3.0 (MVP scope) | **Decided December 12, 2026: V1 0.6.0** ("Yes. I will go with your suggestion"), about 4 intents; not in the MVP. Moved to 0.7.0 with loader completion in the December 25 release order |
 | DEC-17 | Accept `preferences.toml` instead of Profile D's `QSettings` (ADR-017) | Venkat | Before INT-012 (0.2.0) | **Decided December 12, 2026: accept** ("Yes. I will go with your suggestion"); note the exception in Profile D. Recorded in ADR-017 |
 
 No estimate is a commitment; no benchmark or enterprise security certification has yet been performed.

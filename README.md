@@ -22,9 +22,9 @@ Data preparation runs locally, and your files, tables and results stay in a data
 | SOQL query and export | ✅ Query screen in the app, `dlpp query` on the command line, Bulk API 2.0 for large results |
 | Files in: CSV, Excel `.xlsx`, Parquet | ✅ Export to CSV or Parquet |
 | REST Collections and Bulk API 2.0 | ✅ Chosen automatically: Collections up to 2,000 records, Bulk API 2.0 above |
-| Delete | Planned for 0.6.0 |
+| Delete | Planned for 0.7.0 |
 | Hard delete | Not planned for the first public release |
-| Masking and anonymization | Planned for 0.5.0 |
+| Masking and anonymization | Planned for 0.6.0 |
 
 Writes are tested against a stand-in for Salesforce, and one live insert of 100 made-up Accounts into a Developer Edition org has worked. The full live end-to-end run is still to come.
 
@@ -146,7 +146,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 ## Current limitations
 
 - No signed installers yet. The unsigned preview builds (a Windows zip and a Mac disk image, each with SHA-256 checksums) come from the repository's Preview build workflow, and Windows SmartScreen and macOS Gatekeeper warn before they open. Otherwise DataLoader++ runs from source.
-- No masking or anonymization until the privacy studio (0.5.0). Exports hold real values.
+- No masking or anonymization until the privacy studio (0.6.0). Exports hold real values.
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
 - A Bulk job that was running when the app closed can't yet be reopened and watched from the app (0.5.0).
@@ -158,7 +158,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 
 ## Roadmap
 
-Next come the privacy studio with masking (0.5.0); delete and a read-only SQL console (0.6.0); sandbox seeding (0.7.0); and signed installers with the public V1 (1.0.0). Reopening a Bulk job and read-only source connectors are planned too. Details in [Roadmap](docs/ROADMAP.md).
+Next come a drop-off chart, an MCP server and made-up test data (0.5.0); the privacy studio with masking (0.6.0); delete and a read-only SQL console (0.7.0); sandbox seeding (0.8.0); and signed installers with the public V1 (1.0.0). Reopening a Bulk job and read-only source connectors are planned too. Details in [Roadmap](docs/ROADMAP.md).
 
 ## Documentation
 

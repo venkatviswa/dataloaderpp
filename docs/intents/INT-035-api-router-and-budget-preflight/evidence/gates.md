@@ -16,7 +16,7 @@ GitHub Actions: not run. GitHub stopped starting jobs on Dec 13 (spending limit)
 No Important findings. Nits:
 
 - [Spec] BUD-02 also names query jobs and result storage. They are read and kept in the report's limits for display; estimating them waits for the 0.3.0 read paths to be wired to plans (out of scope in the intent).
-- [Spec] 10 status checks per Bulk job is an assumption until BUD-06 (0.6.0) compares estimates with real runs; it is a named constant.
+- [Spec] 10 status checks per Bulk job is an assumption until BUD-06 (0.7.0 since the Dec 25 release order) compares estimates with real runs; it is a named constant.
 - [Bugs] With a maximum of 0 and nothing needed the line is within; a Collections load of 0 records needs 0 requests. Neither sends anything.
 - [Bugs] The overall state ranks blocked, then warning, then not checked, then within, so one unread allocation never hides a warning.
 - [Security] Errors and log lines carry allocation names, the adapter, counts and states only; the limits client never quotes a response body. The object name is used only to work out Bulk gaps.

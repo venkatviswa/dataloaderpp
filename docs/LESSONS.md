@@ -1,6 +1,6 @@
 # Lessons from the MVP build
 
-Written Dec 17, 2026, after the first hand test of the whole journey on a live Developer Edition org. It looks back on how the MVP (0.1.0 to 0.4.0) was built, and sets out how 0.5.0 Privacy studio will be run differently.
+Written Dec 17, 2026, after the first hand test of the whole journey on a live Developer Edition org. It looks back on how the MVP (0.1.0 to 0.4.0) was built, and sets out how 0.5.0 (Privacy studio when this was written; drop-off chart, MCP server and test data since the Dec 25 release order) will be run differently.
 
 ## What happened
 
@@ -24,7 +24,7 @@ The intent-based build itself worked: every change had a written goal, a red run
 4. **Hand test at every milestone.** One evening of hand testing found 10 bugs the automated suite missed, because the suite tested each step on its own. A short hand test at each milestone keeps the joins honest.
 5. **Freeze scope per milestone.** New ideas go to BACKLOG.md and are planned into a later milestone. A milestone only gains an intent if its own journey can't be finished without it.
 
-## How we'll run 0.5.0 Privacy studio
+## How we'll run 0.5.0
 
 - **Journeys first.** Write the milestone as two or three journeys, for example: "find the personal data in a file, choose a masking policy, preview the masked file, and export it"; "load a masked file and see the privacy gate stop an unmasked column".
 - **Click-through prototype.** Build the Privacy screens wired into the existing steps with made-up data, and get Venkat's OK on the whole journey before any detection or masking engine work starts.

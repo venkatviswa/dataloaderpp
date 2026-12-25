@@ -36,7 +36,7 @@ Started Dec 15 after Venkat accepted the Data Explorer ("Let's do the next ones"
 ## Out of scope
 
 - Sending the batches. No code yet builds the requests from a plan and hands them to `CollectionsRun` or `BulkIngestRun`; `dlpp run` (INT-066, split out of INT-045 part 2) builds that once, and the window then passes it to the presenter as its runner. Until then Run says so and nothing is sent.
-- Strict privacy mode itself arrives with the privacy studio (0.5.0). Until then the gate's default answers "not strict"; the refusal is built and tested with a strict gate.
+- Strict privacy mode itself arrives with the privacy studio (0.6.0 since the Dec 25 release order). Until then the gate's default answers "not strict"; the refusal is built and tested with a strict gate.
 - Saved Quick Load templates (QL-07, P1) and "Open in workbench" carrying a plan draft (QL-06, P1). The import, mapping and plan are ordinary workspace artifacts, so the workbench already sees them.
 - Set Audit Fields: there is no such setting yet, so Quick Load writes none.
 

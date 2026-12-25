@@ -41,7 +41,7 @@ After cleaning a table, the user needs a file to hand to a loader or a colleague
 
 - `dlpp export` and the other offline commands: INT-050.
 - CSV delimiter and line-ending choices (LDS-08) and the native Data Loader mapping export: INT-034 and V1.
-- Masked export and the strict privacy gate: 0.5.0.
+- Masked export and the strict privacy gate: 0.6.0 (0.5.0 before the Dec 25 release order).
 - Excel formula-injection guarding for CSV opened in a spreadsheet: backlog (escaping would change values a loader needs).
 - Encrypted export (NBK-03, ENC rows): DEC-04, still open.
 

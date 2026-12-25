@@ -26,9 +26,9 @@ Before approving a load, the user should see which Salesforce API it will use an
 
 ## Out of scope
 
-- Composite, Composite Graph, Bulk API 1.0 serial mode and REST rows as router choices: V1 (0.6.0).
+- Composite, Composite Graph, Bulk API 1.0 serial mode and REST rows as router choices: V1 (0.7.0 since the Dec 25 release order).
 - Query job and result-storage estimates for exports and lookups: the limits are read and shown, but this intent estimates writes only; read-side estimates come with the 0.3.0 query work when it is wired to plans.
-- Recording estimated against actual use in the job journal (BUD-06): 0.6.0.
+- Recording estimated against actual use in the job journal (BUD-06): 0.7.0 (0.6.0 before the Dec 25 release order).
 - Showing the route and budget in `dlpp plan` and the plan screen: INT-045 and the 0.4.0 UI intents. Per-client policy editing: with the client screens.
 - A live `/limits` call: tests use a fake transport and a synthetic `/limits` file.
 

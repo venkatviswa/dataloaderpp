@@ -31,7 +31,7 @@ Part 2, `data.duckdb`:
 
 - `dlpp workspace create|list|show|archive|assign` and moving an Unassigned workspace to a client (CLI-13, ENV-09 assignment): INT-047.
 - Strict regulated mode, which blocks instead of warning on ENC-01, and any encryption of artifacts or `data.duckdb`: DEC-04 and INT-036.
-- Imports, exports and lineage rows: INT-010 onward. The SQL console snapshots STO-07 mentions: V1 0.6.0.
+- Imports, exports and lineage rows: INT-010 onward. The SQL console snapshots STO-07 mentions: V1 0.7.0 (0.6.0 before the Dec 25 release order).
 - A client policy that turns recents off for one client: with the first policy work.
 
 ## Constraints
