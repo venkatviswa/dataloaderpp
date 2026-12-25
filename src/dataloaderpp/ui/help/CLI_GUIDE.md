@@ -65,6 +65,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | `job errors` | Group an ended job's failed rows by field and cause |
 | `job retry` | Make a new table of the rows certainly not in Salesforce; nothing is sent |
 | `job export` | Save an ended job's successes or failures as a CSV or Excel file |
+| `trace` | Show where every input row went, stage by stage, for a table or (with `--job`) a job; rows no record explains are shown as unexplained |
 
 For a Bulk job, `job errors`, `job retry` and `job export` need the target org's schema saved on this computer, which connecting to the environment once does. For a load sent as several Bulk jobs, name the plan's job; it covers every part.
 
@@ -109,7 +110,7 @@ Each step of the app, and each tool beside the steps, has a way through `dlpp` o
 | Map | Map columns to fields, saved mappings | A mapping file from `dlpp mapping import` or written by hand, checked with `dlpp validate --kind mapping` and `dlpp mapping check`; `dlpp mapping export` writes a saved one |
 | Validate | The checks against the org's fields | `dlpp mapping check`, then `dlpp plan create`, which runs the same checks and stops with exit code 10 when they block |
 | Load | Plan this load, approve, run | `dlpp budget estimate`, `dlpp plan create`, `dlpp plan approve`, `dlpp run` |
-| Jobs | The Jobs page: results, errors, retry, save results | `dlpp job list`, `dlpp job show`, `dlpp job errors`, `dlpp job retry`, `dlpp job export` |
+| Jobs | The Jobs page: results, errors, retry, save results | `dlpp job list`, `dlpp job show`, `dlpp job errors`, `dlpp job retry`, `dlpp job export`, `dlpp trace --job` |
 | Quick Load | The one-screen load | The same as Load: `dlpp plan create` and `dlpp run` |
 | Query | The SOQL workbench | `dlpp query` |
 | Advisor | Load Advisor and Review in Advisor | `dlpp advise`, `dlpp advise failures` |

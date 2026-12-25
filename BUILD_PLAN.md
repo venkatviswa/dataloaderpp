@@ -193,6 +193,7 @@ Written ahead of the MVP from the Bulk API 2.0 parity review. Venkat on December
 | Intent | Release | What | Why there |
 |---|---|---|---|
 | INT-125 | 0.7.0 | Lock-friendly Bulk order (child rows sorted by parent) and record-size preflight | Fewer lock errors and size refusals once the loader is in daily use; no new screen; loader work, so it sits with loader completion (moved from 0.5.0 Dec 25, Venkat) |
+| INT-133 | 0.5.0 | Drop-off chart: every input row accounted for by stage (import, prepare, validate, load) with the reason each group left; part a is the counts and `dlpp trace`, part b the chart after its board | The first of the three 0.5.0 items Venkat moved from the backlog on Dec 25 |
 | INT-127 | 0.5.0 | Find a lost Bulk job after a crash or dropped network and pick up its results | Stops a row being loaded twice; sits with the reopen-and-keep-watching backlog item |
 | INT-128 | 0.6.0 | Delete a job's data at Salesforce once its results are kept | A privacy setting, so it belongs in the privacy studio (moved from 0.5.0 Dec 25, Venkat) |
 | INT-126 | 0.7.0 | Load files and attachments by REST multipart (126a ContentVersion, 126b Attachment and Document) | Needs an ADR first that revises the privacy rule "attachments are not supported in V1" (SPEC §8) and mockup boards; 0.7.0 is the loader completion release with REST Rows and Composite (moved from 0.6.0 Dec 25, Venkat) |

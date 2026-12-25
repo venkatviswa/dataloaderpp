@@ -38,6 +38,7 @@ from dataloaderpp.cli.commands import (
     schema,
     sheets,
     signin,
+    trace,
     validate,
     workspaces,
     xref,
@@ -149,6 +150,7 @@ def build_app() -> typer.Typer:
     app.add_typer(plans.app, name="plan")
     app.add_typer(jobs.app, name="job")
     app.command("run")(runs.run)
+    app.command("trace")(trace.trace)
     app.command("query")(query.run_query)
     app.command("login")(signin.login)
     app.command("verify")(signin.verify)

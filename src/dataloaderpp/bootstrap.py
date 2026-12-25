@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dataloaderpp.application.diffs import DiffService
+from dataloaderpp.application.drop_off import DropOffService
 from dataloaderpp.application.environments import (
     ConnectionProfileService,
     RegistryService,
@@ -306,6 +307,8 @@ class LoadServices:
     failures: FailureReviewService
     #: The optional past-failure summaries, kept only while the setting is on (INT-131).
     summaries: FailureSummaries
+    #: Where every input row went, stage by stage (INT-133).
+    drop_off: DropOffService
 
 
 def past_failures_on(environ: Mapping[str, str]) -> bool:
@@ -348,6 +351,9 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
             exporter=ResultExport(reconciler, jobs, workspaces),
             failures=FailureReviewService(reconciler, jobs, plans, workspaces, object_of=object_of),
             summaries=summaries,
+            drop_off=DropOffService(
+                workspaces, files, jobs=jobs, plans=plans, reconciler=reconciler
+            ),
         )
 
 
