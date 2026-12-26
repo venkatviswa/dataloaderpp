@@ -5,6 +5,14 @@ from dataloaderpp.application.privacy.detection import (
     DetectionResult,
     DetectionService,
 )
+from dataloaderpp.application.privacy.policies import (
+    COVERAGE_STEP,
+    MAX_POLICY_BYTES,
+    CoverageService,
+    ScanNotForTableError,
+    parse_policy,
+    policy_text,
+)
 from dataloaderpp.application.privacy.sensitivity import (
     SensitivityNotCachedError,
     SensitivityService,
@@ -12,10 +20,16 @@ from dataloaderpp.application.privacy.sensitivity import (
 )
 
 __all__ = [
+    "COVERAGE_STEP",
+    "MAX_POLICY_BYTES",
     "STEP_VERSION",
+    "CoverageService",
     "DetectionResult",
     "DetectionService",
+    "ScanNotForTableError",
     "SensitivityNotCachedError",
     "SensitivityService",
+    "parse_policy",
+    "policy_text",
     "sensitivity_entry",
 ]

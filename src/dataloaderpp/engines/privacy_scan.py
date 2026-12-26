@@ -90,6 +90,11 @@ def _columns(con: duckdb.DuckDBPyConnection, raw: str) -> tuple[str, ...]:
     return names[1:]
 
 
+def table_columns(con: duckdb.DuckDBPyConnection, table: Path) -> tuple[str, ...]:
+    """The data columns of a parsed table, without the lineage column."""
+    return _columns(con, f"read_parquet({_literal(str(table))})")
+
+
 def _plan(name: str, rules: tuple[Detector, ...]) -> list[tuple[Detector, bool, str | None]]:
     """The detectors that apply to a column: (detector, name matched, value test)."""
     plan = []

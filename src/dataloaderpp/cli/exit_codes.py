@@ -70,6 +70,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "profile_not_a_table": ExitCode.REFUSED,
     "privacy_custom_rule_invalid": ExitCode.REFUSED,
     "privacy_sensitivity_not_cached": ExitCode.REFUSED,
+    "privacy_policy_invalid": ExitCode.REFUSED,
+    "privacy_scan_not_for_table": ExitCode.REFUSED,
     "transform_blocked": ExitCode.VALIDATION_BLOCKED,
     "transform_duplicate_conflict": ExitCode.VALIDATION_BLOCKED,
     "transform_duplicate_check": ExitCode.INTERNAL,
