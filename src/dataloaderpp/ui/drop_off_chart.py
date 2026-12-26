@@ -251,6 +251,8 @@ class WaterfallChart(QWidget):
         return QColor(self._colors.danger if column.danger else self._colors.warning)
 
     def _text_color(self, column: WaterfallColumn) -> QColor:
+        if column.lost == 0:
+            return QColor(self._colors.muted)
         if column.danger:
             return QColor(self._colors.danger)
         return QColor(self._colors.text if self._colors.contrast else self._colors.warning)
@@ -304,6 +306,14 @@ class WaterfallChart(QWidget):
                 QRectF(x, rect.top() - 34, slot, 30),
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
                 f"{column.total:,}",
+            )
+        elif column.lost == 0:
+            painter.setFont(self._font(bold=True, scale=1.15))
+            painter.setPen(self._text_color(column))
+            painter.drawText(
+                QRectF(x, rect.top() - 28, slot, 24),
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+                column.lost_text,
             )
         else:
             painter.setFont(self._font(bold=True, scale=1.15))

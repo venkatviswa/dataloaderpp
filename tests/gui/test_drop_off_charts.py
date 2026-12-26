@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QFocusEvent
+from PySide6.QtGui import QColor, QFocusEvent
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QRadioButton, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -160,3 +162,13 @@ def test_with_nothing_lost_the_chart_has_no_stage_to_pick(qtbot: QtBot) -> None:
     assert chart.stages() == (1, 2)
     assert not chart.drawn_small(1)
     chart.grab()
+
+
+def test_a_stage_that_lost_no_rows_labels_its_zero_in_the_muted_color(qtbot: QtBot) -> None:
+    chart = _panel(qtbot).chart
+    colors = GridColors.for_skin(SKINS[SkinId.STANDARD])
+    chart.set_colors(colors)
+    column = replace(chart.columns()[1], lost=0)
+    assert column.lost_text == "0"
+    assert chart._text_color(column) == QColor(colors.muted)
+    assert chart._text_color(chart.columns()[1]) == QColor(colors.warning)
