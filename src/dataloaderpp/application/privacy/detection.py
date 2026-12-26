@@ -20,7 +20,13 @@ from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import parse_contract
 from dataloaderpp.core.models import Artifact, Classification, new_id
-from dataloaderpp.core.privacy import DETECTORS_VERSION, CustomRule, DetectionReport, detectors
+from dataloaderpp.core.privacy import (
+    DETECTORS_VERSION,
+    CustomRule,
+    DetectionReport,
+    ObjectSensitivity,
+    detectors,
+)
 from dataloaderpp.core.profiling import ProfileNotATableError, ProfileStore
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
@@ -63,6 +69,7 @@ class DetectionService:
         artifact_id: str,
         *,
         custom: tuple[CustomRule, ...] = (),
+        sensitivity: ObjectSensitivity | None = None,
         active_client: str | None,
     ) -> DetectionResult:
         rules = detectors(custom)
@@ -83,7 +90,13 @@ class DetectionService:
             path = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
             )
-            report = scan_table(con, path, rules, custom_rules=tuple(r.id for r in custom))
+            report = scan_table(
+                con,
+                path,
+                rules,
+                custom_rules=tuple(r.id for r in custom),
+                sensitivity=sensitivity,
+            )
             payload = report.model_dump_json().encode("utf-8")
             artifact = parse_contract(
                 Artifact,
@@ -113,5 +126,6 @@ class DetectionService:
             columns=len(report.fields),
             flagged=len(report.flagged()),
             custom_rules=len(custom),
+            org_labelled=sum(1 for f in report.fields if f.org is not None),
         )
         return DetectionResult(report=report, artifact=artifact)

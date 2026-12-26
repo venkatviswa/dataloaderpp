@@ -25,6 +25,7 @@ from dataloaderpp.core.privacy import (
     DetectionReport,
     Detector,
     FieldDetection,
+    ObjectSensitivity,
     SensitiveCategory,
     confidence,
     name_matches,
@@ -160,8 +161,11 @@ def scan_table(
     rules: tuple[Detector, ...],
     *,
     custom_rules: tuple[str, ...] = (),
+    sensitivity: ObjectSensitivity | None = None,
 ) -> DetectionReport:
-    """Scan every value of the parsed table at ``table`` with ``rules``."""
+    """Scan every value of the parsed table at ``table`` with ``rules``. With the org's
+    ``sensitivity`` labels for the table's object, a column named like a field carries
+    that field's label (INT-137)."""
     check_patterns(con, rules)
     raw = f"read_parquet({_literal(str(table))})"
     columns = _columns(con, raw)
@@ -193,6 +197,8 @@ def scan_table(
         position = 0
         for name, plan in zip(batch, plans, strict=True):
             width = 2 + 2 * sum(1 for _r, _n, test in plan if test is not None)
-            fields.append(_detect(name, plan, values[position : position + width]))
+            found = _detect(name, plan, values[position : position + width])
+            org = sensitivity.for_field(name) if sensitivity is not None else None
+            fields.append(found.model_copy(update={"org": org}) if org is not None else found)
             position += width
     return DetectionReport(rows=rows, fields=tuple(fields), custom_rules=custom_rules)

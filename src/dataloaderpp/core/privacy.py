@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum
-from typing import Final, Self
+from typing import Annotated, Final, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import Count
+from dataloaderpp.core.schema import ApiName
 
 DETECTORS_VERSION: Final = "privacy-detectors/1"
 #: Custom patterns are short, so a reviewer can read them.
@@ -176,10 +177,59 @@ class Candidate(_Contract):
         return "medium" if self.confidence >= 0.6 else "low"
 
 
+#: Salesforce's Data Sensitivity Level values (FieldDefinition.SecurityClassification) that
+#: mark a field as sensitive; Public and Internal don't (INT-137, PRV-02).
+SENSITIVE_LEVELS: Final = frozenset({"Confidential", "Restricted", "MissionCritical"})
+#: Most fields one object's sensitivity entry may hold.
+MAX_OBJECT_FIELDS: Final = 5000
+MAX_COMPLIANCE_TAGS: Final = 20
+LabelText = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_ ]+$")]
+
+
+class FieldSensitivity(_Contract):
+    """What the org itself says about one field: its Data Sensitivity Level and its
+    Compliance Categorization tags (such as PII or HIPAA). Admin-set labels, not values."""
+
+    field: ApiName
+    level: LabelText | None = None
+    compliance: tuple[LabelText, ...] = Field(default=(), max_length=MAX_COMPLIANCE_TAGS)
+
+    @property
+    def marked(self) -> bool:
+        return self.level in SENSITIVE_LEVELS or bool(self.compliance)
+
+
+class ObjectSensitivity(_Contract):
+    """The sensitivity labels of one object's fields, read with one query (INT-137)."""
+
+    object_name: ApiName
+    fields: tuple[FieldSensitivity, ...] = Field(default=(), max_length=MAX_OBJECT_FIELDS)
+
+    def for_field(self, name: str) -> FieldSensitivity | None:
+        wanted = name.strip().lower()
+        return next((f for f in self.fields if f.field.lower() == wanted), None)
+
+    def marked(self) -> tuple[FieldSensitivity, ...]:
+        return tuple(f for f in self.fields if f.marked)
+
+
+class SensitivitySource(Protocol):
+    """Where an object's sensitivity labels come from (the connector, INT-137)."""
+
+    def sensitivity(self, object_name: str) -> ObjectSensitivity: ...
+
+
 class FieldDetection(_Contract):
     field_id: str = Field(min_length=1)
     scanned_count: Count
     candidates: tuple[Candidate, ...] = ()
+    #: The org's own label for the column's field, when the table's object is known and
+    #: the column name is a field of it (INT-137).
+    org: FieldSensitivity | None = None
+
+    @property
+    def flagged(self) -> bool:
+        return bool(self.candidates) or (self.org is not None and self.org.marked)
 
     @property
     def best(self) -> Candidate | None:
@@ -194,7 +244,7 @@ class DetectionReport(_Contract):
     limitation: str = LIMITATION
 
     def flagged(self) -> tuple[FieldDetection, ...]:
-        return tuple(f for f in self.fields if f.candidates)
+        return tuple(f for f in self.fields if f.flagged)
 
 
 _CAMEL: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")

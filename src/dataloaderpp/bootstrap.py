@@ -31,7 +31,7 @@ from dataloaderpp.application.jobs import (
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
-from dataloaderpp.application.privacy import DetectionService
+from dataloaderpp.application.privacy import DetectionService, SensitivityService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.routing import RoutingService
@@ -48,6 +48,7 @@ from dataloaderpp.connectors.salesforce.collections import CollectionsClient
 from dataloaderpp.connectors.salesforce.limits import LimitsClient
 from dataloaderpp.connectors.salesforce.lookups import SoqlRecordFinder
 from dataloaderpp.connectors.salesforce.schema import DescribeClient, HttpGet
+from dataloaderpp.connectors.salesforce.sensitivity import SoqlSensitivitySource
 from dataloaderpp.connectors.salesforce.soql import RestSoqlReader
 from dataloaderpp.connectors.salesforce.xref import SoqlReferenceReader
 from dataloaderpp.core.bindings import (
@@ -390,6 +391,8 @@ class ConnectedReads:
     #: Runs Bulk 2.0 query jobs (INT-123); its pages may be up to ``QUERY_PAGE_BYTES``.
     #: Only reads: the job's own create and abort are its only writes.
     bulk_query: BulkQuerySource | None = None
+    #: Reads each field's Data Sensitivity Level and compliance tags (INT-137), read-only.
+    sensitivity: SensitivityService | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -457,18 +460,19 @@ def open_connected_load(
         user_id=identity.user_id,
     )
     limits = LimitsClient(http, version)
+    soql = RestSoqlReader(http, version)
+    cache = FileSchemaCache(schema_cache_dir(env))
     reads = ConnectedReads(
-        schema=SchemaService(
-            DescribeClient(http, version), FileSchemaCache(schema_cache_dir(env)), key
-        ),
+        schema=SchemaService(DescribeClient(http, version), cache, key),
         routing=RoutingService(limits),
         references=reference_reader(http, version),
         identity=identity,
         binding=binding,
-        soql=RestSoqlReader(http, version),
+        soql=soql,
         records=SoqlRecordFinder(http, version),
         limits=limits,
         bulk_query=BulkQueryClient(_wide(http), version, max_page_bytes=QUERY_PAGE_BYTES),
+        sensitivity=SensitivityService(SoqlSensitivitySource(soql), cache, key),
     )
     writes = WriteClients(
         collections=CollectionsClient(http, version), bulk=BulkIngestClient(http, version)
