@@ -126,3 +126,5 @@ without a run as owing CI.
 | INT-131 | 2026-12-21 | 6e9071e | Run 50911468856 on 14919b1, green on Linux, Windows and macOS |
 | INT-046 | 2026-12-22 | 5b50cb4, 1db15e3 |  |
 | INT-049 | 2026-12-22 | b08fb27 |  |
+| INT-127 | 2026-12-22 | 33a9895 | Run 50970189433 on 1072d4a, green on Linux, Windows and macOS |
+| INT-132 | 2026-12-22 | 33a9895 | Run 50970189433 on 1072d4a, green on Linux, Windows and macOS |

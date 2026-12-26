@@ -6,8 +6,9 @@ Under it the cards sit in two columns, and in one when the page is narrow:
 - Appearance: the skin, the text size, which takes effect at the next start, and grid rows,
   comfortable or compact, which every grid takes at once (INT-075).
 - Workspaces: remember recents, the two clear buttons, and what new workspaces keep.
-- Loading: whether finished Bulk jobs are deleted at Salesforce (board 44), then the rules
-  the loader works by, read-only.
+- Loading: whether finished Bulk jobs are deleted at Salesforce (board 44), Keep watching
+  Bulk jobs when I reopen the app (INT-132, off by default), then the rules the loader
+  works by, read-only.
 - Privacy and storage (board 44): the data folder's disk encryption with Check again, the
   client's strict workspaces, where their keys are kept, and what is not encrypted yet.
 - Command line: the output format ``dlpp`` uses when a command does not say.
@@ -92,6 +93,14 @@ PAST_FAILURES_OFF: Final = (
     "you clear them."
 )
 CLEAR_SUMMARIES: Final = "Clear kept failure summaries"
+_KEEP: Final = "loading.keep_watching"
+#: INT-132 (board 35): watching Bulk jobs left running when the app closed.
+KEEP_WATCHING: Final = "Keep watching Bulk jobs when I reopen the app"
+KEEP_WATCHING_NOTE: Final = (
+    "Off by default. When on, the Load page starts watching each job left running, if its "
+    "sign-in still works without a browser. If a browser sign-in is needed, the job waits "
+    "for your press."
+)
 
 
 class SummariesPort(Protocol):
@@ -270,6 +279,8 @@ class SettingsPage(QWidget):
         self.delete_job_data_source = components.label("", "settingsDeleteJobDataSource", "small")
         self.check_again = components.button("Check again", "settingsCheckDisk")
         self._privacy_values: list[QLabel] = []
+        self.keep_watching = components.named(QCheckBox(KEEP_WATCHING), "settingsKeepWatching")
+        self.keep_watching_source = components.label("", "settingsKeepWatchingSource", "small")
 
         self._cards = (
             self._appearance(),
@@ -298,6 +309,7 @@ class SettingsPage(QWidget):
         self.grid_rows.currentIndexChanged.connect(self._grid_rows_picked)
         self.output.currentIndexChanged.connect(self._output_picked)
         self.past_failures.toggled.connect(self._past_failures_toggled)
+        self.keep_watching.toggled.connect(self._keep_watching_toggled)
         self.clear_summaries.clicked.connect(self._clear_summaries)
         self.delete_job_data.toggled.connect(self._delete_job_data_toggled)
         self.check_again.clicked.connect(lambda: self.show_privacy(again=True))
@@ -360,6 +372,11 @@ class SettingsPage(QWidget):
         card.widget(self.delete_job_data)
         card.under(self.delete_job_data_source)
         note = components.label(DELETE_JOB_DATA_NOTE, "settingsDeleteJobDataNote", "small")
+        note.setWordWrap(True)
+        card.under(note)
+        card.widget(self.keep_watching)
+        card.under(self.keep_watching_source)
+        note = components.label(KEEP_WATCHING_NOTE, "settingsKeepWatchingNote", "small")
         note.setWordWrap(True)
         card.under(note)
         for index, fact in enumerate(loading_facts()):
@@ -509,6 +526,10 @@ class SettingsPage(QWidget):
             self.delete_job_data.setChecked(bool(delete.value))
             self.delete_job_data.setEnabled(delete.source is not SettingSource.ENVIRONMENT)
             self.delete_job_data_source.setText(source_text(_DELETE, delete))
+            keep = self._presenter.setting(_KEEP)
+            self.keep_watching.setChecked(bool(keep.value))
+            self.keep_watching.setEnabled(keep.source is not SettingSource.ENVIRONMENT)
+            self.keep_watching_source.setText(source_text(_KEEP, keep))
             self.show_kept()
             self.show_privacy()
         finally:
@@ -552,6 +573,12 @@ class SettingsPage(QWidget):
             return
         resolved = self._presenter.set_setting(_PAST, checked)
         self.past_failures_source.setText(source_text(_PAST, resolved))
+
+    def _keep_watching_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        resolved = self._presenter.set_setting(_KEEP, checked)
+        self.keep_watching_source.setText(source_text(_KEEP, resolved))
 
     def _clear_summaries(self) -> None:
         if self._summaries is not None:

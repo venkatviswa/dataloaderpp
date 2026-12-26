@@ -38,12 +38,14 @@ from dataloaderpp.application.validation import TargetChecks
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import (
     BulkUploads,
+    JobRecovery,
     LoadServices,
     OfflineServices,
     build_cli_services,
     cached_schema,
     data_folder,
     delete_job_data_on,
+    keep_watching_on,
     load_services,
     offline_services,
     open_connected_load,
@@ -492,6 +494,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 BulkUploads(environ, loads.sender),
                 loads.exporter,
                 loads.drop_off,
+                recovery=JobRecovery(environ),
+                auto_watch=lambda: keep_watching_on(environ),
             ),
             advisor=AdvisorPresenter(
                 services.previews,
