@@ -86,6 +86,9 @@ class Workspace(_Archivable):
     location: WorkspaceLocation
     folder: WorkspaceFolder
     retention: Retention = Retention.KEEP
+    #: Strict privacy mode for this workspace (REL-03, INT-143); the client's own setting
+    #: also counts, and the stricter of the two wins (STO-04).
+    strict_privacy: bool = False
 
 
 class WorkspaceState(BaseModel):

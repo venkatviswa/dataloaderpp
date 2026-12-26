@@ -86,6 +86,15 @@ class RegistryService:
         self._log("client_renamed", client_id=client.id)
         return renamed
 
+    def set_client_strict_privacy(self, client_id: str, *, on: bool) -> Client:
+        """Turn the client's strict privacy mode on or off (REL-03, INT-143); every one of
+        its workspaces is strict while it is on."""
+        client = self._active_client(client_id)
+        changed = parse_contract(Client, client.model_dump() | {"strict_privacy": on})
+        self._repo.update_client(changed)
+        self._log("client_strict_privacy_set", client_id=client.id, on=on)
+        return changed
+
     def archive_client(self, client_id: str) -> Client:
         client = self._active_client(client_id)
         archived = parse_contract(

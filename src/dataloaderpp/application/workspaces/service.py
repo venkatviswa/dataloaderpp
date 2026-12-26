@@ -284,3 +284,14 @@ class WorkspaceService:
         self._index.update_workspace(archived)
         self._log("archived", workspace_id=workspace.id)
         return archived
+
+    def set_strict_privacy(
+        self, workspace_id: str, *, on: bool, active_client: str | None
+    ) -> Workspace:
+        """Turn the workspace's strict privacy mode on or off (REL-03, INT-143). The
+        client's own setting still counts while it is on."""
+        workspace = self._active(workspace_id, active_client)
+        changed = parse_contract(Workspace, workspace.model_dump() | {"strict_privacy": on})
+        self._index.update_workspace(changed)
+        self._log("strict_privacy_set", workspace_id=workspace.id, on=on)
+        return changed

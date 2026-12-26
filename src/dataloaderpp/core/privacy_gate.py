@@ -18,6 +18,7 @@ from typing import Annotated, ClassVar, Final
 from pydantic import Field, StringConstraints
 
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.masking import KEYED, digest_domain
 from dataloaderpp.core.models import Count, _Contract
 from dataloaderpp.core.privacy_policy import FieldRule, PolicyClassification, Strategy
 
@@ -87,6 +88,9 @@ class FieldOutcome(_Contract):
     classification: PolicyClassification
     strategy: Strategy
     status: str = Field(pattern=r"^(masked|kept|dropped)$")
+    #: The token domain a keyed strategy mixed in (INT-143): two fields give matching
+    #: made-up values only with the same strategy, domain, namespace and key.
+    domain: str | None = None
 
 
 class GateReport(_Contract):
@@ -99,6 +103,10 @@ class GateReport(_Contract):
     policy_id: str
     policy_version: int
     policy_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    #: The policy's identity namespace and key reference (an opaque name, never the key),
+    #: so a lookup can be checked against its parent's masking (INT-143).
+    identity_namespace: str | None = None
+    key_ref: str | None = None
     object_name: str
     rows: Count
     checks: tuple[GateCheck, ...] = ALL_CHECKS
@@ -159,6 +167,7 @@ def outcomes(plan: tuple[tuple[str, FieldRule], ...]) -> tuple[FieldOutcome, ...
                 classification=rule.classification,
                 strategy=strategy,
                 status=status,
+                domain=digest_domain(rule) if strategy in KEYED else None,
             )
         )
     return tuple(rows)

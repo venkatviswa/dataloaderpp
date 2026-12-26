@@ -24,7 +24,7 @@ from dataloaderpp.infrastructure.registry.migrations import MIGRATIONS, SCHEMA_V
 def test_app_settings_has_a_last_client_column(tmp_path: Path) -> None:
     path = tmp_path / "registry.sqlite"
     with SqliteRegistry.open(path) as store:
-        assert store.schema_version() == SCHEMA_VERSION == 7
+        assert store.schema_version() == SCHEMA_VERSION >= 7
     with closing(sqlite3.connect(path)) as raw, raw:
         columns = [row[1] for row in raw.execute("PRAGMA table_info(app_settings)")]
     assert columns == ["id", "remember_recents", "last_client"]

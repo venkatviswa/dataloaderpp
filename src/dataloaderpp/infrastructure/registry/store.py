@@ -172,13 +172,15 @@ class SqliteRegistry:
             "status": client.status.value,
             "created_at": _iso(client.created_at),
             "archived_at": _iso(client.archived_at),
+            "strict_privacy": int(client.strict_privacy),
         }
 
     def add_client(self, client: Client) -> None:
         self._write(
             "client",
-            "INSERT INTO clients VALUES "
-            "(:id, :display_name, :name_key, :status, :created_at, :archived_at)",
+            "INSERT INTO clients (id, display_name, name_key, status, created_at, archived_at, "
+            "strict_privacy) VALUES "
+            "(:id, :display_name, :name_key, :status, :created_at, :archived_at, :strict_privacy)",
             self._client_params(client),
         )
 
@@ -186,13 +188,14 @@ class SqliteRegistry:
         changed = self._write(
             "client",
             "UPDATE clients SET display_name = :display_name, name_key = :name_key, "
-            "status = :status, archived_at = :archived_at WHERE id = :id",
+            "status = :status, archived_at = :archived_at, strict_privacy = :strict_privacy "
+            "WHERE id = :id",
             self._client_params(client),
         )
         if changed == 0:
             raise RegistryNotFoundError("client")
 
-    _CLIENT_COLUMNS: Final = "id, display_name, status, created_at, archived_at"
+    _CLIENT_COLUMNS: Final = "id, display_name, status, created_at, archived_at, strict_privacy"
 
     def get_client(self, client_id: str) -> Client:
         row = self._one(
@@ -554,13 +557,16 @@ class SqliteRegistry:
             "status": workspace.status.value,
             "created_at": _iso(workspace.created_at),
             "archived_at": _iso(workspace.archived_at),
+            "strict_privacy": int(workspace.strict_privacy),
         }
 
     def add_workspace(self, workspace: Workspace) -> None:
         self._write(
             "client",
-            "INSERT INTO workspaces VALUES (:id, :scope_key, :client_id, :display_name, "
-            ":name_key, :location, :folder, :retention, :status, :created_at, :archived_at)",
+            "INSERT INTO workspaces (id, scope_key, client_id, display_name, name_key, location, "
+            "folder, retention, status, created_at, archived_at, strict_privacy) VALUES (:id, "
+            ":scope_key, :client_id, :display_name, :name_key, :location, :folder, :retention, "
+            ":status, :created_at, :archived_at, :strict_privacy)",
             self._workspace_params(workspace),
         )
 
@@ -569,8 +575,8 @@ class SqliteRegistry:
         changed = self._write(
             "client",
             "UPDATE workspaces SET display_name = :display_name, name_key = :name_key, "
-            "retention = :retention, status = :status, archived_at = :archived_at "
-            "WHERE id = :id",
+            "retention = :retention, status = :status, archived_at = :archived_at, "
+            "strict_privacy = :strict_privacy WHERE id = :id",
             self._workspace_params(workspace),
         )
         if changed == 0:
@@ -589,7 +595,8 @@ class SqliteRegistry:
             raise WorkspaceNotFoundError
 
     _WORKSPACE_COLUMNS: Final = (
-        "id, client_id, display_name, location, folder, retention, status, created_at, archived_at"
+        "id, client_id, display_name, location, folder, retention, status, created_at, "
+        "archived_at, strict_privacy"
     )
 
     def get_workspace(self, workspace_id: str) -> Workspace:

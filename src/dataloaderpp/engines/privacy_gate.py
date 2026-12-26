@@ -475,3 +475,21 @@ def verify_masked(
             count=rows,
         )
     return after.height, (*findings, *checker.findings)
+
+
+def rows_outside(child: Path, parent: Path) -> int | None:
+    """How many rows of the ``child`` table are not, unchanged, rows of ``parent``
+    (INT-143); None when the two don't have the same columns. Rows are compared on every
+    column, lineage included, with empty values equal to each other."""
+    columns = pl.read_parquet_schema(child)
+    if set(columns) != set(pl.read_parquet_schema(parent)):
+        return None
+    names = list(columns)
+    outside = (
+        pl.scan_parquet(child)
+        .select(names)
+        .join(pl.scan_parquet(parent).select(names), on=names, how="anti", nulls_equal=True)
+        .select(pl.len())
+        .collect()
+    )
+    return int(outside.item())

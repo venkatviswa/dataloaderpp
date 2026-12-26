@@ -168,6 +168,7 @@ def create(
             services.validation,
             loads.plans,
             loads.jobs,
+            privacy=loads.release,
         )
         with connected(ctx, leaf) as reads:
             describe = reads.schema.describe(mapping.object)

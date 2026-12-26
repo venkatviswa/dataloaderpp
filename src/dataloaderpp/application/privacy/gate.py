@@ -238,6 +238,8 @@ class PrivacyGateService:
             policy_id=policy.policy_id,
             policy_version=policy.policy_version,
             policy_fingerprint=fingerprint,
+            identity_namespace=policy.identity_namespace,
+            key_ref=policy.key_ref,
             object_name=object_name,
             rows=rows,
             findings=tuple(findings),
@@ -330,6 +332,49 @@ class PrivacyGateService:
             reviewed=len(review),
         )
         return approval
+
+    def released(
+        self, workspace_id: str, masked_artifact_id: str, *, active_client: str | None
+    ) -> GateReport | None:
+        """The gate report that clears the masked table for a strict load (INT-143): its
+        newest report is verified and approved, and the approval, the report, the record
+        and the file on disk all still give the same checksum. None otherwise. Needs no
+        policy: the approval holds the fingerprint of the policy it was given under."""
+        workspace = self._workspace(workspace_id, active_client)
+        artifacts = self._artifacts(workspace.id, active_client)
+        masked = artifacts.get(masked_artifact_id)
+        if masked is None or masked.step_version != MASK_STEP:
+            return None
+        reports = [
+            a
+            for a in artifacts.values()
+            if a.step_version == GATE_STEP and a.parent_id == masked.id
+        ]
+        if not reports:
+            return None
+        newest = max(reports, key=lambda a: (a.created_at, a.id))
+        gate = GateReport.model_validate_json(
+            self._workspaces.read_artifact(workspace.id, newest.id, active_client=active_client)
+        )
+        approvals = [
+            a
+            for a in artifacts.values()
+            if a.step_version == APPROVAL_STEP and a.parent_id == newest.id
+        ]
+        if gate.state is not GateState.VERIFIED or not approvals:
+            return None
+        latest = max(approvals, key=lambda a: (a.created_at, a.id))
+        approval = GateApproval.model_validate_json(
+            self._workspaces.read_artifact(workspace.id, latest.id, active_client=active_client)
+        )
+        sha256 = self._current_sha(workspace, masked, active_client)
+        same = (
+            approval.masked_artifact_id == masked.id
+            and approval.gate_artifact_id == newest.id
+            and approval.policy_fingerprint == gate.policy_fingerprint
+            and approval.masked_sha256 == gate.masked_sha256 == masked.sha256 == sha256
+        )
+        return gate if same else None
 
     def status(
         self,

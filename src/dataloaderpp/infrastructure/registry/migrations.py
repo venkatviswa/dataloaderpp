@@ -215,6 +215,15 @@ V7: Final[tuple[str, ...]] = (
     "AND substr(last_client, 8) NOT GLOB '*[^0-9a-f]*'))",
 )
 
+# INT-143, REL-03: strict privacy mode, set on a client or a workspace; either one on makes
+# the workspace strict.
+V8: Final[tuple[str, ...]] = (
+    "ALTER TABLE clients ADD COLUMN strict_privacy INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (strict_privacy IN (0, 1))",
+    "ALTER TABLE workspaces ADD COLUMN strict_privacy INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (strict_privacy IN (0, 1))",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

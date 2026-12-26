@@ -38,6 +38,7 @@ from dataloaderpp.application.privacy import (
     MaskKeyService,
     PrivacyGateService,
     SensitivityService,
+    StrictReleaseService,
 )
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
@@ -340,6 +341,8 @@ class LoadServices:
     summaries: FailureSummaries
     #: Where every input row went, stage by stage (INT-133).
     drop_off: DropOffService
+    #: The strict privacy release checks the plans and sends run (INT-143).
+    release: StrictReleaseService
 
 
 def past_failures_on(environ: Mapping[str, str]) -> bool:
@@ -361,9 +364,17 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
         registry = RegistryService(store)
         files = FileWorkspaceStore(data_dir(env))
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
-        plans = PlanService(workspaces, registry, files)
+        release = StrictReleaseService(
+            workspaces,
+            registry,
+            PrivacyGateService(workspaces, files),
+            binding_of=store.latest_binding,
+        )
+        plans = PlanService(workspaces, registry, files, release=release)
         jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
-        sender = SendService(jobs, plans, workspaces, MappingService(workspaces, files))
+        sender = SendService(
+            jobs, plans, workspaces, MappingService(workspaces, files), release=release
+        )
 
         def object_of(workspace_id: str, plan: ExecutionPlan, client: str | None) -> str:
             return sender.mapping_of(workspace_id, plan, active_client=client).object
@@ -385,6 +396,7 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
             drop_off=DropOffService(
                 workspaces, files, jobs=jobs, plans=plans, reconciler=reconciler
             ),
+            release=release,
         )
 
 

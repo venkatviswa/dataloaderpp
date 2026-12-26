@@ -18,6 +18,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Protocol
 
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.transforms import is_table
@@ -78,6 +79,32 @@ class TargetPlan:
     approved: bool
 
 
+class ReleaseCheck(Protocol):
+    """The strict privacy release check (INT-143): refuses a strict workspace's load to an
+    org or of a table that strict mode doesn't allow."""
+
+    def check(
+        self,
+        workspace: Workspace,
+        artifact_id: str,
+        environment_id: str,
+        *,
+        active_client: str | None,
+    ) -> None: ...
+
+
+class _NoRelease:
+    def check(
+        self,
+        workspace: Workspace,
+        artifact_id: str,
+        environment_id: str,
+        *,
+        active_client: str | None,
+    ) -> None:
+        return None
+
+
 class PlanService:
     """Create, show and approve plans in a workspace of the active client."""
 
@@ -87,12 +114,14 @@ class PlanService:
         registry: RegistryService,
         store: PlanStore,
         *,
+        release: ReleaseCheck | None = None,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
     ) -> None:
         self._workspaces = workspaces
         self._registry = registry
         self._store = store
+        self._release: ReleaseCheck = release if release is not None else _NoRelease()
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
 
@@ -161,6 +190,7 @@ class PlanService:
         workspace = self._active_workspace(workspace_id, active_client)
         environment = self._target(workspace, request.target_environment_id)
         artifact = self._artifact(workspace, request.artifact_id, active_client)
+        self._release.check(workspace, artifact.id, environment.id, active_client=active_client)
         plan = freeze(
             request,
             plan_id=new_id("plan"),
@@ -286,6 +316,9 @@ class PlanService:
         if rebuilt.plan_hash != plan.plan_hash:
             raise PlanChangedError
         self._target(workspace, plan.target_environment_id)
+        self._release.check(
+            workspace, artifact.id, plan.target_environment_id, active_client=active_client
+        )
         approval = next(
             (
                 a

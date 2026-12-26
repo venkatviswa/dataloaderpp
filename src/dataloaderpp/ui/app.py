@@ -330,6 +330,7 @@ def quick_load(
         services.validation,
         loads.plans,
         loads.jobs,
+        privacy=loads.release,
     )
     return QuickLoadPresenter(service, quick_connector(environ), runner=load_runner(environ))
 

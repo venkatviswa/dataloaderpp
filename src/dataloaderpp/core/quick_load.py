@@ -66,7 +66,7 @@ class QuickLoadStrictPrivacyError(DataLoaderError):
     def __init__(self) -> None:
         super().__init__(
             "This workspace is in strict privacy mode, so Quick Load won't run: it never "
-            "sends unmasked data. Use the workbench with a privacy recipe instead."
+            "sends unmasked data. Mask the table and pass the privacy gate in the workbench instead."
         )
 
 

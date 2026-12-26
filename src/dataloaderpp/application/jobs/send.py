@@ -100,6 +100,20 @@ def job_api_of(plan: ExecutionPlan) -> JobApi:
     return _JOB_API[adapter_of(plan)]
 
 
+class MappingRelease(Protocol):
+    """The strict privacy mapping check (INT-143), run as the payload is built."""
+
+    def check_mapping(
+        self,
+        workspace_id: str,
+        artifact_id: str,
+        mapping: Mapping,
+        describe: ObjectDescribe,
+        *,
+        active_client: str | None,
+    ) -> None: ...
+
+
 class LoadSinks(Protocol):
     """The two write clients over one verified session."""
 
@@ -200,6 +214,7 @@ class SendService:
         mappings: MappingService,
         *,
         policy: IngestPolicy | None = None,
+        release: MappingRelease | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
@@ -210,6 +225,7 @@ class SendService:
         self._workspaces = workspaces
         self._mappings = mappings
         self._policy = policy
+        self._release = release
         self._sleep = sleep
         self._clock = clock
         self._now = now if now is not None else (lambda: datetime.now(UTC))
@@ -293,6 +309,10 @@ class SendService:
         mapping = self.mapping_of(workspace_id, plan, active_client=active_client)
         if describe.name.lower() != mapping.object.lower():
             raise JobNotSendableError(SendRefusal.DESCRIBE)
+        if self._release is not None:
+            self._release.check_mapping(
+                workspace_id, plan.artifact_id, mapping, describe, active_client=active_client
+            )
         settings = LoadSettings.from_plan_settings(plan.settings)
         # The store hashes the file again here and refuses bytes that no longer give the
         # artifact's checksum, which require_approved tied to the plan's hash.

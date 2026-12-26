@@ -252,6 +252,9 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     # Quick Load (INT-044)
     "quick_load_needs_workbench": ExitCode.REFUSED,
     "quick_load_strict_privacy": ExitCode.PRIVACY_GATE_BLOCKED,
+    "strict_release_target": ExitCode.PRIVACY_GATE_BLOCKED,
+    "strict_release_artifact": ExitCode.PRIVACY_GATE_BLOCKED,
+    "strict_release_mapping": ExitCode.PRIVACY_GATE_BLOCKED,
     "quick_load_not_ready": ExitCode.VALIDATION_BLOCKED,
     "quick_load_mapping_changed": ExitCode.VALIDATION_BLOCKED,
     "quick_load_unknown_not_accepted": ExitCode.VALIDATION_BLOCKED,

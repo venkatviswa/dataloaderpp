@@ -27,6 +27,11 @@ from dataloaderpp.application.privacy.policies import (
     parse_policy,
     policy_text,
 )
+from dataloaderpp.application.privacy.release import (
+    BindingOf,
+    NotStrict,
+    StrictReleaseService,
+)
 from dataloaderpp.application.privacy.sensitivity import (
     SensitivityNotCachedError,
     SensitivityService,
@@ -40,6 +45,7 @@ __all__ = [
     "MASK_STEP",
     "MAX_POLICY_BYTES",
     "STEP_VERSION",
+    "BindingOf",
     "CoverageService",
     "DetectionResult",
     "DetectionService",
@@ -48,10 +54,12 @@ __all__ = [
     "MaskKeyService",
     "MaskRun",
     "MaskingService",
+    "NotStrict",
     "PrivacyGateService",
     "ScanNotForTableError",
     "SensitivityNotCachedError",
     "SensitivityService",
+    "StrictReleaseService",
     "parse_fixtures",
     "parse_policy",
     "policy_text",

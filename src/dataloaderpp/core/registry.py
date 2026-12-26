@@ -148,6 +148,9 @@ class _Archivable(_Record):
 class Client(_Archivable):
     id: ClientId
     display_name: DisplayName
+    #: Strict privacy mode (REL-03, INT-143): connected writes take only an approved masked
+    #: table, and only to a verified sandbox or scratch org.
+    strict_privacy: bool = False
 
 
 class OrgFamily(_Archivable):
