@@ -31,6 +31,7 @@ from dataloaderpp.application.jobs import (
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
+from dataloaderpp.application.privacy import DetectionService
 from dataloaderpp.application.profiling import ProfileService
 from dataloaderpp.application.recipes import RecipeService
 from dataloaderpp.application.routing import RoutingService
@@ -267,6 +268,8 @@ class OfflineServices:
     validation: ValidationService
     #: Made-up rows for one object, stored as a table (INT-135).
     fake_data: FakeDataService
+    #: Sensitive field detection over a table (INT-136).
+    detection: DetectionService
 
 
 @contextmanager
@@ -291,6 +294,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             mappings=mappings,
             validation=ValidationService(workspaces, files, mappings),
             fake_data=FakeDataService(imports),
+            detection=DetectionService(workspaces, files),
         )
 
 
