@@ -35,6 +35,7 @@ from dataloaderpp.core.fake_data import (
     column_seed,
     is_required,
 )
+from dataloaderpp.core.masking import NamePools
 
 STEP_VERSION: Final = "fake_rows/1"
 EMAIL_DOMAIN: Final = "example.com"
@@ -350,3 +351,37 @@ def _address_values(column: FakeColumn, rows: list[_Address], limit: int) -> lis
             return [_cut(row.country, limit) for row in rows]
         case _:
             return [row.country_code for row in rows]
+
+
+#: How many words each masking pool draws (INT-140); repeats are dropped.
+POOL_SIZE: Final = 4000
+_POOL_SEED: Final = 140
+
+
+def name_pools(locale: str = "en_US", size: int = POOL_SIZE) -> NamePools:
+    """Made-up names, streets, cities and postal codes that masking picks from (INT-140).
+
+    The pools come from a fixed seed, so they are the same on every computer with the same
+    Faker version; that version is part of the result, so a changed pool can be told apart.
+    """
+    from importlib.metadata import version
+
+    from faker import Faker
+
+    if locale not in _COUNTRY:
+        msg = f"unsupported locale {locale}"
+        raise ValueError(msg)
+    fk = Faker(locale)
+
+    def pool(key: str, make: Callable[[], object]) -> tuple[str, ...]:
+        fk.seed_instance(column_seed(_POOL_SEED, key))
+        return tuple(dict.fromkeys(str(make()) for _ in range(size)))
+
+    return NamePools(
+        version=f"faker-{version('faker')}/{locale}/{size}",
+        first_names=pool("first", fk.first_name),
+        last_names=pool("last", fk.last_name),
+        streets=pool("street", fk.street_address),
+        cities=pool("city", fk.city),
+        postal_codes=pool("postal", fk.postcode),
+    )

@@ -6,6 +6,12 @@ from dataloaderpp.application.privacy.detection import (
     DetectionService,
 )
 from dataloaderpp.application.privacy.keys import MaskKeyService
+from dataloaderpp.application.privacy.masking import (
+    MASK_STEP,
+    MaskingService,
+    MaskRun,
+    parse_fixtures,
+)
 from dataloaderpp.application.privacy.policies import (
     COVERAGE_STEP,
     MAX_POLICY_BYTES,
@@ -22,15 +28,19 @@ from dataloaderpp.application.privacy.sensitivity import (
 
 __all__ = [
     "COVERAGE_STEP",
+    "MASK_STEP",
     "MAX_POLICY_BYTES",
     "STEP_VERSION",
     "CoverageService",
     "DetectionResult",
     "DetectionService",
     "MaskKeyService",
+    "MaskRun",
+    "MaskingService",
     "ScanNotForTableError",
     "SensitivityNotCachedError",
     "SensitivityService",
+    "parse_fixtures",
     "parse_policy",
     "policy_text",
     "sensitivity_entry",

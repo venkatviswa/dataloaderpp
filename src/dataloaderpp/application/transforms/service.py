@@ -48,6 +48,8 @@ RECIPE_PREFIX: Final = "recipe/"
 RETRY_PREFIX: Final = "retry/"
 #: A table kept from a validation run (INT-031, ``core.validation_runs.VALIDATED_PREFIX``).
 VALIDATED_PREFIX: Final = "validated/"
+#: A masked table (INT-140, ``application.privacy.masking.MASK_STEP``).
+MASK_PREFIX: Final = "privacy-mask/"
 _QUARANTINE_PREFIX: Final = "quarantine/"
 #: Every import step makes a table of the same shape (CSV, XLSX and Parquet, INT-051).
 IMPORT_STEPS: Final = frozenset({IMPORT_STEP, XLSX_STEP_VERSION, PARQUET_STEP_VERSION})
@@ -56,10 +58,11 @@ _LOGGER = logging.getLogger("dataloaderpp.transforms")
 
 def is_table(step_version: str | None) -> bool:
     """Whether an artifact made by this step is a table: an import (CSV, XLSX or Parquet),
-    a transform, a recipe run, a retry table or a table kept from a validation run."""
+    a transform, a recipe run, a retry table, a table kept from a validation run or a
+    masked table."""
     step = step_version or ""
     return step in IMPORT_STEPS or step.startswith(
-        (STEP_PREFIX, RECIPE_PREFIX, RETRY_PREFIX, VALIDATED_PREFIX)
+        (STEP_PREFIX, RECIPE_PREFIX, RETRY_PREFIX, VALIDATED_PREFIX, MASK_PREFIX)
     )
 
 

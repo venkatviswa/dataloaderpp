@@ -34,6 +34,7 @@ from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.privacy import (
     CoverageService,
     DetectionService,
+    MaskingService,
     MaskKeyService,
     SensitivityService,
 )
@@ -279,6 +280,8 @@ class OfflineServices:
     coverage: CoverageService
     #: Masking keys live in the OS keyring, apart from sign-in tokens (INT-139).
     mask_keys: MaskKeyService
+    #: Masking a covered table with the client's key (INT-140).
+    masking: MaskingService
 
 
 @contextmanager
@@ -291,6 +294,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         mappings = MappingService(workspaces, files)
         imports = ImportService(workspaces, files, resources=OsResourceProbe())
+        mask_keys = MaskKeyService(OsKeyringStore())
         yield OfflineServices(
             registry=registry,
             workspaces=workspaces,
@@ -305,7 +309,8 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             fake_data=FakeDataService(imports),
             detection=DetectionService(workspaces, files),
             coverage=CoverageService(workspaces, files),
-            mask_keys=MaskKeyService(OsKeyringStore()),
+            mask_keys=mask_keys,
+            masking=MaskingService(workspaces, files, mask_keys),
         )
 
 
