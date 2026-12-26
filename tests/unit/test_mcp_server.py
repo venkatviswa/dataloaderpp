@@ -161,6 +161,10 @@ def test_a_command_with_no_json_says_so() -> None:
     assert result["content"][0]["text"] == "The command gave no JSON answer."
 
 
+# Absolute on every system: "/a.toml" has no drive letter, so Windows calls it relative.
+_ABSOLUTE = str(Path("/a.toml").resolve())
+
+
 @pytest.mark.parametrize(
     ("params", "word"),
     [
@@ -174,7 +178,7 @@ def test_a_command_with_no_json_says_so() -> None:
         ),
         ({"name": "profile_table", "arguments": "table"}, "must be an object"),
         ({"name": "check_file", "arguments": {"file": "relative.toml"}}, "absolute path"),
-        ({"name": "check_file", "arguments": {"file": "/a.toml", "kind": "zip"}}, "one of"),
+        ({"name": "check_file", "arguments": {"file": _ABSOLUTE, "kind": "zip"}}, "one of"),
         ({"name": "trace", "arguments": {"workspace": "Q4"}}, "exactly one of"),
         ({"name": "list_jobs", "arguments": {"workspace": "Q4"}}, "needs client, or unassigned"),
         (
