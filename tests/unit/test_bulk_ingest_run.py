@@ -7,7 +7,7 @@ import io
 import json
 import logging
 import tracemalloc
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -97,6 +97,7 @@ class FakeSink:
             }
         )
         self.calls: list[tuple[str, object]] = []
+        self.delete_error: Exception | None = None
 
     def _next(self, name: str, argument: object) -> Answer:
         self.calls.append((name, argument))
@@ -130,6 +131,12 @@ class FakeSink:
 
     def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
         dest.write_bytes(self._result(job_id, kind))
+
+    def delete(self, job_id: str) -> None:
+        self.calls.append(("delete", job_id))
+        refusal = self.delete_error
+        if refusal is not None:
+            raise refusal
 
     def _result(self, job_id: str, kind: ResultKind) -> bytes:
         self.calls.append(("results", kind))
@@ -182,7 +189,11 @@ class RunSetup(PlanSetup):
             sleep=self.waits.sleep,
             clock=self.waits.clock,
             logger=self.logger,
+            delete_after=self.delete_after,
         )
+
+    #: INT-128: whether the run deletes the ended job at Salesforce; off unless a test sets it.
+    delete_after: Callable[[str, str | None], bool] | None = None
 
     def run(
         self,
@@ -754,3 +765,112 @@ def test_a_resumed_job_keeps_the_first_diagnosis(setup: RunSetup) -> None:
     diagnosis = setup.jobs.diagnosis(setup.workspace.id, job_id, **scope)
     assert diagnosis is not None
     assert diagnosis.retries is None
+
+
+# INT-128: delete the job's data at Salesforce once the results are kept
+
+
+def _deleting(setup: RunSetup, asked: list[tuple[str, str | None]]) -> None:
+    def on(workspace_id: str, client: str | None) -> bool:
+        asked.append((workspace_id, client))
+        return True
+
+    setup.delete_after = on
+
+
+def test_with_the_setting_on_the_job_is_deleted_after_the_results_are_kept(
+    setup: RunSetup,
+) -> None:
+    asked: list[tuple[str, str | None]] = []
+    _deleting(setup, asked)
+    sink = FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)])
+    job_id = setup.start()
+    result = setup.run(sink, job_id)
+    assert sink.names() == ["create", "upload", "close", "status", *["results"] * 3, "delete"]
+    assert sink.calls[-1] == ("delete", REMOTE)
+    assert result.remote_deleted is True
+    assert result.job.state is S.PARTIAL
+    assert _states(setup, job_id) == FINISHED
+    assert asked == [(setup.workspace.id, setup.client.id)]
+
+
+def test_with_the_setting_off_nothing_is_deleted(setup: RunSetup) -> None:
+    setup.delete_after = lambda _workspace, _client: False
+    sink = FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)])
+    result = setup.run(sink, setup.start())
+    assert "delete" not in sink.names()
+    assert result.remote_deleted is None
+
+
+def test_no_setting_at_all_deletes_nothing(setup: RunSetup) -> None:
+    sink = FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)])
+    result = setup.run(sink, setup.start())
+    assert "delete" not in sink.names()
+    assert result.remote_deleted is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [IngestRefusedError(404, "NOT_FOUND"), IngestNoAnswerError(), IngestAccessDeniedError(403)],
+)
+def test_a_failed_delete_is_a_warning_and_the_run_stands(
+    setup: RunSetup, error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    _deleting(setup, [])
+    sink = FakeSink(status=[job(R.JOB_COMPLETE, 5, 1)])
+    sink.delete_error = error
+    job_id = setup.start()
+    with caplog.at_level(logging.WARNING):
+        result = setup.run(sink, job_id)
+    assert result.remote_deleted is False
+    assert result.job.state is S.PARTIAL
+    assert _states(setup, job_id) == FINISHED
+    assert any("bulk_ingest.delete_failed" in r.getMessage() for r in caplog.records)
+
+
+def test_a_collection_that_stops_halfway_deletes_nothing_until_every_file_is_kept(
+    setup: RunSetup,
+) -> None:
+    _deleting(setup, [])
+    sink = FakeSink(
+        status=[job(R.JOB_COMPLETE, 5, 1)],
+        results={
+            ResultKind.SUCCESS: [SUCCESS],
+            ResultKind.FAILURE: [IngestNoAnswerError()],
+            ResultKind.UNPROCESSED: [NONE_LEFT],
+        },
+    )
+    job_id = setup.start()
+    with pytest.raises(IngestNoAnswerError):
+        setup.run(sink, job_id)
+    assert "delete" not in sink.names()
+    again = FakeSink(results={ResultKind.FAILURE: [FAILED], ResultKind.UNPROCESSED: [NONE_LEFT]})
+    result = setup.resume(again, job_id)
+    assert again.names() == ["results", "results", "delete"]
+    assert result.remote_deleted is True
+
+
+def test_a_job_aborted_before_it_ran_is_deleted(setup: RunSetup) -> None:
+    _deleting(setup, [])
+    sink = FakeSink(upload=[IngestNoAnswerError()])
+    result = setup.run(sink, setup.start())
+    assert sink.names() == ["create", "upload", "abort", "delete"]
+    assert result.remote_deleted is True
+
+
+def test_a_job_whose_abort_failed_is_not_deleted(setup: RunSetup) -> None:
+    _deleting(setup, [])
+    sink = FakeSink(upload=[IngestNoAnswerError()], abort=[IngestNoAnswerError()])
+    result = setup.run(sink, setup.start())
+    assert "delete" not in sink.names()
+    assert result.remote_deleted is None
+
+
+def test_a_job_that_was_never_created_asks_nothing(setup: RunSetup) -> None:
+    asked: list[tuple[str, str | None]] = []
+    _deleting(setup, asked)
+    sink = FakeSink(create=[IngestRefusedError(400, "INVALIDJOB")])
+    result = setup.run(sink, setup.start())
+    assert "delete" not in sink.names()
+    assert asked == []
+    assert result.remote_deleted is None

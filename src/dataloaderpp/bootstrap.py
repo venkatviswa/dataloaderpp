@@ -356,6 +356,16 @@ def past_failures_on(environ: Mapping[str, str]) -> bool:
     )
 
 
+def delete_job_data_on(environ: Mapping[str, str]) -> bool:
+    """Whether ``jobs.delete_job_data`` is on now, read each time (INT-128)."""
+    loaded = PreferencesStore(preferences_path(environ)).load().preferences
+    return bool(
+        resolve_setting(
+            "jobs.delete_job_data", option=None, environ=environ, preferences=loaded
+        ).value
+    )
+
+
 @contextmanager
 def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServices]:
     """Open the registry once and yield the loader's offline services; closes on exit."""
@@ -372,8 +382,18 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
         )
         plans = PlanService(workspaces, registry, files, release=release)
         jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
+
+        def delete_job_data(workspace_id: str, client: str | None) -> bool:
+            # INT-128: the setting, or a strict privacy workspace whatever it says.
+            return delete_job_data_on(env) or release.strict(client, workspace_id)
+
         sender = SendService(
-            jobs, plans, workspaces, MappingService(workspaces, files), release=release
+            jobs,
+            plans,
+            workspaces,
+            MappingService(workspaces, files),
+            release=release,
+            delete_job_data=delete_job_data,
         )
 
         def object_of(workspace_id: str, plan: ExecutionPlan, client: str | None) -> str:

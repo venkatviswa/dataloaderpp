@@ -106,6 +106,9 @@ class FakeBulk:
     def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
         dest.write_bytes(self._result(job_id, kind))
 
+    def delete(self, job_id: str) -> None:
+        self.calls.append("delete")
+
     def _result(self, job_id: str, kind: ResultKind) -> bytes:
         self.calls.append(f"results:{kind.value}")
         return {

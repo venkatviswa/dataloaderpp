@@ -219,7 +219,9 @@ class SendService:
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
         logger: logging.Logger | None = None,
+        delete_job_data: Callable[[str, str | None], bool] | None = None,
     ) -> None:
+        self._delete_job_data = delete_job_data
         self._jobs = jobs
         self._plans = plans
         self._workspaces = workspaces
@@ -522,6 +524,7 @@ class SendService:
             sleep=self._sleep,
             clock=self._clock,
             logger=self._logger,
+            delete_after=self._delete_job_data,
         )
 
     def _cancel_asked(self, workspace_id: str, job_id: str, active_client: str | None) -> bool:

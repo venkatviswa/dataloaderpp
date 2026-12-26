@@ -178,6 +178,12 @@ class BulkIngestClient:
     def status(self, job_id: str) -> IngestJob:
         return self._job("GET", f"{self._base}/{_checked_id(job_id)}")
 
+    def delete(self, job_id: str) -> None:
+        """Remove an ended job and its data and result files from Salesforce (INT-128).
+        Salesforce takes it only once the job is UploadComplete, JobComplete, Aborted or
+        Failed, and answers 204."""
+        self._send("DELETE", f"{self._base}/{_checked_id(job_id)}", b"", JSON, JSON)
+
     def results(self, job_id: str, kind: ResultKind, dest: Path) -> None:
         """Stream one result file to ``dest``, a new owner-only file (INT-122). With a
         transport that streams, nothing is held in memory but one piece at a time; a

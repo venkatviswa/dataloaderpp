@@ -124,6 +124,27 @@ def test_close_and_abort_patch_the_state(call: str, state: str) -> None:
     assert (method, path, json.loads(body)) == ("PATCH", f"{BASE}/{JOB_ID}", {"state": state})
 
 
+def test_delete_sends_delete_on_the_job_and_takes_204() -> None:
+    client, http = _client(HttpReply(204, b""))
+    client.delete(JOB_ID)
+    assert http.calls[0][:3] == ("DELETE", f"{BASE}/{JOB_ID}", b"")
+
+
+def test_delete_refused_carries_only_status_and_code() -> None:
+    body = b'[{"errorCode":"INVALIDJOBSTATE","message":"Secret Value"}]'
+    client, _ = _client(HttpReply(400, body))
+    with pytest.raises(IngestRefusedError) as caught:
+        client.delete(JOB_ID)
+    assert "Secret" not in str(caught.value)
+
+
+def test_delete_checks_the_job_id_first() -> None:
+    client, http = _client()
+    with pytest.raises(IngestInputError):
+        client.delete("../../sobjects")
+    assert http.calls == []
+
+
 def test_status_reads_the_counts() -> None:
     client, http = _client(HttpReply(200, _fixture("job-complete.json")))
     job = client.status(JOB_ID)

@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from dataloaderpp.application.jobs.service import JobService
@@ -64,6 +64,8 @@ _REFUSED: Final = (IngestRefusedError, IngestAccessDeniedError)
 #: The journal states in which the Salesforce job is still being watched.
 _WATCHED: Final = frozenset({JobState.RUNNING, JobState.CANCEL_REQUESTED})
 _RESUMABLE: Final = _WATCHED | {JobState.COLLECTING}
+#: After an early stop, the Salesforce job states that take a delete (INT-128).
+_DELETABLE: Final = frozenset({IngestJobState.ABORTED, IngestJobState.FAILED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,9 @@ class IngestRunResult:
     remote_job_id: str | None
     remote_state: IngestJobState | None
     stopped_by: str | None
+    #: INT-128: True when the ended job was deleted at Salesforce, False when the delete
+    #: failed, None when it wasn't asked for.
+    remote_deleted: bool | None = None
 
 
 class BulkIngestRun:
@@ -93,10 +98,12 @@ class BulkIngestRun:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         logger: logging.Logger | None = None,
+        delete_after: Callable[[str, str | None], bool] | None = None,
     ) -> None:
         self._jobs = jobs
         self._plans = plans
         self._sink = sink
+        self._delete_after = delete_after
         self._policy = policy if policy is not None else IngestPolicy()
         self._sleep = sleep
         self._clock = clock
@@ -255,9 +262,12 @@ class BulkIngestRun:
             active_client=active_client,
         )
         counts = {ResultKind.SUCCESS: 0, ResultKind.FAILURE: 0, ResultKind.UNPROCESSED: rows}
-        return self._finish(
+        ended = self._finish(
             workspace_id, job_id, counts, remote_id, remote_state, stopped_by, active_client
         )
+        if remote_id is None or remote_state not in _DELETABLE:
+            return ended
+        return self._clean_up(workspace_id, job_id, remote_id, ended, active_client)
 
     # Watching
 
@@ -344,9 +354,38 @@ class BulkIngestRun:
             counts[kind] = self._keep_result(
                 workspace_id, job_id, remote_id, kind, target, active_client
             )
-        return self._finish(
+        ended = self._finish(
             workspace_id, job_id, counts, remote_id, remote_state, None, active_client
         )
+        return self._clean_up(workspace_id, job_id, remote_id, ended, active_client)
+
+    def _clean_up(
+        self,
+        workspace_id: str,
+        job_id: str,
+        remote_id: str,
+        ended: IngestRunResult,
+        active_client: str | None,
+    ) -> IngestRunResult:
+        """INT-128: with the setting on, or in a strict privacy workspace, delete the ended
+        job at Salesforce, only now that every result file is kept and the counts are in
+        the journal. A failed delete is a warning; the run's outcome stands."""
+        if self._delete_after is None or not self._delete_after(workspace_id, active_client):
+            return ended
+        try:
+            self._sink.delete(remote_id)
+        except IngestError as error:
+            log_event(
+                self._logger,
+                logging.WARNING,
+                "bulk_ingest.delete_failed",
+                job_id=Safe(job_id),
+                remote_job_id=Safe(remote_id),
+                reason=Safe(error.code),
+            )
+            return replace(ended, remote_deleted=False)
+        self._log("deleted_at_salesforce", job_id, remote_job_id=Safe(remote_id))
+        return replace(ended, remote_deleted=True)
 
     def _keep_result(
         self,

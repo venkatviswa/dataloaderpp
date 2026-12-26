@@ -144,6 +144,12 @@ class AdvisorPreferences(_Table):
     past_failures: StrictBool = False
 
 
+class JobPreferences(_Table):
+    # INT-128: off by default; when on, an ended Bulk ingest job is deleted at Salesforce
+    # once its result files are kept. A strict privacy workspace deletes whatever this says.
+    delete_job_data: StrictBool = False
+
+
 class Preferences(_Table):
     """The whole of ``preferences.toml``; unknown keys are refused (STO-02)."""
 
@@ -154,6 +160,7 @@ class Preferences(_Table):
     window: Window = Window()
     cli: CliDefaults = CliDefaults()
     advisor: AdvisorPreferences = AdvisorPreferences()
+    jobs: JobPreferences = JobPreferences()
 
     def with_setting(self, key: str, value: object) -> Preferences:
         """Return a validated copy with one setting changed."""

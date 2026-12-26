@@ -4,7 +4,7 @@
 - **SPEC IDs:** privacy rules (minimise data left outside the workspace)
 - **ADRs touched:** none
 - **Size:** half a day part-time
-- **Status:** planned (added Dec 19, 2026 from the Bulk API 2.0 parity review; Venkat: "Rest we can plan for 0.5 or 0.6")
+- **Status:** load side done (local, Dec 26, 2026); query side and the Settings line open (see Departures). Added Dec 19, 2026 from the Bulk API 2.0 parity review; Venkat: "Rest we can plan for 0.5 or 0.6"
 - **Mockup:** one setting line in Settings and in Load settings
 
 ## Why
@@ -48,7 +48,30 @@ Salesforce keeps a Bulk job's uploaded data and result files for seven days. Pri
 
 ## Departures
 
-- None.
+- **Query jobs are not deleted.** `tests/security/test_bulk_query_read_only.py` holds the
+  Bulk query adapter to create, read and abort, and asserts it never sends DELETE. Adding
+  `delete_job()` there means changing a security test, which waits on Venkat's word.
+- **The deletion is not a journal row.** A journal row needs a workspace state migration;
+  the run result carries `remote_deleted` (True, False after a failed delete, None when not
+  asked) and the log has `bulk_ingest.deleted_at_salesforce` or
+  `bulk_ingest.delete_failed` with the reason code. A journal row can follow when the Jobs
+  page shows it.
+- **The setting is a preference, not a load setting.** Load settings go into the plan hash,
+  so a new one would change every plan's hash; `jobs.delete_job_data` in
+  `preferences.toml` (`DLPP_JOBS_DELETE_JOB_DATA`) changes nothing about what is loaded.
+  The Settings page line waits on a mockup board.
+
+## What was built
+
+- `BulkIngestClient.delete` sends `DELETE /jobs/ingest/{id}` (204), with the job ID
+  checked first and refusals carrying only the status and code.
+- `BulkIngestRun(delete_after=)` deletes the job after the three result files are kept and
+  the journal has the counts, on the first run or on a resume; a job aborted before it ran
+  is deleted once Salesforce says Aborted or Failed; a job whose abort failed, or that was
+  never created, is not touched. A failed delete is a warning and the run's outcome stands.
+- `SendService(delete_job_data=)`, built in `bootstrap.load_services`: on when
+  `jobs.delete_job_data` is on or the workspace is strict (a strict workspace deletes
+  whatever the setting says). Split loads (parts) delete each part.
 
 ## Tests first
 
@@ -59,7 +82,7 @@ Salesforce keeps a Bulk job's uploaded data and result files for seven days. Pri
 
 ## Done when
 
-- [ ] With the setting on, ingest and query jobs are deleted at Salesforce after results are saved
+- [x] With the setting on, ingest jobs are deleted at Salesforce after results are saved (query jobs: see Departures)
 - [ ] Full gate green (`bash scripts/check.sh`)
 - [ ] Red run saved in `evidence/` and quoted in the report
 - [ ] ARCHITECTURE, TEST_PLAN, intent ledger and CHANGELOG Unreleased updated in the same commit
