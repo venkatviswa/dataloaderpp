@@ -399,3 +399,39 @@ def test_the_warnings_count_validation_and_mapping_as_well_as_the_advisor(
         "2 row(s) have validation warnings.",
         *advisor,
     )
+
+
+# Board 44: the job data delete, mirrored in the Load step's settings for one job
+
+
+def test_the_settings_lines_end_with_the_job_data_delete(setup: QuickSetup) -> None:
+    setting = [False]
+    setup.quick = QuickLoadService(
+        setup.registry,
+        setup.workspaces,
+        setup.imports,
+        setup.mappings,
+        setup.validation,
+        setup.plans,
+        setup.jobs,
+        privacy=setup.gate,
+        delete_job_data=lambda: setting[0],
+    )
+    _, _, check = setup.checked()
+    assert check.settings_lines[-1] == (
+        "Delete job data at Salesforce after results are saved: off, from Settings."
+    )
+    setting[0] = True
+    table_id, _, check = setup.checked()
+    assert check.settings_lines[-1].endswith(": on, from Settings.")
+    # Quick Load itself is off in a strict workspace; the check `dlpp plan` runs says it.
+    setup.gate.on = True
+    setting[0] = False
+    saved = setup.quick.save_mapping(setup.ws, setup.mapping, active_client=setup.cid)
+    check = _check(setup, table_id, saved.mapping_id, None)
+    assert check.settings_lines[-1].endswith(": on and locked, this is a strict workspace.")
+
+
+def test_without_the_setting_no_delete_line_is_added(setup: QuickSetup) -> None:
+    _, _, check = setup.checked()
+    assert not any("Delete job data" in line for line in check.settings_lines)

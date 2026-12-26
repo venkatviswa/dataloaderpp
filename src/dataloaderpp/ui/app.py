@@ -21,6 +21,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
@@ -34,6 +35,7 @@ from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.application.routing import RoutingService
 from dataloaderpp.application.soql import SoqlWorkbench
 from dataloaderpp.application.validation import TargetChecks
+from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.bootstrap import (
     BulkUploads,
     LoadServices,
@@ -41,6 +43,7 @@ from dataloaderpp.bootstrap import (
     build_cli_services,
     cached_schema,
     data_folder,
+    delete_job_data_on,
     load_services,
     offline_services,
     open_connected_load,
@@ -58,6 +61,7 @@ from dataloaderpp.core.plans import request_now
 from dataloaderpp.core.quick_load import BoundOrg
 from dataloaderpp.core.reconcile import ErrorGroup
 from dataloaderpp.core.schema import ObjectDescribe
+from dataloaderpp.core.workspace import StrictStorage
 from dataloaderpp.ui.advisor_view import AdvisorPresenter, AdvisorSources
 from dataloaderpp.ui.branding import name_the_app
 from dataloaderpp.ui.connect_dialog import ConnectionController
@@ -318,6 +322,18 @@ def _top_errors(
         return ()
 
 
+class DataFolderStorage:
+    """The Settings page's privacy port (board 44): the workspace service, asked about the
+    disk that holds the data folder."""
+
+    def __init__(self, workspaces: WorkspaceService, folder: Path) -> None:
+        self._workspaces = workspaces
+        self._folder = folder
+
+    def storage(self, active_client: str | None, *, again: bool = False) -> StrictStorage:
+        return self._workspaces.storage(self._folder, active_client, again=again)
+
+
 def quick_load(
     environ: Mapping[str, str], services: OfflineServices, loads: LoadServices
 ) -> QuickLoadPresenter:
@@ -332,6 +348,7 @@ def quick_load(
         loads.plans,
         loads.jobs,
         privacy=loads.release,
+        delete_job_data=lambda: delete_job_data_on(environ),
     )
     return QuickLoadPresenter(service, quick_connector(environ), runner=load_runner(environ))
 
@@ -479,6 +496,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 loads.failures, loads.jobs, BulkUploads(environ, loads.sender)
             ),
             summaries=loads.summaries,
+            # Board 44: the data folder's disk and the client's strict workspaces.
+            privacy=DataFolderStorage(services.workspaces, data_folder(environ)),
             # INT-135: Make up rows on the Import page, from the saved schema only.
             fake_rows=FakeRowsPresenter(target, services.fake_data, _client_of(registry)),
             # INT-144: the Mask step, over the same services as `dlpp privacy`.

@@ -6,7 +6,10 @@ Under it the cards sit in two columns, and in one when the page is narrow:
 - Appearance: the skin, the text size, which takes effect at the next start, and grid rows,
   comfortable or compact, which every grid takes at once (INT-075).
 - Workspaces: remember recents, the two clear buttons, and what new workspaces keep.
-- Loading: the rules the loader works by, read-only.
+- Loading: whether finished Bulk jobs are deleted at Salesforce (board 44), then the rules
+  the loader works by, read-only.
+- Privacy and storage (board 44): the data folder's disk encryption with Check again, the
+  client's strict workspaces, where their keys are kept, and what is not encrypted yet.
 - Command line: the output format ``dlpp`` uses when a command does not say.
 - This install: the version, the data folder and the preferences file, each folder with
   Show folder.
@@ -17,6 +20,7 @@ variable greys its control and names the variable. Reset preferences sits at the
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final, Protocol
@@ -38,19 +42,24 @@ from PySide6.QtWidgets import (
 
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.preferences import GridDensity, OutputFormat, SettingSource
+from dataloaderpp.core.workspace import StrictStorage, VolumeStatus
 from dataloaderpp.ui import components
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.settings_view import (
+    DELETE_JOB_DATA,
+    DELETE_JOB_DATA_NOTE,
     DENSITY_NOTE,
     TEXT_SIZE_NOTE,
     Fact,
     InstallInfo,
     density_choices,
     density_label,
+    disk_fact,
     install_facts,
     loading_facts,
     output_choices,
     output_label,
+    privacy_facts,
     source_text,
     text_size_choices,
     text_size_label,
@@ -71,6 +80,7 @@ _TEXT_SIZE: Final = "appearance.font_scale"
 _DENSITY: Final = "grid.density"
 _OUTPUT: Final = "cli.output"
 _PAST: Final = "advisor.past_failures"
+_DELETE: Final = "jobs.delete_job_data"
 #: INT-131 (board 32): the opt-in past-failure warnings.
 PAST_FAILURES: Final = "Warn me about past failures when I plan a load"
 PAST_FAILURES_NOTE: Final = (
@@ -89,6 +99,13 @@ class SummariesPort(Protocol):
 
     def kept(self, active_client: str | None) -> int: ...
     def clear(self, active_client: str | None) -> int: ...
+
+
+class PrivacyPort(Protocol):
+    """Board 44: the data folder's disk and the active client's strict workspaces
+    (``WorkspaceService.storage``). ``again`` asks the operating system afresh."""
+
+    def storage(self, active_client: str | None, *, again: bool = False) -> StrictStorage: ...
 
 
 def kept_text(count: int) -> str:
@@ -206,11 +223,15 @@ class SettingsPage(QWidget):
         install: InstallInfo | None,
         open_folder: Callable[[Path], None],
         summaries: SummariesPort | None = None,
+        privacy: PrivacyPort | None = None,
+        platform: str = sys.platform,
     ) -> None:
         super().__init__()
         self.setObjectName("settingsPage")
         self._presenter = presenter
         self._summaries = summaries
+        self._privacy = privacy
+        self._platform = platform
         self._install = install
         self._open_folder = open_folder
         self._syncing = False
@@ -245,6 +266,10 @@ class SettingsPage(QWidget):
         self.past_failures_source = components.label("", "settingsPastFailuresSource", "small")
         self.clear_summaries = components.button(CLEAR_SUMMARIES, "settingsClearSummaries")
         self.kept = components.label("", "settingsKeptSummaries", "small")
+        self.delete_job_data = components.named(QCheckBox(DELETE_JOB_DATA), "settingsDeleteJobData")
+        self.delete_job_data_source = components.label("", "settingsDeleteJobDataSource", "small")
+        self.check_again = components.button("Check again", "settingsCheckDisk")
+        self._privacy_values: list[QLabel] = []
 
         self._cards = (
             self._appearance(),
@@ -253,6 +278,7 @@ class SettingsPage(QWidget):
             self._command_line(),
             self._this_install(),
             self._advisor(),
+            self._privacy_card(),
         )
         self._grid = QGridLayout()
         self._grid.setHorizontalSpacing(SPACING["l"])
@@ -273,6 +299,8 @@ class SettingsPage(QWidget):
         self.output.currentIndexChanged.connect(self._output_picked)
         self.past_failures.toggled.connect(self._past_failures_toggled)
         self.clear_summaries.clicked.connect(self._clear_summaries)
+        self.delete_job_data.toggled.connect(self._delete_job_data_toggled)
+        self.check_again.clicked.connect(lambda: self.show_privacy(again=True))
         self._arrange(two_columns=True)
         self.sync()
 
@@ -329,6 +357,11 @@ class SettingsPage(QWidget):
             "Loading",
             "The rules every load follows",
         )
+        card.widget(self.delete_job_data)
+        card.under(self.delete_job_data_source)
+        note = components.label(DELETE_JOB_DATA_NOTE, "settingsDeleteJobDataNote", "small")
+        note.setWordWrap(True)
+        card.under(note)
         for index, fact in enumerate(loading_facts()):
             card.fact(fact, f"settingsLoadingFact{index}")
         return card.frame
@@ -364,6 +397,22 @@ class SettingsPage(QWidget):
         off = components.label(PAST_FAILURES_OFF, "settingsPastFailuresOff", "small")
         off.setWordWrap(True)
         card.under(off)
+        return card.frame
+
+    def _privacy_card(self) -> QFrame:
+        """Board 44: what strict privacy needs from this computer. The values are filled
+        by ``show_privacy``, as the page opens and on Check again."""
+        card = _Card(
+            "settingsPrivacyCard",
+            "shield",
+            "Privacy and storage",
+            "What strict privacy needs from this computer",
+        )
+        empty = StrictStorage(VolumeStatus.UNKNOWN, 0, 0)
+        facts = (disk_fact(empty.volume, self._platform), *privacy_facts(empty, self._platform))
+        for index, fact in enumerate(facts):
+            action = self.check_again if index == 0 else None
+            self._privacy_values.append(card.fact(fact, f"settingsPrivacyFact{index}", action))
         return card.frame
 
     def _this_install(self) -> QFrame:
@@ -405,19 +454,20 @@ class SettingsPage(QWidget):
         self._two_columns = two_columns
         for card in self._cards:
             self._grid.removeWidget(card)
-        appearance, workspaces, loading, command_line, install, advisor = self._cards
+        appearance, workspaces, loading, command_line, install, advisor, privacy = self._cards
         places: tuple[tuple[QFrame, int, int], ...]
         if two_columns:
             places = (
                 (appearance, 0, 0),
                 (loading, 0, 1),
-                (workspaces, 1, 0),
+                (privacy, 1, 0),
                 (install, 1, 1),
-                (command_line, 2, 0),
+                (workspaces, 2, 0),
                 (advisor, 2, 1),
+                (command_line, 3, 0),
             )
         else:
-            order = (appearance, workspaces, loading, command_line, advisor, install)
+            order = (appearance, workspaces, loading, privacy, command_line, advisor, install)
             places = tuple((card, row, 0) for row, card in enumerate(order))
         for card, row, col in places:
             self._grid.addWidget(card, row, col)
@@ -455,7 +505,12 @@ class SettingsPage(QWidget):
             self.past_failures.setChecked(bool(past.value))
             self.past_failures.setEnabled(past.source is not SettingSource.ENVIRONMENT)
             self.past_failures_source.setText(source_text(_PAST, past))
+            delete = self._presenter.setting(_DELETE)
+            self.delete_job_data.setChecked(bool(delete.value))
+            self.delete_job_data.setEnabled(delete.source is not SettingSource.ENVIRONMENT)
+            self.delete_job_data_source.setText(source_text(_DELETE, delete))
             self.show_kept()
+            self.show_privacy()
         finally:
             self._syncing = False
 
@@ -469,6 +524,28 @@ class SettingsPage(QWidget):
                 count = 0
         self.kept.setText(kept_text(count))
         self.clear_summaries.setEnabled(count > 0)
+
+    def show_privacy(self, *, again: bool = False) -> None:
+        """Board 44: the disk line and the strict workspaces for the current client."""
+        storage = StrictStorage(VolumeStatus.UNKNOWN, 0, 0)
+        if self._privacy is not None:
+            try:
+                storage = self._privacy.storage(self._presenter.active_client, again=again)
+            except DataLoaderError, OSError:
+                storage = StrictStorage(VolumeStatus.UNKNOWN, 0, 0)
+        disk = disk_fact(storage.volume, self._platform)
+        facts = (disk, *privacy_facts(storage, self._platform))
+        for index, (label, fact) in enumerate(zip(self._privacy_values, facts, strict=True)):
+            label.setText(fact.value)
+            note = self.findChild(QLabel, f"settingsPrivacyFact{index}Note")
+            if note is not None:
+                note.setText(fact.note)
+
+    def _delete_job_data_toggled(self, checked: bool) -> None:
+        if self._syncing:
+            return
+        resolved = self._presenter.set_setting(_DELETE, checked)
+        self.delete_job_data_source.setText(source_text(_DELETE, resolved))
 
     def _past_failures_toggled(self, checked: bool) -> None:
         if self._syncing:

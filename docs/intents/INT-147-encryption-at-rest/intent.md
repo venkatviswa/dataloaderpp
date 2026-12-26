@@ -86,6 +86,18 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
   security test for the query adapter allows exactly this one delete: only the client's
   `delete` sends DELETE, only to a query job's path, and only the service's strict-workspace
   clean-up asks for it after the import. Tested against fakes only.
+- **Settings lines (board 44).** Settings has a Privacy and storage card: the data
+  folder's disk encryption (FileVault or BitLocker on or off, or Can't tell, which is what
+  Linux always shows) with Check again, the active client's strict workspaces (sealed, and
+  waiting to seal on next use), where the keys are kept and "Not encrypted yet: Recipes and
+  mappings". The Loading card has the checkbox "Delete job data at Salesforce after results
+  are saved" for `jobs.delete_job_data`, with where its value came from. Plan this load and
+  Quick Load end their settings with the same line, on or off from Settings, or on and
+  locked in a strict workspace. Two parts of the board are not built: changing the delete
+  for one job (it would add a setting to frozen plans, so saved plans and their approval
+  would change), and the locked line in the Load step, which a strict workspace never
+  reaches because the Load step's plan is refused there; the service says it where a check
+  runs.
 
 ## Departures from the spec
 
@@ -96,8 +108,9 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
 - **ENC-05.** The spec wraps the data key with a key-encryption key. Here the data key
   goes straight into the keychain, which is itself the protected store; there is no key
   rotation yet.
-- **No key backup file.** An optional backup of the key isn't settled with Venkat and
-  isn't built.
+- **No key backup file.** Decided by Venkat on Dec 26 ("Yes to both", to board 44 and the
+  three picks): skipped for now. Losing a strict workspace's keychain entry loses its stored
+  files.
 - **Not encrypted:** recipes, mappings and manifests stay as they were. User-match files
   are encrypted since the board 44 follow-up.
 

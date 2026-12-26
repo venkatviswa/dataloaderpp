@@ -20,7 +20,7 @@ from dataloaderpp.core.preferences import (
 )
 from dataloaderpp.core.routing import DEFAULT_THRESHOLD
 from dataloaderpp.core.schema import MIN_API_VERSION
-from dataloaderpp.core.workspace import Retention, Workspace
+from dataloaderpp.core.workspace import Retention, StrictStorage, VolumeStatus, Workspace
 
 NOT_KNOWN: Final = "Not known"
 TEXT_SIZES: Final[tuple[float, ...]] = (0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
@@ -137,4 +137,78 @@ def install_facts(info: InstallInfo | None) -> tuple[Fact, ...]:
         Fact("Version", info.version),
         Fact("Data folder", shown(info.data_folder)),
         Fact("Preferences file", shown(info.preferences_file)),
+    )
+
+
+# Board 44 (Venkat's yes, Dec 26): the Privacy and storage card and the job data delete.
+
+DELETE_JOB_DATA: Final = "Delete job data at Salesforce after results are saved"
+DELETE_JOB_DATA_NOTE: Final = (
+    "Off by default. When on, each finished Bulk job is deleted at Salesforce once its "
+    "success, failure and unprocessed files are on this computer. Strict workspaces always "
+    "delete, query jobs too, whatever this says."
+)
+_DISK_ON_NOTE: Final = (
+    "Strict workspaces open only on a disk that macOS or Windows says is encrypted. "
+    "If it can't say, that counts as not encrypted."
+)
+_CANT_TELL_NOTE: Final = (
+    "Strict workspaces won't open here. This shows on Linux and when the check can't run; "
+    "it counts as not encrypted."
+)
+
+
+def _disk_tool(platform: str) -> tuple[str, str]:
+    """The operating system's disk encryption and where it is turned on."""
+    if platform == "win32":
+        return "BitLocker", "Windows Settings"
+    return "FileVault", "System Settings"
+
+
+def _keychain(platform: str) -> str:
+    if platform == "darwin":
+        return "this computer's keychain"
+    if platform == "win32":
+        return "Windows Credential Manager"
+    return "this computer's keyring"
+
+
+def disk_fact(status: VolumeStatus, platform: str) -> Fact:
+    """The disk encryption line, checked for the data folder's disk."""
+    tool, where = _disk_tool(platform)
+    if status is VolumeStatus.ENCRYPTED and platform in {"darwin", "win32"}:
+        return Fact("Disk encryption", f"{tool} is on, for the data folder's disk", _DISK_ON_NOTE)
+    if status is VolumeStatus.NOT_ENCRYPTED and platform in {"darwin", "win32"}:
+        return Fact(
+            "Disk encryption",
+            f"{tool} is off",
+            f"Strict workspaces won't open here. Turn {tool} on in {where}, or turn strict "
+            "privacy off for the workspace.",
+        )
+    return Fact("Disk encryption", "Can't tell", _CANT_TELL_NOTE)
+
+
+def privacy_facts(storage: StrictStorage, platform: str) -> tuple[Fact, ...]:
+    """The rest of the Privacy and storage card, after the disk line."""
+    if storage.sealed == 0 and storage.waiting == 0:
+        strict = "None for this client"
+    else:
+        strict = f"{storage.sealed:,} sealed"
+        if storage.waiting:
+            strict += f", {storage.waiting:,} waiting to seal on next use"
+        strict += ", for this client"
+    return (
+        Fact(
+            "Strict workspaces",
+            strict,
+            "Raw files, masked tables, results and user-match files are stored encrypted. "
+            "Opened copies are cleared when a workspace closes.",
+        ),
+        Fact(
+            "Workspace keys",
+            f"Kept in {_keychain(platform)}, one per strict workspace",
+            "No copy is kept anywhere else. If the entry is lost, that workspace's stored "
+            "files can't be opened.",
+        ),
+        Fact("Not encrypted yet", "Recipes and mappings stay plain in every workspace."),
     )

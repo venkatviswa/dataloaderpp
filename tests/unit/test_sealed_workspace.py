@@ -485,3 +485,28 @@ def test_a_strict_clients_new_workspace_is_sealed_from_the_start(
     assert store.sealed(made.folder)
     workspaces.add_artifact(made.id, _artifact(CONTENT), CONTENT, active_client=client.id)
     assert MARKER not in _on_disk(Path(made.folder))
+
+
+def test_settings_storage_counts_the_clients_strict_workspaces_and_checks_again(
+    registry: SqliteRegistry, store: FileWorkspaceStore, tmp_path: Path
+) -> None:
+    """Board 44: the Privacy and storage card's numbers."""
+    volume = Volume()
+    workspaces, names = _service(registry, store, volume)
+    client = names.create_client("Northwind")
+    other = names.create_client("Acme")
+    sealed = workspaces.create(client.id, "Sealed").workspace
+    workspaces.set_strict_privacy(sealed.id, on=True, active_client=client.id)
+    workspaces.create(client.id, "Plain")
+    workspaces.create(other.id, "Elsewhere")
+    data = tmp_path / "data"
+
+    seen = workspaces.storage(data, client.id)
+    assert (seen.volume, seen.sealed, seen.waiting) == (VolumeStatus.ENCRYPTED, 1, 0)
+
+    names.set_client_strict_privacy(client.id, on=True)  # "Plain" seals on next use
+    volume.status = VolumeStatus.NOT_ENCRYPTED
+    kept = workspaces.storage(data, client.id)
+    assert (kept.volume, kept.sealed, kept.waiting) == (VolumeStatus.ENCRYPTED, 1, 1)
+    assert workspaces.storage(data, client.id, again=True).volume is VolumeStatus.NOT_ENCRYPTED
+    assert workspaces.storage(data, other.id).sealed == 0

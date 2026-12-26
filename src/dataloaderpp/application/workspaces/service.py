@@ -30,6 +30,7 @@ from dataloaderpp.core.registry import RecentKind, RegistryArchivedError, Regist
 from dataloaderpp.core.workspace import (
     Retention,
     StagedArtifact,
+    StrictStorage,
     StrictVolumeError,
     VolumeProbe,
     VolumeStatus,
@@ -192,6 +193,24 @@ class WorkspaceService:
     def strict(self, workspace_id: str, *, active_client: str | None) -> bool:
         """Is strict privacy on for this workspace, by its own setting or its client's?"""
         return self._strict(self.get(workspace_id, active_client=active_client))
+
+    def storage(
+        self, data_folder: Path, active_client: str | None, *, again: bool = False
+    ) -> StrictStorage:
+        """Board 44: the data folder's disk and the active client's strict workspaces.
+        ``again`` asks the operating system afresh (Check again)."""
+        folder = str(data_folder)
+        if again:
+            self._volumes.pop(folder, None)
+        sealed = waiting = 0
+        for workspace in self.list(active_client):
+            if not self._strict(workspace):
+                continue
+            if self._store.sealed(workspace.folder):
+                sealed += 1
+            else:
+                waiting += 1
+        return StrictStorage(self._volume_status(folder), sealed, waiting)
 
     def list(self, client_id: str | None, *, include_archived: bool = False) -> list[Workspace]:
         """Workspaces of the active client only (or of Unassigned)."""

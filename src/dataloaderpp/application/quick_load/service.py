@@ -11,8 +11,9 @@ again before every write step (QL-04, REL-03).
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Final, Protocol
 
 from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.environments import RegistryService
@@ -59,6 +60,10 @@ _LOGGER = logging.getLogger("dataloaderpp.quick_load")
 _JOB_API = {Adapter.COLLECTIONS: JobApi.REST_COLLECTIONS, Adapter.BULK2: JobApi.BULK_INGEST}
 
 
+#: Board 44: the Settings line, mirrored in the Load step for one job.
+DELETE_JOB_DATA: Final = "Delete job data at Salesforce after results are saved"
+
+
 class PrivacyGate(Protocol):
     """Whether the workspace or its client is in strict privacy mode (QL-04)."""
 
@@ -87,6 +92,7 @@ class QuickLoadService:
         jobs: JobService,
         *,
         privacy: PrivacyGate | None = None,
+        delete_job_data: Callable[[], bool] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self._registry = registry
@@ -97,6 +103,8 @@ class QuickLoadService:
         self._plans = plans
         self._jobs = jobs
         self._privacy: PrivacyGate = privacy if privacy is not None else NoStrictMode()
+        #: Board 44: whether ``jobs.delete_job_data`` is on now, for the plan's settings line.
+        self._delete_job_data = delete_job_data
         self._logger = logger if logger is not None else _LOGGER
 
     # Gates
@@ -295,10 +303,20 @@ class QuickLoadService:
             route=assessment.route,
             budget=assessment.budget,
             advice=advice,
-            settings_lines=chosen.summary_lines(),
+            settings_lines=chosen.summary_lines() + self._delete_line(workspace_id, active_client),
             mapping_version=saved,
             owner_version=user_match_version(owners.values()),
         )
+
+    def _delete_line(self, workspace_id: str, active_client: str | None) -> tuple[str, ...]:
+        """Board 44: the job data delete, as the Load step shows it for this job. A strict
+        workspace always deletes; elsewhere the Settings line decides."""
+        if self._delete_job_data is None:
+            return ()
+        if self._privacy.strict(active_client, workspace_id):
+            return (f"{DELETE_JOB_DATA}: on and locked, this is a strict workspace.",)
+        state = "on" if self._delete_job_data() else "off"
+        return (f"{DELETE_JOB_DATA}: {state}, from Settings.",)
 
     def _artifact(self, workspace_id: str, artifact_id: str, active_client: str | None) -> Artifact:
         for artifact in self._workspaces.list_artifacts(workspace_id, active_client=active_client):

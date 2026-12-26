@@ -29,6 +29,7 @@ from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.plans import PlanView
 from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.application.validation import TargetChecks
+from dataloaderpp.bootstrap import delete_job_data_on
 from dataloaderpp.cli.commands import _shared
 from dataloaderpp.cli.commands._shared import (
     ClientOpt,
@@ -169,6 +170,7 @@ def create(
             loads.plans,
             loads.jobs,
             privacy=loads.release,
+            delete_job_data=lambda: delete_job_data_on(state_of(ctx).environ),
         )
         with connected(ctx, leaf) as reads:
             describe = reads.schema.describe(mapping.object)

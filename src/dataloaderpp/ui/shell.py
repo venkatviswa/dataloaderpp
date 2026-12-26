@@ -129,7 +129,7 @@ from dataloaderpp.ui.query_page import QueryPage
 from dataloaderpp.ui.query_view import QueryPresenter
 from dataloaderpp.ui.quick_load_page import QuickLoadPage
 from dataloaderpp.ui.quick_load_view import QuickLoadPresenter
-from dataloaderpp.ui.settings_page import SettingsPage, SummariesPort
+from dataloaderpp.ui.settings_page import PrivacyPort, SettingsPage, SummariesPort
 from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.skins import PICKER, SPACING, Skin, picker_theme, resolve_skin
 from dataloaderpp.ui.step_flow import PageFacts, gap, lead, reopen
@@ -357,6 +357,7 @@ class MainWindow(QMainWindow):
         summaries: SummariesPort | None = None,
         fake_rows: FakeRowsPresenter | None = None,
         mask: MaskPresenter | None = None,
+        privacy: PrivacyPort | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
@@ -368,6 +369,8 @@ class MainWindow(QMainWindow):
         #: INT-131: the Advisor's failure review and the kept failure summaries.
         self._review = review
         self._summaries = summaries
+        #: Board 44: the Settings page's Privacy and storage card.
+        self._privacy = privacy
         self._connections = connections
         self._install = install
         self.last_dialog: QDialog | None = None
@@ -1511,6 +1514,7 @@ class MainWindow(QMainWindow):
             self._install,
             lambda folder: self.open_folder(folder),
             self._summaries,
+            self._privacy,
         )
         self._settings_page = page
         self._skin_note = page.skin_note
@@ -1778,6 +1782,8 @@ class MainWindow(QMainWindow):
         if key == "settings" and getattr(self, "_settings_page", None) is not None:
             # INT-131: jobs read since Settings was last shown may have kept summaries.
             self._settings_page.show_kept()
+            # Board 44: workspaces sealed or made strict since then.
+            self._settings_page.show_privacy()
         if key == "prepare" and self._prepare_page is not None:
             # INT-110: a table imported since Prepare was last shown shows up in its list.
             p = self._presenter

@@ -72,6 +72,16 @@ class VolumeStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
+@dataclass(frozen=True, slots=True)
+class StrictStorage:
+    """Board 44, the Settings page's Privacy and storage card: the data folder's disk and
+    the active client's strict workspaces, sealed or waiting to seal on next use."""
+
+    volume: VolumeStatus
+    sealed: int
+    waiting: int
+
+
 class WorkspaceWarning(StrEnum):
     """A warning the user sees; the service returns it and the client words it."""
 
