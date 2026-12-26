@@ -240,6 +240,76 @@ def test_a_lost_key_is_said_plainly(
         FileWorkspaceStore(folder.parent).seal(str(folder))
 
 
+# User-match tables (board 44: encrypted in strict workspaces)
+
+USER_TABLE = '{"version": 1, "users": {"' + MARKER.decode() + '": "005000000000001AAA"}}'
+VERSION_A = "users-00000000000000aa"
+VERSION_B = "users-00000000000000bb"
+
+
+def _matches_on_disk(folder: Path) -> list[bytes]:
+    return [path.read_bytes() for path in sorted((folder / "user-matches").glob("*.json"))]
+
+
+def test_a_sealed_workspace_saves_user_match_tables_encrypted(
+    store: FileWorkspaceStore, folder: Path
+) -> None:
+    store.seal(str(folder))
+    store.save_user_match(str(folder), VERSION_A, USER_TABLE)
+    store.save_user_match(str(folder), VERSION_A, USER_TABLE)  # the same table: kept
+
+    on_disk = _matches_on_disk(folder)
+    assert len(on_disk) == 1
+    assert on_disk[0].startswith(sealing.MAGIC)
+    assert MARKER not in on_disk[0]
+    assert store.list_user_matches(str(folder)) == [USER_TABLE]
+    assert not list((folder / "user-matches").glob(".*"))  # no partial left
+
+
+def test_plain_user_match_tables_are_encrypted_when_the_workspace_is_sealed(
+    store: FileWorkspaceStore, folder: Path
+) -> None:
+    store.save_user_match(str(folder), VERSION_A, USER_TABLE)
+    store.save_user_match(str(folder), VERSION_B, USER_TABLE.replace("001AAA", "002AAA"))
+    before = store.list_user_matches(str(folder))
+    assert MARKER in _matches_on_disk(folder)[0]
+
+    assert store.seal(str(folder)) == 2
+    assert all(MARKER not in data for data in _matches_on_disk(folder))
+    assert store.list_user_matches(str(folder)) == before  # same tables, same order
+
+
+def test_a_plain_table_left_in_a_sealed_workspace_is_encrypted_when_it_opens(
+    store: FileWorkspaceStore, folder: Path
+) -> None:
+    store.seal(str(folder))
+    left = folder / "user-matches" / f"{VERSION_A}.json"
+    left.parent.mkdir(exist_ok=True)
+    left.write_text(USER_TABLE, encoding="utf-8")  # as an earlier build saved it
+    (folder / "user-matches" / f".{VERSION_B}.json.0f.sealing").write_bytes(b"cut")
+    assert store.list_user_matches(str(folder)) == [USER_TABLE]  # readable meanwhile
+
+    store.recover(str(folder))
+    assert [path.name for path in (folder / "user-matches").iterdir()] == [left.name]
+    assert MARKER not in left.read_bytes()
+    assert store.list_user_matches(str(folder)) == [USER_TABLE]
+
+
+def test_a_sealed_user_match_table_opens_only_under_its_own_name_and_key(
+    store: FileWorkspaceStore, folder: Path, keyring: Keyring
+) -> None:
+    store.seal(str(folder))
+    store.save_user_match(str(folder), VERSION_A, USER_TABLE)
+    saved = folder / "user-matches" / f"{VERSION_A}.json"
+    saved.rename(saved.with_name(f"{VERSION_B}.json"))
+    with pytest.raises(ArtifactIntegrityError):
+        store.list_user_matches(str(folder))
+
+    keyring.saved.clear()
+    with pytest.raises(WorkspaceKeyMissingError):
+        store.list_user_matches(str(folder))
+
+
 def test_another_workspaces_key_does_not_open_the_files(tmp_path: Path, keyring: Keyring) -> None:
     store = FileWorkspaceStore(tmp_path / "data", keys=KeyringWorkspaceKeys(keyring))
     folders = []

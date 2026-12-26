@@ -179,6 +179,12 @@ def _remove(path: Path) -> None:
     path.unlink(missing_ok=True)
 
 
+def _user_match_data(workspace_id: str, version: str) -> bytes:
+    """The associated data for a sealed user-match file: a file moved to another name or
+    workspace doesn't open."""
+    return sealing.associated_data(workspace_id, f"{USER_MATCHES}/{version}")
+
+
 def _empty_files(folder: Path) -> int:
     """Remove the files inside ``folder``, read-only ones too; return how many."""
     removed = 0
@@ -287,6 +293,7 @@ class FileWorkspaceStore:
             path.chmod(0o400)
             done += 1
         _sync_dir(artifacts)
+        done += self._seal_user_matches(folder)
         # A sealed workspace's database lives in memory. Sealing can happen while a file
         # database is open (strict turned on for the client, first use inside a step), and
         # Windows won't remove an open file: the next open removes it then.
@@ -641,6 +648,10 @@ class FileWorkspaceStore:
 
     # User match tables (INT-118): restricted, owner-only, written once.
 
+    # In a sealed workspace each file is encrypted like an artifact (board 44, Venkat's yes
+    # Dec 26): a table can hold Salesforce user names. Plain files saved before sealing are
+    # encrypted when the workspace is sealed and again each time it opens.
+
     def save_user_match(self, folder: str, version: str, text: str) -> None:
         """Write ``user-matches/<version>.json`` once. The version comes from the table's
         content, so a table that is already there is the same table and is kept."""
@@ -651,21 +662,70 @@ class FileWorkspaceStore:
         _owner_only_dir(target.parent)
         if target.exists():
             return
-        self._write_new(target, text, ArtifactExistsError)
+        if not self.sealed(folder):
+            self._write_new(target, text, ArtifactExistsError)
+            return
+        workspace_id, key = self._key(folder)
+        partial = target.with_name(f".{target.name}.{uuid.uuid4().hex}{_SEALING_SUFFIX}")
+        sealing.seal_bytes(
+            text.encode("utf-8"), partial, key, _user_match_data(workspace_id, version)
+        )
+        try:
+            with contextlib.suppress(FileExistsError):  # the same table, saved meanwhile
+                os.link(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        _sync_dir(target.parent)
 
     def list_user_matches(self, folder: str) -> list[str]:
         """The saved tables' files, newest first, at most ``MAX_USER_MATCH_FILES``."""
+        found = self._user_match_files(folder)
+        found.sort(key=lambda path: path.stat().st_mtime_ns, reverse=True)
+        chosen = found[:MAX_USER_MATCH_FILES]
+        if not any(sealing.is_sealed(path) for path in chosen):
+            return [path.read_text(encoding="utf-8") for path in chosen]
+        workspace_id, key = self._key(folder)
+        return [
+            sealing.open_bytes(path, key, _user_match_data(workspace_id, path.stem)).decode("utf-8")
+            if sealing.is_sealed(path)
+            else path.read_text(encoding="utf-8")
+            for path in chosen
+        ]
+
+    def _user_match_files(self, folder: str) -> list[Path]:
         self._state_path(folder)
         root = Path(folder) / USER_MATCHES
         if not root.is_dir():
             return []
-        found = [
+        return [
             path
             for path in root.iterdir()
-            if path.suffix == ".json" and path.is_file() and _USER_MATCH.fullmatch(path.stem)
+            if path.suffix == ".json"
+            and path.is_file()
+            and not path.is_symlink()
+            and _USER_MATCH.fullmatch(path.stem)
         ]
-        found.sort(key=lambda path: path.stat().st_mtime_ns, reverse=True)
-        return [path.read_text(encoding="utf-8") for path in found[:MAX_USER_MATCH_FILES]]
+
+    def _seal_user_matches(self, folder: str) -> int:
+        """Encrypt, in place, the user-match files of a sealed workspace that are still
+        plain, and remove what a crash part way left. Returns how many were encrypted."""
+        root = Path(folder) / USER_MATCHES
+        if not root.is_dir():
+            return 0
+        for left in root.glob(f".*{_SEALING_SUFFIX}"):
+            _remove(left)
+        plain = [path for path in self._user_match_files(folder) if not sealing.is_sealed(path)]
+        if not plain:
+            return 0
+        workspace_id, key = self._key(folder)
+        for path in plain:
+            partial = path.with_name(f".{path.name}.{uuid.uuid4().hex}{_SEALING_SUFFIX}")
+            sealing.seal_file(path, partial, key, _user_match_data(workspace_id, path.stem))
+            mtime = path.stat().st_mtime_ns
+            os.utime(partial, ns=(mtime, mtime))  # keep "newest first" as it was
+            os.replace(partial, path)  # noqa: PTH105 - one call to watch in tests
+        _sync_dir(root)
+        return len(plain)
 
     def save_manifest(self, folder: str, artifact_id: str, text: str) -> None:
         """Write ``validation/<artifact_id>.manifest.json`` once (INT-031): the rows a
@@ -1096,6 +1156,8 @@ class FileWorkspaceStore:
         _owner_only_dir(tmp)
         removed = 0 if any_held(folder) else _empty(tmp)
         removed += self.close_opened(folder)
+        if self.sealed(folder):
+            self._seal_user_matches(folder)
         artifacts = root / ARTIFACTS
         _owner_only_dir(artifacts)
         with _connect(self._state_path(folder)) as db:

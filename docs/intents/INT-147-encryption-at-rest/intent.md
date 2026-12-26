@@ -72,6 +72,12 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
   client <name>. That turns it off for all of its workspaces." When only the workspace has
   it on, the refusal says the files stay encrypted and still open on this computer.
   Turning strict privacy off needs no disk check and never undoes sealing.
+- **User-match tables encrypted.** In a sealed workspace each `user-matches/<version>.json`
+  is sealed like an artifact (associated data names the workspace and
+  `user-matches/<version>`), written from memory with no plain copy on disk. Tables saved
+  plain before sealing are encrypted when the workspace is sealed; a plain table found in
+  an already sealed workspace (an earlier 0.6.0 build) is encrypted the next time the
+  workspace opens, and stays readable until then. Times are kept so "newest first" holds.
 
 ## Departures from the spec
 
@@ -84,8 +90,8 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
   rotation yet.
 - **No key backup file.** An optional backup of the key isn't settled with Venkat and
   isn't built.
-- **Not encrypted:** recipes, mappings, manifests and user-match files stay as they were.
-  A user-match file can hold Salesforce user names.
+- **Not encrypted:** recipes, mappings and manifests stay as they were. User-match files
+  are encrypted since the board 44 follow-up.
 
 ## What stays readable without the key
 
@@ -107,4 +113,4 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
 
 - A Settings line for disk encryption (the planning table's "Settings line") needs a board
   first.
-- Key backup, key rotation, and encrypting recipes, mappings and user-match files.
+- Key backup, key rotation, and encrypting recipes and mappings.

@@ -17,6 +17,7 @@ This is the only module that imports ``cryptography`` (an import contract checks
 from __future__ import annotations
 
 import contextlib
+import io
 import os
 import secrets
 from pathlib import Path
@@ -64,12 +65,23 @@ def _new_file(path: Path) -> BinaryIO:
 
 def seal_file(source: Path, target: Path, key: bytes, aad: bytes) -> None:
     """Write ``source`` sealed to the new file ``target``, synced to disk."""
+    with source.open("rb") as plain:
+        _seal(plain, target, key, aad)
+
+
+def seal_bytes(content: bytes, target: Path, key: bytes, aad: bytes) -> None:
+    """Write ``content`` sealed to the new file ``target``, synced to disk, with no plain
+    copy on disk on the way."""
+    _seal(io.BytesIO(content), target, key, aad)
+
+
+def _seal(plain: BinaryIO, target: Path, key: bytes, aad: bytes) -> None:
     _check_key(key)
     nonce = secrets.token_bytes(_NONCE)
     encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
     encryptor.authenticate_additional_data(aad)
     try:
-        with source.open("rb") as plain, _new_file(target) as out:
+        with _new_file(target) as out:
             out.write(MAGIC + _FORMAT + nonce)
             while piece := plain.read(_PIECE):
                 out.write(encryptor.update(piece))
