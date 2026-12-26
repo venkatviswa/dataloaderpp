@@ -63,6 +63,16 @@ extension.
   keyring store as the other secrets. Neither SQLite store holds a key or a marker of
   one.
 
+## Follow-ups after board 44 (Dec 26, 2026)
+
+Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes to both".
+
+- **Refusal wording.** When the client has strict privacy on, turning it off for the
+  workspace changes nothing, so the refusal names the client: "turn strict privacy off for
+  client <name>. That turns it off for all of its workspaces." When only the workspace has
+  it on, the refusal says the files stay encrypted and still open on this computer.
+  Turning strict privacy off needs no disk check and never undoes sealing.
+
 ## Departures from the spec
 
 - **ENC-02, ENC-03.** The spec asked for an encrypted DuckDB file and Parquet modular

@@ -333,6 +333,51 @@ def test_strict_privacy_is_refused_unless_the_disk_is_confirmed_encrypted(
             workspaces.add_artifact(made.id, _artifact(CONTENT), CONTENT, active_client=client.id)
 
 
+def test_the_refusal_names_the_workspace_or_the_client_whichever_has_strict_on(
+    registry: SqliteRegistry, store: FileWorkspaceStore
+) -> None:
+    volume = Volume()
+    workspaces, names = _service(registry, store, volume)
+    client = names.create_client("Northwind")
+    made = workspaces.create(client.id, "Q4").workspace
+    workspaces.set_strict_privacy(made.id, on=True, active_client=client.id)
+    assert store.sealed(made.folder)
+    volume.status = VolumeStatus.NOT_ENCRYPTED
+    workspaces, names = _service(registry, store, volume)  # a fresh check of the disk
+
+    with pytest.raises(StrictVolumeError) as by_workspace:
+        workspaces.open(made.id, active_client=client.id)
+    assert by_workspace.value.client is None
+    assert "turn strict privacy off for this workspace" in by_workspace.value.message
+    assert "stay encrypted and still open on this computer" in by_workspace.value.message
+
+    names.set_client_strict_privacy(client.id, on=True)
+    with pytest.raises(StrictVolumeError) as by_client:
+        workspaces.open(made.id, active_client=client.id)
+    assert by_client.value.client == "Northwind"
+    assert "turn strict privacy off for client Northwind" in by_client.value.message
+    assert "for this workspace" not in by_client.value.message
+
+
+def test_turning_strict_off_on_an_unencrypted_disk_keeps_the_files_readable(
+    registry: SqliteRegistry, store: FileWorkspaceStore
+) -> None:
+    volume = Volume()
+    workspaces, names = _service(registry, store, volume)
+    client = names.create_client("Acme")
+    made = workspaces.create(client.id, "Q4").workspace
+    artifact = _artifact(CONTENT)
+    workspaces.add_artifact(made.id, artifact, CONTENT, active_client=client.id)
+    workspaces.set_strict_privacy(made.id, on=True, active_client=client.id)
+    volume.status = VolumeStatus.UNKNOWN
+    workspaces, names = _service(registry, store, volume)  # a fresh check of the disk
+
+    workspaces.set_strict_privacy(made.id, on=False, active_client=client.id)
+    assert store.sealed(made.folder)
+    assert workspaces.open(made.id, active_client=client.id) is not None
+    assert store.artifact_path(made.folder, artifact.id).read_bytes() == CONTENT
+
+
 def test_a_strict_workspace_is_sealed_and_stays_sealed_when_strict_goes_off(
     registry: SqliteRegistry, store: FileWorkspaceStore
 ) -> None:

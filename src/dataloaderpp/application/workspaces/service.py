@@ -118,12 +118,20 @@ class WorkspaceService:
             return False
         return self._registry.get_client(workspace.client_id).strict_privacy
 
+    def _strict_client(self, workspace: Workspace) -> str | None:
+        """The client's name when strict privacy comes from the client, so the refusal
+        names where it can be turned off (board 44)."""
+        if workspace.client_id is None:
+            return None
+        client = self._registry.get_client(workspace.client_id)
+        return client.display_name if client.strict_privacy else None
+
     def _guard(self, workspace: Workspace) -> None:
         """A strict workspace: refuse an unconfirmed volume, then seal it if it isn't."""
         if not self._strict(workspace):
             return
         if self._volume_status(workspace.folder) is not VolumeStatus.ENCRYPTED:
-            raise StrictVolumeError
+            raise StrictVolumeError(self._strict_client(workspace))
         if not self._store.sealed(workspace.folder):
             sealed = self._store.seal(workspace.folder)
             self._log("sealed", workspace_id=workspace.id, files=sealed)

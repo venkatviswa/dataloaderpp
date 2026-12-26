@@ -199,12 +199,26 @@ class StrictVolumeError(DataLoaderError):
 
     code = "strict_volume_not_encrypted"
 
-    def __init__(self) -> None:
+    def __init__(self, client: str | None = None) -> None:
+        # Board 44: when the client has strict privacy on, turning it off for the workspace
+        # changes nothing, so the way out names the client. Turning it off never undoes
+        # the encryption: a sealed workspace's files stay encrypted and still open here.
+        if client is None:
+            way_out = (
+                "turn strict privacy off for this workspace. "
+                "Its files stay encrypted and still open on this computer."
+            )
+        else:
+            way_out = (
+                f"turn strict privacy off for client {client}. "
+                "That turns it off for all of its workspaces."
+            )
         super().__init__(
             "Strict privacy needs the disk this workspace is on to be encrypted with "
             "BitLocker or FileVault, and DataLoader++ couldn't confirm that it is. "
-            "Turn disk encryption on, or turn strict privacy off for this workspace."
+            f"Turn disk encryption on, or {way_out}"
         )
+        self.client = client
 
 
 class WorkspaceKeyMissingError(DataLoaderError):
