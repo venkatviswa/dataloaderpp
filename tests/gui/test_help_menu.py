@@ -38,7 +38,9 @@ from dataloaderpp.ui.settings_view import InstallInfo
 from dataloaderpp.ui.shell import MainWindow
 from tests.gui.test_advisor_page import _make as make_advisor
 from tests.gui.test_jobs_page import Bench, bench  # noqa: F401 - the bench fixture
+from tests.gui.test_mask_page import _make as make_mask
 from tests.gui.test_step_strip import shell, window  # noqa: F401 - full-window fixtures
+from tests.unit.test_ui_mask_view import Bench as MaskBench
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -133,6 +135,7 @@ def test_the_sheet_lists_every_key_the_app_binds_and_no_other(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
     bench: Bench,  # noqa: F811 - the fixture imported above
+    tmp_path: Path,
 ) -> None:
     """Every key the app binds, as (the widget or action it belongs to, its keys), is a
     row of the sheet, and every row of the sheet is bound: the two can't drift apart."""
@@ -156,6 +159,11 @@ def test_the_sheet_lists_every_key_the_app_binds_and_no_other(
     jobs = JobsPage(bench.presenter())
     qtbot.addWidget(jobs)
     make_advisor(qtbot)
+    masks = MaskBench(tmp_path / "mask")
+    try:
+        make_mask(qtbot, masks)
+    finally:
+        masks.store.close()
     for action in full.findChildren(QAction):
         if action.objectName().startswith("key") and action.shortcuts():
             bound.add((action.objectName(), tuple(s.toString() for s in action.shortcuts())))

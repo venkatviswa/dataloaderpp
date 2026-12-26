@@ -71,5 +71,5 @@ the rail still hid Mask. This intent puts the privacy studio in the window as dr
 
 - [x] Client policy file: start, save with version bump, settings, replace, owner-only.
 - [x] Mask is step 4 of 7; Continue and Home follow strict privacy.
-- [ ] Field review, policy and gate screens as drawn, with screenshots from synthetic data.
-- [ ] Full gate passes.
+- [x] Field review, policy and gate screens as drawn, with screenshots from synthetic data.
+- [x] Full gate passes (osv audit runs in CI).

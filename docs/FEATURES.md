@@ -117,21 +117,38 @@ A retry table goes through a new plan and a new approval. Logs never hold record
 
 The advisor is rule-based and works offline. It only reads and recommends. The failure review is optional and opens only when you press Review in Advisor; it shows error codes, field names, counts and row numbers, never record values or Salesforce's message.
 
+## Privacy: the Mask step
+
+Mask is step 4 of 7, between Prepare and Map. It is optional unless strict privacy is on for the client or the workspace. These parts are built on the `build/0.6.0` branch and are not in a release yet.
+
+| Feature | App | CLI |
+|---|---|---|
+| Scan every value of a table for personal data; shows redacted shapes only (every digit as 9, every letter as A or a) | Mask, Fields | `dlpp privacy scan` |
+| One masking rules file per client, versioned on every change; pick a classification and strategy per field and save it to the file | Mask, Fields and Policy | `dlpp privacy coverage` |
+| Starter policies (General CRM, Healthcare, Financial services, Insurance, Public sector), each a draft that stays off until reviewed | Mask, Policy | `dlpp privacy starter list`, `dlpp privacy starter copy` |
+| Mask into a new table with made-up values that stay the same for the same person; approved test fixtures for IDs such as SSNs. If masking can't finish, no table is made | Mask, Fields | `dlpp privacy mask` |
+| Masking key in the system keychain, with rotation to a new namespace | Mask, Policy | `dlpp privacy key create` |
+| Privacy gate: nine checks on the masked table, then approval by a named reviewer | Mask, Gate | `dlpp privacy gate`, `dlpp privacy approve`, `dlpp privacy status` |
+| Strict privacy for a client or one workspace: a load needs an approved masked table, production and Developer Edition orgs are refused, Quick Load is off | Mask, Gate | `dlpp privacy strict` |
+
+Nothing on the Mask page is sent to Salesforce.
+
 ## Desktop app
 
 - Four skins: Standard, Dark, High contrast and Glass.
 - Settings page for preferences, Lucide icons and the bundled Inter font.
 - Every page is usable at 1,280 by 800 and up.
 - Each step page ends with one Continue button in the same place, bottom right, naming the next step: Import to Profile, Profile to Prepare, Prepare to Map (with the prepared table picked), Map to Validate and Validate to Load. It stays off until the step is done, with the reason beside it. Every step still opens from the rail or the step strip, and a step opened before the work it needs says what is missing, with a button to that step.
-- Each step has one name and one icon everywhere: on the rail, in the step strip above every step page, on the page and on the Continue button that opens it. The strip shows each step's number and icon, a check on done steps, and a "here" mark on the page that is open. Each step's tooltip reads the same everywhere, such as "Step 3 of 6: Prepare. Clean the rows with a recipe you can run again."
+- Each step has one name and one icon everywhere: on the rail, in the step strip above every step page, on the page and on the Continue button that opens it. The strip shows each step's number and icon, a check on done steps, and a "here" mark on the page that is open. Each step's tooltip reads the same everywhere, such as "Step 3 of 7: Prepare. Clean the rows with a recipe you can run again."
 - Keyboard shortcuts on every screen (Cmd in place of Ctrl on a Mac), each named in its button's tooltip:
 
   | Where | Keys |
   |---|---|
-  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+6 the six steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import, F1 or Ctrl+/ the list of keys, Ctrl+Q quit |
+  | Anywhere | Ctrl+0 Home, Ctrl+1 to Ctrl+7 the seven steps, Ctrl+] and Ctrl+[ next and previous step, Ctrl+, Settings, Ctrl+N new workspace, Ctrl+I quick import, F1 or Ctrl+/ the list of keys, Ctrl+Q quit |
   | Home | Double-click a workspace or press Enter to open it; drop a CSV, XLSX or Parquet file on the window to import it |
   | Import | Ctrl+F add a filter, Esc clear filters, Ctrl+PgDown and Ctrl+PgUp next and previous page |
   | Prepare | Ctrl+Z undo, Ctrl+Shift+Z redo, Ctrl+Enter apply, Esc cancel, Ctrl+S save the recipe |
+  | Mask | Ctrl+Enter scan the table |
   | Map | Ctrl+S save, Enter on a source row keeps the suggestion |
   | Validate | F5 run the checks again |
   | Load | Enter or double-click on a job shows its errors, F5 refresh |

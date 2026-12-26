@@ -1090,6 +1090,76 @@ def render_advisor(
     return written
 
 
+def render_mask(
+    out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
+) -> list[Path]:
+    """Write ``mask-fields``, ``mask-policy`` and ``mask-gate`` for each skin at the first
+    size (INT-144, boards 41 to 43): a made-up Contact table scanned, the SSN field picked in
+    the side panel, masked with approved test fixtures and checked by the gate. No record
+    value is drawn and nothing reaches Salesforce."""
+    from dataloaderpp.infrastructure.preferences import PreferencesStore
+    from dataloaderpp.ui.mask_page import MaskPage
+    from tests.unit.test_masking_strategies import POLICY_TOML
+    from tests.unit.test_ui_mask_view import Bench
+
+    app = QApplication.instance() or QApplication(["ui-screenshots"])
+    written: list[Path] = []
+    out.mkdir(parents=True, exist_ok=True)
+    width, height = sizes[0]
+    for skin in skins:
+        with tempfile.TemporaryDirectory() as tmp:
+            bench = Bench(Path(tmp))
+            try:
+                bench.services.policies.replace(bench.client.id, POLICY_TOML)
+                store = PreferencesStore(Path(tmp) / "prefs" / "preferences.toml")
+                shell = ShellPresenter(
+                    bench.services.registry,
+                    bench.services.workspaces,
+                    store,
+                    loaded=store.load().preferences,
+                    environ={},
+                )
+                shell.select_client(bench.client.id)
+                shell.open_workspace(bench.workspace.id)
+                shell.set_theme(Theme(skin))
+                window = MainWindow(shell, mask=bench.presenter())
+                window.show()
+                window.go("mask")
+                page = window.findChild(MaskPage)
+                assert page is not None  # noqa: S101
+                presenter = page.presenter
+                presenter.scan()
+                presenter.create_key()
+                presenter.add_fixtures(bench.fixtures)
+                page.refresh()
+                page.select_field("SSN__c")
+
+                def shot(name: str, window: MainWindow = window, skin: str = skin) -> None:
+                    for _ in range(2):
+                        window.resize(width, height)
+                        for _ in range(8):
+                            app.processEvents()
+                    target = out / f"{name}-{skin}-{width}x{height}.png"
+                    window.grab().save(str(target))
+                    written.append(target)
+
+                shot("mask-fields")
+                presenter.run()
+                page.refresh()
+                page.show_segment("policy")
+                shot("mask-policy")
+                presenter.verify()
+                page.refresh()
+                page.show_segment("gate")
+                shot("mask-gate")
+                page.shutdown()
+                window.close()
+                shell.shutdown()
+            finally:
+                bench.store.close()
+    return written
+
+
 def render_quick_load(
     out: Path, skins: tuple[str, ...], sizes: tuple[tuple[int, int], ...] = EXPLORER_SIZES
 ) -> list[Path]:
@@ -1531,6 +1601,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--settings", action="store_true", help="Only the Settings page, at each size."
     )
+    parser.add_argument("--mask", action="store_true", help="Only the Mask page (INT-144).")
     parser.add_argument(
         "--sizes",
         default=",".join(f"{w}x{h}" for w, h in EXPLORER_SIZES),
@@ -1558,6 +1629,7 @@ def main(argv: list[str] | None = None) -> int:
         "quick_load": render_quick_load,
         "plan_load": render_plan_load,
         "settings": render_settings,
+        "mask": render_mask,
     }
     chosen = next((name for name in pages if getattr(args, name)), None)
     if chosen is not None:

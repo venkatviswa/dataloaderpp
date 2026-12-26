@@ -69,6 +69,7 @@ from dataloaderpp.ui.failure_review_view import FailureReviewPresenter
 from dataloaderpp.ui.fake_rows_view import FakeRowsPresenter
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_view import MappingPresenter, TargetSession
+from dataloaderpp.ui.mask_view import MaskPresenter, MaskServices
 from dataloaderpp.ui.prepare_view import PreparePresenter
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.query_view import QueryPresenter, QuerySession
@@ -480,6 +481,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             summaries=loads.summaries,
             # INT-135: Make up rows on the Import page, from the saved schema only.
             fake_rows=FakeRowsPresenter(target, services.fake_data, _client_of(registry)),
+            # INT-144: the Mask step, over the same services as `dlpp privacy`.
+            mask=MaskPresenter(
+                MaskServices(
+                    workspaces=services.workspaces,
+                    registry=services.registry,
+                    detection=services.detection,
+                    coverage=services.coverage,
+                    masking=services.masking,
+                    gate=services.gate,
+                    policies=services.policies,
+                    keys=services.mask_keys,
+                )
+            ),
             quick_load=quick_load(environ, services, loads),
             # INT-088: Plan this load on the Load step has its own load, over the same
             # services, approval and runner as Quick Load.

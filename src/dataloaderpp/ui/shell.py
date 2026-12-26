@@ -113,6 +113,8 @@ from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.mapping_page import MappingPage
 from dataloaderpp.ui.mapping_view import MappingPresenter
+from dataloaderpp.ui.mask_page import MaskPage
+from dataloaderpp.ui.mask_view import MaskPresenter
 from dataloaderpp.ui.plan_load_panel import PlanLoadPanel
 from dataloaderpp.ui.prepare_page import PreparePage
 from dataloaderpp.ui.prepare_view import PreparePresenter
@@ -354,9 +356,13 @@ class MainWindow(QMainWindow):
         review: FailureReviewPresenter | None = None,
         summaries: SummariesPort | None = None,
         fake_rows: FakeRowsPresenter | None = None,
+        mask: MaskPresenter | None = None,
     ) -> None:
         super().__init__()
         self._presenter = presenter
+        #: INT-144: the Mask step (boards 41 to 43).
+        self._mask = mask
+        self._mask_page: MaskPage | None = None
         #: INT-135: Make up rows on the Import page (boards 39 and 40).
         self._fake_rows = fake_rows
         #: INT-131: the Advisor's failure review and the kept failure summaries.
@@ -993,6 +999,7 @@ class MainWindow(QMainWindow):
             "jobs": self._jobs,
             "advisor": self._advisor,
             "quick_load": self._quick_load,
+            "mask": self._mask,
         }
         return built.get(key) is not None
 
@@ -1010,7 +1017,23 @@ class MainWindow(QMainWindow):
             return self._build_advisor_page(self._advisor)
         if key == "quick_load" and self._quick_load is not None:
             return self._build_quick_load_page(self._quick_load)
+        if key == "mask" and self._mask is not None:
+            return self._build_mask_page(self._mask)
         return None
+
+    def _build_mask_page(self, presenter: MaskPresenter) -> QWidget:
+        page = MaskPage(presenter)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        page.changed.connect(self._step_changed)
+        if hasattr(self, "skin"):
+            page.set_skin(self.skin)
+        self._mask_page = page
+        p = self._presenter
+        page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        holder = QWidget()
+        column = _page_layout(holder)
+        column.addWidget(page)
+        return holder
 
     def _build_quick_load_page(self, presenter: QuickLoadPresenter) -> QWidget:
         page = QuickLoadPage(presenter)
@@ -1795,29 +1818,30 @@ class MainWindow(QMainWindow):
         self._show_continue()
         self._show_step_strip(self._current)
         self._show_details()
-        if self._data_page is not None:
-            self._data_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._prepare_page is not None:
-            self._prepare_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._query_page is not None:
-            self._query_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._mapping_page is not None:
-            self._mapping_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._validation_page is not None:
-            self._validation_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._jobs_page is not None:
-            self._jobs_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._advisor_page is not None:
-            self._advisor_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._quick_load_page is not None:
-            self._quick_load_page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
-        if self._plan_panel is not None:
-            self._plan_panel.show_workspace(p.open_workspace_id, p.open_workspace_scope)
+        self._show_workspace_on_pages()
         self._syncing = True
         try:
             self._remember.setChecked(p.remember_recents())
         finally:
             self._syncing = False
+
+    def _show_workspace_on_pages(self) -> None:
+        """Every built page follows the open workspace."""
+        p = self._presenter
+        for page in (
+            self._data_page,
+            self._prepare_page,
+            self._query_page,
+            self._mapping_page,
+            self._validation_page,
+            self._jobs_page,
+            self._advisor_page,
+            self._quick_load_page,
+            self._mask_page,
+            self._plan_panel,
+        ):
+            if page is not None:
+                page.show_workspace(p.open_workspace_id, p.open_workspace_scope)
 
     def _show_home_parts(self) -> None:
         """Home's add-client button and the short recent hint, as the estate stands."""
@@ -2000,6 +2024,7 @@ class MainWindow(QMainWindow):
             self._jobs_page,
             self._advisor_page,
             self._quick_load_page,
+            self._mask_page,
         ):
             if page is not None:
                 page.set_skin(self.skin)
@@ -2452,6 +2477,8 @@ class MainWindow(QMainWindow):
             self._advisor_page.shutdown()
         if self._quick_load_page is not None:
             self._quick_load_page.shutdown()
+        if self._mask_page is not None:
+            self._mask_page.shutdown()
         if self._plan_panel is not None:
             self._plan_panel.shutdown()
         if self._connections is not None:
