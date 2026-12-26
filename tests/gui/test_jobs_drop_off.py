@@ -13,6 +13,7 @@ from pytestqt.qtbot import QtBot
 import tests.plan_setup as plan_setup
 from dataloaderpp.application.drop_off import DropOffService
 from dataloaderpp.core.journal import JobApi
+from dataloaderpp.ui.drop_off_chart import WaterfallChart
 from dataloaderpp.ui.drop_off_panel import PRIVACY, DropBar, DropOffPanel
 from dataloaderpp.ui.jobs_page import JobsPage
 from dataloaderpp.ui.jobs_view import TRACE_OFF, JobsPresenter
@@ -93,9 +94,11 @@ def test_the_tab_shows_where_every_row_went(qtbot: QtBot, bench: Bench) -> None:
     assert chip.text() == "Every row accounted for"
     assert chip.property("chip") == "success"
     assert find(panel, QLabel, "dropOffPrivacy").text() == PRIVACY
-    assert find(panel, QLabel, "dropOffBoxRows_0").text() == "5"
-    assert find(panel, QLabel, "dropOffBoxRows_2").text() == "4"
-    assert find(panel, QLabel, "dropOffArrow_2").text() == "\u22121 \u2192"
+    chart = find(panel, WaterfallChart, "dropOffWaterfall")
+    assert chart.isVisible()
+    assert [(c.label, c.total) for c in chart.columns()][::4] == [("Read", 5)]
+    assert chart.columns()[-1].total == 4
+    assert "Load lost 1" in chart.accessibleDescription()
     assert find(panel, QLabel, "dropOffGroup_0").text() == "Load \u00b7 1 row"
     assert find(panel, QLabel, "dropOffText_0_0").text().startswith("Failed at Salesforce: ")
     bar = find(panel, DropBar, "dropOffBar_0_0")
@@ -133,7 +136,8 @@ def test_a_running_job_has_no_load_stage_yet(qtbot: QtBot, bench: Bench) -> None
     panel = find(page, DropOffPanel, "jobDropOff")
     assert find(panel, QLabel, "dropOffHeadline").text() == "5 rows at the start, 5 so far"
     assert find(panel, QLabel, "dropOffNote_0").text().startswith("Note: The load hasn't ended")
-    assert panel.findChild(QLabel, "dropOffBoxRows_2") is None
+    chart = find(panel, WaterfallChart, "dropOffWaterfall")
+    assert chart.columns()[-1].label == "So far"
 
 
 def test_without_the_service_the_tab_says_so(qtbot: QtBot, bench: Bench) -> None:

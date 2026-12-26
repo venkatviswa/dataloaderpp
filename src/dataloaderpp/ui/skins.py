@@ -528,6 +528,7 @@ QFrame#connectResultCard[tone="warning"], QFrame#rebindWarning[tone="warning"] {
 QFrame[methodCard="true"][selected="true"] {{ border-color: {t.accent}; }}
 QLabel[unavailable="true"], QRadioButton[unavailable="true"] {{ color: {t.disabled}; }}
 QLabel[stepActive="true"] {{ font-weight: 600; }}
+QLabel[marked="true"] {{ color: {t.accent}; }}
 QFrame[pane="left"] {{
     background: transparent; border: none; border-right: {width} solid {t.border};
 }}

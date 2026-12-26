@@ -6,6 +6,11 @@ Under it, every group of rows that left, by stage, with a bar that compares the 
 each other (the longest is full width), because next to the rows that went on a small drop
 would not show. Counts, reasons, check and error codes and field names only, never a value.
 Each group names the one place that already holds its rows, where there is one.
+
+INT-150 (boards 47 to 49) adds two views picked with radio buttons. The Waterfall: one
+column per stage on an axis that counts only the rows lost, because next to the totals a
+drop of 12 in 100,000 would not show; totals are labels, never bar heights. Reasons: the
+same groups ranked across stages, largest first, ties in stage order.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ _REASON: Final = {
 }
 UNEXPLAINED: Final = "No reason recorded"
 GAP: Final = "Changed between stages with no record"
+GAP_STAGE: Final = "Between stages"
 
 
 class DropAction(StrEnum):
@@ -137,6 +143,51 @@ class DropGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class WaterfallColumn:
+    """One column of the Waterfall: the start, a stage, or the end."""
+
+    label: str
+    caption: str
+    #: Rows lost before this column, where its bar starts on the losses axis.
+    lost_before: int
+    #: Rows this column lost; 0 for the start and the end.
+    lost: int = 0
+    #: A total printed above the column (rows read, rows committed); never a bar height.
+    total: int | None = None
+    #: Salesforce turned these rows away (the Load stage): the danger color.
+    danger: bool = False
+    #: The index of this stage's group in ``DropOffView.groups``, if it has one.
+    group: int | None = None
+
+    @property
+    def lost_text(self) -> str:
+        return f"\u2212{self.lost:,}" if self.lost else "0"
+
+
+@dataclass(frozen=True, slots=True)
+class ReasonRow:
+    """One line of the Reasons list: a group of rows that left, ranked across stages."""
+
+    rank: int
+    stage: str
+    line: DropLine
+
+    @property
+    def where(self) -> str:
+        return ACTION_TEXT.get(self.line.action, self.line.kept)
+
+    @property
+    def spoken(self) -> str:
+        """The row as one sentence for screen readers (board 48)."""
+        noun = "row" if self.line.rows == 1 else "rows"
+        stage = self.stage.lower() if self.stage == GAP_STAGE else f"{self.stage} stage"
+        parts = [f"{self.line.rows_text} {noun}", self.line.text, stage]
+        if self.where:
+            parts.append(self.where)
+        return ", ".join(parts)
+
+
+@dataclass(frozen=True, slots=True)
 class DropOffView:
     headline: str
     accounted: bool
@@ -148,6 +199,38 @@ class DropOffView:
     notes: tuple[str, ...] = ()
     #: True once the trace has its load stage (the job has ended).
     loaded: bool = False
+    #: The Waterfall (board 47): start, one column per stage, end.
+    waterfall: tuple[WaterfallColumn, ...] = ()
+    #: Every row lost, the Waterfall axis's full height.
+    lost: int = 0
+    #: Reasons (board 48): every group line ranked, largest first.
+    reasons: tuple[ReasonRow, ...] = ()
+    reasons_heading: str = ""
+    reasons_scale: str = ""
+
+    @property
+    def stage_line(self) -> str:
+        """The strip as one line above the Reasons list (board 48)."""
+        if not self.strip:
+            return ""
+        first = self.strip[0]
+        parts = [f"{first.rows_text} {first.label.lower()}"]
+        for box in self.strip[1:]:
+            end = "committed" if box.last and self.loaded else box.label
+            drop = f"{box.dropped_text} " if box.dropped_text else ""
+            parts.append(f"{drop}{box.rows_text} {end}")
+        return "   ".join(parts)
+
+    @property
+    def waterfall_spoken(self) -> str:
+        """The Waterfall in words: every stage and count."""
+        parts = []
+        for column in self.waterfall:
+            if column.total is not None:
+                parts.append(f"{column.label}: {column.total:,} {column.caption}")
+            else:
+                parts.append(f"{column.label} lost {column.lost:,}, {column.caption}")
+        return "Rows lost by stage. " + ". ".join(parts) + "."
 
 
 def _rows(count: int) -> str:
@@ -171,6 +254,51 @@ def _strip(trace: DropOffTrace) -> tuple[StripBox, ...]:
             )
         )
     return tuple(boxes)
+
+
+def _waterfall(
+    trace: DropOffTrace, groups: list[DropGroup], loaded: bool
+) -> tuple[WaterfallColumn, ...]:
+    first = trace.stages[0]
+    read = first.stage is Stage.IMPORT
+    columns = [
+        WaterfallColumn(
+            "Read" if read else "Start",
+            "lines in the file" if read else "rows in the first table",
+            0,
+            total=trace.rows_start,
+        )
+    ]
+    by_stage = {g.stage: i for i, g in enumerate(groups)}
+    for stage in trace.stages:
+        label = _STAGE[stage.stage]
+        columns.append(
+            WaterfallColumn(
+                label,
+                f"{stage.rows_out:,} left",
+                max(0, trace.rows_start - stage.rows_in),
+                max(0, stage.rows_in - stage.rows_out),
+                danger=stage.stage is Stage.LOAD,
+                group=by_stage.get(label),
+            )
+        )
+    lost = max(0, trace.rows_start - trace.rows_end)
+    columns.append(
+        WaterfallColumn(
+            "Committed" if loaded else "So far",
+            "in Salesforce" if loaded else "not loaded yet",
+            lost,
+            total=trace.rows_end,
+        )
+    )
+    return tuple(columns)
+
+
+def _reasons(groups: list[DropGroup]) -> tuple[ReasonRow, ...]:
+    lines = [(g.stage, line) for g in groups for line in g.lines]
+    # sorted() is stable, so ties keep stage order.
+    ranked = sorted(lines, key=lambda pair: -pair[1].rows)
+    return tuple(ReasonRow(i + 1, stage, line) for i, (stage, line) in enumerate(ranked))
 
 
 def _line(drop: Drop, largest: int) -> DropLine:
@@ -212,9 +340,10 @@ def drop_off_view(trace: DropOffTrace) -> DropOffView:
     groups = [g for s in trace.stages if (g := _group(s, largest)) is not None]
     if trace.gaps:
         line = DropLine(trace.gaps, trace.gaps / largest, GAP, kept="Unexplained", unexplained=True)
-        groups.append(DropGroup("Between stages", trace.gaps, (line,)))
+        groups.append(DropGroup(GAP_STAGE, trace.gaps, (line,)))
     loaded = trace.stages[-1].stage is Stage.LOAD
     left = trace.rows_start - trace.rows_end
+    reasons = _reasons(groups)
     unexplained = sum(s.unexplained for s in trace.stages) + trace.gaps
     end = "committed" if loaded else "so far"
     return DropOffView(
@@ -223,9 +352,9 @@ def drop_off_view(trace: DropOffTrace) -> DropOffView:
         chip=ACCOUNTED if trace.accounted else f"{_rows(unexplained)} unexplained",
         strip=_strip(trace),
         groups_heading=(
-            f"Where the {_rows(left)} that didn't reach Salesforce went"
+            f"Why the {_rows(left)} left, by stage"
             if loaded
-            else f"Where the {_rows(left)} that left so far went"
+            else f"Why the {_rows(left)} left so far, by stage"
         ),
         scale_note=(
             f"Bars compare these groups with each other, longest = {_rows(largest)}"
@@ -235,4 +364,19 @@ def drop_off_view(trace: DropOffTrace) -> DropOffView:
         groups=tuple(groups),
         notes=trace.notes,
         loaded=loaded,
+        waterfall=_waterfall(trace, groups, loaded),
+        lost=max(0, left),
+        reasons=reasons,
+        reasons_heading=(
+            f"Why {_rows(left)} didn't reach Salesforce, largest first"
+            if loaded
+            else f"Why {_rows(left)} left so far, largest first"
+        ),
+        reasons_scale=(
+            f"{len(reasons)} {'reason' if len(reasons) == 1 else 'reasons'} \u00b7 bars compare "
+            f"reasons with each other, longest = {_rows(largest)}, not a share of the "
+            f"{trace.rows_start:,}"
+            if reasons
+            else NOTHING_LEFT
+        ),
     )

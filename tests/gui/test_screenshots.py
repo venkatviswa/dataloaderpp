@@ -1,8 +1,9 @@
-"""INT-049, GUI-06: six key screens in the light and dark skins, compared with reviewed
+"""INT-049, GUI-06: the key screens in the light and dark skins, compared with reviewed
 baselines on Linux offscreen, the single reference platform.
 
 Home, the Environment Manager, the data grid, Validate, the load approval (Plan this load
-with the code typed) and the Quick Load approval step, each at 1,280 by 800 with the
+with the code typed), the Quick Load approval step and the Load page's Where rows went tab
+on its Waterfall and on Reasons (INT-150), each at 1,280 by 800 with the
 bundled Inter font, over the made-up data that `scripts/ui_screenshots.py` builds. They are
 drawn once per test run by `render_key_screens.py` in a fresh process, with the clock, the
 time zone and new record IDs fixed, so earlier tests can't change how text is drawn and the

@@ -22,6 +22,8 @@ class GridColors:
     warning: str
     danger: str
     track: str
+    #: High contrast: hatch Salesforce failures too, so no two kinds differ by color alone.
+    contrast: bool = False
 
     @classmethod
     def for_skin(cls, skin: Skin) -> GridColors:
@@ -40,6 +42,7 @@ class GridColors:
             warning=warning,
             danger=t.danger,
             track=t.border,
+            contrast=contrast,
         )
 
 

@@ -74,7 +74,7 @@ def test_the_board_sample_reads_as_drawn() -> None:
         ("Load", "49,100", "\u2212400"),
     ]
     assert view.strip[-1].caption == "committed"
-    assert view.groups_heading == "Where the 900 rows that didn't reach Salesforce went"
+    assert view.groups_heading == "Why the 900 rows left, by stage"
     assert view.scale_note == "Bars compare these groups with each other, longest = 250 rows"
     assert [g.heading for g in view.groups] == [
         "Import \u00b7 12 rows",
@@ -124,7 +124,7 @@ def test_unexplained_rows_replace_the_check() -> None:
     assert view.chip == "14 rows unexplained"
     assert not view.loaded
     assert view.headline == "100 rows at the start, 78 so far"
-    assert view.groups_heading == "Where the 22 rows that left so far went"
+    assert view.groups_heading == "Why the 22 rows left so far, by stage"
     prepare, between = view.groups
     assert prepare.lines[-1].text == UNEXPLAINED
     assert prepare.lines[-1].unexplained

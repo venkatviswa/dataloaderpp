@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPlainTextEdit,
     QPushButton,
+    QRadioButton,
     QTabBar,
     QTableView,
     QTableWidget,
@@ -907,8 +908,9 @@ def render_jobs(
     synthetic jobs on a five-row plan (one partial, one clean, one Bulk job still running
     and one ended Bulk job), with the partial one picked. ``jobs-bulk-errors-<skin>`` picks
     the ended Bulk job, whose errors come from its rebuilt upload (INT-071).
-    ``jobs-where-rows-went-<skin>`` is the partial job's drop-off tab (INT-133). Nothing
-    reaches Salesforce."""
+    ``jobs-where-rows-went-<skin>`` is the partial job's drop-off tab on its Waterfall
+    (INT-133, INT-150) and ``jobs-where-rows-reasons-<skin>`` the same tab on Reasons.
+    Nothing reaches Salesforce."""
     import tests.plan_setup as plan_setup
     from dataloaderpp.application.drop_off import DropOffService
     from dataloaderpp.core.journal import JobApi
@@ -1001,6 +1003,17 @@ def render_jobs(
                     target = out / f"jobs-{name}-{skin}-{width}x{height}.png"
                     window.grab().save(str(target))
                     written.append(target)
+                tabs.setCurrentIndex(2)
+                reasons = page.findChild(QRadioButton, "dropOffReasonsMode")
+                assert reasons is not None  # noqa: S101
+                reasons.setChecked(True)
+                settle(width, height)
+                target = out / f"jobs-where-rows-reasons-{skin}-{width}x{height}.png"
+                window.grab().save(str(target))
+                written.append(target)
+                waterfall = page.findChild(QRadioButton, "dropOffWaterfallMode")
+                assert waterfall is not None  # noqa: S101
+                waterfall.setChecked(True)
                 _pick_job(jobs, ended_bulk)
                 tabs.setCurrentIndex(1)
                 settle(width, height)

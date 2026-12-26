@@ -79,6 +79,8 @@ SCREENS: dict[str, tuple[str, str]] = {
     "validate": ("render_validate", "validate"),
     "load_approval": ("render_plan_load", "plan_load-ready"),
     "quick_load": ("render_quick_load", "quick_load"),
+    "where_rows_went": ("render_jobs", "jobs-where-rows-went"),
+    "where_rows_reasons": ("render_jobs", "jobs-where-rows-reasons"),
 }
 
 
@@ -135,7 +137,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     app = QApplication(["dlpp-key-screens"])
     typography.install(app)
     script = _script()
-    for function, _ in SCREENS.values():
+    # One render function can write more than one key screen: call each once.
+    for function in dict.fromkeys(function for function, _ in SCREENS.values()):
         render: Callable[..., Any] = getattr(script, function)
         render(out, SKINS, (SIZE,))
     missing = [

@@ -1,10 +1,10 @@
 # INT-150: Waterfall and Reasons charts on the Where rows went tab
 
-- **Release:** to be set with Venkat (0.6.0 branch is open; follows INT-133 from 0.5.0)
+- **Release:** v0.6.0 (follows INT-133 from 0.5.0)
 - **SPEC IDs:** §5 (row lineage), §11.3 (results and reconciliation), AC-12; §2 row "Load traceability chart"
 - **ADRs touched:** none
 - **Size:** one to two days part-time
-- **Status:** planned, waiting on Venkat's look at boards 47, 48 and 49
+- **Status:** built locally (Venkat, Dec 26: "Build both as drawn"), owes CI
 - **Mockup:** boards 47 (Waterfall), 48 (Reasons) and 49 (four skins) on the mockup canvas, page "Where rows went charts (Dec 26)"
 
 ## Why
@@ -42,5 +42,13 @@ Venkat, Dec 26, 2026: "Can we show a waterfall chart or sankey or provide an opt
 
 ## Open questions
 
-- [ ] Boards 47, 48 and 49 as drawn?
-- [ ] Which release?
+- [x] Boards 47, 48 and 49 as drawn? Venkat, Dec 26: "Build both as drawn".
+- [x] Which release? 0.6.0, with INT-148, INT-149 and INT-151.
+
+## As built
+
+- `ui/drop_off_view.py` adds `WaterfallColumn`, `ReasonRow`, `stage_line` and the spoken text; `ui/drop_off_chart.py` paints the Waterfall; `ui/drop_off_panel.py` holds the radio buttons and both lists. Tests: `tests/unit/test_drop_off_charts.py`, `tests/gui/test_drop_off_charts.py`, and two new key screenshots (`where_rows_went`, `where_rows_reasons`) in Standard and Dark.
+- Board 37's strip of boxes is gone: the Waterfall shows the same counts, and Reasons has them as one line.
+- The groups heading now reads "Why the N rows left, by stage", as on board 47.
+- Left and Right arrows also move between stages once the chart has focus, and Escape clears the pick.
+- The Reasons view stays picked when another job is opened; it opens on Waterfall when the app starts.
