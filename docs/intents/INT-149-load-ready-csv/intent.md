@@ -19,8 +19,8 @@ our own load would send, so Data Loader or another tool loads what Validate chec
 - **The file.** Built by the same payload builder the load uses
   (`engines/serialization.bulk_parts` with the describe, settings and owners `SendService`
   gathers), so headers are Salesforce API names, transforms and mapping are applied, lookups
-  by external key read `Account.DLPP_Key__c`, polymorphic lookups `What:Opportunity.Key__c`
-  (INT-116), and a field the mapping clears is `#N/A`. UTF-8, comma, LF.
+  by external key read `Account.DLPP_Key__c`, polymorphic lookups name the object, as `What:Opportunity.Key__c` on a
+  Task (INT-116), and a field the mapping clears is `#N/A`. UTF-8, comma, LF.
 - **Only ready rows.** Rows Validate blocked are left out and listed, with their reasons, in
   a manifest beside the file (object, operation, external ID field, mapping version, counts,
   file sha256). Every row blocked: no file, the button is off, the CLI exits 2. Not validated
@@ -42,6 +42,9 @@ our own load would send, so Data Loader or another tool loads what Validate chec
 - The lookup header form (`Relationship.ExternalKey__c`) follows the Bulk API 2.0 header form.
   It has to be checked against the official Data Loader before this ships; until then the
   manifest says which form the file uses.
+- Check with the official Data Loader, before this ships, how it reads blanks and `#N/A` as
+  well as the lookup headers: that depends on its API mode (Bulk API 2.0, Bulk, SOAP) and its
+  insert-null-values setting. The manifest and the screen text say which settings to use.
 - Tests that must not change: all of `tests/security/`.
 
 ## Decisions made before starting

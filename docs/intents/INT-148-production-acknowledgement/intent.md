@@ -63,6 +63,7 @@ any other verified org, with one deliberate acknowledgement before approval.
     becomes "production approval needs the box and the code; the alias is no longer typed".
   - `tests/security/test_quick_load_gates.py::test_production_is_refused_at_the_first_step`
     becomes "production asks for the acknowledgement at approval".
+  - The commit that changes them gives the reason for each one in its message.
   - New security tests: approval without the acknowledgement is refused on all three routes;
     a read-only environment (production or not) refuses; strict to production still refused.
 
