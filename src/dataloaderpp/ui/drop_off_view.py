@@ -330,6 +330,19 @@ def _group(stage: StageStep, largest: int) -> DropGroup | None:
     return DropGroup(_STAGE[stage.stage], total, tuple(lines)) if lines else None
 
 
+def ticks(lost: int) -> tuple[int, ...]:
+    """Axis marks: 0, round steps, and the total lost (a step too near it is left out)."""
+    if lost <= 0:
+        return (0,)
+    raw = lost / 4
+    magnitude = 10 ** (len(str(int(raw))) - 1)
+    steps = (1, 2, 2.5, 5, 10) if magnitude >= 10 else (1, 2, 5, 10)
+    step = next(m * magnitude for m in steps if m * magnitude >= raw)
+    marks = [int(k * step) for k in range(int(lost // step) + 1)]
+    kept = [mark for mark in marks if lost - mark > step * 0.3]
+    return (*kept, lost)
+
+
 def drop_off_view(trace: DropOffTrace) -> DropOffView:
     """The tab's words and numbers for one trace."""
     sizes = [d.rows for s in trace.stages for d in s.drops]

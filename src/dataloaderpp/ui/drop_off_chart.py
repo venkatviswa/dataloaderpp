@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from dataloaderpp.ui.drop_off_view import WaterfallColumn
+from dataloaderpp.ui.drop_off_view import WaterfallColumn, ticks
 from dataloaderpp.ui.grid.colors import DEFAULT_COLORS, GridColors
 
 SMALLEST: Final = 4
@@ -40,19 +40,6 @@ _RIGHT: Final = 16
 _HEIGHT: Final = 300
 #: Small windows squeeze the chart to this before the tab scrolls.
 _MINIMUM_HEIGHT: Final = 220
-
-
-def ticks(lost: int) -> tuple[int, ...]:
-    """Axis marks: 0, round steps, and the total lost (a step too near it is left out)."""
-    if lost <= 0:
-        return (0,)
-    raw = lost / 4
-    magnitude = 10 ** (len(str(int(raw))) - 1)
-    steps = (1, 2, 2.5, 5, 10) if magnitude >= 10 else (1, 2, 5, 10)
-    step = next(m * magnitude for m in steps if m * magnitude >= raw)
-    marks = [int(k * step) for k in range(int(lost // step) + 1)]
-    kept = [mark for mark in marks if lost - mark > step * 0.3]
-    return (*kept, lost)
 
 
 @dataclass(frozen=True, slots=True)

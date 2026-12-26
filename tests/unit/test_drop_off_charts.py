@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from dataloaderpp.core.drop_off import Drop, DropOffTrace, DropReason, Stage, StageStep, build_trace
-from dataloaderpp.ui.drop_off_chart import ticks
-from dataloaderpp.ui.drop_off_view import DropAction, drop_off_view
+from dataloaderpp.ui.drop_off_view import DropAction, drop_off_view, ticks
 
 ART = "art_" + "a" * 32
 
