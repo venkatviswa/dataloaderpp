@@ -20,6 +20,7 @@ import keyring.backends.null
 import keyring.errors
 
 from dataloaderpp.core.connections import KeyringRef, SecureStoreUnavailableError
+from dataloaderpp.core.masking_keys import MaskKeyRef
 
 _REFUSED_MODULES: Final = ("keyrings.alt",)
 
@@ -33,7 +34,7 @@ def _secure(backend: keyring.backend.KeyringBackend) -> bool:
 
 
 class OsKeyringStore:
-    """The ``SecretStore`` port over the OS keyring."""
+    """The ``SecretStore`` and ``MaskSecretStore`` ports over the OS keyring."""
 
     def __init__(self, backend: keyring.backend.KeyringBackend | None = None) -> None:
         self._backend = backend
@@ -51,21 +52,21 @@ class OsKeyringStore:
             return False
         return True
 
-    def put(self, ref: KeyringRef, value: str) -> None:
+    def put(self, ref: KeyringRef | MaskKeyRef, value: str) -> None:
         backend = self._keyring()
         try:
             backend.set_password(ref.service, ref.account, value)
         except keyring.errors.KeyringError:
             raise SecureStoreUnavailableError from None
 
-    def get(self, ref: KeyringRef) -> str | None:
+    def get(self, ref: KeyringRef | MaskKeyRef) -> str | None:
         backend = self._keyring()
         try:
             return backend.get_password(ref.service, ref.account)
         except keyring.errors.KeyringError:
             raise SecureStoreUnavailableError from None
 
-    def delete(self, ref: KeyringRef) -> bool:
+    def delete(self, ref: KeyringRef | MaskKeyRef) -> bool:
         backend = self._keyring()
         try:
             backend.delete_password(ref.service, ref.account)

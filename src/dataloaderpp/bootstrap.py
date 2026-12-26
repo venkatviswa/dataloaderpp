@@ -34,6 +34,7 @@ from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.privacy import (
     CoverageService,
     DetectionService,
+    MaskKeyService,
     SensitivityService,
 )
 from dataloaderpp.application.profiling import ProfileService
@@ -276,6 +277,8 @@ class OfflineServices:
     #: Sensitive field detection over a table (INT-136).
     detection: DetectionService
     coverage: CoverageService
+    #: Masking keys live in the OS keyring, apart from sign-in tokens (INT-139).
+    mask_keys: MaskKeyService
 
 
 @contextmanager
@@ -302,6 +305,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             fake_data=FakeDataService(imports),
             detection=DetectionService(workspaces, files),
             coverage=CoverageService(workspaces, files),
+            mask_keys=MaskKeyService(OsKeyringStore()),
         )
 
 
