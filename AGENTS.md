@@ -120,11 +120,11 @@ Never write "all tests pass" if only targeted tests ran. Never call a mocked API
 - **Rules that must not break** (each backed by a test named in `docs/TEST_PLAN.md`):
   - No Salesforce write without an approval record bound to the exact plan hash (CLI-05, AC-11).
   - Every connection verifies org ID and user against the environment binding before any call; a mismatch blocks (CON-04, ENV-12).
-  - Production is read-only unless the binding and client policy both allow writes.
+  - A production load needs the production acknowledgement and the plan's short code (REL-02, INT-148); an environment set to read-only refuses every load.
   - No password, security token or secret in any UI field, CLI argument, settings key, log line or workspace file (CON-03, CON-13, CLI-08).
   - `core`, `engines` and `application` never import PySide6, HTTPX or `connectors`; `cli` never imports PySide6 (import-linter).
   - The Load Advisor and every other advice path is read-only (ADV-09).
-  - Strict privacy mode refuses connected writes until the privacy studio ships (REL-03).
+  - Strict privacy mode loads only an approved masked table, never to production or a Developer Edition, and exports nothing else (REL-03, INT-143, INT-151).
   - Synthetic data only in code, tests, fixtures and docs; no model off the allowlist, and no Chinese-origin models (STD-06–08).
 - **Exceptions to these standards:**
   - CLI exit codes: Profile A's 0–4 scheme is extended, because CLI-07 needs distinct codes for validation blocked, privacy gate blocked, identity mismatch, budget blocked, partial and unknown outcome. The final table is set in INT-008 with an ADR; 0, 2 and 4 keep their Profile A meaning.

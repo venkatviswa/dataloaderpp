@@ -21,8 +21,8 @@ Data Loader is a mature, supported tool and is still the right choice for a quic
 |---|---|---|
 | Many clients and environments kept apart | – | Environment Manager, client-scoped workspaces |
 | Org and user confirmed | – | At every connect, and again right before sending |
-| Production protection | – | Read-only by default |
-| Approval tied to the exact load | – | Frozen, hashed plan approved by typing its phrase |
+| Production protection | – | A production load needs a ticked "I understand this is a production load" and the plan's short code; any environment can be set to read-only; strict privacy workspaces never load to production |
+| Approval tied to the exact load | – | Frozen, hashed plan approved by typing its short code |
 
 ## Mapping and checks
 
@@ -49,9 +49,9 @@ Data Loader is a mature, supported tool and is still the right choice for a quic
 
 | Capability | Salesforce Data Loader | DataLoader++ |
 |---|---|---|
-| Desktop | macOS and Windows | Windows 11 x64 and macOS on Apple Silicon, from source; installers *not yet* |
+| Desktop | macOS and Windows | Windows 11 x64 and macOS on Apple Silicon, from source or an unsigned preview build; signed installers at 1.0.0 |
 | Command line | Batch mode, Windows only | `dlpp` on Windows, macOS and Linux, with JSON output |
-| Masking and anonymization | – | *Not yet* (privacy studio, 0.6.0) |
+| Masking and anonymization | – | The Mask step and `dlpp privacy`: find private fields, mask them with made-up values under a reviewed policy, and check the copy before it can be approved |
 | License | Salesforce product | Apache 2.0, open source |
 
 DataLoader++'s own speed measurements are in [Benchmarks](BENCHMARKS.md). They measure local preparation, not loading into Salesforce, so they aren't comparable with Data Loader's volume limit.

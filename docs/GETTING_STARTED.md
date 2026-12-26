@@ -9,7 +9,7 @@ You need Python 3.14 and [uv](https://docs.astral.sh/uv/). The desktop app runs 
 ```bash
 git clone https://github.com/venkatviswa/dataloaderpp.git
 cd dataloaderpp
-git checkout build/0.1.0-foundation
+git checkout build/0.6.0
 uv sync --frozen --extra gui
 ```
 

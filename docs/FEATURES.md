@@ -122,7 +122,7 @@ The advisor is rule-based and works offline. It only reads and recommends. The f
 
 ## Privacy: the Mask step
 
-Mask is step 4 of 7, between Prepare and Map. It is optional unless strict privacy is on for the client or the workspace. These parts are built on the `build/0.6.0` branch and are not in a release yet.
+Mask is step 4 of 7, between Prepare and Map. It is optional unless strict privacy is on for the client or the workspace. These parts are built on the `build/0.6.0` branch and ship in 0.6.0, the first tagged release, which is not tagged yet.
 
 | Feature | App | CLI |
 |---|---|---|

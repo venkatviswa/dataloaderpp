@@ -1,28 +1,37 @@
 # Changelog
 
-Release notes for DataLoader++. Each version lists Highlights first (what a user notices), then Upgrade notes (anything they must do), then Added, Changed, Fixed, Security and Known issues. Versions follow semantic versioning; the MVP track is 0.1.0 to 0.4.0 and the V1 track is 0.5.0 to 1.0.0. Add to Unreleased in the same commit as the change; at release, Unreleased becomes the version.
+Release notes for DataLoader++. Each version lists Highlights first (what a user notices), then Upgrade notes (anything they must do), then Added, Changed, Fixed, Security and Known issues. Versions follow semantic versioning; the MVP track is 0.1.0 to 0.4.0 and the V1 track is 0.5.0 to 1.0.0. No version before 0.6.0 was tagged, so 0.6.0, the first tag, holds everything built before it. Add to Unreleased in the same commit as the change; at release, Unreleased becomes the version.
 
 ## Unreleased
 
 ### Highlights
 
-Draft for 0.4.0, the first release of the loader-first MVP. This section stays "Unreleased" until the acceptance runs in docs/delivery/run-sheet-0.4.0.md pass.
+Draft for 0.6.0, the first tagged release. There was no 0.4.0 or 0.5.0 tag (Venkat, December 26, 2026), so 0.6.0 holds the loader-first MVP (built as 0.1.0 to 0.4.0), the 0.5.0 work and the privacy studio. This section stays "Unreleased" until the runs in docs/delivery/run-sheet-0.6.0.md pass and Venkat tags v0.6.0.
 
 - A desktop app and a `dlpp` command line for the whole path from a file to Salesforce: import CSV, Excel or Parquet; profile and prepare it with recipes; map it to the target org's fields; validate it against that org; then load it through a plan you approve by typing its code.
 - Loads insert, update and upsert, through REST Collections up to 2,000 records and Bulk API 2.0 above that, with a job journal that survives a crash, results matched back to source rows, a retry table and the successes or failures saved as files.
-- Every connect confirms the org ID and user; production is read-only by default; the data stays in owner-only folders on your machine, and there is no telemetry.
+- Every connect confirms the org ID and user; a production load needs a ticked acknowledgement as well as the short code; the data stays in owner-only folders on your machine, and there is no telemetry.
 - Unsigned preview builds for Windows and macOS, each holding the app and `dlpp`, with SHA-256 checksums, an SBOM and third-party notices.
+- Where rows went: every input row accounted for by stage, as a waterfall or as ranked reasons, in the app and as `dlpp trace`.
+- A Bulk job the app closed on can be settled after you reopen: it is marked not sent if it never uploaded a row, and Keep watching follows one still at Salesforce to its end.
+- `dlpp mcp serve`, an MCP server whose tools read, check, trace, advise and draft plans and can never approve or run a load; and made-up rows for one object with `dlpp fake`.
+- A Mask step (step 4 of 7, between Prepare and Map) finds sensitive columns, masks them into a new table with made-up values that stay the same for the same person across objects, and checks the result before anything can be loaded.
+- Strict privacy for a client or one workspace: only an approved masked table goes, only to a sandbox or scratch org, and the workspace's stored files are encrypted.
+- Everything is also in the command line, as `dlpp privacy`.
+- Download load-ready CSV after Validate, for loading with another tool.
 
 ### Upgrade notes
 
-- None. This is the first release, so there is nothing to upgrade from.
+- This is the first tagged release. If you used a preview build before it:
+  - Workspaces are untouched until strict privacy is turned on. Turning it on needs BitLocker or FileVault on the disk, and encrypts the workspace for good; if its key leaves the system keychain, its stored files can't be opened.
+  - Production environments saved before this version stay read-only. Their Environments page says production can now be loaded and offers Allow writes and Keep read-only; nothing changes until you pick one. New environments of every type start read-write.
 
 ### Added
 
+#### Loader-first MVP (built for 0.1.0 to 0.4.0)
+
 - Checks that every step of the app can also be done from the command line (INT-049): the CLI guide lists the command for each step, and a test runs a whole load, from creating the client to the finished job, with only the command line and a made-up org. Six key screens are now compared with reviewed pictures in the standard and dark skins.
 - Preview builds for Windows and macOS (INT-046): one unsigned download per system holding the app and the `dlpp` command line, a Windows zip and a Mac disk image, each with a list of third-party licenses, a software bill of materials and SHA-256 checksums. Each build is checked on its own system before it is kept: the version, a sample import and recipe from the command line, and the app opening and closing. A build started by a version tag stops when the tag and the version in pyproject.toml differ.
-- A Bulk job lost before its upload is marked not sent (INT-127). DataLoader++ saves Salesforce's job number before it uploads any rows, so a Bulk job left Unknown with no job number never sent a row. When you reopen the workspace, such a job ends Failed, rows not sent: a banner above the job history counts them, the card says none reached Salesforce, and Create retry table makes them a new table you check, plan and approve again. Nothing is read from or sent to Salesforce. A REST Collections job left Unknown stays Unknown, since a request may have reached Salesforce. A split load marks only the parts that never uploaded and finishes the plan's job from its parts.
-- Keep watching a Bulk job after DataLoader++ is reopened (INT-132). A Bulk job left at Salesforce when the app closed reads Running at Salesforce, not watched, with a Keep watching button that polls it over the target's saved sign-in, which never opens a browser, and downloads its results. A job whose upload never finished, still Open at Salesforce, is aborted with every row not sent. Nothing is sent again, and a sign-in for another org stops it. Settings › Loading has Keep watching Bulk jobs when I reopen the app, off by default. `dlpp job resume JOB` does both from the command line and exits like `dlpp run`.
 - Bulk jobs keep what Salesforce says about how they ran (INT-124): retries, total, API and automation processing time, job type and concurrency mode, read from job info for load and query jobs. A field an older API version leaves out stays blank, never zero. `dlpp job show` (text and `--json`) prints these numbers per job and per part, with two plain hints from the Load Advisor: 10 or more retries suggests smaller parts or checking for record locks, and automation taking over half the processing time names triggers, flows and other automation. Salesforce's own message can quote record values, so it is kept only as a restricted file in the workspace; the command says one was left but never prints it, and it never reaches the workspace state or the log. Every Salesforce call now sends `Sforce-Call-Options: client=DataLoaderPP`, so admins can find the app's calls in event logs, and a `Warning` header Salesforce sends back is logged at warning level. The Jobs page's Overview gains a What Salesforce said about each part card: a row per part with those numbers, the hints named by part, and Salesforce's message closed behind Show message, read from its file only on the click.
 - Review a finished job's failures in the Load Advisor (INT-131): the Load page gains Review in Advisor after Save failures…, which opens the Advisor on Review a finished job. Failed, rolled back and unprocessed rows are grouped by error code and field (or code only), with counts, share and row numbers, and each group gets a suggested fix from a rule table with its rule ID, or "No rule for this error yet". A group's rows can be copied as row numbers or made into a retry table, which goes through a new plan and approval. The review can be saved as Markdown or JSON. `dlpp advise failures JOB [--by-code] [--format text|json]` does the same from the command line. Settings › Load Advisor has Warn me about past failures when I plan a load, off by default: when on, a short summary (codes, fields and counts) is kept per finished job, and planning the same object and environment shows a Past failures line with Review that job; Clear kept failure summaries removes them. The review is optional and nothing is sent; no record value or Salesforce message is shown, kept or logged. The workspace state moves to schema 14.
 - Save a job's results as files (INT-130): the Jobs page gains Save successes… and Save failures… after Create retry table, each opening the system's save window for a CSV (UTF-8, comma) or Excel file. The successes file has each input row, the record ID Salesforce made and whether it was created; the failures file has each input row that failed, was rolled back or was never processed (`UNPROCESSED`), the columns that were sent, the error code and Salesforce's message. A split load's parts are joined into one file, rows come in the order they were sent, and Excel is offered only up to 1,048,575 rows. `dlpp job export JOB --kind successes|failures --out FILE [--format csv|xlsx] [--force]` does the same from the command line and prints only the row count. Both files hold record values, so they go only where you save them; nothing is kept in the workspace state and the log has the kind, format and counts only. A running job, a job whose results aren't on this computer and an archived workspace are refused with the reason, and the button says why it is off. Files are written to a temporary file beside the target and renamed into place, in flat memory (100,000 rows × 300 columns under 50 MB). In Excel, a value that starts with = stays text.
@@ -135,7 +144,38 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 - A cleaner look for the desktop app (INT-054): icons on the side rail and main buttons, rounded buttons that react when you point at or press them, panels as cards, more space between things, roomier tables that cut long values short and show them whole when you point at them, and a short note in an empty list or table. It works in all four skins, and Home, Data and Prepare fit a 1,440 pixel wide window. The icons are Lucide's, shipped with their license.
 - Connections to Salesforce will trust the operating system's certificates, including a company's own root certificate behind a TLS proxy, with certificate checks always on (INT-020; used from INT-021).
 
+#### Built for 0.5.0: traceability, MCP, test data and lost Bulk jobs
+
+- Where rows went (INT-133): `dlpp trace TABLE` and `dlpp trace --job JOB` account for every input row, stage by stage (import, prepare, validate, load), with the reason each group of rows left and the table that keeps them; rows no record explains are shown as unexplained. The Jobs page has a Where rows went tab with the same groups, each with one action: blocked or excluded rows open Validate, failed or rolled back rows open Review in Advisor, never processed rows make a retry table. Nothing is read from Salesforce, and no value is shown.
+- An MCP server over stdio (INT-134): `dlpp mcp serve` lets a coding agent or assistant list workspaces, profile a table, check a file or a mapping, trace rows, ask the Load Advisor, look at jobs and draft a plan. Each of its 14 tools runs one `dlpp --json` command; none can approve, run, retry or export a load.
+- Made-up rows for one object (INT-135): `dlpp fake` and Make up rows on the Import page make 1 to 50,000 rows from the object's schema saved on this computer and store them as a new table. Values fit each field's type and length, picklists use active values, emails end in `@example.com`, phone numbers use the 555-0100 to 555-0199 range, and the same seed gives the same rows. Nothing is sent to an org and nothing is loaded.
+- A Bulk job lost before its upload is marked not sent (INT-127). DataLoader++ saves Salesforce's job number before it uploads any rows, so a Bulk job left Unknown with no job number never sent a row. When you reopen the workspace, such a job ends Failed, rows not sent: a banner above the job history counts them, the card says none reached Salesforce, and Create retry table makes them a new table you check, plan and approve again. Nothing is read from or sent to Salesforce. A REST Collections job left Unknown stays Unknown, since a request may have reached Salesforce. A split load marks only the parts that never uploaded and finishes the plan's job from its parts.
+- Keep watching a Bulk job after DataLoader++ is reopened (INT-132). A Bulk job left at Salesforce when the app closed reads Running at Salesforce, not watched, with a Keep watching button that polls it over the target's saved sign-in, which never opens a browser, and downloads its results. A job whose upload never finished, still Open at Salesforce, is aborted with every row not sent. Nothing is sent again, and a sign-in for another org stops it. Settings › Loading has Keep watching Bulk jobs when I reopen the app, off by default. `dlpp job resume JOB` does both from the command line and exits like `dlpp run`.
+
+#### Built for 0.6.0: privacy studio, production approval and load-ready files
+
+- Sensitive field detection by column name and by value, with redacted shapes and counts only (INT-136), and the org's own field sensitivity labels, read once and cached (INT-137).
+- A masking rules file per client, checked against every field that would be sent (INT-138), and a masking key per client in the system keychain, with rotation to a new namespace (INT-139).
+- Masking strategies: drop, empty, redact, made-up names and addresses, reserved-domain emails, fictional phone numbers, tokens, approved test fixtures, date shifts, generalization and buckets (INT-140). The same person gets the same made-up values in every object, and unique fields stay unique per client (INT-141).
+- The privacy gate: nine checks of the masked table against its source, a report that shows no real value, and approval by a named reviewer (INT-142).
+- Strict release at load time: production and Developer Edition orgs refused, Quick Load off, no source record IDs in references (INT-143).
+- The Mask page with Fields, Policy and Gate, SSN samples with every digit hidden (INT-144); `dlpp privacy` commands (INT-145); five draft starter policies that can't approve until reviewed (INT-146).
+- Encryption at rest for strict workspaces: AES-256-GCM on every stored file, the key in the system keychain, the working database in memory, and plain copies only while the workspace is open (INT-147).
+- An option to delete a Bulk load job's data at Salesforce once its results are saved, always on in strict workspaces (INT-128).
+- Where rows went has two views, picked with radio buttons (INT-150). Waterfall, which it opens on, shows each stage's loss on an axis that counts only the rows lost, so a drop of 12 in 100,000 still shows; a drop too small to see is drawn at the smallest size and says so. Reasons ranks every group of lost rows across stages, largest first, with its stage and the same button as before. High contrast also hatches the rows Salesforce turned away.
+- Download load-ready CSV on the Validate step, and `dlpp export --load-ready` (INT-149): the CSV our own load would send, from the same builder, with only the rows that can load. A manifest beside it lists the rows left out and why, with the mapping version and the file's sha256. The screen and the command say which Data Loader settings to use. A strict workspace can download only an approved masked table.
+- Settings: a Privacy and storage card showing whether the data folder's disk is encrypted, with Check again, the client's strict workspaces, and where their keys are kept; and the job data delete option on the Loading card. Plan this load and Quick Load show the same option in their load settings (board 44).
+- Strict workspaces also encrypt their user-match files, including ones saved before the workspace was sealed, and delete each Bulk query job at Salesforce once its results are saved. A failed delete is shown and doesn't fail the query.
+
 ### Changed
+
+#### Built for 0.6.0
+
+- Production loads (INT-148): Quick Load, Plan this load and `dlpp plan approve` ask for "I understand this is a production load" (the terminal asks for `yes`) and the short code, in place of typing the environment's name before the code. The approval record keeps whether it was ticked, and the gate refuses a production load whose approval lacks it. A read-only environment of any type refuses every load, and its message says how to allow writes. Unattended and MCP loads are unchanged, and strict workspaces still never load to production.
+- Strict workspaces (INT-151): every export, from `dlpp export`, `dlpp query --out`, Validate's Export clean rows and Export issue rows, and the Query page, is refused unless the table is an approved masked table, or Validate's clean rows or a retry table cut from one; the command exits 11 and nothing is written. An approved masked table's export no longer carries the unmasked warning.
+- When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
+
+#### Loader-first MVP
 
 - Step tips that say what each step is for and whether it is required (INT-107). Hovering a step on the strip, the rail or a page's step mark now shows three short lines: the step's place with Required or Optional, what it is for, and what comes of it or how to skip it. Import, Map, Validate and Load are required for a load through the steps; Profile and Prepare are optional, because Map needs only an imported table and Prepare with no steps hands that table on as is.
 - Which steps need a connected org, and a connect button named for what it does (INT-108). The Map and Load tips now say "Needs a connected org". Map with a table and no connected org shows one card, "Connect an org to see its fields"; its Connect button opens the Environment Manager, and Map opens again once the sign-in passes. On the Environment Manager the button that was "Test connection" always signed in with the saved sign-in, so it now reads Connect, or Reconnect once this session has verified the org, with a line under it saying what pressing it does; the first sign-in reads "New sign-in…" once a sign-in profile exists. A passed check says "Connected: every check matches."
@@ -160,6 +200,13 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 - `dlpp import` guesses a CSV's delimiter by default (INT-051); before, it assumed a comma unless `--delimiter` was given. Comma files import as before.
 
 ### Fixed
+
+#### Built for 0.6.0
+
+- The Mask step's errors now end their sentence before "No table was made.", instead of running into it.
+- A strict workspace couldn't load at all: Plan this load and `dlpp plan create` refused it as Quick Load does. They now load an approved masked table's clean rows to a verified sandbox or scratch org, with the strict release checks unchanged, and the Load step shows the job data delete as on and locked. Quick Load still refuses strict workspaces.
+
+#### Loader-first MVP
 
 - Fixes from the 0.4.0 review of older code:
   - A sign-in that ends during a load (a refused token refresh, or a Salesforce CLI sign-in that expired) now stops the load as access denied, with nothing applied, instead of stopping the run with an unexpected error. Any other failure to reach Salesforce after a write was sent is now Unknown, so the job is checked rather than resent.
@@ -201,7 +248,7 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 - Map can keep every suggestion in one press (INT-095). After Auto-suggest, "Keep all 14 suggestions" sits beside it, with "Keep 11 high only" when some are below High confidence; before, each column had to be picked and kept one by one. Continue to Validate now names that next move, and Save's reason says "Keep or change". Save stays your press.
 - Prepare is optional again (INT-094). With no recipe steps, Continue to Map is on and Map gets the imported table as it is; steps that haven't been replayed still ask for Replay all. Map opened any way picks the workspace's newest table instead of an empty box, and the box reads "Table" while the workspace has none.
 - The Import step can import (INT-093). An empty workspace's Import page showed only a blank table box; it now has an Import file button, and Cmd+I (Ctrl+I) and a file dropped on the window add the table to the open workspace instead of making a new one. With no workspace open they still make one, and Home's Quick import card always does.
-- The Data and Prepare buttons on the rail no longer say they arrive in 0.2.0 (INT-080). Privacy has no rail button until the privacy studio is built (0.5.0).
+- The Data and Prepare buttons on the rail no longer say they arrive in 0.2.0 (INT-080). Privacy has no rail button; the privacy studio arrived as the Mask step in 0.6.0.
 - The unmasked-export warning named release 0.2.0; it now names the privacy studio's 0.5.0 (INT-081). The README's architecture link points at section 6 (INT-081).
 - A Parquet file with 1,000 columns or more imports (INT-067). The size check now counts each column on its own; it refused such files as unreadable everywhere and crashed on Windows.
 - On macOS, Tab now reaches every drop-down, not only text boxes (INT-067).
@@ -212,69 +259,20 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 ### Security
 
 - Rules that every release must keep are listed in AGENTS.md "This repository" and docs/THREAT_MODEL.md.
-
-### Known issues
-
-- The preview builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn before they open.
-- No masking or anonymization until the privacy studio (0.5.0); exports hold real values.
-- A Bulk job that was running when the app closed can't be reopened and watched from the app yet (0.5.0).
-- A Bulk load can stay Running in Job history after the app stops waiting for Salesforce: when one part of a load sent as parts gets no answer or is still running at the time limit, or when closing a Bulk job gets no answer and the status check after it fails too. The app then sends none of its rows again, and Create retry table and `dlpp job retry` wait for the job to finish, so nothing goes twice by itself. What to do: open Setup › Bulk Data Load Jobs in the org, find the job by its ID (shown under the job in Job history and by `dlpp job show`) and read its processed and failed counts and result files there. Don't plan the whole table again, since rows Salesforce already saved would be created a second time; load only the rows its results show weren't saved. Picking such a job up again in the app comes in 0.5.0.
-- Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk isn't encrypted.
-- See BUILD_PLAN.md "Known issues" for the rest.
-
-## 0.6.0 draft: privacy studio (not released)
-
-Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section moves under a version heading when 0.6.0 is released.
-
-### Highlights
-
-- A Mask step (step 4 of 7, between Prepare and Map) finds sensitive columns, masks them into a new table with made-up values that stay the same for the same person across objects, and checks the result before anything can be loaded.
-- Strict privacy for a client or one workspace: only an approved masked table goes, only to a sandbox or scratch org, and the workspace's stored files are encrypted.
-- Everything is also in the command line, as `dlpp privacy`.
-- Loading to production is no longer blocked: approving the load needs "I understand this is a production load" ticked as well as the short code (INT-148).
-
-### Upgrade notes
-
-- Workspaces are untouched until strict privacy is turned on. Turning it on needs BitLocker or FileVault on the disk, and encrypts the workspace for good; if its key leaves the system keychain, its stored files can't be opened.
-- Production environments saved before this version stay read-only. Their Environments page says production can now be loaded and offers Allow writes and Keep read-only; nothing changes until you pick one. New environments of every type start read-write.
-
-### Added
-
-- Sensitive field detection by column name and by value, with redacted shapes and counts only (INT-136), and the org's own field sensitivity labels, read once and cached (INT-137).
-- A masking rules file per client, checked against every field that would be sent (INT-138), and a masking key per client in the system keychain, with rotation to a new namespace (INT-139).
-- Masking strategies: drop, empty, redact, made-up names and addresses, reserved-domain emails, fictional phone numbers, tokens, approved test fixtures, date shifts, generalization and buckets (INT-140). The same person gets the same made-up values in every object, and unique fields stay unique per client (INT-141).
-- The privacy gate: nine checks of the masked table against its source, a report that shows no real value, and approval by a named reviewer (INT-142).
-- Strict release at load time: production and Developer Edition orgs refused, Quick Load off, no source record IDs in references (INT-143).
-- The Mask page with Fields, Policy and Gate, SSN samples with every digit hidden (INT-144); `dlpp privacy` commands (INT-145); five draft starter policies that can't approve until reviewed (INT-146).
-- Encryption at rest for strict workspaces: AES-256-GCM on every stored file, the key in the system keychain, the working database in memory, and plain copies only while the workspace is open (INT-147).
-- An option to delete a Bulk load job's data at Salesforce once its results are saved, always on in strict workspaces (INT-128).
-- Where rows went has two views, picked with radio buttons (INT-150). Waterfall, which it opens on, shows each stage's loss on an axis that counts only the rows lost, so a drop of 12 in 100,000 still shows; a drop too small to see is drawn at the smallest size and says so. Reasons ranks every group of lost rows across stages, largest first, with its stage and the same button as before. High contrast also hatches the rows Salesforce turned away.
-- Download load-ready CSV on the Validate step, and `dlpp export --load-ready` (INT-149): the CSV our own load would send, from the same builder, with only the rows that can load. A manifest beside it lists the rows left out and why, with the mapping version and the file's sha256. The screen and the command say which Data Loader settings to use. A strict workspace can download only an approved masked table.
-- Settings: a Privacy and storage card showing whether the data folder's disk is encrypted, with Check again, the client's strict workspaces, and where their keys are kept; and the job data delete option on the Loading card. Plan this load and Quick Load show the same option in their load settings (board 44).
-- Strict workspaces also encrypt their user-match files, including ones saved before the workspace was sealed, and delete each Bulk query job at Salesforce once its results are saved. A failed delete is shown and doesn't fail the query.
-
-### Changed
-
-- Production loads (INT-148): Quick Load, Plan this load and `dlpp plan approve` ask for "I understand this is a production load" (the terminal asks for `yes`) and the short code, in place of typing the environment's name before the code. The approval record keeps whether it was ticked, and the gate refuses a production load whose approval lacks it. A read-only environment of any type refuses every load, and its message says how to allow writes. Unattended and MCP loads are unchanged, and strict workspaces still never load to production.
-- Strict workspaces (INT-151): every export, from `dlpp export`, `dlpp query --out`, Validate's Export clean rows and Export issue rows, and the Query page, is refused unless the table is an approved masked table, or Validate's clean rows or a retry table cut from one; the command exits 11 and nothing is written. An approved masked table's export no longer carries the unmasked warning.
-- When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
-
-### Fixed
-
-- The Mask step's errors now end their sentence before "No table was made.", instead of running into it.
-- A strict workspace couldn't load at all: Plan this load and `dlpp plan create` refused it as Quick Load does. They now load an approved masked table's clean rows to a verified sandbox or scratch org, with the strict release checks unchanged, and the Load step shows the job data delete as on and locked. Quick Load still refuses strict workspaces.
-
-### Security
-
+- New libraries for the 0.5.0 work: `mcp-types` 2.4.1 (MIT), used by the MCP server only, and `Faker` 40.83.0 (MIT), used by one module that makes up rows.
 - New library `cryptography` 51.0.1 (Apache-2.0 or BSD-3-Clause), used by one module only.
 
 ### Known issues
 
+- The preview builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn before they open.
+- Normal workspaces are kept in owner-only folders but not encrypted by the app; the app warns when the disk isn't encrypted. Strict privacy workspaces are encrypted (see below). Full encryption for every workspace is planned before 1.0.0.
+- A Bulk load can stay Running in Job history after the app stops waiting for Salesforce: when one part of a load sent as parts gets no answer or is still running at the time limit, or when closing a Bulk job gets no answer and the status check after it fails too. The app then sends none of its rows again, and Create retry table and `dlpp job retry` wait for the job to finish, so nothing goes twice by itself. What to do: open Setup › Bulk Data Load Jobs in the org, find the job by its ID (shown under the job in Job history and by `dlpp job show`) and read its processed and failed counts and result files there. Don't plan the whole table again, since rows Salesforce already saved would be created a second time; load only the rows its results show weren't saved. Once the workspace is reopened, Keep watching on the Load page or `dlpp job resume` can follow such a job to its end (INT-132).
 - Strict workspaces can't be used on Linux: the disk check there always answers unknown, which counts as not encrypted.
 - `cryptography` has no Intel macOS build; the Mac app is Apple silicon only.
 - Recipes and mappings in a strict workspace are not encrypted.
 - There is no backup file for a strict workspace's key, by decision for now: if the keychain entry is lost, that workspace's stored files can't be opened.
 - The job data delete can't be changed for one job yet; it follows Settings, and is always on in strict workspaces.
+- See BUILD_PLAN.md "Known issues" for the rest.
 
 <!--
 Template for a release:

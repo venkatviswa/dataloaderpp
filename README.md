@@ -1,6 +1,6 @@
 # DataLoader++
 
-[![Gate](https://github.com/venkatviswa/dataloaderpp/actions/workflows/gate.yml/badge.svg?branch=build/0.1.0-foundation)](https://github.com/venkatviswa/dataloaderpp/actions/workflows/gate.yml)
+[![Gate](https://github.com/venkatviswa/dataloaderpp/actions/workflows/gate.yml/badge.svg?branch=build/0.6.0)](https://github.com/venkatviswa/dataloaderpp/actions/workflows/gate.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
 
@@ -14,7 +14,7 @@ DataLoader++ is a local-first desktop app and command-line tool. You import CSV,
 
 Data preparation runs locally, and your files, tables and results stay in a data folder on your machine. DataLoader++ talks to Salesforce only for connected work (sign-in, reading the org's metadata, queries and checks) and sends records only when you approve a load. No separate DataLoader++ cloud service is involved, and there is no telemetry.
 
-**Status: pre-release.** The loader-first MVP (0.1.0 to 0.4.0) is built and its automated checks pass on Linux, Windows and macOS. The first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Version 0.4.0 is being stabilized for a first release: unsigned preview builds for Windows and macOS are built on GitHub's runners (see [Install a preview build](#install-a-preview-build)), and the full live end-to-end run and a hand run of those builds are still to come. DataLoader++ does not mask or anonymize data yet; that is the privacy studio in 0.6.0. Development happens on the `build/0.1.0-foundation` branch.
+**Status: pre-release.** Version 0.6.0 will be the first tagged release. It holds the loader-first MVP, the drop-off chart, an MCP server, made-up test data and the privacy studio with masking. Its automated checks pass on Linux, Windows and macOS, and the first live load has worked: the app inserted 100 made-up Accounts into a Developer Edition org. Still to come before the tag: a hand test of the whole app from the unsigned preview builds (see [Install a preview build](#install-a-preview-build)) and the full live end-to-end run. Development happens on the `build/0.6.0` branch.
 
 | Capability | Availability |
 |---|---|
@@ -24,7 +24,8 @@ Data preparation runs locally, and your files, tables and results stay in a data
 | REST Collections and Bulk API 2.0 | ✅ Chosen automatically: Collections up to 2,000 records, Bulk API 2.0 above |
 | Delete | Planned for 0.7.0 |
 | Hard delete | Not planned for the first public release |
-| Masking and anonymization | Planned for 0.6.0 |
+| Masking and anonymization | ✅ The Mask step in the app, `dlpp privacy` on the command line |
+| Load with another tool | ✅ Download load-ready CSV after Validate, `dlpp export --load-ready` |
 
 Writes are tested against a stand-in for Salesforce, and one live insert of 100 made-up Accounts into a Developer Edition org has worked. The full live end-to-end run is still to come.
 
@@ -46,7 +47,7 @@ To run DataLoader++ from source you need Python 3.14 and [uv](https://docs.astra
 ```bash
 git clone https://github.com/venkatviswa/dataloaderpp.git
 cd dataloaderpp
-git checkout build/0.1.0-foundation
+git checkout build/0.6.0
 uv sync --frozen --extra gui     # leave out --extra gui for the command line only
 uv run dataloaderpp-gui          # the desktop app
 uv run dlpp                      # the command line: a welcome and the first commands
@@ -56,10 +57,10 @@ Connected features need a Salesforce org you are allowed to use, and either the 
 
 ## Install a preview build
 
-Unsigned preview builds of 0.4.0 are made by the [Preview build](https://github.com/venkatviswa/dataloaderpp/actions/workflows/preview-build.yml) workflow on each push to `build/0.1.0-foundation`. Open the newest run, sign in to GitHub, and download from Artifacts:
+Unsigned preview builds of 0.6.0 are made by the [Preview build](https://github.com/venkatviswa/dataloaderpp/actions/workflows/preview-build.yml) workflow on each push to `build/0.6.0`. Open the newest run, sign in to GitHub, and download from Artifacts:
 
-- **Windows 11 x64:** `dataloaderpp-preview-windows-latest`, holding `DataLoaderPP-0.4.0-preview-unsigned-windows-x64.zip` and `SHA256SUMS-windows-x64.txt`.
-- **macOS 14 or later on Apple Silicon:** `dataloaderpp-preview-macos-latest`, holding `DataLoaderPP-0.4.0-preview-unsigned-macos-arm64.dmg` and `SHA256SUMS-macos-arm64.txt`.
+- **Windows 11 x64:** `dataloaderpp-preview-windows-latest`, holding `DataLoaderPP-0.6.0-preview-unsigned-windows-x64.zip` and `SHA256SUMS-windows-x64.txt`.
+- **macOS 14 or later on Apple Silicon:** `dataloaderpp-preview-macos-latest`, holding `DataLoaderPP-0.6.0-preview-unsigned-macos-arm64.dmg` and `SHA256SUMS-macos-arm64.txt`.
 
 GitHub keeps each run's files for 30 days. Each download also holds the third-party notices, a software bill of materials and the build's smoke report. Check the file against its checksum line first: `certutil -hashfile FILE SHA256` on Windows, `shasum -a 256 FILE` on the Mac.
 
@@ -93,23 +94,30 @@ The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three r
 - **Validation:** required fields, data types, picklist values by record type, state and country picklists, dates, email addresses and lookups, checked against the target org before anything is sent.
 - **Plans and loading:** insert, update and upsert through a frozen plan that a person approves. Loads of up to and including 2,000 records use REST Collections; larger loads use Bulk API 2.0, and a table over one Bulk job's limits goes as several jobs under the same approval.
 - **Jobs and retry:** a job journal that survives a crash, results matched back to source rows, errors grouped by cause, a retry table of the rows certainly not in Salesforce, and the successes (with their new record IDs) or failures saved as a CSV or Excel file. For Bulk jobs, the Jobs page and `dlpp job show` also show what Salesforce reported about each part, such as retries and processing time.
+- **Where rows went:** every input row accounted for, stage by stage, as a waterfall or as ranked reasons, with an action for each group of rows that left (`dlpp trace` on the command line).
+- **Lost Bulk jobs:** a Bulk job the app closed on is marked not sent if it never uploaded a row, so Retry can send it after a new approval, and Keep watching follows one still at Salesforce to its end (`dlpp job resume`).
+- **Masking:** the Mask step finds personal data by column name and by value, masks it into a new table with made-up values that stay the same for the same person across objects, and checks the result in a privacy gate that a named reviewer approves. Strict privacy, for a client or one workspace, sends only an approved masked table, only to a sandbox or scratch org, and encrypts the workspace's stored files. See [Security and privacy](docs/SECURITY_AND_PRIVACY.md).
+- **Load with another tool:** Download load-ready CSV on Validate saves the CSV our own load would send, ready rows only, with a manifest of the rows left out and the Data Loader settings to use.
+- **Made-up test data:** Make up rows on the Import page, or `dlpp fake`, makes rows for one object from its saved Salesforce fields. Nothing is sent or loaded.
 - **Load Advisor:** rule-based advice on object order, parent links, which API to use and what wasn't checked. Review in Advisor groups a finished job's failures by error code and field, with a suggested fix for each group; it is optional, and warnings from past failures stay off unless you turn them on.
-- **Command line:** `dlpp` covers most of the same work for scripted loads, with `--json` on every command. See the [CLI guide](docs/CLI_GUIDE.md).
+- **Command line:** `dlpp` covers most of the same work for scripted loads, with `--json` on every command, and `dlpp mcp serve` lets a coding agent read, check, trace and draft plans while a person keeps the load approval. See the [CLI guide](docs/CLI_GUIDE.md).
 
 The full list, with what is in the app, the CLI or both, is in [Features](docs/FEATURES.md).
 
 ## Screenshots
 
-The rail on the left runs Home, then the six steps (Import, Profile, Prepare, Map, Validate, Load), then Quick Load, Query and Advisor. The picture at the top is Import and Profile: the table and what each column holds. All data shown is made up.
+The rail on the left runs Home, then the seven steps (Import, Profile, Prepare, Mask, Map, Validate, Load), then Quick Load, Query and Advisor. Mask is optional unless strict privacy is on. The picture at the top is Import and Profile: the table and what each column holds. All data shown is made up.
 
 | | | |
 |---|---|---|
-| ![Home with a workspace's six steps](docs/assets/screenshots/home.png) | ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
+| ![Home with a workspace's seven steps](docs/assets/screenshots/home.png) | ![Prepare with a recipe of steps and a before and after preview](docs/assets/screenshots/prepare.png) | ![Map linking columns to Salesforce fields](docs/assets/screenshots/map.png) |
 | Home: pick up a workspace where you left it. | Prepare: recorded, replayable cleaning steps. | Map: link columns to fields, with checks. |
 | ![Validate with the checks' results and the rows they found](docs/assets/screenshots/validate.png) | ![Load with Plan this load checked and the approval code typed](docs/assets/screenshots/load.png) | ![Quick Load at its approve and run step](docs/assets/screenshots/quick-load.png) |
 | Validate: local checks before anything is sent. | Load: plan the validated table, type the code, then Run. | Quick Load: one simple file, start to finish. |
-| ![The SOQL workbench with a read-only query and its results](docs/assets/screenshots/query.png) | ![Load Advisor with the load order, API plan and risks](docs/assets/screenshots/advisor.png) | |
-| Query: read-only SOQL, keep a result as a workspace table. | Advisor: load order, API and risks; nothing is written. | |
+| ![Mask with the sensitive fields found and how each is masked](docs/assets/screenshots/mask.png) | ![Where rows went as a waterfall of the rows lost at each stage](docs/assets/screenshots/where-rows-went.png) | ![The SOQL workbench with a read-only query and its results](docs/assets/screenshots/query.png) |
+| Mask: find personal data and swap it for made-up values. | Where rows went: every row accounted for, stage by stage. | Query: read-only SOQL, keep a result as a workspace table. |
+| ![Load Advisor with the load order, API plan and risks](docs/assets/screenshots/advisor.png) | | |
+| Advisor: load order, API and risks; nothing is written. | | |
 
 More pictures, and how they're made, are in [docs/assets/screenshots](docs/assets/screenshots/README.md).
 
@@ -124,10 +132,11 @@ Against Salesforce's own Data Loader, as its [documentation](https://developer.s
 | Profiling | – | Built in |
 | Check against the org before sending | – | Required fields, types, picklists, dates, emails, lookups |
 | Many clients and orgs kept apart | – | Client-scoped workspaces, org confirmed at connect |
-| Approval of the exact load | – | Frozen plan, approved by typing a phrase |
+| Approval of the exact load | – | Frozen plan, approved by typing its short code |
 | API | SOAP by default; Bulk API or Bulk API 2.0 when turned on | REST Collections up to 2,000 records, Bulk API 2.0 above, chosen automatically |
 | Results and retry | Success and error CSV files | Matched to source rows, grouped by cause, retry table |
 | Operations | Insert, update, upsert, delete, hard delete, export | Insert, update, upsert, SOQL query and export; delete not yet |
+| Masking | – | Built in, with a privacy gate before anything is sent |
 | Command line | Windows only | Windows, macOS and Linux, with JSON output |
 
 The full matrix, with sources, is in [Comparison](docs/COMPARISON.md).
@@ -146,19 +155,19 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 ## Current limitations
 
 - No signed installers yet. The unsigned preview builds (a Windows zip and a Mac disk image, each with SHA-256 checksums) come from the repository's Preview build workflow, and Windows SmartScreen and macOS Gatekeeper warn before they open. Otherwise DataLoader++ runs from source.
-- No masking or anonymization until the privacy studio (0.6.0). Exports hold real values.
+- Masking is optional unless strict privacy is on: outside a strict workspace, exports and loads hold whatever the table holds. The privacy scan has no category for health or diagnosis columns yet.
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
-- A Bulk job that was running when the app closed can't yet be reopened and watched from the app (0.5.0).
-- A Bulk load can stay Running in Job history if Salesforce stops answering partway through. The app sends none of its rows again and won't make a retry table from it, so nothing goes twice by itself. Read the job's counts in Setup › Bulk Data Load Jobs and load only the rows not saved; the [changelog](CHANGELOG.md) has the steps.
+- A Bulk load can stay Running in Job history if Salesforce stops answering partway through. The app sends none of its rows again and won't make a retry table from it, so nothing goes twice by itself. Read the job's counts in Setup › Bulk Data Load Jobs and load only the rows not saved; the [changelog](CHANGELOG.md) has the steps. After you reopen the workspace, Keep watching can follow such a job to its end.
 - The SOQL workbench, Quick Load and the drag-and-drop mapper are in the app only; `dlpp query` runs SOQL from the command line.
-- Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Full encryption comes before 1.0.
+- Normal workspaces are kept in owner-only folders but not encrypted by the app; the app warns when the disk itself isn't encrypted. Strict privacy workspaces are encrypted, and need BitLocker or FileVault, so they can't be used on Linux. Full encryption for every workspace comes before 1.0.
+- The Mac preview build is for Apple Silicon only.
 - The app's own text is English only. Data in any language is fine.
 - Only one live load has run so far: an insert of 100 made-up Accounts into a Developer Edition org. Updates, upserts and Bulk API 2.0 loads are tested against a stand-in for Salesforce until the full live run.
 
 ## Roadmap
 
-Next come a drop-off chart, an MCP server and made-up test data (0.5.0); the privacy studio with masking (0.6.0); delete and a read-only SQL console (0.7.0); sandbox seeding (0.8.0); and signed installers with the public V1 (1.0.0). Reopening a Bulk job and read-only source connectors are planned too. Details in [Roadmap](docs/ROADMAP.md).
+After 0.6.0 come delete, a read-only SQL console and more Load Advisor checks (0.7.0); sandbox seeding (0.8.0); more Salesforce APIs (0.9.0); and signed installers with the public V1 (1.0.0). Read-only source connectors are planned too. Details in [Roadmap](docs/ROADMAP.md).
 
 ## Documentation
 

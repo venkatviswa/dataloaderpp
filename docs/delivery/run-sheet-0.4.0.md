@@ -1,5 +1,7 @@
 # 0.4.0 run sheet for Venkat
 
+> Replaced by [run-sheet-0.6.0.md](run-sheet-0.6.0.md). There was no 0.4.0 tag: on December 26, 2026 Venkat chose 0.6.0 as the first tag, and these runs were not done. Kept as a record.
+
 What's left before the v0.4.0 tag that only a person on a real machine can do. Each step has a number, what to do and what you should see. Record each result as Pass, Fail or Skip on the private test page in the build task, which holds the same steps; when you're done, say "results are in" in the chat or on the task and send screenshots of any failure there.
 
 Use the made-up test data only (the Dec 17 test-data zip: `data/`, `mappings/`, `recipes/`) and the Developer Edition org, never a client org.

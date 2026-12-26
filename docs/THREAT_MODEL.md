@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 trust boundaries, §13 security controls, §9.1.1 sign-in, §13.1 encryption, §13.2 threats added in v0.6 (SQL console, notebook export, preferences and recents). Each threat names the control and the test that proves it; a control with no test is an open item in BUILD_PLAN "Known issues".
+Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Everything built so far ships in 0.6.0, the first tag. Sources: SPEC §4.3 trust boundaries, §13 security controls, §9.1.1 sign-in, §13.1 encryption, §13.2 threats added in v0.6 (SQL console, notebook export, preferences and recents). Each threat names the control and the test that proves it; a control with no test is an open item in BUILD_PLAN "Known issues".
 
 ## Assets
 
@@ -28,12 +28,12 @@ Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 t
 | T-04 | Token or secret leak through logs, CLI arguments, workspace files, crash reports | Redacting logger, secrets never accepted as arguments (CLI-08), keyring only, `sf` access tokens in memory only (CON-08) | `test_redaction_canary.py` | MVP |
 | T-05 | Password capture | No username-password sign-in, OAuth or SOAP; no password field anywhere (CON-13) | `test_no_password_inputs.py` | MVP |
 | T-06 | Malicious import or workspace file (formula injection, macros, path traversal, YAML tricks, Parquet size bombs) | Read-only XLSX, no macro execution, Parquet size checked from metadata and decoded text before writing, safe YAML, recipes are data not code (CLI-09), path checks on artifact store | `tests/security/test_malicious_inputs.py` (XLSX cases built in INT-010, Parquet cases in INT-051; YAML and path cases to come) | MVP |
-| T-07 | Record data left on disk (temp, spill, results) | Client-scoped artifact root, owner-only permissions, ENC-01 volume check (warn), delete-on-close retention; full encryption per DEC-04 | `test_state_has_no_values.py`, `test_artifact_permissions.py` | MVP (interim), V1 (ENC-02–05) |
-| T-08 | Cross-client mix-up | Client-scoped repositories, artifact roots, keyring namespaces, caches and job queries (ENV-09) | `tests/security/test_client_isolation.py` | MVP |
+| T-07 | Record data left on disk (temp, spill, results) | Client-scoped artifact root, owner-only permissions, ENC-01 volume check (warn), delete-on-close retention; full encryption per DEC-04 | `test_state_has_no_values.py`, `tests/unit/test_duckdb_store.py` (owner-only files), `tests/unit/test_sealed_workspace.py` (strict workspaces, INT-147) | MVP (interim), V1 (ENC-02–05) |
+| T-08 | Cross-client mix-up | Client-scoped repositories, artifact roots, keyring namespaces, caches and job queries (ENV-09) | `tests/security/test_workspace_isolation.py`, `tests/security/test_data_dir_isolation.py` | MVP |
 | T-09 | Duplicate writes after a crash or timeout | Job journal with unknown-outcome state; no automatic resubmit; reviewed retry sets (§11.2–11.4) | `tests/integration/test_job_recovery.py` | MVP |
-| T-10 | API allocation exhausted, starving the client's other integrations | BUD-01–05 headroom; re-check at submit | `tests/unit/application/test_budget.py` | MVP |
+| T-10 | API allocation exhausted, starving the client's other integrations | BUD-01–05 headroom; re-check at submit | `tests/unit/test_core_routing.py`, `tests/unit/test_limits_client.py` | MVP |
 | T-11 | Advice treated as a guarantee, or advice path writing | ADV-07 citations, ADV-08 "not checked", ADV-09 read-only via `ReadOnlyTransport` | `test_advisor_read_only.py` | MVP |
-| T-12 | Raw regulated data loaded into a sandbox without masking | REL-03: strict privacy mode refuses connected writes until the privacy gate ships; then §8.6 gate | `test_strict_mode_blocks_writes.py` | MVP, V1 |
+| T-12 | Raw regulated data loaded into a sandbox without masking | REL-03 and the §8.6 gate (0.6.0): a strict privacy workspace loads only an approved masked table, never to production or a Developer Edition, and exports nothing else (INT-143, INT-151) | `tests/unit/test_strict_load_route.py`, `tests/unit/test_strict_release.py`, `tests/security/test_strict_export_refused.py` | MVP, V1 |
 | T-13 | Unattended CI writes misused | Only pre-approved plan hashes, non-production, policy allows, bound JWT or client-credentials profile (CLI-06, DEC-06) | V1 | V1 |
 | T-14 | Supply-chain compromise | `uv.lock`, `uv audit`, SBOM, signed releases, pinned CI actions | RELEASE.md checklist | MVP (lock, audit), V1 (signing) |
 | T-15 | Untrusted model bundled or downloaded | Model allowlist, no Chinese-origin models, no runtime downloads (STD-06–08) | `test_model_allowlist.py` | MVP |

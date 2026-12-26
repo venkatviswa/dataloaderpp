@@ -1,6 +1,6 @@
 # Build plan
 
-All releases in build order. Only the MVP releases (0.1.0 to 0.4.0) are broken into intents for now; V1 and V2 are listed with their scope and SPEC IDs, and get intents when the MVP ships. Source of truth for scope: [SPEC §2 and §18](docs/SPEC.md#18-delivery-roadmap).
+All releases in build order. The MVP releases (0.1.0 to 0.4.0) are broken into intents, and so are the V1 releases built so far (0.5.0 and 0.6.0); later releases are listed with their scope and SPEC IDs and get intents when they start. No version before 0.6.0 was tagged: on December 26, 2026 Venkat chose 0.6.0 as the first tag ("Yes, only 0.6.0"), so it ships the MVP, the 0.5.0 work and the privacy studio together. The release headings below are the milestones each intent was built for. Source of truth for scope: [SPEC §2 and §18](docs/SPEC.md#18-delivery-roadmap).
 
 **How to use it.** An intent is one step-sized unit of build work: one or two days part-time, one branch commit (or a and b sub-steps), ending at a concrete done-when. Work them in order. Each intent gets a folder `docs/intents/INT-NNN-slug/` made from `docs/intents/_template/` when it starts, and a row in `docs/delivery/intent-ledger.md` when it lands. A new idea goes to `docs/intents/BACKLOG.md`, not here.
 
@@ -173,9 +173,9 @@ Branch `build/0.4.0-mvp-loader`. Approved plans, Collections and Bulk 2.0 writes
 
 ## V1
 
-Intents are written when the MVP ships. Each release keeps every MVP rule; nothing here relaxes REL-02.
+Intents are written when each release starts. Each release keeps every MVP rule; nothing here relaxes REL-02 (INT-148 changed how a production load is approved, by Venkat's ask on December 26, 2026, and the gate still refuses one without that approval).
 
-Release order after 0.4.0 changed on December 25, 2026 (Venkat): the drop-off chart, an MCP server over stdio and fake data for one object move from the backlog into 0.5.0, and each later release moves one place. Masking comes one release later, so strict privacy workspaces keep refusing connected writes (REL-03) until 0.6.0. Venkat moved INT-125, INT-126 and INT-129 to 0.7.0 and INT-128 to 0.6.0 the same day; INT-127 stays in 0.5.0. Bugs found in Venkat's 0.4.0 test runs go to patch releases 0.4.1 or 0.4.2 (Venkat, Dec 25), so they don't hold the 0.4.0 tag; each patch fix is made on its own branch from the 0.4.0 tag and carried into 0.5.0 too. The same day Venkat planned two Load Advisor additions for 0.7.0: the automation inventory card and "before you load" tips from object names (BACKLOG.md).
+Release order after 0.4.0 changed on December 25, 2026 (Venkat): the drop-off chart, an MCP server over stdio and fake data for one object move from the backlog into 0.5.0, and each later release moves one place. Masking comes one release later, so strict privacy workspaces keep refusing connected writes (REL-03) until 0.6.0. Venkat moved INT-125, INT-126 and INT-129 to 0.7.0 and INT-128 to 0.6.0 the same day; INT-127 stays in 0.5.0. On December 26 Venkat dropped the 0.4.0 and 0.5.0 tags ("Yes, only 0.6.0"): 0.6.0 is the first tag, and INT-127 and INT-132 were merged into build/0.6.0. The Dec 25 plan to put bugs from his 0.4.0 runs in 0.4.1 or 0.4.2 no longer applies, since there is no 0.4.0 tag. The same day Venkat planned two Load Advisor additions for 0.7.0: the automation inventory card and "before you load" tips from object names (BACKLOG.md).
 
 | Release | Scope | SPEC |
 |---|---|---|
@@ -200,6 +200,10 @@ Written ahead of the MVP from the Bulk API 2.0 parity review. Venkat on December
 | INT-132 | 0.5.0 | Keep watching a Bulk job after the app is reopened: Keep watching on the Load page, an opt-in automatic watch, `dlpp job resume` | Picked with INT-127 on December 22, 2026 ("Lost Bulk job"); moved from the backlog. Boards 33 to 36 first |
 | INT-136 to INT-147 | 0.6.0 | The privacy studio, in the build order of docs/planning/0.6.0-privacy-studio.md (Dec 26, 2026): detection, Salesforce sensitivity metadata, policy file and coverage, masking keys, strategies, same person across objects, privacy gate, strict release, screens, CLI, starter policies, encryption at rest | Venkat, Dec 26: "Let's continue the build"; INT-147 after his DEC-04 answer, "Yes, add the library" |
 | INT-128 | 0.6.0 | Delete a job's data at Salesforce once its results are kept | A privacy setting, so it belongs in the privacy studio (moved from 0.5.0 Dec 25, Venkat) |
+| INT-148 | 0.6.0 | Production loads approved with a ticked "I understand this is a production load" and the short code, in place of being blocked | Venkat, Dec 26: "I don't want to block it. Just an acknowledgement"; strict workspaces still never load to production ("Keep strict blocked"); board 45 |
+| INT-149 | 0.6.0 | Download a load-ready CSV after Validate, and `dlpp export --load-ready` | Venkat, Dec 26: "give ability to download data prior to loading in case people prefer to use other tools"; board 46 |
+| INT-151 | 0.6.0 | Strict workspaces export only an approved masked table, or its clean or retry rows | Venkat, Dec 26: "Yes, build all three", which named this with INT-148 and INT-149 |
+| INT-150 | 0.6.0 | Waterfall and Reasons views on the Where rows went tab, picked with radio buttons | Venkat, Dec 26: Reasons in place of a Sankey, then "Build both as drawn"; boards 47 to 49 |
 | INT-126 | 0.7.0 | Load files and attachments by REST multipart (126a ContentVersion, 126b Attachment and Document) | Needs an ADR first that revises the privacy rule "attachments are not supported in V1" (SPEC §8) and mockup boards; 0.7.0 is the loader completion release with REST Rows and Composite (moved from 0.6.0 Dec 25, Venkat) |
 | INT-129 | 0.7.0 | Download Bulk query result pages in parallel | Builds on INT-122 and INT-123; a speed gain, not a gap (moved from 0.6.0 Dec 25, Venkat) |
 
@@ -223,9 +227,8 @@ Add one line per issue under the release that will fix it. Remove the line in th
 ### Before 0.1.0
 
 - Counsel review of Qt (LGPL) redistribution is open before public release (DEC-03, decided Dec 13, 2026 apart from this review).
-- DEC-04 (encryption at rest) is open; INT-036 needs it answered or the interim storage rule (SPEC §18.2) confirmed.
+- DEC-04 (encryption at rest): the interim storage rule (SPEC §18.2) holds for normal workspaces; strict privacy workspaces are encrypted at rest since INT-147 (Venkat, December 26, 2026). Full encryption for every workspace is still due before 1.0.0.
 - DEC-14 (keep or strike extras B1 to B5) was decided on December 14, 2026: kept as written, so B3 and B4 are built in 0.4.0 and B1, B2 and B5 wait for V1.
-- Mockups 01 to 10 named by UI intents don't exist yet; draw them under `docs/diagrams/mockups/` before INT-012.
 - Native GUI test runs on hosted Windows and macOS CI runners are TBC (SPEC GUI-02); settle in the first CI intent.
 - PySide6 on Linux needs system Qt libraries (`libEGL.so.1` was missing in the cloud workspace); the Linux GUI job in INT-048 installs them.
 - `uv audit` cannot reach its advisory service (api.osv.dev) from the cloud workspace, so the gate's audit step is blocked there, not passed; CI runs it on every push (green in INT-001's run).

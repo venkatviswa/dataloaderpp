@@ -4,7 +4,7 @@ How a version goes from a green branch to a tag. CLAUDE.md §5 has the git flow;
 
 ## Versioning
 
-Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.1). Branch `build/X.Y.Z-slug`, annotated tag `vX.Y.Z`, `main` fast-forwarded to the tag. Patch releases (for example 0.4.1 after 0.4.0, Venkat, Dec 25, 2026) carry bug fixes only, on a branch `fix/X.Y.Z` cut from the release tag; each fix is also carried into the next feature release's branch.
+Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.1). No version before 0.6.0 was tagged: on December 26, 2026 Venkat chose 0.6.0 as the first tag, holding everything built for 0.1.0 to 0.6.0. Branch `build/X.Y.Z-slug`, annotated tag `vX.Y.Z`, `main` fast-forwarded to the tag. Patch releases (for example 0.6.1 after 0.6.0) carry bug fixes only, on a branch `fix/X.Y.Z` cut from the release tag; each fix is also carried into the next feature release's branch.
 
 ## Checklist
 
@@ -18,7 +18,7 @@ Semantic versions. MVP track 0.1.0 to 0.4.0, V1 track 0.5.0 to 1.0.0 (SPEC §18.
 8. SBOM generated (CycloneDX) from `uv.lock` and attached to the release.
 9. Builds produced on each target OS (not cross-built), each holding the windowed app and the console `dlpp` (CLI-16); the packaged smoke test below passes on each supported OS, with evidence saved (GUI-07, from 0.4.0).
 10. Checksums (SHA-256) published beside each artifact.
-11. Venkat's acceptance check (for 0.4.0: one end-to-end run on a Developer Edition or scratch org with synthetic data).
+11. Venkat's acceptance check (for 0.6.0: the run sheet in `docs/delivery/run-sheet-0.6.0.md`, including one end-to-end run on a Developer Edition org with synthetic data).
 12. CHANGELOG: Unreleased becomes the version, with Highlights, Upgrade notes, Added, Changed, Fixed, Security and Known issues.
 13. Tag, fast-forward `main`, push branch, tag and main.
 
