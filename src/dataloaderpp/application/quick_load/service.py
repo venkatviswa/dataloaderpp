@@ -93,6 +93,7 @@ class QuickLoadService:
         *,
         privacy: PrivacyGate | None = None,
         delete_job_data: Callable[[], bool] | None = None,
+        refuse_strict: bool = True,
         logger: logging.Logger | None = None,
     ) -> None:
         self._registry = registry
@@ -105,11 +106,17 @@ class QuickLoadService:
         self._privacy: PrivacyGate = privacy if privacy is not None else NoStrictMode()
         #: Board 44: whether ``jobs.delete_job_data`` is on now, for the plan's settings line.
         self._delete_job_data = delete_job_data
+        #: QL-04: the Quick Load tool refuses a strict workspace. The workbench's own load
+        #: (Plan this load, `dlpp plan create`) runs over this service with this off, and
+        #: relies on the plan service's strict release checks (INT-143) instead.
+        self._refuse_strict = refuse_strict
         self._logger = logger if logger is not None else _LOGGER
 
     # Gates
 
     def _require_not_strict(self, workspace_id: str, active_client: str | None) -> None:
+        if not self._refuse_strict:
+            return
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
         if self._privacy.strict(workspace.client_id, workspace.id):
             log_event(
@@ -314,7 +321,8 @@ class QuickLoadService:
         if self._delete_job_data is None:
             return ()
         if self._privacy.strict(active_client, workspace_id):
-            return (f"{DELETE_JOB_DATA}: on and locked, this is a strict workspace.",)
+            name = self._workspaces.get(workspace_id, active_client=active_client).display_name
+            return (f"{DELETE_JOB_DATA}: on and locked, {name} is a strict workspace.",)
         state = "on" if self._delete_job_data() else "off"
         return (f"{DELETE_JOB_DATA}: {state}, from Settings.",)
 

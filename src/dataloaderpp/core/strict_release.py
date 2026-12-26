@@ -7,9 +7,10 @@ A workspace is strict when its own setting or its client's is on; the stricter w
   Edition org and an org with no verified binding are refused (CON-04: masked writes to
   production are disallowed, and an org of unknown type blocks a strict write);
 * the table is a masked table whose newest privacy gate report is verified and approved,
-  and whose bytes are still the ones approved, or a retry table cut from one whose rows are
-  all, unchanged, rows of that approved table (§8.7: a retry against the frozen artifact
-  that doesn't change the payload);
+  and whose bytes are still the ones approved, or a table cut from one whose rows are all,
+  unchanged, rows of that approved table, on the same columns: Validate's clean rows, which
+  Plan this load starts from (INT-088), or a retry table (§8.7: a retry against the frozen
+  artifact that doesn't change the payload);
 * the mapping sends no source record ID into a reference field (§8.4 rule 6): a reference
   takes a parent's key (a lookup) or a matched user, and a record type or other ID can be
   a typed constant, which belongs to the target org;
@@ -44,15 +45,15 @@ class StrictTargetError(DataLoaderError):
 
 
 class StrictArtifactError(DataLoaderError):
-    """The table isn't an approved masked table, or a retry table cut from one."""
+    """The table isn't an approved masked table, or its clean or retry rows."""
 
     code: ClassVar[str] = "strict_release_artifact"
 
     def __init__(self, reason: str) -> None:
         super().__init__(
             f"This workspace is in strict privacy mode, and {reason} Strict mode loads only a "
-            "masked table whose privacy gate approval still matches it, or a retry table cut "
-            "from one."
+            "masked table whose privacy gate approval still matches it, or Validate's clean rows "
+            "or a retry table cut from one."
         )
 
 

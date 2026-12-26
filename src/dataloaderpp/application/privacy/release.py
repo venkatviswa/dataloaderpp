@@ -33,12 +33,16 @@ from dataloaderpp.core.strict_release import (
     StrictMappingError,
     StrictTargetError,
 )
+from dataloaderpp.core.validation_runs import CLEAN_STEP
 from dataloaderpp.core.workspace import Workspace
 from dataloaderpp.engines.privacy_gate import rows_outside
 
 _LOGGER: Final = logging.getLogger("dataloaderpp.privacy")
 #: How many retry tables deep a chain may go before the check gives up and refuses.
 _MAX_RETRY_DEPTH: Final = 64
+#: Tables cut from a masked table by keeping some of its rows unchanged: a retry's rows
+#: (INT-127) and Validate's clean rows, which Plan this load starts from (INT-088).
+_ROW_SUBSETS: Final = frozenset({RETRY_STEP, CLEAN_STEP})
 
 BindingOf = Callable[[str], EnvironmentBinding | None]
 
@@ -100,15 +104,16 @@ class StrictReleaseService:
     def released_report(
         self, workspace: Workspace, artifact_id: str, *, active_client: str | None
     ) -> GateReport:
-        """The approved gate report that clears the table: its own, or for a retry table the
-        report of the masked table it was cut from, once its rows are checked unchanged."""
+        """The approved gate report that clears the table: its own, or for a retry table or
+        Validate's clean rows the report of the masked table they were cut from, once every
+        row is checked to be an unchanged row of that masked table, on the same columns."""
         artifacts = self._artifacts(workspace, active_client)
         table = artifacts.get(artifact_id)
         if table is None:
             raise StrictArtifactError("the table isn't in this workspace.")
         root = table
         for _ in range(_MAX_RETRY_DEPTH):
-            if root.step_version != RETRY_STEP or root.parent_id is None:
+            if root.step_version not in _ROW_SUBSETS or root.parent_id is None:
                 break
             parent = artifacts.get(root.parent_id)
             if parent is None:
@@ -129,11 +134,12 @@ class StrictReleaseService:
                 workspace.id, root.id, active_client=active_client
             )
             outside = rows_outside(child, parent_path)
+            kind = "retry table" if table.step_version == RETRY_STEP else "table"
             if outside is None:
-                raise StrictArtifactError("the retry table's columns differ from the masked table.")
+                raise StrictArtifactError(f"the {kind}'s columns differ from the masked table.")
             if outside:
                 raise StrictArtifactError(
-                    f"{outside} rows of the retry table aren't unchanged rows of the masked table."
+                    f"{outside} rows of the {kind} aren't unchanged rows of the masked table."
                 )
         return report
 
@@ -146,7 +152,7 @@ class StrictReleaseService:
         active_client: str | None,
     ) -> None:
         """Refuse a strict load to anything but a verified sandbox or scratch org, or of
-        anything but an approved masked table (or a retry table cut from one)."""
+        anything but an approved masked table (or its clean or retry rows)."""
         if not self.is_strict(workspace):
             return
         binding = self._binding_of(environment_id)

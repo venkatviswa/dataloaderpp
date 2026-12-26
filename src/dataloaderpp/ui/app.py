@@ -335,7 +335,11 @@ class DataFolderStorage:
 
 
 def quick_load(
-    environ: Mapping[str, str], services: OfflineServices, loads: LoadServices
+    environ: Mapping[str, str],
+    services: OfflineServices,
+    loads: LoadServices,
+    *,
+    refuse_strict: bool = True,
 ) -> QuickLoadPresenter:
     """Quick Load over the workbench's own services and the loader's plans and jobs, with
     the runner that sends the approved job (INT-066)."""
@@ -349,6 +353,7 @@ def quick_load(
         loads.jobs,
         privacy=loads.release,
         delete_job_data=lambda: delete_job_data_on(environ),
+        refuse_strict=refuse_strict,
     )
     return QuickLoadPresenter(service, quick_connector(environ), runner=load_runner(environ))
 
@@ -516,7 +521,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             quick_load=quick_load(environ, services, loads),
             # INT-088: Plan this load on the Load step has its own load, over the same
             # services, approval and runner as Quick Load.
-            plan_load=quick_load(environ, services, loads),
+            # A strict workspace loads here, never in Quick Load (QL-04): the plan service's
+            # strict release checks clear only an approved masked table to a sandbox.
+            plan_load=quick_load(environ, services, loads, refuse_strict=False),
             connections=connections,
             install=InstallInfo(
                 version=_version(),

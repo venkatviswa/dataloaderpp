@@ -27,7 +27,9 @@ workspace can now load, but only that table, and only to a sandbox.
     disk all giving the same checksum. A retry table cut from such a table (a chain of
     retry tables too) passes when every one of its rows is, unchanged, a row of the
     approved table (§8.7); a retry table fixed with a recipe has to be masked and gated
-    again.
+    again. Validate's clean rows of such a table, which Plan this load starts from
+    (INT-088), pass the same way: same columns, every row an unchanged row of the approved
+    table.
   - `check_mapping` refuses a reference field filled with record IDs from the source
     (§8.4 rule 6): a reference takes a parent's key (a lookup) or a matched user, and a
     record type or other ID can be a constant from the target org. A lookup whose key
@@ -35,6 +37,15 @@ workspace can now load, but only that table, and only to a sandbox.
     field of an approved parent table in the workspace is refused, since the keys won't
     meet.
   - `strict` answers Quick Load, which still refuses every strict workspace (QL-04).
+- The workbench's own load runs in a strict workspace (Dec 26 follow-up). Plan this load
+  and `dlpp plan create` go through `QuickLoadService` with `refuse_strict=False`, so the
+  Quick Load tool keeps refusing while the workbench route, through check, plan, approval,
+  start and retry, relies on these checks alone. No check was loosened. Venkat's decision
+  (Dec 26): strict workspaces stay refused for production, also once production loads
+  open with an acknowledgement. End-to-end tests with fakes plan an approved masked table's
+  clean rows to a verified sandbox, and refuse an unmasked table, an unapproved one,
+  production, a Developer Edition org and an unverified org
+  (`tests/unit/test_strict_load_route.py`, `test_cli_plan_create_and_run.py`).
 - `PlanService.create` and `require_approved` run `check`, so plan create, job start and
   every send (each adapter, each part, and a retry's new plan) pass it. `SendService`
   runs `check_mapping` while it builds the payload, before any request.

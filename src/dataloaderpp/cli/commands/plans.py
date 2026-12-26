@@ -171,6 +171,9 @@ def create(
             loads.jobs,
             privacy=loads.release,
             delete_job_data=lambda: delete_job_data_on(state_of(ctx).environ),
+            # The workbench route: a strict workspace may plan here, and the plan service's
+            # strict release checks decide (INT-143); Quick Load itself still refuses.
+            refuse_strict=False,
         )
         with connected(ctx, leaf) as reads:
             describe = reads.schema.describe(mapping.object)

@@ -569,7 +569,7 @@ def strict(
     """Turn strict privacy on or off for a client, or for one of its workspaces (INT-143).
 
     While it is on, loads go only to a verified sandbox or scratch org, and only approved
-    masked tables, or retry tables cut from them, can be loaded.
+    masked tables, or Validate's clean rows or retry tables cut from them, can be loaded.
     """
     on = switch is Switch.ON
     if workspace_ref is None:

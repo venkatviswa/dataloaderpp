@@ -93,11 +93,10 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
   mappings". The Loading card has the checkbox "Delete job data at Salesforce after results
   are saved" for `jobs.delete_job_data`, with where its value came from. Plan this load and
   Quick Load end their settings with the same line, on or off from Settings, or on and
-  locked in a strict workspace. Two parts of the board are not built: changing the delete
-  for one job (it would add a setting to frozen plans, so saved plans and their approval
-  would change), and the locked line in the Load step, which a strict workspace never
-  reaches because the Load step's plan is refused there; the service says it where a check
-  runs.
+  locked in a strict workspace, where Plan this load shows it as a ticked box no one can
+  change, with "On and locked: <workspace> is a strict workspace." under it. One part of
+  the board is not built: changing the delete for one job (it would add a setting to frozen
+  plans, so saved plans and their approval would change).
 
 ## Departures from the spec
 

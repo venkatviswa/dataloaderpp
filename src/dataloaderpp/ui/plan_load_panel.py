@@ -38,6 +38,7 @@ from dataloaderpp.ui.quick_load_view import (
     QuickLoadPresenter,
     StepIndex,
 )
+from dataloaderpp.ui.settings_view import DELETE_JOB_DATA, locked_delete_note
 from dataloaderpp.ui.skins import SPACING
 from dataloaderpp.ui.validation_view import HandOff
 from dataloaderpp.ui.workers import Worker
@@ -57,6 +58,24 @@ def _label(text: str, name: str, role: str | None = None) -> QLabel:
     made.setWordWrap(True)
     made.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return made
+
+
+def _setting(text: str, name: str) -> QWidget:
+    """A load setting as a line of text; the job data delete a strict workspace locks on is
+    a ticked box no one can change, with the reason under it (board 44)."""
+    note = locked_delete_note(text)
+    if note is None:
+        return _label(text, name, "small")
+    holder = components.named(QWidget(), name)
+    column = QVBoxLayout(holder)
+    column.setContentsMargins(0, 0, 0, 0)
+    column.setSpacing(0)
+    box = components.named(QCheckBox(DELETE_JOB_DATA), f"{name}Box")
+    box.setChecked(True)
+    box.setEnabled(False)
+    column.addWidget(box)
+    column.addWidget(_label(note, f"{name}Note", "small"))
+    return holder
 
 
 def _clear(layout: QVBoxLayout | QGridLayout) -> None:
@@ -383,7 +402,7 @@ class PlanLoadPanel(QFrame):
         _clear(self._settings)
         settings = approval.settings if approval is not None else ()
         for index, text in enumerate(settings):
-            self._settings.addWidget(_label(text, f"planLoadSetting_{index}", "small"))
+            self._settings.addWidget(_setting(text, f"planLoadSetting_{index}"))
         self._settings_title.setVisible(bool(settings))
         at_check = p.step is StepIndex.CHECK and p.blocked is None
         self._check.setVisible(at_check and not p.awaiting_unknown)

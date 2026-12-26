@@ -17,8 +17,10 @@ from dataloaderpp.cli.main import main
 from dataloaderpp.connectors.salesforce.schema import HttpReply
 from dataloaderpp.core.mapping import mapping_sha256, parse_mapping
 from dataloaderpp.core.quick_load import QuickCheck
+from dataloaderpp.core.workspace import VolumeStatus
 from tests.unit._reads_fakes import BASE, TARGET_ORG, FakeOrgHttp, ReadOpener
 from tests.unit._signin_fakes import ACCESS_TOKEN
+from tests.unit.test_masking_strategies import MemoryKeyring
 
 OPENER = "dataloaderpp.bootstrap.default_session_opener"
 TERMINAL = "dataloaderpp.cli.commands._shared.is_terminal"
@@ -320,3 +322,34 @@ def test_run_has_no_option_that_approves(cli: Cli) -> None:
         code, _, _ = cli.run("run", plan_id, *SCOPE, flag)
         assert code == ExitCode.USAGE
     assert cli.http.writes == []
+
+
+# INT-143: a strict workspace plans here, and the strict release checks decide
+
+
+class Encrypted:
+    def check(self, folder: Path) -> VolumeStatus:
+        return VolumeStatus.ENCRYPTED
+
+
+def test_a_strict_workspace_reaches_the_strict_release_check(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`dlpp plan create` is the workbench's load, not Quick Load (QL-04), so a strict
+    client is no longer turned away at the door: the plan service's release check refuses
+    the raw table (tests/unit/test_strict_load_route.py plans an approved masked one)."""
+    monkeypatch.setattr("dataloaderpp.bootstrap.OsVolumeProbe", Encrypted)
+    keyring = MemoryKeyring()
+    monkeypatch.setattr("dataloaderpp.bootstrap.OsKeyringStore", lambda: keyring)
+    assert cli.run("privacy", "strict", "on", "--client", "Acme")[0] == 0
+    returned, out, _ = cli.run("--json", *create_args(cli))
+    doc = json.loads(out)
+    assert returned != 0
+    assert doc["error"] == "strict_release_artifact", doc
+    assert "isn't a masked table" in doc["message"]
+    assert cli.http.writes == []
+
+
+def create_args(cli: Cli) -> list[str]:
+    table = cli.table()
+    return ["plan", "create", *QA, *SCOPE, "--table", table, "--mapping", str(cli.mapping())]

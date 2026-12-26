@@ -424,12 +424,13 @@ def test_the_settings_lines_end_with_the_job_data_delete(setup: QuickSetup) -> N
     setting[0] = True
     table_id, _, check = setup.checked()
     assert check.settings_lines[-1].endswith(": on, from Settings.")
-    # Quick Load itself is off in a strict workspace; the check `dlpp plan` runs says it.
+    # Quick Load itself is off in a strict workspace; the check Plan this load and
+    # `dlpp plan create` run says it.
     setup.gate.on = True
     setting[0] = False
     saved = setup.quick.save_mapping(setup.ws, setup.mapping, active_client=setup.cid)
     check = _check(setup, table_id, saved.mapping_id, None)
-    assert check.settings_lines[-1].endswith(": on and locked, this is a strict workspace.")
+    assert check.settings_lines[-1].endswith(": on and locked, Accounts is a strict workspace.")
 
 
 def test_without_the_setting_no_delete_line_is_added(setup: QuickSetup) -> None:

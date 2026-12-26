@@ -11,16 +11,19 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QLabel, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from dataloaderpp.application.jobs import ReconcileService
+from dataloaderpp.application.quick_load import QuickLoadService
 from dataloaderpp.core.journal import JobRecord
+from dataloaderpp.core.models import Operation
 from dataloaderpp.infrastructure.preferences import PreferencesStore
 from dataloaderpp.ui.jobs_view import JobsPresenter
 from dataloaderpp.ui.plan_load_panel import NOTHING_SENT, PlanLoadPanel
 from dataloaderpp.ui.presenter import ShellPresenter
 from dataloaderpp.ui.quick_load_view import VALIDATED_SOURCE
+from dataloaderpp.ui.settings_view import locked_delete_note
 from dataloaderpp.ui.shell import MainWindow
 from dataloaderpp.ui.validation_view import HandOff
 from tests.unit._workbench import ACCOUNT
@@ -264,3 +267,68 @@ def test_a_hand_off_during_a_run_keeps_the_run_reported(
     assert _values(panel)["Table"] == f"{VALIDATED_SOURCE} · 7 rows"
     assert panel.presenter.job is None
     assert panel.presenter.outcome == ""
+
+
+# INT-143 + board 44: a strict workspace plans here, and the delete shows locked on
+
+
+def test_a_strict_workspace_plans_here_with_the_delete_locked_on(
+    qtbot: QtBot, setup: Setup
+) -> None:
+    """Quick Load refuses a strict workspace (QL-04); Plan this load runs over the same
+    service with that refusal off, as the window builds it, and the plan service's strict
+    release checks decide (tests/unit/test_strict_load_route.py)."""
+    setup.quick = QuickLoadService(
+        setup.registry,
+        setup.workspaces,
+        setup.imports,
+        setup.mappings,
+        setup.validation,
+        setup.plans,
+        setup.jobs,
+        privacy=setup.gate,
+        delete_job_data=lambda: False,
+        refuse_strict=False,
+    )
+    handed = _handed(setup)
+    setup.gate.on = True
+    panel = _panel(qtbot, setup)
+    panel.open_hand_off(handed)
+    assert panel.is_open
+    assert panel.presenter.blocked is None
+    _child(panel, QPushButton, "planLoadCheck").click()
+    panel.wait()
+    approval = panel.presenter.approval()
+    assert approval is not None
+    box = _child(panel, QCheckBox, f"planLoadSetting_{len(approval.settings) - 1}Box")
+    assert box.text() == "Delete job data at Salesforce after results are saved"
+    assert box.isChecked()
+    assert not box.isEnabled()
+    note = _child(panel, QLabel, f"planLoadSetting_{len(approval.settings) - 1}Note")
+    assert note.text() == "On and locked: Accounts is a strict workspace."
+    # The other settings stay lines of text.
+    assert _child(panel, QLabel, "planLoadSetting_0").text() == approval.settings[0]
+
+
+def test_the_quick_load_page_still_refuses_a_strict_workspace(qtbot: QtBot, setup: Setup) -> None:
+    setup.gate.on = True
+    made = setup.presenter()
+    assert not made.choose_target("Account", Operation.INSERT, None)
+    assert made.blocked is not None
+    assert made.blocked.kind == "strict"
+
+
+def test_only_the_locked_delete_line_becomes_a_box() -> None:
+    assert (
+        locked_delete_note(
+            "Delete job data at Salesforce after results are saved: on and locked, Q1 is a "
+            "strict workspace."
+        )
+        == "On and locked: Q1 is a strict workspace."
+    )
+    assert (
+        locked_delete_note(
+            "Delete job data at Salesforce after results are saved: on, from Settings."
+        )
+        is None
+    )

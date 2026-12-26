@@ -251,6 +251,10 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 
 - When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
 
+### Fixed
+
+- A strict workspace couldn't load at all: Plan this load and `dlpp plan create` refused it as Quick Load does. They now load an approved masked table's clean rows to a verified sandbox or scratch org, with the strict release checks unchanged, and the Load step shows the job data delete as on and locked. Quick Load still refuses strict workspaces.
+
 ### Security
 
 - New library `cryptography` 51.0.1 (Apache-2.0 or BSD-3-Clause), used by one module only.

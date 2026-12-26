@@ -143,6 +143,19 @@ def install_facts(info: InstallInfo | None) -> tuple[Fact, ...]:
 # Board 44 (Venkat's yes, Dec 26): the Privacy and storage card and the job data delete.
 
 DELETE_JOB_DATA: Final = "Delete job data at Salesforce after results are saved"
+#: How the Load step's settings line starts when a strict workspace locks the delete on.
+_LOCKED_PREFIX: Final = f"{DELETE_JOB_DATA}: on and locked, "
+
+
+def locked_delete_note(line: str) -> str | None:
+    """Board 44: the note under the locked, ticked delete box in the Load step's settings
+    ("On and locked: Accounts is a strict workspace."), when ``line`` is the locked delete
+    line; None for any other settings line, which stays a line of text."""
+    if not line.startswith(_LOCKED_PREFIX):
+        return None
+    return f"On and locked: {line.removeprefix(_LOCKED_PREFIX)}"
+
+
 DELETE_JOB_DATA_NOTE: Final = (
     "Off by default. When on, each finished Bulk job is deleted at Salesforce once its "
     "success, failure and unprocessed files are on this computer. Strict workspaces always "
