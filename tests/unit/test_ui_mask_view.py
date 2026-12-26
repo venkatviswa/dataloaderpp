@@ -298,3 +298,14 @@ def test_ssn_evidence_hides_every_digit(tmp_path: Path) -> None:
             assert value not in text
     finally:
         made.store.close()
+
+
+def test_a_masking_error_worded_as_a_clause_reads_as_a_sentence_before_no_table() -> None:
+    """Hand test finding, Dec 26: masking errors are clauses ("masked values would be cut
+    in 1 field(s): Phone"), so the failure line ran into "No table was made."."""
+    from dataloaderpp.ui.mask_view import _sentence
+
+    assert _sentence("masked values would be cut in 1 field(s): Phone") == (
+        "Masked values would be cut in 1 field(s): Phone."
+    )
+    assert _sentence("The key is missing.") == "The key is missing."

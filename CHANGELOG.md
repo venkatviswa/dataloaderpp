@@ -258,6 +258,7 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 
 ### Fixed
 
+- The Mask step's errors now end their sentence before "No table was made.", instead of running into it.
 - A strict workspace couldn't load at all: Plan this load and `dlpp plan create` refused it as Quick Load does. They now load an approved masked table's clean rows to a verified sandbox or scratch org, with the strict release checks unchanged, and the Load step shows the job data delete as on and locked. Quick Load still refuses strict workspaces.
 
 ### Security

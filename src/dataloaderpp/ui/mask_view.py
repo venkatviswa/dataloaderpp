@@ -71,6 +71,18 @@ EVIDENCE_NOTE: Final = (
 NO_POLICY: Final = "This client has no masking policy yet. Start from a starter policy."
 NO_TABLE: Final = "Import a table first: Mask works on a table of this workspace."
 NO_TABLE_MADE: Final = "No table was made."
+
+
+def _sentence(text: str) -> str:
+    """A masking error as a sentence: some are worded as clauses, with no capital or full
+    stop, so they can follow a field name elsewhere."""
+    text = text.strip()
+    if not text:
+        return text
+    text = text[0].upper() + text[1:]
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
 STARTER_OFF: Final = "Off until reviewed"
 ROTATE_NOTE: Final = (
     "Rotating starts a new namespace: the same person gets different made-up values "
@@ -783,7 +795,7 @@ class MaskPresenter:
                 active_client=self._scope,
             )
         except DataLoaderError as error:
-            self._failure = f"{error} {NO_TABLE_MADE}"
+            self._failure = f"{_sentence(str(error))} {NO_TABLE_MADE}"
             self._run = None
             return None
         self._run = run
