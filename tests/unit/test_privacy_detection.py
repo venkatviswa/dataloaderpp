@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from dataloaderpp.core.privacy import (
     BUILT_IN,
+    CATEGORY_LABELS,
     MAX_PATTERN,
     CustomRule,
     CustomRuleInvalidError,
@@ -309,3 +310,76 @@ def test_confidence(
     name_match: bool, has_values: bool, share: float | None, expected: float
 ) -> None:
     assert confidence(name_match=name_match, has_values=has_values, share=share) == expected
+
+
+# INT-152: health conditions and diagnoses. Made-up codes and words only.
+
+
+def _health(rows: int = ROWS) -> dict[str, list[str | None]]:
+    codes = ["E11.9", "I10", "J45.909", "Z00.00"]
+    return {
+        "Primary_Diagnosis__c": [codes[i % 4] for i in range(rows)],
+        "ICD10_Code__c": [codes[i % 4].replace(".", "") for i in range(rows)],
+        "Chronic_Conditions__c": [["Asthma", "None", "Hypertension"][i % 3] for i in range(rows)],
+        "Allergies": [["Penicillin", "Peanuts", None][i % 3] for i in range(rows)],
+        "Primary_Condition__c": [f"Practice condition {'ABC'[i % 3]}" for i in range(rows)],
+        "Condition__c": [codes[i % 4] if i % 4 != 1 else "E11.65" for i in range(rows)],
+        "col_x": ["E11.9" for _ in range(rows)],
+    }
+
+
+def test_health_columns_are_flagged_as_health(
+    tmp_path: Path, con: duckdb.DuckDBPyConnection
+) -> None:
+    report = scan_table(con, _table(tmp_path, _health()), BUILT_IN)
+
+    for name in _health():
+        best = _field(report, name).best
+        assert best is not None, name
+        assert best.category is SensitiveCategory.HEALTH, name
+    diagnosis = _field(report, "Primary_Diagnosis__c").best
+    assert diagnosis is not None
+    assert (diagnosis.level, diagnosis.match_count) == ("high", ROWS)
+    words = _field(report, "Chronic_Conditions__c").best
+    assert words is not None
+    assert (words.detector_id, words.level) == ("health.condition", "medium")
+    unnamed = _field(report, "col_x").best
+    assert unnamed is not None
+    assert (unnamed.name_match, unnamed.detector_id) == (False, "health.icd10_dotted")
+
+
+@pytest.mark.parametrize(
+    ("name", "values"),
+    [
+        ("Condition__c", ["New", "Used", "Refurbished", "New"]),
+        ("Terms_and_Conditions__c", ["Accepted", "Declined", "Accepted", "Accepted"]),
+        ("Payment_Conditions__c", ["Net 30", "Net 60", "Net 30", "Due on receipt"]),
+        ("Customer_Segment__c", ["B2B", "B2C", "B2B", "B2C"]),
+        ("Product_Code__c", ["A12", "C30", "E11", "B07"]),
+        ("Version__c", ["1.2.3", "2.0", "1.10.4", "3.1"]),
+        ("Condition_Code__c", ["A1", "B2", "C3", "D4"]),
+        ("Daylight_Index__c", ["D1", "D2", "D3", "D4"]),
+    ],
+)
+def test_ordinary_columns_are_not_called_health(
+    tmp_path: Path, con: duckdb.DuckDBPyConnection, name: str, values: list[str]
+) -> None:
+    report = scan_table(con, _table(tmp_path, {name: values * 5}), BUILT_IN)
+
+    found = {c.category for c in _field(report, name).candidates}
+    assert SensitiveCategory.HEALTH not in found
+
+
+def test_health_evidence_is_a_shape_never_a_code(
+    tmp_path: Path, con: duckdb.DuckDBPyConnection
+) -> None:
+    report = scan_table(con, _table(tmp_path, _health()), BUILT_IN)
+
+    text = report.model_dump_json()
+    for code in ("E11.9", "J45.909", "Z00.00", "Asthma", "Penicillin"):
+        assert code not in text
+
+
+def test_every_category_has_a_label_the_mask_page_and_gate_can_show() -> None:
+    assert set(CATEGORY_LABELS) == set(SensitiveCategory)
+    assert CATEGORY_LABELS[SensitiveCategory.HEALTH] == "Health condition or diagnosis"

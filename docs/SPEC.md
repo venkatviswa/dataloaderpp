@@ -41,6 +41,10 @@
 
 ## 0. Change log
 
+### After v0.6: health conditions in the privacy scan (December 26, 2026)
+
+Venkat, Dec 26: "Yes, add to 0.6.0", in answer to adding a health category to the scan. INT-152 adds "health condition or diagnosis" to the §8.1 supported categories: columns named for a diagnosis, ICD code, medical or chronic condition, disease, illness, comorbidity or allergy, and ICD-10 code shapes in their values. A bare "condition" is not enough, so product states and terms and conditions are left alone. Masking stays optional in normal workspaces. Lines changed: §8.1 supported categories.
+
 ### After v0.6: production loads (December 26, 2026)
 
 Venkat, Dec 26: loading to production should not be blocked, only acknowledged. INT-148 replaces the production read-only default with an approval that needs "I understand this is a production load" as well as the short code, in the app and the CLI, recorded with the approval and checked again at the gate. Lines changed: REL-02, ENV-06, ENV-07, QL-03, STO-04, CON-04, §11 V1, LDS-06, AC-31 and the Environment Manager sketch. Read-only environments still refuse every load, and strict workspaces still never load to production ("Keep strict blocked", Dec 26).
@@ -790,7 +794,7 @@ Privacy Studio is a product pillar, not a cosmetic extension. Its purpose is to 
 | PRV-06 | Free text: exclude, null, whole-field redact or explicitly approved handling; local NER later | P0 |
 | PRV-07 | Discover embedded PII/PHI using optional local NER and custom recognizers | P1 |
 
-Supported categories: names, SSN, TIN/EIN, ITIN, phone, email, postal address, birthdate, government identifiers, member/MRN/policy IDs, financial account numbers, usernames, IP addresses, URLs, geographic data, financial attributes and free-text narratives. Detection recognizes candidate formats, not whether an identifier is legally assigned. Country and field context are required for ambiguous identifiers. Unknown binary, encrypted, nested or unsupported content is blocked or excluded in strict mode; attachments are not supported in V1.
+Supported categories: names, SSN, TIN/EIN, ITIN, phone, email, postal address, birthdate, government identifiers, member/MRN/policy IDs, financial account numbers, usernames, IP addresses, URLs, geographic data, financial attributes, health conditions and diagnoses (from 0.6.0, INT-152) and free-text narratives. Detection recognizes candidate formats, not whether an identifier is legally assigned. Country and field context are required for ambiguous identifiers. Unknown binary, encrypted, nested or unsupported content is blocked or excluded in strict mode; attachments are not supported in V1.
 
 A detector result contains `field_id`, category, detector ID/version, confidence, match count, scanned count, and redacted evidence. Users can add custom aliases and patterns with bounded runtime. Detection is not proof of absence of PII: even a full scan has false negatives. Classification decisions are reviewable and bound to schema and artifact versions.
 

@@ -62,6 +62,7 @@ class SensitiveCategory(StrEnum):
     URL = "url"
     GEOGRAPHIC = "geographic"
     FINANCIAL_ATTRIBUTE = "financial_attribute"
+    HEALTH = "health"
     FREE_TEXT = "free_text"
 
 
@@ -82,6 +83,7 @@ CATEGORY_LABELS: Final[dict[SensitiveCategory, str]] = {
     SensitiveCategory.URL: "URL",
     SensitiveCategory.GEOGRAPHIC: "Geographic data",
     SensitiveCategory.FINANCIAL_ATTRIBUTE: "Financial attribute",
+    SensitiveCategory.HEALTH: "Health condition or diagnosis",
     SensitiveCategory.FREE_TEXT: "Free text",
 }
 
@@ -304,6 +306,40 @@ def shape(text: str) -> str:
 
 _DATE: Final = (
     r"([0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9:.]+Z?)?|[0-9]{1,2}/[0-9]{1,2}/([0-9]{2}|[0-9]{4}))"
+)
+#: ICD-10 diagnosis code shapes (INT-152). Any code in a column named for health, such as
+#: E11, E119 or E11.9; in a column whose name says nothing, only the dotted form (E11.9),
+#: because three-character codes look like everyday values such as B2B.
+_ICD10: Final = "[A-TV-Za-tv-z][0-9][0-9A-Za-z](\\.?[0-9A-Za-z]{1,4})?"
+_ICD10_DOTTED: Final = "[A-TV-Z][0-9][0-9A-Z]\\.[0-9A-Z]{1,4}"
+#: Column names that mean a health condition or diagnosis (INT-152). A bare "condition"
+#: is left out, because it also names a product's state or terms and conditions.
+_HEALTH_NAMES: Final = (
+    "diagnosis",
+    "diagnoses",
+    "dx",
+    "icd",
+    "icd9",
+    "icd10",
+    "icd code",
+    "medical condition",
+    "medical conditions",
+    "health condition",
+    "health conditions",
+    "chronic condition",
+    "chronic conditions",
+    "primary condition",
+    "secondary condition",
+    "pre existing condition",
+    "pre existing conditions",
+    "preexisting condition",
+    "preexisting conditions",
+    "disease",
+    "illness",
+    "comorbidity",
+    "comorbidities",
+    "allergy",
+    "allergies",
 )
 _OCTET: Final = r"(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
 _MBI_LETTER: Final = "[AC-HJKMNP-RT-Yac-hjkmnp-rt-y]"
@@ -531,6 +567,23 @@ BUILT_IN: Final[tuple[Detector, ...]] = (
             "household income",
             "debt",
         ),
+    ),
+    Detector(
+        id="health.condition",
+        category=SensitiveCategory.HEALTH,
+        aliases=_HEALTH_NAMES,
+    ),
+    Detector(
+        id="health.icd10",
+        category=SensitiveCategory.HEALTH,
+        aliases=_HEALTH_NAMES,
+        pattern=_ICD10,
+        needs_name=True,
+    ),
+    Detector(
+        id="health.icd10_dotted",
+        category=SensitiveCategory.HEALTH,
+        pattern=_ICD10_DOTTED,
     ),
     Detector(
         id="free_text",
