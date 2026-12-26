@@ -33,6 +33,7 @@ from dataloaderpp.cli.commands import (
     mapping,
     mcp,
     plans,
+    privacy,
     profiles,
     query,
     recipes,
@@ -161,6 +162,7 @@ def build_app() -> typer.Typer:
     app.add_typer(schema.app, name="schema")
     app.add_typer(xref.app, name="xref")
     app.add_typer(budget.app, name="budget")
+    app.add_typer(privacy.app, name="privacy")
     return app
 
 

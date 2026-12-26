@@ -529,6 +529,36 @@ def cached_schema(environ: Mapping[str, str] | None, environment_id: str) -> Sch
     return SchemaService(CachedOnlySource(), FileSchemaCache(schema_cache_dir(env)), key)
 
 
+def cached_sensitivity(
+    environ: Mapping[str, str] | None, environment_id: str
+) -> SensitivityService | None:
+    """The environment's saved sensitivity labels (INT-137), read with no sign-in and no
+    request: an object whose labels aren't saved is refused. None when the environment
+    was never bound."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        binding = _signin(store, env, None, None).binding(environment_id)
+    if binding is None:
+        return None
+    key = SchemaKey(
+        environment_id=binding.environment_id,
+        org_id=binding.org_id,
+        api_version=binding.api_version,
+    )
+    return SensitivityService(None, FileSchemaCache(schema_cache_dir(env)), key)
+
+
+@contextmanager
+def mask_key_services(
+    environ: Mapping[str, str] | None = None,
+) -> Iterator[tuple[RegistryService, MaskKeyService]]:
+    """The registry and the masking key service, whose keys live in the OS keyring apart
+    from sign-in tokens (INT-139, INT-145)."""
+    env = os.environ if environ is None else environ
+    with SqliteRegistry.open(registry_path(env)) as store:
+        yield RegistryService(store), MaskKeyService(OsKeyringStore())
+
+
 #: The note when a Bulk job's environment has no saved sign-in (INT-071, INT-120).
 NO_SAVED_SCHEMA = (
     "This job's environment has no saved sign-in, so its schema isn't on this computer. "
