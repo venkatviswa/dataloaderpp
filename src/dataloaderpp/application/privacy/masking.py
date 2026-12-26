@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import logging
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import ClassVar, Final
@@ -28,16 +29,19 @@ from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.errors import DataLoaderError, parse_contract
 from dataloaderpp.core.masking import (
     STRATEGY_VERSION,
+    AllocationFiles,
+    AllocationStore,
     FixtureSet,
     MaskSummary,
     NamePools,
     mask_plan,
 )
 from dataloaderpp.core.models import Artifact, Classification, new_id, sha256_file
-from dataloaderpp.core.privacy_policy import CoverageReport, MaskingPolicy
+from dataloaderpp.core.privacy_policy import CoverageReport, MaskingPolicy, PolicyMode
 from dataloaderpp.core.profiling import ProfileNotATableError, ProfileStore
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
+from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.workspace import StagedArtifact
 from dataloaderpp.engines.fake_rows import name_pools
 from dataloaderpp.engines.masking import mask_table
@@ -108,6 +112,7 @@ class MaskingService:
         store: ProfileStore,
         keys: MaskKeyService,
         *,
+        allocations: AllocationFiles | None = None,
         pools: Callable[[], NamePools] = name_pools,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
@@ -115,6 +120,7 @@ class MaskingService:
         self._workspaces = workspaces
         self._store = store
         self._keys = keys
+        self._allocations = allocations
         self._pools = pools
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
@@ -129,6 +135,16 @@ class MaskingService:
         body = self._workspaces.read_artifact(workspace_id, coverage.id, active_client=client)
         return CoverageReport.model_validate_json(body)
 
+    @contextmanager
+    def _open_allocations(
+        self, client_id: str, policy: MaskingPolicy
+    ) -> Iterator[AllocationStore | None]:
+        if self._allocations is None:
+            yield None
+            return
+        with self._allocations.open(client_id, policy.identity_namespace) as store:
+            yield store
+
     def run(
         self,
         workspace_id: str,
@@ -138,6 +154,7 @@ class MaskingService:
         *,
         coverage_artifact_id: str,
         fixtures: Mapping[str, FixtureSet] | None = None,
+        describe: ObjectDescribe | None = None,
         active_client: str | None,
     ) -> MaskRun:
         workspace = self._workspaces.get(workspace_id, active_client=active_client)
@@ -165,8 +182,16 @@ class MaskingService:
         key = self._keys.key(workspace.client_id, policy)
         pools = self._pools()
         rules = policy.rules_for(object_name)
+        lengths = (
+            {f.name.lower(): f.length for f in describe.fields if f.length > 0}
+            if describe is not None
+            else {}
+        )
         run_id = new_id("msk")
-        with self._store.database(workspace.folder):
+        with (
+            self._store.database(workspace.folder),
+            self._open_allocations(workspace.client_id, policy) as allocations,
+        ):
             source = self._workspaces.artifact_path(
                 workspace.id, table.id, active_client=active_client
             )
@@ -181,6 +206,9 @@ class MaskingService:
                     fixtures or {},
                     identity_column=rules.identity_key if rules is not None else None,
                     object_name=object_name,
+                    strict=policy.mode is PolicyMode.STRICT_SANDBOX,
+                    allocations=allocations,
+                    lengths=lengths,
                 )
                 masked = parse_contract(
                     Artifact,
@@ -224,5 +252,6 @@ class MaskingService:
             fields=len(fields),
             dropped=len(dropped),
             unreadable=sum(f.unreadable for f in fields),
+            allocated=sum(f.allocated or 0 for f in fields),
         )
         return MaskRun(table=masked, summary=summary)

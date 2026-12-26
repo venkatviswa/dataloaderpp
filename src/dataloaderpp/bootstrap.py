@@ -77,6 +77,7 @@ from dataloaderpp.core.schema import SchemaKey
 from dataloaderpp.core.soql import SoqlReader
 from dataloaderpp.core.xref import ReferenceReader
 from dataloaderpp.infrastructure.locations import data_dir, schema_cache_dir
+from dataloaderpp.infrastructure.masking_state import SqliteAllocationFiles
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
 from dataloaderpp.infrastructure.schema_cache import FileSchemaCache
@@ -310,7 +311,9 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             detection=DetectionService(workspaces, files),
             coverage=CoverageService(workspaces, files),
             mask_keys=mask_keys,
-            masking=MaskingService(workspaces, files, mask_keys),
+            masking=MaskingService(
+                workspaces, files, mask_keys, allocations=SqliteAllocationFiles(data_dir(env))
+            ),
         )
 
 

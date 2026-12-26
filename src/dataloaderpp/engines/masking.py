@@ -20,16 +20,25 @@ from typing import Final
 import polars as pl
 
 from dataloaderpp.core.masking import (
+    ENTITY_SCOPED,
     KEYED,
     REDACTED,
     STRATEGY_VERSION,
+    AllocationStore,
     FieldMasked,
     FixtureSet,
+    MaskCollisionError,
+    MaskIdentityMissingError,
     MaskPlanIncompleteError,
     MaskRuleUnusableError,
+    MaskTruncationError,
+    MemoryAllocations,
     NamePools,
     allocate_fixtures,
+    allocate_unique,
     bucket,
+    canonical_key,
+    entity_input,
     fixture_for,
     generalize,
     keyed_values,
@@ -90,6 +99,8 @@ class _Masker:
         *,
         identity_column: str | None,
         object_name: str,
+        strict: bool,
+        allocations: AllocationStore,
     ) -> None:
         self.frame = frame
         self.key = key
@@ -97,6 +108,8 @@ class _Masker:
         self.fixtures = fixtures
         self.identity = identity_column if identity_column in frame.columns else None
         self.object_name = object_name
+        self.strict = strict
+        self.allocations = allocations
 
     def apply(self, name: str, rule: FieldRule) -> tuple[pl.Expr | None, FieldMasked]:
         column = self.frame[name]
@@ -109,8 +122,7 @@ class _Masker:
         if strategy in _CONSTANT:
             return _constant(name, rule, present), stats
         if strategy in KEYED:
-            mapping = keyed_values(rule, present, self.key, self.pools)
-            return _lookup(name, dict(mapping)), stats
+            return self._keyed(name, rule, present, stats)
         match strategy:
             case Strategy.APPROVED_TEST_FIXTURE:
                 fixture = fixture_for(rule, self.fixtures, field=name)
@@ -129,6 +141,75 @@ class _Masker:
                 size = rule.bucket_size or 1.0
                 return _unreadable(name, {v: bucket(v, size) for v in present}, stats)
         raise MaskRuleUnusableError(f"{strategy} isn't a masking strategy this version runs")
+
+    def _map(
+        self, rule: FieldRule, inputs: list[str], field: str
+    ) -> tuple[dict[str, str], int | None]:
+        if rule.unique:
+            return allocate_unique(
+                rule, inputs, self.key, self.pools, self.allocations, field=field
+            )
+        mapping = keyed_values(rule, inputs, self.key, self.pools)
+        if rule.strategy is Strategy.DETERMINISTIC_TOKEN and len(set(mapping.values())) < len(
+            mapping
+        ):
+            raise MaskCollisionError(f"two values of {field} got the same token")
+        return mapping, None
+
+    def _keyed(
+        self, name: str, rule: FieldRule, present: list[str], stats: FieldMasked
+    ) -> tuple[pl.Expr, FieldMasked]:
+        """A made-up value per value, or per person when the object names an identity key
+        (§8.4): the same member gets the same made-up name in every object, and two
+        members with the same name stay apart."""
+        entity = (
+            self.identity is not None and rule.scope == "entity" and rule.strategy in ENTITY_SCOPED
+        )
+        if not entity or self.identity is None:
+            mapping, allocated = self._map(rule, present, name)
+            done = stats.model_copy(update={"scope": "value", "allocated": allocated})
+            return _lookup(name, dict(mapping)), done
+        pairs = self.frame.select(
+            pl.col(self.identity).cast(_TEXT).alias("e"), pl.col(name).cast(_TEXT).alias("v")
+        ).filter(pl.col("v").is_not_null() & (pl.col("v").str.strip_chars() != ""))
+        canon = {raw: canonical_key(raw) for raw in pairs["e"].unique().to_list()}
+        orphans = pairs.filter(
+            pl.col("e").is_null() | pl.col("e").is_in([r for r, c in canon.items() if c is None])
+        )
+        if orphans.height and self.strict:
+            raise MaskIdentityMissingError(
+                f"{orphans.height} row(s) have a value in {name} but no {self.identity}"
+            )
+        inputs = sorted({entity_input(c) for c in canon.values() if c is not None})
+        mapping, allocated = self._map(rule, inputs, name)
+        by_raw = {
+            raw: mapping[entity_input(c)] for raw, c in canon.items() if raw is not None and c
+        }
+        fallback, _ = (
+            self._map(rule, _distinct(orphans["v"]), name) if orphans.height else ({}, None)
+        )
+        source = pl.col(name).cast(_TEXT)
+        ident = pl.col(self.identity).cast(_TEXT)
+        blank = source.is_null() | (source.str.strip_chars() == "")
+        keys = list(by_raw)
+        followed = (
+            ident.replace_strict(keys, list(by_raw.values()), default=None, return_dtype=_TEXT)
+            if keys
+            else pl.lit(None, dtype=_TEXT)
+        )
+        own = _lookup(name, dict(fallback)) if fallback else pl.lit(None, dtype=_TEXT)
+        expr = (
+            pl.when(blank)
+            .then(source)
+            .when(ident.is_in(keys) if keys else pl.lit(value=False))
+            .then(followed)
+            .otherwise(own)
+            .alias(name)
+        )
+        done = stats.model_copy(
+            update={"scope": "entity", "allocated": allocated, "identity_missing": orphans.height}
+        )
+        return expr, done
 
     def _state(self, name: str) -> pl.Expr:
         sibling = state_field(name, self.frame.columns)
@@ -225,14 +306,25 @@ def mask_table(
     *,
     identity_column: str | None,
     object_name: str,
+    strict: bool = True,
+    allocations: AllocationStore | None = None,
+    lengths: Mapping[str, int] | None = None,
 ) -> tuple[int, tuple[FieldMasked, ...], tuple[str, ...]]:
     """Mask the table at ``source`` into ``target``; return the row count, what each field
-    went through and the dropped fields."""
+    went through and the dropped fields. ``lengths`` are the target fields' lengths: a
+    made-up value longer than its field stops the run rather than being cut."""
     target.unlink(missing_ok=True)
     frame = pl.read_parquet(source)
     check_plan(frame.columns, plan)
     masker = _Masker(
-        frame, key, pools, fixtures, identity_column=identity_column, object_name=object_name
+        frame,
+        key,
+        pools,
+        fixtures,
+        identity_column=identity_column,
+        object_name=object_name,
+        strict=strict,
+        allocations=allocations if allocations is not None else MemoryAllocations(),
     )
     exprs: list[pl.Expr] = [pl.col(LINEAGE_COLUMN)] if LINEAGE_COLUMN in frame.columns else []
     fields: list[FieldMasked] = []
@@ -245,6 +337,7 @@ def mask_table(
         else:
             exprs.append(expr)
     masked = frame.select(exprs)
+    _check_lengths(masked, plan, lengths or {})
     fields = [_count_unreadable(frame, masked, stats) for stats in fields]
     marks = set(payload_excluded(source))
     present = [name for name in masked.columns if name in marks]
@@ -267,3 +360,21 @@ def _count_unreadable(frame: pl.DataFrame, masked: pl.DataFrame, stats: FieldMas
     after = masked[stats.field].cast(_TEXT)
     had = before.is_not_null() & (before.str.strip_chars() != "")
     return stats.model_copy(update={"unreadable": int((had & after.is_null()).sum())})
+
+
+def _check_lengths(
+    masked: pl.DataFrame, plan: Sequence[tuple[str, FieldRule]], lengths: Mapping[str, int]
+) -> None:
+    """Stop when a masked value is longer than its target field (§8.4 step 5)."""
+    over: list[str] = []
+    for name, rule in plan:
+        limit = lengths.get(name.lower(), 0)
+        if rule.strategy is Strategy.KEEP or limit <= 0 or name not in masked.columns:
+            continue
+        longest = masked[name].cast(_TEXT).str.len_chars().max()
+        if isinstance(longest, int) and longest > limit:
+            over.append(name)
+    if over:
+        raise MaskTruncationError(
+            f"masked values would be cut in {len(over)} field(s): {', '.join(over)}"
+        )

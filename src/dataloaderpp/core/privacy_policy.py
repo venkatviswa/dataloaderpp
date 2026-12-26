@@ -145,6 +145,9 @@ class FieldRule(_Contract):
     strategy: Strategy
     #: Tokens with the same domain are the same across fields and objects (§8.4).
     token_domain: Slug | None = None
+    #: Made-up values follow the person (the object's identity key) or the field's own
+    #: value. "entity" applies only when the object names an identity key (INT-141).
+    scope: Literal["entity", "value"] = "entity"
     unique: bool = False
     fixture_set: Slug | None = None
     on_exhaustion: Literal["block"] = "block"
@@ -283,6 +286,7 @@ class FindingCode(StrEnum):
     KEPT_BUT_DETECTED = "kept_but_detected"
     KEPT_BUT_ORG_LABELLED = "kept_but_org_labelled"
     IDENTITY_KEY_MISSING = "identity_key_missing"
+    SOURCE_RECORD_ID = "source_record_id"
     UNUSED_RULE = "unused_rule"
     OBJECT_NOT_IN_POLICY = "object_not_in_policy"
 
@@ -425,7 +429,22 @@ def _schema_findings(
                 message=f"Must be unique, but {strategy} gives every row the same value.",
             )
         )
+    if strategy is Strategy.KEEP and info is not None and info.type.lower() in _RECORD_ID_TYPES:
+        findings.append(
+            Finding(
+                code=FindingCode.SOURCE_RECORD_ID,
+                severity=Severity.WARNING,
+                field=name,
+                message=(
+                    "Keeps source record IDs, which don't exist in another org; map the "
+                    "reference through a key unless the target is a copy of the source org."
+                ),
+            )
+        )
     return findings
+
+
+_RECORD_ID_TYPES: Final = frozenset({"id", "reference"})
 
 
 def _rule_findings(rules: ObjectRules, outgoing: Sequence[str]) -> list[Finding]:

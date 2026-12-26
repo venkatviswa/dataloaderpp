@@ -599,6 +599,7 @@ class Setup:
         clock = Clock()
         registry = RegistryService(self.registry_store, now=clock)
         store = FileWorkspaceStore(tmp_path / "data")
+        self.store = store
         self.workspaces = WorkspaceService(
             self.registry_store, registry, store, Volume(), now=clock
         )

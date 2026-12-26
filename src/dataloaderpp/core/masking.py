@@ -20,8 +20,9 @@ import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from datetime import date, timedelta
-from typing import Annotated, ClassVar, Final, Literal
+from typing import Annotated, ClassVar, Final, Literal, Protocol
 
 from pydantic import Field, StringConstraints, field_validator
 
@@ -92,6 +93,22 @@ class MaskPlanIncompleteError(DataLoaderError):
     code: ClassVar[str] = "privacy_mask_plan_incomplete"
 
 
+class MaskIdentityMissingError(DataLoaderError):
+    code: ClassVar[str] = "privacy_mask_identity_missing"
+
+
+class MaskDomainExhaustedError(DataLoaderError):
+    code: ClassVar[str] = "privacy_mask_domain_exhausted"
+
+
+class MaskTruncationError(DataLoaderError):
+    code: ClassVar[str] = "privacy_mask_truncation"
+
+
+class MaskCollisionError(DataLoaderError):
+    code: ClassVar[str] = "privacy_mask_collision"
+
+
 class FixtureSet(_Contract):
     """Client-approved test values for one identifier subtype (§8.3).
 
@@ -135,6 +152,12 @@ class FieldMasked(_Contract):
     fixtures_used: int | None = Field(default=None, ge=0)
     #: How a date shift picked its offset: per entity (identity key) or one per object.
     shift_scope: Literal["entity", "object"] | None = None
+    #: Whether made-up values followed the identity key or the field's own value.
+    scope: Literal["entity", "value"] | None = None
+    #: Rows with a value but no identity key (draft mode falls back to the value).
+    identity_missing: int = Field(default=0, ge=0)
+    #: Unique values given out for the first time in this run (kept for later runs).
+    allocated: int | None = Field(default=None, ge=0)
 
 
 class MaskSummary(_Contract):
@@ -372,3 +395,112 @@ def mask_plan(policy: MaskingPolicy, report: CoverageReport) -> tuple[tuple[str,
             f"{missing} outgoing field(s) have no strategy; classify them in the policy"
         )
     return tuple(plan)
+
+
+# The same person across objects (INT-141, §8.4) -----------------------------------------
+
+#: Rounds of collision handling before a unique field's domain counts as used up.
+MAX_ALLOCATION_ROUNDS: Final = 64
+#: Strategies whose made-up values may follow the person rather than the value.
+ENTITY_SCOPED: Final = KEYED - {Strategy.DETERMINISTIC_TOKEN}
+
+
+def canonical_key(text: str | None) -> str | None:
+    """An identity key as compared across objects: Unicode NFC, outer spaces removed;
+    case and leading zeros kept, since they can tell two keys apart (§8.4 step 1)."""
+    if text is None:
+        return None
+    key = unicodedata.normalize("NFC", text).strip()
+    return key or None
+
+
+def entity_input(key_text: str) -> str:
+    """What the key mixes in for a person, kept apart from any field value."""
+    return f"entity:{key_text}"
+
+
+class AllocationStore(Protocol):
+    """Kept unique allocations for one client and namespace (§8.4 step 5). Inputs are
+    keyed digests (never values); outputs are made-up values."""
+
+    def lookup(self, domain: str, inputs: Sequence[str]) -> dict[str, str]: ...
+    def taken(self, domain: str, outputs: Sequence[str]) -> set[str]: ...
+    def save(self, domain: str, pairs: Sequence[tuple[str, str]]) -> None: ...
+
+
+class MemoryAllocations:
+    """An allocation store for one run, when no kept store is given."""
+
+    def __init__(self) -> None:
+        self._by_input: dict[tuple[str, str], str] = {}
+
+    def lookup(self, domain: str, inputs: Sequence[str]) -> dict[str, str]:
+        return {i: self._by_input[(domain, i)] for i in inputs if (domain, i) in self._by_input}
+
+    def taken(self, domain: str, outputs: Sequence[str]) -> set[str]:
+        used = {out for (d, _), out in self._by_input.items() if d == domain}
+        return used & set(outputs)
+
+    def save(self, domain: str, pairs: Sequence[tuple[str, str]]) -> None:
+        for mac, out in pairs:
+            self._by_input[(domain, mac)] = out
+
+
+def allocate_unique(
+    rule: FieldRule,
+    inputs: Iterable[str],
+    key: MaskKey,
+    pools: NamePools,
+    store: AllocationStore,
+    *,
+    field: str,
+) -> tuple[dict[str, str], int]:
+    """A distinct made-up value per distinct input, kept in ``store`` so later runs give
+    the same one. A collision moves the input to its next candidate (``#1``, ``#2``...);
+    inputs are handled in key order, so the rows' order doesn't decide who gets what.
+    Returns the mapping and how many values were given out for the first time."""
+    domain = digest_domain(rule)
+    macs = {
+        value: key.digest(domain, STRATEGY_VERSION, f"alloc:{value}").hex() for value in set(inputs)
+    }
+    kept = store.lookup(domain, list(macs.values()))
+    result = {value: kept[mac] for value, mac in macs.items() if mac in kept}
+    used = set(result.values())
+    pending = sorted((v for v in macs if v not in result), key=lambda v: macs[v])
+    fresh: list[tuple[str, str]] = []
+    for attempt in range(MAX_ALLOCATION_ROUNDS):
+        if not pending:
+            break
+        candidates = {
+            v: synthetic(
+                rule.strategy,
+                key.digest(domain, STRATEGY_VERSION, v if attempt == 0 else f"{v}#{attempt}"),
+                pools,
+                rule,
+            )
+            for v in pending
+        }
+        taken = store.taken(domain, list(set(candidates.values())))
+        retry: list[str] = []
+        for value in pending:
+            made = candidates[value]
+            if made in used or made in taken:
+                retry.append(value)
+                continue
+            used.add(made)
+            result[value] = made
+            fresh.append((macs[value], made))
+        pending = retry
+    if pending:
+        raise MaskDomainExhaustedError(
+            f"{field} needs {len(macs)} distinct values but {rule.strategy} ran out after "
+            f"{len(macs) - len(pending)}; use a wider strategy or a token"
+        )
+    store.save(domain, fresh)
+    return result, len(fresh)
+
+
+class AllocationFiles(Protocol):
+    """Where kept allocations live: one store per client, split by namespace."""
+
+    def open(self, client_id: str, namespace: str) -> AbstractContextManager[AllocationStore]: ...
