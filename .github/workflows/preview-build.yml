@@ -3,8 +3,9 @@
 # (RELEASE.md step 9), smoke-run (GUI-07, the parts a runner allows), with third-party notices,
 # a CycloneDX SBOM from uv.lock and SHA-256 checksums. Replaces the INT-002 packaging spike.
 # Runs by hand, on a v* tag, or on a push to a build branch: build/0.1.0-foundation, or
-# build/0.6.0 for the 0.6.0 hand tests (GitHub runs a workflow by hand only when the file
-# is on main, which isn't touched before the first tag); it never publishes
+# build/0.6.0 for the 0.6.0 hand tests. By hand means the REST API's workflow_dispatch
+# with ref set to the build branch, as for gate.yml; only the Actions page button needs the
+# file on main, which isn't touched before the first tag. It never publishes
 # a release, it only keeps the files as run artifacts. Versions as in gate.yml
 # (docs/standards/ci.md "Versions checked").
 name: Preview build

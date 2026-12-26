@@ -2,20 +2,18 @@
 
 A copy of the 0.6.0 test page, with the same step numbers. Use the made-up test files and a Developer Edition only, never a client org.
 
-Draft: steps marked Draft haven't been matched to the finished build.
-
 "Only on your machine" marks a result that needs a live org, a packaged app or a real disk, so it couldn't be checked while writing this.
 
 ## S. Get ready
 
 Once, before anything else. Use the made-up files and your Developer Edition org only, never a client org.
 
-### S1 Download the two builds (Draft)
+### S1 Download the two builds (Only on your machine)
 
-- **Do:** On github.com, signed in, open the dataloaderpp repo › Actions › Preview build. Open the newest run for 0.6.0 and download the Windows and Mac files from Artifacts.
+- **Do:** On github.com, signed in, open the dataloaderpp repo › Actions › Preview build. Open the newest run on build/0.6.0 and download the Windows and Mac files from Artifacts.
 - **You should see:** Two zips. The Windows one holds DataLoaderPP-0.6.0-preview-unsigned-windows-x64.zip, the Mac one holds DataLoaderPP-0.6.0-preview-unsigned-macos-arm64.dmg. Each has its own SHA256SUMS file.
 
-### S2 Check the checksums (Draft)
+### S2 Check the checksums (Only on your machine)
 
 - **Do:** In the download folder, run the line for each machine: PowerShell on Windows, Terminal on the Mac.
 - **You should see:** The 64 characters match that file's line in its SHA256SUMS file. Capital and small letters don't matter.
@@ -76,7 +74,7 @@ On the Windows machine.
 - **Do:** Close the window.
 - **You should see:** No DataLoaderPP left in Task Manager.
 
-### W6 Check the command line (Draft)
+### W6 Check the command line (Only on your machine)
 
 - **Do:** In a new PowerShell window, run both lines. Change the first if you unzipped the app somewhere else. The short name dlpp works in that window until you close it.
 - **You should see:** The second line prints dlpp 0.6.0 in the same window.
@@ -128,7 +126,7 @@ On the Mac. It needs Apple silicon and macOS 14 or later.
 - **Do:** Press Cmd-Q.
 - **You should see:** No DataLoaderPP left in Activity Monitor.
 
-### M7 Check the command line (Draft)
+### M7 Check the command line (Only on your machine)
 
 - **Do:** In a new Terminal window, run both lines. The short name dlpp works in that window until you close it.
 - **You should see:** The second line prints dlpp 0.6.0. If macOS blocks dlpp, allow it in Privacy & Security the same way and note it here.
@@ -242,20 +240,20 @@ The messy accounts file loses rows at every stage, so the two charts have someth
 - **Do:** Press Exclude affected rows, then Continue to Load. Check and plan, type the code, Run insert.
 - **You should see:** 97 created and 2 failed. The failures are the keys ACCM-0012 and ACCM-0070, which the file uses twice.
 
-### R4 Read the Waterfall chart (Draft)
+### R4 Read the Waterfall chart
 
 - **Do:** On the job, open the Where rows went tab.
-- **You should see:** It opens on Waterfall: 115 rows at the start and 97 loaded, 18 lost in all. The drops are 5 repeats, 6 set aside by the recipe, 5 blocked and 2 failed at Salesforce.
+- **You should see:** It opens on Waterfall, under "Why the 18 rows left, by stage". Read is 115, Prepare loses 11, Validate loses 5, Load loses 2, and Committed is 97.
 
-### R5 Switch to Reasons (Draft)
+### R5 Switch to Reasons
 
 - **Do:** Pick the Reasons radio button.
-- **You should see:** One ranked list, largest first, with the stage each loss happened in. The counts add up to the same 18.
+- **You should see:** "Why 18 rows didn't reach Salesforce, largest first": 6 set aside by the recipe, 5 exact duplicates, 3 blank names, 2 names too long and 2 failed at Salesforce. Each row names its stage.
 
-### R6 Follow a drop to its rows (Draft)
+### R6 Follow a drop to its rows (Only on your machine)
 
-- **Do:** Use Open blocked rows and Review in Advisor from the tab, then Create retry table.
-- **You should see:** Each opens the right rows, and the retry table holds 2 rows.
+- **Do:** On a Blocked row press Open blocked rows. Go back to the tab, and on the Failed at Salesforce row press Review in Advisor. Then press Create retry table on the job.
+- **You should see:** The first opens those rows in Validate, the second opens the failure in the Advisor, and the retry table holds 2 rows.
 
 ### R7 See a tiny drop beside a huge one
 
@@ -282,20 +280,20 @@ dlpp trace NEW --workspace "Trace test" --unassigned
 
 For when you'd rather load the checked rows with something else.
 
-### D1 Download the contacts (Draft)
+### D1 Download the contacts
 
-- **Do:** In Validate, pick the 02 contacts table and its mapping, and press Run checks. Press Download load-ready CSV, beside Continue to Load.
-- **You should see:** A CSV with 250 rows. Its headers are Salesforce field names, and the parent column reads Account.DLPP_Key__c.
+- **Do:** In Validate, pick the 02 contacts table and its mapping, and press Run checks. Press Download load-ready CSV, beside Continue to Load, and save the file.
+- **You should see:** The button is off until the checks have run. The save window offers a name that ends in .load-ready.csv, then the app says it wrote 250 rows. The headers are Salesforce field names, and the parent column reads Account.DLPP_Key__c.
 
-### D2 Download a file with blocked rows (Draft)
+### D2 Download a file with blocked rows
 
 - **Do:** Do the same for the cleaned 04 accounts table and its mapping.
-- **You should see:** 99 rows in the CSV. A second file beside it lists the 5 rows left out, with the reason for each.
+- **You should see:** "Wrote 99 rows" and "Left out 5 rows that can't load". The file that ends in .manifest.json beside it gives their row numbers by reason: 3 for a blank name and 2 for one that is too long. If your org restricts Industry values, it's 96 and 8.
 
-### D3 Try the file in your other tool (Draft, Optional)
+### D3 Try the file in your other tool (Only on your machine, Optional)
 
-- **Do:** Open the first CSV in the loader you normally use, up to its mapping screen. You don't need to load it.
-- **You should see:** The headers match Contact fields by themselves, and names in other scripts read correctly.
+- **Do:** Open the first CSV in the loader you normally use, up to its mapping screen. You don't need to load it. In Salesforce Data Loader, turn on Bulk API or Bulk API 2.0 in its settings first.
+- **You should see:** Names in other scripts read correctly. Note which headers match by themselves. The app says the parent column, Account.DLPP_Key__c, isn't confirmed with Data Loader yet, so you may have to map it by hand.
 
 ## B. A large load, and closing the app in the middle
 
@@ -335,24 +333,29 @@ File 15 has 2,050 tiny contacts, just enough for the app to pick Bulk API by its
 delete [SELECT Id FROM Contact WHERE DLPP_Key__c LIKE 'BULK-%'];
 ```
 
-### B7 Close the app in the middle of a load (Draft)
+### B7 Close the app in the middle of a load (Only on your machine)
 
 - **Do:** Load the same table again. Quit the app as soon as the job says it's running at Salesforce.
 - **You should see:** The app closes. Salesforce carries on with the job by itself.
 
-### B8 Keep watching (Draft)
+### B8 Keep watching (Only on your machine)
 
 - **Do:** Open the app and the job. Press Keep watching.
-- **You should see:** The job first reads "Running at Salesforce, not watched". After you press, the results download when Salesforce finishes, with no new sign-in, and it ends with 2,050 created. If you closed it before the upload was done, the rows read as not sent, and Create retry table picks them up.
+- **You should see:** A line says 1 job was left at Salesforce and nothing was sent again, and the job reads "Running at Salesforce, not watched". After you press, the results download when Salesforce finishes, and it ends with 2,050 created. If you quit before the upload was done, it reads "Failed, rows not sent" and Create retry table picks the rows up.
 
-### B9 Lose the network at the wrong moment (Draft, Optional)
+### B9 Let it watch by itself (Only on your machine, Optional)
+
+- **Do:** In Settings › Loading, tick Keep watching Bulk jobs when I reopen the app. Clear the contacts as in B6, load again and quit once it's running. Open the app and go to Load.
+- **You should see:** The setting was off to start with. Now the job is watched without a press and ends with 2,050 created. If a sign-in is needed, it waits for you instead.
+
+### B10 Lose the network at the wrong moment (Only on your machine, Optional)
 
 - **Do:** Clear the contacts as in B6. Plan the load again, turn Wi-Fi off, press Run, then quit. Turn Wi-Fi on and open the app.
-- **You should see:** If the job never got a number from Salesforce, it reads "Failed, rows not sent" and says none reached Salesforce. Create retry table offers all 2,050 rows.
+- **You should see:** If the app stopped before it uploaded anything, a line says none of the rows reached Salesforce and the job reads "Failed, rows not sent". Create retry table offers all 2,050 rows.
 
-### B10 Clear up (Only on your machine)
+### B11 Clear up (Only on your machine)
 
-- **Do:** Run the line from B6 again, and set job data delete the way you want it.
+- **Do:** Run the line from B6 again, and set the two Loading settings the way you want them.
 - **You should see:** No contacts with keys that start with BULK- are left.
 
 ## P. Find and mask private fields
@@ -384,7 +387,7 @@ Use a new workspace called Masking test, in the client that holds your Developer
 - **Do:** Import data/10_members.csv: 200 rows and 16 columns. In Mask, check that it's the table shown, choose the object Contact and press Scan table.
 - **You should see:** 15 of 16 fields covered. The side panel shows an SSN only as 999-99-9999, never a value from the file.
 
-### P6 Look for what it can't find
+### P6 See what it finds and what it can't
 
 - **Do:** Read the Found as column.
 - **You should see:** Names, dates of birth, SSNs, emails, phones and addresses are found, and Primary_Condition__c is found as a health condition or diagnosis. Plan_Name__c and Emergency_Contact__c are not, so the policy has to name those fields.
@@ -397,7 +400,7 @@ Use a new workspace called Masking test, in the client that holds your Developer
 ### P8 Run out of approved SSNs
 
 - **Do:** On Policy, press Add fixture file… and open fixtures/practice-ssns-too-few.toml. Press Run masking.
-- **You should see:** It stops: SSN__c has 200 distinct values but the set holds 50. No table is made.
+- **You should see:** "SSN__c has 200 distinct values but fixture set practice-ssns holds 50. No table was made."
 
 ### P9 Mask the members
 
@@ -417,11 +420,16 @@ Use a new workspace called Masking test, in the client that holds your Developer
 ### P12 Refuse a row with no member ID
 
 - **Do:** Import data/12_members_one_blank_id.csv, 20 rows. Mask it the same way.
-- **You should see:** It stops: 1 row has a value in FirstName but no Member_ID__c. No table is made.
+- **You should see:** "1 row(s) have a value in FirstName but no Member_ID__c. No table was made."
+
+### P13 Check it doesn't flag an ordinary column
+
+- **Do:** Import data/16_equipment_loans.csv, 12 rows and 6 columns. In Mask, choose the object Contact and press Scan table. Only read the Found as column; leave the choices alone.
+- **You should see:** Only Diagnosis_Code__c is found, as a health condition or diagnosis. Condition__c, Payment_Condition__c and Segment__c are not, because New, Good, Worn, Net 30 and B2B say nothing about anyone's health.
 
 ## K. Strict privacy and disk encryption
 
-Continue in the Masking test workspace. K3 to K6 need FileVault or BitLocker already on. Don't change your encryption for this test; skip those steps on a machine without it.
+Continue in the Masking test workspace. K3 to K7 need FileVault or BitLocker already on. Don't change your encryption for this test; skip those steps on a machine without it.
 
 ### K1 Check what the app says about the disk (Only on your machine)
 
@@ -443,17 +451,22 @@ Continue in the Masking test workspace. K3 to K6 need FileVault or BitLocker alr
 - **Do:** Map the approved members table to Contact with only FirstName and LastName. Validate, then try to plan the load.
 - **You should see:** It refuses because the target is a developer org: strict mode loads only to a verified sandbox or scratch org. Nothing is sent.
 
-### K5 Look at the stored files (Needs disk encryption, Only on your machine)
+### K5 Try to take an unmasked table out (Needs disk encryption, Only on your machine)
+
+- **Do:** In Map, choose the original members table, Contact and Insert, map only FirstName and LastName, and save. In Validate, press Run checks, then Download load-ready CSV. Do the same with the approved masked table.
+- **You should see:** The original is refused: "This workspace is in strict privacy mode, so only an approved masked table can leave it." No file is written. The approved one saves 200 rows.
+
+### K6 Look at the stored files (Needs disk encryption, Only on your machine)
 
 - **Do:** Quit the app. Open the workspace's folder from Settings › This install › Show folder and open a file under artifacts in a text editor. Then open the workspace in the app again.
 - **You should see:** The file is unreadable, and the workspace still opens as normal.
 
-### K6 Turn it off again (Needs disk encryption, Only on your machine)
+### K7 Turn it off again (Needs disk encryption, Only on your machine)
 
 - **Do:** In Mask › Gate, clear On for this workspace only.
 - **You should see:** Quick Load works in this workspace again. Its files stay encrypted and still open on this computer.
 
-### K7 Do a full strict load (Needs disk encryption, Only on your machine, Optional)
+### K8 Do a full strict load (Needs disk encryption, Only on your machine, Optional)
 
 - **Do:** Only if you have a scratch org of your own that no client uses. Connect it, turn strict on, and load the approved table with FirstName and LastName mapped.
 - **You should see:** 200 contacts created with made-up names. Job data delete shows as on and locked.
@@ -472,7 +485,7 @@ The app reads the org type from Salesforce, so your Developer Edition can never 
 - **Do:** Press Connect and sign in with your Developer Edition.
 - **You should see:** It refuses: the environment is set up as production, but the org is a developer org. Nothing is changed.
 
-### Y3 Open the practice window (Draft)
+### Y3 Open the practice window (Only on your machine)
 
 - **Do:** This one runs from the repo, not the installed app, and needs uv. In your clone, run the lines, with the path to your unzipped test files in the last one.
 - **You should see:** The Quick Load page opens with an org called Pretend production. It has no sign-in and no network.
@@ -561,14 +574,14 @@ claude mcp remove dataloaderpp
 
 ## Z. Finish
 
-### Z1 Try each skin (Draft)
+### Z1 Try each skin (Only on your machine)
 
 - **Do:** At the bottom right, pick Standard, Dark, High contrast and Glass in turn, with a job's Where rows went tab open.
 - **You should see:** Text and both charts are readable in all four.
 
 ### Z2 Clear the test records (Only on your machine)
 
-- **Do:** Setup › Mass Delete Records › Mass Delete Accounts, with DLPP Key starts with ACC. If you did K7, clear those contacts too.
+- **Do:** Setup › Mass Delete Records › Mass Delete Accounts, with DLPP Key starts with ACC. If you did K8, clear those contacts too.
 - **You should see:** No test accounts are left.
 
 ### Z3 Tell me
