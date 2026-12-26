@@ -31,6 +31,7 @@ from dataloaderpp.core.privacy_gate import (
     GateApproval,
     GateBlockedError,
     GateCheck,
+    GateDraftPolicyError,
     GateFinding,
     GateInputError,
     GateReport,
@@ -42,7 +43,7 @@ from dataloaderpp.core.privacy_gate import (
     gate_state,
     outcomes,
 )
-from dataloaderpp.core.privacy_policy import CoverageReport, MaskingPolicy, Severity
+from dataloaderpp.core.privacy_policy import CoverageReport, MaskingPolicy, PolicyMode, Severity
 from dataloaderpp.core.profiling import ProfileStore
 from dataloaderpp.core.redaction import log_event
 from dataloaderpp.core.registry import RegistryArchivedError
@@ -280,7 +281,10 @@ class PrivacyGateService:
         reviewed: bool = False,
         active_client: str | None,
     ) -> GateApproval:
-        """Freeze a verified masked table. Review findings need ``reviewed``."""
+        """Freeze a verified masked table. Review findings need ``reviewed``; a draft policy
+        can't approve (§8.7)."""
+        if policy.mode is PolicyMode.DRAFT:
+            raise GateDraftPolicyError
         workspace = self._workspace(workspace_id, active_client)
         artifacts = self._artifacts(workspace.id, active_client)
         found = artifacts.get(gate_artifact_id)

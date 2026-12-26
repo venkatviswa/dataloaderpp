@@ -1,0 +1,99 @@
+# Starter policy: Healthcare (patient or member, record numbers, claims, notes) (INT-146, SPEC section 8.7).
+#
+# This is a proposal to review, not advice. It can't know your org's custom fields or the
+# rules your client works under. It stays in draft mode, where gaps are reported but don't
+# block, and a draft policy can't approve a masked table. Review every rule, add your own
+# fields, then set mode = "strict_sandbox".
+#
+# Field names ending in __c are made-up examples: rename them to your org's fields.
+# Every example value anywhere in this file is synthetic.
+
+policy_id = "starter-healthcare"
+policy_version = 1
+mode = "draft"
+identity_namespace = "starter-healthcare-v1"
+key_ref = "workspace-keyring/starter-healthcare-v1"
+unknown_field_action = "block"
+free_text_default = "drop"
+
+# The member ID follows the same person across objects: a claim's member keeps meeting the
+# member's contact record.
+[objects.Contact]
+identity_key = "Member_ID__c"
+
+[objects.Contact.fields.Member_ID__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "member"
+
+[objects.Contact.fields.MRN__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "mrn"
+
+[objects.Contact.fields.FirstName]
+classification = "direct_identifier"
+strategy = "synthetic_first_name"
+
+[objects.Contact.fields.LastName]
+classification = "direct_identifier"
+strategy = "synthetic_last_name"
+
+[objects.Contact.fields.Email]
+classification = "direct_identifier"
+strategy = "synthetic_email"
+
+[objects.Contact.fields.Phone]
+classification = "direct_identifier"
+strategy = "synthetic_phone"
+
+[objects.Contact.fields.MailingStreet]
+classification = "direct_identifier"
+strategy = "synthetic_street"
+
+[objects.Contact.fields.MailingPostalCode]
+classification = "quasi_identifier"
+strategy = "generalize"
+granularity = "zip3"
+
+[objects.Contact.fields.Birthdate]
+classification = "quasi_identifier"
+strategy = "generalize"
+granularity = "year"
+
+[objects.Contact.fields.Clinical_Notes__c]
+classification = "unstructured_sensitive"
+strategy = "drop"
+
+[objects.Claim__c.fields.Member_ID__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "member"
+
+[objects.Claim__c.fields.Claim_Number__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "claim"
+
+[objects.Claim__c.fields.Service_Date__c]
+classification = "quasi_identifier"
+strategy = "date_shift"
+offset_days_min = -30
+offset_days_max = 30
+
+[objects.Claim__c.fields.Diagnosis_Code__c]
+classification = "sensitive_attribute"
+strategy = "redact"
+
+[objects.Claim__c.fields.Billed_Amount__c]
+classification = "sensitive_attribute"
+strategy = "bucket"
+bucket_size = 100
+
+[objects.Claim__c.fields.Claim_Status__c]
+classification = "non_sensitive"
+strategy = "keep"
+
+[objects.Claim__c.fields.Notes__c]
+classification = "unstructured_sensitive"
+strategy = "drop"

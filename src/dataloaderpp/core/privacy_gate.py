@@ -190,6 +190,18 @@ class GateBlockedError(DataLoaderError):
         )
 
 
+class GateDraftPolicyError(DataLoaderError):
+    """§8.7: a draft policy, a starter among them, is off until someone reviews it."""
+
+    code: ClassVar[str] = "privacy_gate_draft_policy"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The policy is still a draft, so it can't approve a masked table. Review every "
+            'rule, set mode = "strict_sandbox", then mask and run the gate again.'
+        )
+
+
 class GateReviewRequiredError(DataLoaderError):
     code: ClassVar[str] = "privacy_gate_review_required"
 

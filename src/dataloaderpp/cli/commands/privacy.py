@@ -12,6 +12,7 @@ counts, never a value: the redacted evidence stays in the stored scan (CLI-08).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
@@ -25,10 +26,15 @@ from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.privacy import (
     COVERAGE_STEP,
     MAX_POLICY_BYTES,
+    STARTERS,
     GateRun,
     MaskKeyService,
+    StarterTargetExistsError,
+    find_starter,
     parse_fixtures,
     parse_policy,
+    starter_copy,
+    starter_policy,
 )
 from dataloaderpp.cli.commands._shared import (
     ClientOpt,
@@ -60,6 +66,11 @@ key_app = typer.Typer(
     help="The client's masking key, kept in the OS keyring.", no_args_is_help=True
 )
 app.add_typer(key_app, name="key")
+starter_app = typer.Typer(
+    help="Starter policies to copy and review: off until you set strict mode.",
+    no_args_is_help=True,
+)
+app.add_typer(starter_app, name="starter")
 
 #: Fixture files are read like policy files: whole, and refused past the limit.
 _MAX_FIXTURE_READ = 4 * 1024 * 1024
@@ -618,6 +629,82 @@ def key_create(
             f"{policy.identity_namespace}. It stays in this computer's keyring."
         ),
     )
+
+
+@starter_app.command("list")
+def starter_list(ctx: typer.Context) -> None:
+    """The starter policies that ship with the app (INT-146)."""
+    rows: list[dict[str, object]] = []
+    lines = [f"{len(STARTERS)} starter policies, each a draft until you review it:"]
+    for found in STARTERS:
+        policy = starter_policy(found.name)
+        fields = sum(len(o.fields) for o in policy.objects.values())
+        rows.append(
+            {
+                "name": found.name,
+                "title": found.title,
+                "covers": found.covers,
+                "objects": sorted(policy.objects),
+                "fields": fields,
+            }
+        )
+        lines.append(f"  {found.name}: {found.title}, {found.covers} ({plural(fields, 'rule')})")
+    lines.append("Copy one with `dlpp privacy starter copy NAME FILE`, then review every rule.")
+    emit_result(ctx, {"starters": rows}, text="\n".join(lines))
+
+
+@starter_app.command("copy")
+def starter_copy_command(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="The starter, from `dlpp privacy starter list`.")],
+    out: Annotated[
+        Path, typer.Argument(dir_okay=False, help="The new rules file. It must not exist.")
+    ],
+    policy_id: Annotated[
+        str | None, typer.Option("--policy-id", help="The copy's policy ID.")
+    ] = None,
+    namespace: Annotated[
+        str | None,
+        typer.Option("--namespace", help="The copy's masking namespace, e.g. client-q1-v1."),
+    ] = None,
+    key_ref: Annotated[
+        str | None, typer.Option("--key-ref", help="The copy's key reference, e.g. store/name.")
+    ] = None,
+) -> None:
+    """Copy a starter policy to a file you can edit. The copy stays a draft (§8.7)."""
+    text, policy = starter_copy(
+        name, policy_id=policy_id, identity_namespace=namespace, key_ref=key_ref
+    )
+    _write_new(text, out)
+    emit_result(
+        ctx,
+        {
+            "starter": find_starter(name).name,
+            "path": str(out),
+            "policy_id": policy.policy_id,
+            "identity_namespace": policy.identity_namespace,
+            "mode": policy.mode.value,
+        },
+        text=(
+            f"Copied the {find_starter(name).title} starter to {out}. It is a draft: review "
+            'every rule, add your own fields, then set mode = "strict_sandbox" before a '
+            "masked table can be approved with it."
+        ),
+    )
+
+
+def _write_new(text: str, out: Path) -> None:
+    """Write ``text`` to ``out`` without ever replacing a file that is there."""
+    if out.exists():
+        raise StarterTargetExistsError
+    partial = out.with_name(f".{out.name}.partial")
+    partial.write_text(text, encoding="utf-8")
+    try:
+        os.link(partial, out)
+    except FileExistsError:
+        raise StarterTargetExistsError from None
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 @contextmanager

@@ -347,3 +347,75 @@ def test_scan_labels_need_both_object_and_environment(cli: Cli) -> None:
     code, _, err = cli.run("privacy", "scan", cli.table, *SCOPE, "--object", "Contact")
     assert code == ExitCode.USAGE
     assert "--object and --env together" in err
+
+
+def test_a_draft_policy_masks_and_gates_but_cannot_approve(cli: Cli) -> None:
+    cli.policy.write_text('mode = "draft"\n' + POLICY_TOML, encoding="utf-8")
+    cli.key()
+    masked = cli.masked(cli.covered())
+    gate = cli.json(
+        "privacy",
+        "gate",
+        masked,
+        "--policy",
+        str(cli.policy),
+        "--object",
+        "Contact",
+        "--coverage",
+        cli.covered(),
+        "--fixtures",
+        str(cli.fixtures),
+        *SCOPE,
+    )["result"]
+    assert gate["state"] == "verified"
+    refused = cli.json(
+        "privacy",
+        "approve",
+        gate["gate_report_id"],
+        "--policy",
+        str(cli.policy),
+        "--reviewer",
+        "QA reviewer",
+        "--reviewed",
+        *SCOPE,
+        code=ExitCode.REFUSED,
+    )
+    assert refused["error"] == "privacy_gate_draft_policy"
+    assert 'set mode = "strict_sandbox"' in refused["message"]
+
+
+def test_starters_are_listed_and_copied_never_over_a_file(cli: Cli) -> None:
+    listed = cli.json("privacy", "starter", "list")["result"]["starters"]
+    assert [s["name"] for s in listed] == [
+        "general-crm",
+        "healthcare",
+        "financial-services",
+        "insurance",
+        "public-sector",
+    ]
+    code, out, _ = cli.run("privacy", "starter", "list")
+    assert code == 0
+    assert out.startswith("5 starter policies, each a draft until you review it:")
+
+    target = cli.bench.tmp / "health.toml"
+    copied = cli.json(
+        "privacy", "starter", "copy", "healthcare", str(target), "--namespace", "example-q1-v1"
+    )["result"]
+    assert copied["mode"] == "draft"
+    assert copied["identity_namespace"] == "example-q1-v1"
+    assert 'identity_namespace = "example-q1-v1"' in target.read_text(encoding="utf-8")
+    before = target.read_bytes()
+    again = cli.json(
+        "privacy", "starter", "copy", "general-crm", str(target), code=ExitCode.REFUSED
+    )
+    assert again["error"] == "privacy_starter_target_exists"
+    assert target.read_bytes() == before
+    unknown = cli.json(
+        "privacy",
+        "starter",
+        "copy",
+        "retail",
+        str(cli.bench.tmp / "r.toml"),
+        code=ExitCode.USAGE,
+    )
+    assert unknown["error"] == "privacy_starter_not_found"

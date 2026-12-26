@@ -1,0 +1,81 @@
+# Starter policy: Public sector (citizen identifiers, household and eligibility data) (INT-146, SPEC section 8.7).
+#
+# This is a proposal to review, not advice. It can't know your org's custom fields or the
+# rules your client works under. It stays in draft mode, where gaps are reported but don't
+# block, and a draft policy can't approve a masked table. Review every rule, add your own
+# fields, then set mode = "strict_sandbox".
+#
+# Field names ending in __c are made-up examples: rename them to your org's fields.
+# Every example value anywhere in this file is synthetic.
+
+policy_id = "starter-public-sector"
+policy_version = 1
+mode = "draft"
+identity_namespace = "starter-public-sector-v1"
+key_ref = "workspace-keyring/starter-public-sector-v1"
+unknown_field_action = "block"
+free_text_default = "drop"
+
+[objects.Contact]
+identity_key = "Case_Person_ID__c"
+
+[objects.Contact.fields.Case_Person_ID__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "person"
+
+# Citizen and national IDs take values from an approved test fixture set, which you add as
+# a fixtures file. A run stops when the set runs out.
+[objects.Contact.fields.Citizen_ID__c]
+classification = "government_identifier"
+strategy = "approved_test_fixture"
+fixture_set = "citizen-id-test"
+unique = true
+
+[objects.Contact.fields.FirstName]
+classification = "direct_identifier"
+strategy = "synthetic_first_name"
+
+[objects.Contact.fields.LastName]
+classification = "direct_identifier"
+strategy = "synthetic_last_name"
+
+[objects.Contact.fields.Email]
+classification = "direct_identifier"
+strategy = "synthetic_email"
+
+[objects.Contact.fields.Phone]
+classification = "direct_identifier"
+strategy = "synthetic_phone"
+
+[objects.Contact.fields.MailingStreet]
+classification = "direct_identifier"
+strategy = "synthetic_street"
+
+[objects.Contact.fields.MailingPostalCode]
+classification = "quasi_identifier"
+strategy = "generalize"
+granularity = "zip3"
+
+[objects.Contact.fields.Birthdate]
+classification = "quasi_identifier"
+strategy = "generalize"
+granularity = "age_band_5"
+
+[objects.Contact.fields.Household_Size__c]
+classification = "quasi_identifier"
+strategy = "bucket"
+bucket_size = 2
+
+[objects.Contact.fields.Household_Income__c]
+classification = "sensitive_attribute"
+strategy = "bucket"
+bucket_size = 10000
+
+[objects.Contact.fields.Eligibility_Status__c]
+classification = "approved_business_attribute"
+strategy = "keep"
+
+[objects.Contact.fields.Caseworker_Notes__c]
+classification = "unstructured_sensitive"
+strategy = "drop"

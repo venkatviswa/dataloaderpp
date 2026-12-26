@@ -1,0 +1,99 @@
+# Starter policy: Insurance (policy, claim, beneficiary) (INT-146, SPEC section 8.7).
+#
+# This is a proposal to review, not advice. It can't know your org's custom fields or the
+# rules your client works under. It stays in draft mode, where gaps are reported but don't
+# block, and a draft policy can't approve a masked table. Review every rule, add your own
+# fields, then set mode = "strict_sandbox".
+#
+# Field names ending in __c are made-up examples: rename them to your org's fields.
+# Every example value anywhere in this file is synthetic.
+
+policy_id = "starter-insurance"
+policy_version = 1
+mode = "draft"
+identity_namespace = "starter-insurance-v1"
+key_ref = "workspace-keyring/starter-insurance-v1"
+unknown_field_action = "block"
+free_text_default = "drop"
+
+[objects.Contact]
+identity_key = "Policyholder_ID__c"
+
+[objects.Contact.fields.Policyholder_ID__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "policyholder"
+
+[objects.Contact.fields.FirstName]
+classification = "direct_identifier"
+strategy = "synthetic_first_name"
+
+[objects.Contact.fields.LastName]
+classification = "direct_identifier"
+strategy = "synthetic_last_name"
+
+[objects.Contact.fields.Email]
+classification = "direct_identifier"
+strategy = "synthetic_email"
+
+[objects.Contact.fields.Phone]
+classification = "direct_identifier"
+strategy = "synthetic_phone"
+
+[objects.Contact.fields.MailingStreet]
+classification = "direct_identifier"
+strategy = "synthetic_street"
+
+[objects.Contact.fields.Birthdate]
+classification = "quasi_identifier"
+strategy = "generalize"
+granularity = "year"
+
+[objects.Insurance_Policy__c.fields.Policy_Number__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "policy"
+
+[objects.Insurance_Policy__c.fields.Policyholder_ID__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "policyholder"
+
+[objects.Insurance_Policy__c.fields.Premium__c]
+classification = "sensitive_attribute"
+strategy = "bucket"
+bucket_size = 100
+
+[objects.Insurance_Policy__c.fields.Beneficiary_Name__c]
+classification = "direct_identifier"
+strategy = "synthetic_full_name"
+scope = "value"
+
+[objects.Insurance_Policy__c.fields.Product_Line__c]
+classification = "approved_business_attribute"
+strategy = "keep"
+
+[objects.Insurance_Claim__c.fields.Claim_Number__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "claim"
+
+[objects.Insurance_Claim__c.fields.Policy_Number__c]
+classification = "sensitive_identifier"
+strategy = "deterministic_token"
+token_domain = "policy"
+
+[objects.Insurance_Claim__c.fields.Loss_Date__c]
+classification = "quasi_identifier"
+strategy = "date_shift"
+offset_days_min = -30
+offset_days_max = 30
+
+[objects.Insurance_Claim__c.fields.Claim_Amount__c]
+classification = "sensitive_attribute"
+strategy = "bucket"
+bucket_size = 500
+
+[objects.Insurance_Claim__c.fields.Adjuster_Notes__c]
+classification = "unstructured_sensitive"
+strategy = "drop"
