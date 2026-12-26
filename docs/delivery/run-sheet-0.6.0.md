@@ -387,7 +387,7 @@ Use a new workspace called Masking test, in the client that holds your Developer
 ### P6 Look for what it can't find
 
 - **Do:** Read the Found as column.
-- **You should see:** Names, dates of birth, SSNs, emails, phones and addresses are found. Primary_Condition__c, Plan_Name__c and Emergency_Contact__c are not: the app has no check for health conditions, so the policy has to name those fields.
+- **You should see:** Names, dates of birth, SSNs, emails, phones and addresses are found, and Primary_Condition__c is found as a health condition or diagnosis. Plan_Name__c and Emergency_Contact__c are not, so the policy has to name those fields.
 
 ### P7 Decide the field the policy missed
 
