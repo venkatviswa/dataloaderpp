@@ -244,6 +244,12 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 - The Mask page with Fields, Policy and Gate, SSN samples with every digit hidden (INT-144); `dlpp privacy` commands (INT-145); five draft starter policies that can't approve until reviewed (INT-146).
 - Encryption at rest for strict workspaces: AES-256-GCM on every stored file, the key in the system keychain, the working database in memory, and plain copies only while the workspace is open (INT-147).
 - An option to delete a Bulk load job's data at Salesforce once its results are saved, always on in strict workspaces (INT-128).
+- Settings: a Privacy and storage card showing whether the data folder's disk is encrypted, with Check again, the client's strict workspaces, and where their keys are kept; and the job data delete option on the Loading card. Plan this load and Quick Load show the same option in their load settings (board 44).
+- Strict workspaces also encrypt their user-match files, including ones saved before the workspace was sealed, and delete each Bulk query job at Salesforce once its results are saved. A failed delete is shown and doesn't fail the query.
+
+### Changed
+
+- When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
 
 ### Security
 
@@ -253,8 +259,9 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 
 - Strict workspaces can't be used on Linux: the disk check there always answers unknown, which counts as not encrypted.
 - `cryptography` has no Intel macOS build; the Mac app is Apple silicon only.
-- Recipes, mappings and user-match files in a strict workspace are not encrypted.
-- Bulk query jobs are not deleted at Salesforce, and the Settings lines for disk encryption and job data delete are still to come.
+- Recipes and mappings in a strict workspace are not encrypted.
+- There is no backup file for a strict workspace's key, by decision for now: if the keychain entry is lost, that workspace's stored files can't be opened.
+- The job data delete can't be changed for one job yet; it follows Settings, and is always on in strict workspaces.
 
 <!--
 Template for a release:
