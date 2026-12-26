@@ -92,6 +92,8 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "privacy_gate_draft_policy": ExitCode.REFUSED,
     "privacy_starter_not_found": ExitCode.USAGE,
     "privacy_starter_target_exists": ExitCode.REFUSED,
+    "privacy_client_policy_missing": ExitCode.REFUSED,
+    "privacy_client_policy_exists": ExitCode.REFUSED,
     "privacy_gate_stale": ExitCode.REFUSED,
     "transform_blocked": ExitCode.VALIDATION_BLOCKED,
     "transform_duplicate_conflict": ExitCode.VALIDATION_BLOCKED,

@@ -1,5 +1,11 @@
 """The privacy studio's services (0.6.0, SPEC §8)."""
 
+from dataloaderpp.application.privacy.client_policies import (
+    ClientPolicyExistsError,
+    ClientPolicyMissingError,
+    ClientPolicyService,
+    PolicyFiles,
+)
 from dataloaderpp.application.privacy.detection import (
     STEP_VERSION,
     DetectionResult,
@@ -57,6 +63,9 @@ __all__ = [
     "STARTERS",
     "STEP_VERSION",
     "BindingOf",
+    "ClientPolicyExistsError",
+    "ClientPolicyMissingError",
+    "ClientPolicyService",
     "CoverageService",
     "DetectionResult",
     "DetectionService",
@@ -66,6 +75,7 @@ __all__ = [
     "MaskRun",
     "MaskingService",
     "NotStrict",
+    "PolicyFiles",
     "PrivacyGateService",
     "ScanNotForTableError",
     "SensitivityNotCachedError",

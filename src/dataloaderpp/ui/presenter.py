@@ -355,11 +355,24 @@ class ShellPresenter:
         except DataLoaderError, OSError:
             return 0
 
+    def _strict(self, workspace: Workspace) -> bool:
+        """Strict privacy is on for the workspace or its client (STO-04, INT-144)."""
+        if workspace.strict_privacy:
+            return True
+        if workspace.client_id is None:
+            return False
+        try:
+            return self._registry.get_client(workspace.client_id).strict_privacy
+        except DataLoaderError:
+            return False
+
     def _progress(
-        self, workspace_id: str, scope: str | None, artifacts: list[Artifact]
+        self, workspace: Workspace, scope: str | None, artifacts: list[Artifact]
     ) -> Progress:
         return progress(
-            (a.step_version for a in artifacts), mappings=self._mapping_count(workspace_id, scope)
+            (a.step_version for a in artifacts),
+            mappings=self._mapping_count(workspace.id, scope),
+            strict=self._strict(workspace),
         )
 
     def _table_line(self, workspace_id: str, scope: str | None, artifacts: list[Artifact]) -> str:
@@ -384,7 +397,7 @@ class ShellPresenter:
             opened="" if opened is None else self._when(opened),
             datasets=len(artifacts),
             state="Open" if workspace.id == self.open_workspace_id else "Closed",
-            progress=self._progress(workspace.id, scope, artifacts),
+            progress=self._progress(workspace, scope, artifacts),
         )
 
     def recents(self) -> list[WorkspaceRow]:
@@ -415,7 +428,7 @@ class ShellPresenter:
         workspace, scope = self._scope(workspace_id)
         opened = self._last_opened(workspace.id, scope)
         artifacts = self._workspaces.list_artifacts(workspace.id, active_client=scope)
-        steps = self._progress(workspace.id, scope, artifacts)
+        steps = self._progress(workspace, scope, artifacts)
         return WorkspaceDetails(
             workspace_id=workspace.id,
             name=workspace.display_name,
@@ -447,7 +460,7 @@ class ShellPresenter:
             name=workspace.display_name,
             client=self._label(workspace.client_id),
             table_line=self._table_line(workspace.id, scope, artifacts),
-            progress=self._progress(workspace.id, scope, artifacts),
+            progress=self._progress(workspace, scope, artifacts),
         )
 
     # Quick offline import (INT-057)

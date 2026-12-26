@@ -58,6 +58,7 @@ _KIND_LABELS: Final = {
     TableKind.RETRY: "Retry table",
     TableKind.CLEAN: "Validated clean rows",
     TableKind.ISSUES: "Validated issue rows",
+    TableKind.MASKED: "Masked table",
 }
 _OP_WORDS: Final = {
     FilterOp.CONTAINS: "contains",

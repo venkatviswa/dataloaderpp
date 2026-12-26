@@ -1,6 +1,6 @@
 """What Home shows about a workspace, worked out without Qt (INT-057, GUI-01).
 
-A workspace's place in the six steps of the guided start is read from what it already
+A workspace's place in the seven steps of the guided start is read from what it already
 stores: its artifacts' step versions and its saved mappings. Nothing new is recorded for
 it. A step with its own evidence is done; a step with none, before one that has evidence,
 was skipped (never called done); the step after the last one with evidence is next.
@@ -15,9 +15,10 @@ from enum import StrEnum
 from typing import Final, Protocol
 
 from dataloaderpp.application.jobs.service import RESULT_STEP
+from dataloaderpp.application.privacy.gate import APPROVAL_STEP
 from dataloaderpp.application.profiling import STEP_VERSION as PROFILE_STEP
 from dataloaderpp.application.transforms import RECIPE_PREFIX, STEP_PREFIX, is_table
-from dataloaderpp.application.transforms.service import IMPORT_STEPS, RETRY_PREFIX
+from dataloaderpp.application.transforms.service import IMPORT_STEPS, MASK_PREFIX, RETRY_PREFIX
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.validation_runs import CLEAN_STEP, ISSUES_STEP, VALIDATED_PREFIX
 
@@ -57,6 +58,9 @@ class Step(StrEnum):
     IMPORT = "Import"
     PROFILE = "Profile"
     PREPARE = "Prepare"
+    #: The privacy step (INT-144): optional unless strict privacy is on for the workspace
+    #: or its client, when a load needs a masked table the privacy gate approved.
+    MASK = "Mask"
     MAP = "Map"
     VALIDATE = "Validate"
     LOAD = "Load"
@@ -78,6 +82,7 @@ STEP_PAGES: Final = {
     Step.IMPORT: "data",
     Step.PROFILE: "profile",
     Step.PREPARE: "prepare",
+    Step.MASK: "mask",
     Step.MAP: "map",
     Step.VALIDATE: "validate",
     Step.LOAD: "jobs",
@@ -89,6 +94,7 @@ STEP_ICONS: Final = {
     Step.IMPORT: "file-text",
     Step.PROFILE: "chart-column",
     Step.PREPARE: "wand-sparkles",
+    Step.MASK: "shield",
     Step.MAP: "arrow-left-right",
     Step.VALIDATE: "circle-check",
     Step.LOAD: "upload",
@@ -96,11 +102,13 @@ STEP_ICONS: Final = {
 
 #: Whether a load through the steps needs each step, as ``step_flow`` enforces it (INT-107):
 #: Map needs only an imported table, and Prepare with no steps hands the imported table on
-#: as is (INT-094), so Profile and Prepare are the optional ones.
+#: as is (INT-094), so Profile and Prepare are the optional ones. Mask is optional unless
+#: strict privacy is on (INT-144); its tip says so.
 _STEP_NEED: Final = {
     Step.IMPORT: "Required",
     Step.PROFILE: "Optional",
     Step.PREPARE: "Optional",
+    Step.MASK: "Optional",
     Step.MAP: "Required",
     Step.VALIDATE: "Required",
     Step.LOAD: "Required",
@@ -121,6 +129,10 @@ _STEP_DOES: Final = {
         "Clean the rows with a recipe you can run again.",
         "With no steps, Map gets the imported table as is.",
     ),
+    Step.MASK: (
+        "Find personal data and swap it for made-up values.",
+        "Required when strict privacy is on for this client.",
+    ),
     Step.MAP: (
         "Match the columns to Salesforce fields and save.",
         "Validate checks the rows against this mapping.",
@@ -137,7 +149,7 @@ _STEP_DOES: Final = {
 
 
 def step_name(step: Step) -> str:
-    """The rail's and the strip's accessible name: "Step 4 of 6: Map"."""
+    """The rail's and the strip's accessible name: "Step 5 of 7: Map"."""
     return f"Step {STEPS.index(step) + 1} of {len(STEPS)}: {step.value}"
 
 
@@ -181,6 +193,8 @@ def _reached(step: str) -> Step | None:
         return Step.PROFILE
     if step.startswith((STEP_PREFIX, RECIPE_PREFIX)):
         return Step.PREPARE
+    if step.startswith(MASK_PREFIX) or step == APPROVAL_STEP:
+        return Step.MASK
     if step.startswith(VALIDATED_PREFIX):
         return Step.VALIDATE
     if step == RESULT_STEP:
@@ -190,9 +204,11 @@ def _reached(step: str) -> Step | None:
 
 @dataclass(frozen=True, slots=True)
 class Progress:
-    """A workspace's place in the six steps."""
+    """A workspace's place in the seven steps. ``strict`` is True when strict privacy is on
+    for the workspace or its client, so Mask is required (INT-144)."""
 
     states: tuple[StepState, ...]
+    strict: bool = False
 
     @property
     def current(self) -> Step | None:
@@ -241,9 +257,18 @@ class Progress:
         )
 
 
-def progress(step_versions: Iterable[str | None], *, mappings: int) -> Progress:
-    """The workspace's progress from its artifacts' step versions and its saved mappings."""
-    reached = {found for step in step_versions if step and (found := _reached(step))}
+def progress(
+    step_versions: Iterable[str | None], *, mappings: int, strict: bool = False
+) -> Progress:
+    """The workspace's progress from its artifacts' step versions and its saved mappings.
+
+    Mask counts as done once a masked table exists; with strict privacy on, only once the
+    privacy gate approved one. Without strict privacy, Mask is never the step that is next:
+    Map is (INT-144)."""
+    versions = [step for step in step_versions if step]
+    reached = {found for step in versions if (found := _reached(step))}
+    if strict and APPROVAL_STEP not in versions:
+        reached.discard(Step.MASK)
     if mappings > 0:
         reached.add(Step.MAP)
     last = max((STEPS.index(step) for step in reached), default=-1)
@@ -257,7 +282,11 @@ def progress(step_versions: Iterable[str | None], *, mappings: int) -> Progress:
             states.append(StepState.CURRENT)
         else:
             states.append(StepState.TODO)
-    return Progress(states=tuple(states))
+    mask = STEPS.index(Step.MASK)
+    if not strict and states[mask] is StepState.CURRENT:
+        states[mask] = StepState.TODO
+        states[mask + 1] = StepState.CURRENT
+    return Progress(states=tuple(states), strict=strict)
 
 
 def progress_text(found: Progress) -> str:
@@ -326,6 +355,8 @@ def table_label(step: str | None) -> str | None:
         return "Recipe output"
     if value.startswith(RETRY_PREFIX):
         return "Retry table"
+    if value.startswith(MASK_PREFIX):
+        return "Masked table"
     if value == CLEAN_STEP:
         return "Validated clean rows"
     if value == ISSUES_STEP:

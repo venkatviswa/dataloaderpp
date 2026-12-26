@@ -37,7 +37,7 @@ from tests.unit.test_ui_quick_load_view import Setup as QuickSetup
 SKINS = [Theme.STANDARD, Theme.DARK, Theme.HIGH_CONTRAST, Theme.GLASS]
 #: The pages the window shows: Privacy opens its own window, and Environments is a page
 #: reached from the header rather than the rail.
-PAGES = [key for key, _text in NAV_PAGES if key != "privacy"] + ["environments"]
+PAGES = [key for key, _text in NAV_PAGES] + ["environments"]
 
 
 def _no_target(_environment_id: str, _sign_in: bool) -> None:

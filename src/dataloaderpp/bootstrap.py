@@ -32,6 +32,7 @@ from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.plans import PlanService
 from dataloaderpp.application.preview import PreviewService
 from dataloaderpp.application.privacy import (
+    ClientPolicyService,
     CoverageService,
     DetectionService,
     MaskingService,
@@ -81,6 +82,7 @@ from dataloaderpp.core.xref import ReferenceReader
 from dataloaderpp.infrastructure.locations import data_dir, schema_cache_dir
 from dataloaderpp.infrastructure.masking_state import SqliteAllocationFiles
 from dataloaderpp.infrastructure.preferences import PreferencesStore, preferences_path
+from dataloaderpp.infrastructure.privacy_policies import PolicyFolder
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
 from dataloaderpp.infrastructure.schema_cache import FileSchemaCache
 from dataloaderpp.infrastructure.secrets import OsKeyringStore
@@ -286,6 +288,8 @@ class OfflineServices:
     #: Masking a covered table with the client's key (INT-140).
     masking: MaskingService
     gate: PrivacyGateService
+    #: Each client's masking policy, edited by the privacy screens (INT-144).
+    policies: ClientPolicyService
 
 
 @contextmanager
@@ -318,6 +322,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
                 workspaces, files, mask_keys, allocations=SqliteAllocationFiles(data_dir(env))
             ),
             gate=PrivacyGateService(workspaces, files),
+            policies=ClientPolicyService(PolicyFolder(data_dir(env))),
         )
 
 

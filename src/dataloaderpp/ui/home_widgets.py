@@ -1,6 +1,6 @@
 """Home's painted step tracker (INT-057), drawn as the Dec 15 concept draws it.
 
-Six circles joined by a line, each step's name under its circle: a tick in a filled circle
+Seven circles joined by a line, each step's name under its circle: a tick in a filled circle
 for done, a ring with a dot for the step that is next, a dash for a skipped step and an
 empty circle for one to do. The shapes differ, so color is never the only signal, and the
 tooltip and accessible description say every state in words (GUI-05).
@@ -75,7 +75,7 @@ DEFAULT_TRACKER = TrackerColors(
 
 
 class StepTracker(QWidget):
-    """The six steps of the guided start for one workspace.
+    """The seven steps of the guided start for one workspace.
 
     With ``clickable`` it is the step strip at the top of each step page (INT-080): it
     marks the page shown and emits ``chosen`` with the step picked.

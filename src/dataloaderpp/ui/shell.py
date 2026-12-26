@@ -137,9 +137,9 @@ from dataloaderpp.ui.validation_view import ValidationPresenter
 from dataloaderpp.ui.workers import Worker
 
 #: The navigation rail, top to bottom. Settings sits at the bottom.
-#: The rail from top to bottom (INT-080): Home, the six steps in the order the step strip and
-#: Home's Continue card show them, then the tools, which aren't steps, then Settings. Mask
-#: (the privacy studio, 0.6.0) has no button until it's built.
+#: The rail from top to bottom (INT-080): Home, the seven steps in the order the step strip
+#: and Home's Continue card show them (Mask is step 4 since INT-144), then the tools, which
+#: aren't steps, then Settings.
 NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
     ("home", "Home"),
     *((STEP_PAGES[step], step.value) for step in STEPS),
@@ -150,7 +150,7 @@ NAV_PAGES: Final[tuple[tuple[str, str], ...]] = (
 )
 #: What each tool is for, in its tooltip: none of them is a step (INT-080).
 _TOOL_NOTES: Final = {
-    "quick_load": "Quick Load: all six steps on one page",
+    "quick_load": "Quick Load: the steps on one page, without Mask",
     "query": "Query: ad hoc SOQL, not a step",
     "advisor": "Advisor: advice before a load, not a step",
 }
@@ -174,6 +174,7 @@ _DATA_KEYS: Final = ("data", "profile")
 #: Each step page's mark (INT-087); the Data page's follows Import or Profile.
 _PAGE_MARKS: Final = {
     Step.PREPARE: "prepareMark",
+    Step.MASK: "maskMark",
     Step.MAP: "mapMark",
     Step.VALIDATE: "valMark",
     Step.LOAD: "jobsMark",
@@ -186,6 +187,7 @@ _FOCUSED_KEYS: Final = (
     "environments",
     "query",
     "prepare",
+    "mask",
     "map",
     "validate",
     "jobs",
@@ -195,6 +197,7 @@ _FOCUSED_KEYS: Final = (
 _COMING: Final = {
     "query": "0.3.0",
     "prepare": "0.2.0",
+    "mask": "0.6.0",
     "map": "0.3.0",
     "validate": "0.3.0",
     "jobs": "0.4.0",
@@ -1225,7 +1228,7 @@ class MainWindow(QMainWindow):
 
     def _build_home(self) -> QWidget:
         """Home in the Dec 15 look (INT-057): the title and the two workspace actions, the
-        workspace to carry on with its six steps, the recent list with each workspace's
+        workspace to carry on with its seven steps, the recent list with each workspace's
         progress, then Quick offline import and the unassigned workspaces."""
         page = QWidget()
         # The new look's font, as on the Data Explorer (INT-056).

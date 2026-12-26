@@ -138,6 +138,8 @@ class TableKind(StrEnum):
     #: Tables kept from a validation run (INT-031): its clean rows and its issue rows.
     CLEAN = "clean"
     ISSUES = "issues"
+    #: A table the privacy studio masked (INT-140, shown since INT-144).
+    MASKED = "masked"
 
 
 class TableChoice(_Contract):

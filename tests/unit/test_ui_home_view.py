@@ -1,6 +1,6 @@
 """INT-057: what Home shows about a workspace, worked out without Qt (GUI-01).
 
-A workspace's progress through the six steps is read from what it already stores: its
+A workspace's progress through the seven steps is read from what it already stores: its
 artifacts' step versions and its saved mappings. Nothing new is recorded for it.
 """
 
@@ -22,11 +22,12 @@ from dataloaderpp.ui.home_view import (
 )
 
 
-def test_the_six_steps_in_order() -> None:
+def test_the_seven_steps_in_order() -> None:
     assert [step.value for step in STEPS] == [
         "Import",
         "Profile",
         "Prepare",
+        "Mask",
         "Map",
         "Validate",
         "Load",
@@ -35,11 +36,11 @@ def test_the_six_steps_in_order() -> None:
 
 def test_an_empty_workspace_starts_at_import() -> None:
     found = progress([], mappings=0)
-    assert found.states == (StepState.CURRENT,) + (StepState.TODO,) * 5
+    assert found.states == (StepState.CURRENT,) + (StepState.TODO,) * 6
     assert found.current is Step.IMPORT
     assert found.done == 0
     assert found.word == "Empty"
-    assert found.summary == "0 of 6 steps done"
+    assert found.summary == "0 of 7 steps done"
     assert found.resume_page == "data"
     assert found.resume_label == "Start Import"
 
@@ -49,7 +50,7 @@ def test_an_import_and_a_profile_put_prepare_next() -> None:
     assert found.states[:3] == (StepState.DONE, StepState.DONE, StepState.CURRENT)
     assert found.current is Step.PREPARE
     assert found.word == "In progress"
-    assert found.summary == "2 of 6 steps done"
+    assert found.summary == "2 of 7 steps done"
     assert found.resume_page == "prepare"
     assert found.resume_label == "Resume Prepare"
 
@@ -71,7 +72,9 @@ def test_a_transform_or_a_recipe_run_counts_as_prepare(step: str) -> None:
 
 def test_a_saved_mapping_counts_as_map() -> None:
     found = progress(["csv_import/1", "profile/1", "recipe/1"], mappings=1)
-    assert found.states[3] is StepState.DONE
+    assert found.states[4] is StepState.DONE
+    # Without strict privacy, a Mask never run is skipped like any optional step.
+    assert found.states[3] is StepState.SKIPPED
     assert found.current is Step.VALIDATE
     assert found.resume_label == "Resume Validate"
 
@@ -83,6 +86,7 @@ def test_validation_tables_mark_the_workspace_validated() -> None:
     assert found.states == (
         StepState.DONE,
         StepState.DONE,
+        StepState.SKIPPED,
         StepState.SKIPPED,
         StepState.DONE,
         StepState.DONE,
@@ -105,8 +109,37 @@ def test_a_job_result_completes_the_workspace() -> None:
 def test_the_states_are_also_words() -> None:
     found = progress(["csv_import/1", "recipe/1"], mappings=0)
     assert found.description == (
-        "Import done; Profile skipped; Prepare done; Map is next; Validate to do; Load to do"
+        "Import done; Profile skipped; Prepare done; Mask to do; Map is next; Validate to do; "
+        "Load to do"
     )
+
+
+def test_without_strict_privacy_map_follows_prepare_and_mask_is_optional() -> None:
+    found = progress(["csv_import/1", "recipe/1"], mappings=0)
+    assert found.states[3] is StepState.TODO
+    assert found.current is Step.MAP
+    assert not found.strict
+
+
+def test_with_strict_privacy_mask_follows_prepare() -> None:
+    found = progress(["csv_import/1", "recipe/1"], mappings=0, strict=True)
+    assert found.current is Step.MASK
+    assert found.resume_page == "mask"
+    assert found.strict
+
+
+def test_a_masked_table_counts_as_mask_only_once_approved_when_strict() -> None:
+    masked = ["csv_import/1", "recipe/1", "privacy-mask/1"]
+    assert progress(masked, mappings=0).states[3] is StepState.DONE
+    strict = progress(masked, mappings=0, strict=True)
+    assert strict.states[3] is StepState.CURRENT
+    approved = progress([*masked, "privacy-approval/1"], mappings=0, strict=True)
+    assert approved.states[3] is StepState.DONE
+    assert approved.current is Step.MAP
+
+
+def test_a_masked_table_has_its_own_label() -> None:
+    assert table_label("privacy-mask/1") == "Masked table"
 
 
 def test_unknown_step_versions_are_ignored() -> None:

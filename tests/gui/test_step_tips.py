@@ -23,6 +23,7 @@ ENFORCED = {
     Step.IMPORT: "Required",
     Step.PROFILE: "Optional",
     Step.PREPARE: "Optional",
+    Step.MASK: "Optional",
     Step.MAP: "Required",
     Step.VALIDATE: "Required",
     Step.LOAD: "Required",
@@ -38,7 +39,7 @@ def test_each_step_says_whether_it_is_required() -> None:
     for number, step in enumerate(STEPS, start=1):
         first = step_tip(step).splitlines()[0]
         org = " · Needs a connected org" if step in NEEDS_ORG else ""
-        assert first == f"Step {number} of 6: {step.value} · {ENFORCED[step]}{org}", step
+        assert first == f"Step {number} of 7: {step.value} · {ENFORCED[step]}{org}", step
         assert step_need(step) == ENFORCED[step]
 
 
@@ -49,9 +50,11 @@ def test_map_and_load_say_they_need_a_connected_org() -> None:
         assert ("connected org" in step_tip(step)) is (step in NEEDS_ORG), step
 
 
-def test_profile_and_prepare_are_the_optional_steps() -> None:
+def test_profile_prepare_and_mask_are_the_optional_steps() -> None:
     optional = {step for step in STEPS if step_need(step) == "Optional"}
-    assert optional == {Step.PROFILE, Step.PREPARE}
+    assert optional == {Step.PROFILE, Step.PREPARE, Step.MASK}
+    # Mask is optional only without strict privacy (INT-144); its tip says so.
+    assert "Required when strict privacy is on" in step_tip(Step.MASK)
 
 
 def test_each_tip_is_short() -> None:

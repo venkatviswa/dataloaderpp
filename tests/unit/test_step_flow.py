@@ -5,7 +5,17 @@ from __future__ import annotations
 import pytest
 
 from dataloaderpp.ui.home_view import STEPS, Progress, Step, StepState, progress
-from dataloaderpp.ui.step_flow import NEXT, Gap, PageFacts, gap, lead
+from dataloaderpp.ui.step_flow import (
+    MASK_OPTIONAL,
+    NEXT,
+    TO_MASK,
+    TO_MASK_NO_RECIPE,
+    Gap,
+    PageFacts,
+    gap,
+    lead,
+    reopen,
+)
 
 IMPORTED = "csv_import/1"
 
@@ -23,10 +33,45 @@ def test_each_step_leads_to_the_next_and_load_is_last() -> None:
 
 @pytest.mark.parametrize("step", STEPS[:-1])
 def test_continue_names_the_next_step(step: Step) -> None:
-    found = lead(step, _progress(), PageFacts())
+    strict = Progress(states=_progress().states, strict=True)
+    found = lead(step, strict, PageFacts())
     assert found is not None
     assert found.label == f"Continue to {NEXT[step].value}"
     assert found.target is NEXT[step]
+
+
+def test_without_strict_privacy_prepare_skips_mask_and_mask_is_optional() -> None:
+    found = lead(Step.PREPARE, _progress(Step.IMPORT, Step.PREPARE))
+    assert found is not None
+    assert found.target is Step.MAP
+    mask = lead(Step.MASK, _progress(Step.IMPORT))
+    assert mask is not None
+    assert mask.enabled
+    assert mask.target is Step.MAP
+    assert mask.reason == MASK_OPTIONAL
+
+
+def test_with_strict_privacy_prepare_leads_to_mask_and_mask_needs_an_approval() -> None:
+    prepared = Progress(states=_progress(Step.IMPORT, Step.PREPARE).states, strict=True)
+    found = lead(Step.PREPARE, prepared)
+    assert found is not None
+    assert (found.target, found.enabled, found.reason) == (Step.MASK, True, TO_MASK)
+    empty = lead(Step.PREPARE, prepared, PageFacts(recipe_steps=0))
+    assert empty is not None
+    assert (empty.target, empty.reason) == (Step.MASK, TO_MASK_NO_RECIPE)
+    mask = lead(Step.MASK, prepared)
+    assert mask is not None
+    assert not mask.enabled
+    assert mask.reason == "Approve a masked table in the privacy gate first."
+    skipped = Progress(states=_progress(Step.IMPORT, Step.PREPARE, Step.MAP).states, strict=True)
+    still = lead(Step.MASK, skipped)
+    assert still is not None
+    assert not still.enabled
+    approved = Progress(states=_progress(Step.IMPORT, Step.PREPARE, Step.MASK).states, strict=True)
+    done = lead(Step.MASK, approved)
+    assert done is not None
+    assert done.enabled
+    assert reopen(approved, Step.VALIDATE).strict
 
 
 @pytest.mark.parametrize(

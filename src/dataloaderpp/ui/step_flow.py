@@ -26,12 +26,18 @@ _ON: Final = {
     Step.IMPORT: "Opens Profile for the imported table.",
     Step.PROFILE: "Opens Prepare.",
     Step.PREPARE: "Opens Map with the prepared table.",
+    Step.MASK: "Opens Map with the masked table the gate approved.",
     Step.MAP: "Opens Validate with the saved mapping.",
     Step.VALIDATE: "Opens Load to plan the load.",
 }
 
 #: Prepare's Continue with no recipe steps (INT-094).
 NO_RECIPE: Final = "Opens Map with the imported table."
+#: With strict privacy on, Prepare leads to Mask, not Map (INT-144).
+TO_MASK: Final = "Opens Mask: strict privacy is on, so a load needs a masked table."
+TO_MASK_NO_RECIPE: Final = "Opens Mask with the imported table: strict privacy is on."
+#: Mask's Continue without strict privacy: masking is optional, so Map can take the table.
+MASK_OPTIONAL: Final = "Opens Map. Masking is optional for this client."
 #: Validate's last run was made with an older mapping version than the newest saved (INT-097).
 STALE_CHECKS: Final = "The mapping changed after these checks. Run the checks again."
 
@@ -40,6 +46,7 @@ _OFF: Final = {
     Step.IMPORT: "Import a table first.",
     Step.PROFILE: "Run Profile now first.",
     Step.PREPARE: "Replay all first, so Map gets the prepared rows.",
+    Step.MASK: "Approve a masked table in the privacy gate first.",
     Step.MAP: "Save the mapping first.",
     Step.VALIDATE: "Run checks first.",
 }
@@ -48,6 +55,7 @@ _OFF: Final = {
 _NEEDS: Final = {
     Step.PROFILE: (Step.IMPORT, "an imported table"),
     Step.PREPARE: (Step.IMPORT, "an imported table"),
+    Step.MASK: (Step.IMPORT, "an imported table"),
     Step.MAP: (Step.IMPORT, "an imported table"),
     Step.VALIDATE: (Step.MAP, "a saved mapping"),
 }
@@ -141,16 +149,31 @@ def _validate_reason(facts: PageFacts) -> str | None:
     return None
 
 
+def _next(step: Step, progress: Progress) -> Step | None:
+    """The step Continue opens: without strict privacy, Prepare skips Mask (INT-144)."""
+    target = NEXT.get(step)
+    if target is Step.MASK and not progress.strict:
+        return Step.MAP
+    return target
+
+
 def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead | None:
     """The Continue button for ``step``'s page; None on Load, the last step."""
-    target = NEXT.get(step)
+    target = _next(step, progress)
     if target is None:
         return None
     facts = facts or PageFacts()
+    if step is Step.MASK and not progress.strict:
+        return Lead(target=target, enabled=True, reason=MASK_OPTIONAL)
+    if step is Step.PREPARE and target is Step.MASK:
+        return _prepare_to_mask(progress, facts)
     if step is Step.MAP:
         reason = _map_reason(progress, facts)
     elif step is Step.VALIDATE:
         reason = _validate_reason(facts)
+    elif step is Step.MASK:
+        # Strict privacy: a skipped Mask doesn't count; only an approved table does.
+        reason = None if _done(progress, Step.MASK) else _OFF[step]
     elif step is Step.PREPARE and facts.recipe_steps == 0 and _past(progress, Step.IMPORT):
         # Prepare is optional (INT-094): with no steps, Map gets the imported table as is.
         return Lead(target=target, enabled=True, reason=NO_RECIPE)
@@ -164,12 +187,22 @@ def lead(step: Step, progress: Progress, facts: PageFacts | None = None) -> Lead
     return Lead(target=target, enabled=False, reason=reason)
 
 
+def _prepare_to_mask(progress: Progress, facts: PageFacts) -> Lead:
+    if facts.recipe_steps == 0 and _past(progress, Step.IMPORT):
+        return Lead(target=Step.MASK, enabled=True, reason=TO_MASK_NO_RECIPE)
+    if facts.recipe_steps and facts.prepared is False:
+        return Lead(target=Step.MASK, enabled=False, reason=_OFF[Step.PREPARE])
+    if _past(progress, Step.PREPARE):
+        return Lead(target=Step.MASK, enabled=True, reason=TO_MASK)
+    return Lead(target=Step.MASK, enabled=False, reason=_OFF[Step.PREPARE])
+
+
 def reopen(progress: Progress, step: Step) -> Progress:
     """``progress`` with ``step`` shown as the one to do again (INT-097): checks made with an
     older mapping don't count as Validate done."""
     states = list(progress.states)
     states[STEPS.index(step)] = StepState.CURRENT
-    return Progress(states=tuple(states))
+    return Progress(states=tuple(states), strict=progress.strict)
 
 
 def gap(step: Step, progress: Progress) -> Gap | None:

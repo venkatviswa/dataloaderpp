@@ -205,9 +205,10 @@ def test_rows_carry_their_progress(home: Home) -> None:
     home.tables.count = 1
     (recent,) = home.shell.recents()
     assert recent.progress is not None
-    assert recent.progress.states[:4] == (
+    assert recent.progress.states[:5] == (
         StepState.DONE,
         StepState.DONE,
+        StepState.SKIPPED,
         StepState.SKIPPED,
         StepState.DONE,
     )
@@ -238,9 +239,9 @@ def test_continue_card_falls_back_to_the_newest_recent(home: Home) -> None:
 def test_details_show_progress_and_the_newest_table(home: Home) -> None:
     row = home.shell.quick_import(write_csv(home)).row
     details = home.shell.details(row.workspace_id)
-    assert details.progress == "1 of 6 steps done · next: Profile"
+    assert details.progress == "1 of 7 steps done · next: Profile"
     assert details.table == "Imported table · 2 rows · 3 columns"
     empty = home.shell.create_workspace("Empty one")
     details = home.shell.details(empty.workspace_id)
-    assert details.progress == "0 of 6 steps done · next: Import"
+    assert details.progress == "0 of 7 steps done · next: Import"
     assert details.table == "No tables yet"

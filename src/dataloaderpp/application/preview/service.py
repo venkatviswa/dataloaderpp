@@ -14,7 +14,7 @@ from pathlib import Path
 
 from dataloaderpp.application.profiling import STEP_VERSION as PROFILE_STEP
 from dataloaderpp.application.transforms import RECIPE_PREFIX, STEP_PREFIX, is_table
-from dataloaderpp.application.transforms.service import IMPORT_STEPS, RETRY_PREFIX
+from dataloaderpp.application.transforms.service import IMPORT_STEPS, MASK_PREFIX, RETRY_PREFIX
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.preview import ColumnFormats, GridPage, GridQuery, TableChoice, TableKind
@@ -39,6 +39,8 @@ def _kind(step: str) -> TableKind:
         return TableKind.CLEAN
     if step == ISSUES_STEP:
         return TableKind.ISSUES
+    if step.startswith(MASK_PREFIX):
+        return TableKind.MASKED
     raise ProfileNotATableError
 
 

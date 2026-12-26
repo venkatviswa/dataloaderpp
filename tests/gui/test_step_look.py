@@ -30,6 +30,7 @@ APPROVED = {
     Step.IMPORT: "file-text",
     Step.PROFILE: "chart-column",
     Step.PREPARE: "wand-sparkles",
+    Step.MASK: "shield",
     Step.MAP: "arrow-left-right",
     Step.VALIDATE: "circle-check",
     Step.LOAD: "upload",
@@ -62,8 +63,8 @@ def test_the_rail_uses_the_step_icon() -> None:
 
 def test_every_step_tooltip_names_its_place_and_what_it_does() -> None:
     # INT-107: the first line now ends with Required or Optional, on its own line.
-    assert step_tip(Step.IMPORT).startswith("Step 1 of 6: Import · ")
-    assert step_tip(Step.LOAD).startswith("Step 6 of 6: Load · ")
+    assert step_tip(Step.IMPORT).startswith("Step 1 of 7: Import · ")
+    assert step_tip(Step.LOAD).startswith("Step 7 of 7: Load · ")
     assert len({step_tip(s) for s in STEPS}) == len(STEPS)
 
 
@@ -72,7 +73,7 @@ def test_the_rail_says_the_same_as_the_strip(window: MainWindow) -> None:  # noq
     for number, step in enumerate(STEPS, start=1):
         button = window.findChild(QToolButton, f"nav_{STEP_PAGES[step]}")
         assert button is not None
-        assert button.accessibleName() == f"Step {number} of 6: {step.value}"
+        assert button.accessibleName() == f"Step {number} of 7: {step.value}"
         assert button.toolTip().startswith(step_tip(step)), step
         assert strip.tip_for(step) == step_tip(step)
 
@@ -83,8 +84,8 @@ def test_the_strip_shows_icons_numbers_and_one_here_mark(window: MainWindow) -> 
     strip = _strip(window)
     assert strip.icon_for(Step.MAP) == "arrow-left-right"
     assert strip.badge(Step.IMPORT) == "✓"  # imported, so done
-    assert strip.badge(Step.MAP) == "4"
-    assert strip.badge(Step.LOAD) == "6"
+    assert strip.badge(Step.MAP) == "5"
+    assert strip.badge(Step.LOAD) == "7"
     assert strip.marked_here() == (Step.PREPARE,)
     window.go("map")
     QApplication.processEvents()

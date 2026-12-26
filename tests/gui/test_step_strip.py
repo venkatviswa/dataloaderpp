@@ -40,6 +40,7 @@ RAIL = [
     "data",
     "profile",
     "prepare",
+    "mask",
     "map",
     "validate",
     "jobs",
@@ -48,7 +49,7 @@ RAIL = [
     "advisor",
     "settings",
 ]
-STEP_KEYS = ["data", "profile", "prepare", "map", "validate", "jobs"]
+STEP_KEYS = ["data", "profile", "prepare", "mask", "map", "validate", "jobs"]
 
 
 @pytest.fixture
@@ -109,22 +110,24 @@ def _strip(window: MainWindow) -> StepTracker:
     return strip
 
 
-def test_the_rail_runs_home_then_the_six_steps_then_the_tools(window: MainWindow) -> None:
+def test_the_rail_runs_home_then_the_seven_steps_then_the_tools(window: MainWindow) -> None:
     assert [b.objectName().removeprefix("nav_") for b in _rail(window)] == RAIL
 
 
-def test_mask_is_hidden_until_it_is_built(window: MainWindow) -> None:
-    privacy = window.findChild(QToolButton, "nav_privacy")
-    assert privacy is None or not privacy.isVisibleTo(window)
+def test_mask_is_step_four_on_the_rail(window: MainWindow) -> None:
+    mask = window.findChild(QToolButton, "nav_mask")
+    assert mask is not None
+    assert mask.accessibleName() == "Step 4 of 7: Mask"
+    assert window.findChild(QToolButton, "nav_privacy") is None
 
 
 def test_each_step_on_the_rail_has_the_strip_name_and_number(window: MainWindow) -> None:
     for number, (key, step) in enumerate(zip(STEP_KEYS, STEPS, strict=True), start=1):
         button = window.findChild(QToolButton, f"nav_{key}")
         assert button is not None
-        assert button.accessibleName() == f"Step {number} of 6: {step.value}"
+        assert button.accessibleName() == f"Step {number} of 7: {step.value}"
         # The window here has no Load services, so Load's tip adds when it arrives.
-        assert button.toolTip().startswith(f"Step {number} of 6: {step.value}")
+        assert button.toolTip().startswith(f"Step {number} of 7: {step.value}")
         assert STEP_PAGES[step] == key
 
 
@@ -146,6 +149,7 @@ def test_the_steps_are_import_to_load() -> None:
         "Import",
         "Profile",
         "Prepare",
+        "Mask",
         "Map",
         "Validate",
         "Load",
@@ -202,7 +206,7 @@ def test_the_strip_takes_the_keyboard(qtbot: QtBot, window: MainWindow) -> None:
     strip.setFocus()
     qtbot.keyClick(strip, Qt.Key.Key_Right)
     qtbot.keyClick(strip, Qt.Key.Key_Return)
-    assert window.current_page() == "map"
+    assert window.current_page() == "mask"
 
 
 @pytest.fixture

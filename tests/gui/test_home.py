@@ -148,7 +148,7 @@ def test_continue_working_shows_the_steps_and_resumes(
     assert find(card, QLabel, "continueName").text() == "Accounts Q4"
     assert find(card, QLabel, "continueMeta").text() == "Imported table · 2 rows · 3 columns"
     tracker = find(card, StepTracker, "stepTracker")
-    assert tracker.states() == (StepState.DONE, StepState.CURRENT) + (StepState.TODO,) * 4
+    assert tracker.states() == (StepState.DONE, StepState.CURRENT) + (StepState.TODO,) * 5
     assert tracker.accessibleDescription().startswith("Import done; Profile is next")
     assert "Profile is next" in tracker.toolTip()
     resume = find(card, QPushButton, "resumeButton")
@@ -218,7 +218,7 @@ def test_details_pane_shows_progress_and_the_newest_table(
     presenter.quick_import(accounts)
     window.refresh()
     find(window, QTableWidget, "recentTable").selectRow(0)
-    assert find(window, QLabel, "detailsProgress").text() == "1 of 6 steps done · next: Profile"
+    assert find(window, QLabel, "detailsProgress").text() == "1 of 7 steps done · next: Profile"
     assert find(window, QLabel, "detailsTable").text() == "Imported table · 2 rows · 3 columns"
 
 

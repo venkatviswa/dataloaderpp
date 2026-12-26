@@ -1,7 +1,7 @@
 """The step strip at the top of every step page, drawn as the approved Dec 16 step-flow
 mockups draw it (INT-087, GUI-01, GUI-05).
 
-Six pills in a row, joined by short lines. Each pill shows a badge, the step's icon and its
+Seven pills in a row, joined by short lines. Each pill shows a badge, the step's icon and its
 name: a green badge with a tick for a done step, a dash for one skipped on the way, a blue
 ring round the number for the step that is next and a grey ring for one to do. The page you
 are on is a tinted pill with a filled badge and the word "here". Shapes and words differ,

@@ -83,7 +83,7 @@ RAIL: Final[dict[str, str]] = {
     "profile": "chart-column",
     "query": "database",
     "prepare": "wand-sparkles",
-    "privacy": "shield",
+    "mask": "shield",
     "map": "arrow-left-right",
     "validate": "circle-check",
     "jobs": "upload",
