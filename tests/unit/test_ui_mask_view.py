@@ -31,6 +31,7 @@ from dataloaderpp.core.privacy_policy import (
 from dataloaderpp.core.workspace import VolumeStatus
 from dataloaderpp.infrastructure.privacy_policies import PolicyFolder
 from dataloaderpp.infrastructure.registry import SqliteRegistry
+from dataloaderpp.infrastructure.secrets import KeyringWorkspaceKeys
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 from dataloaderpp.ui.mask_view import (
     NO_POLICY,
@@ -70,7 +71,7 @@ class Bench:
         self.store = SqliteRegistry.open(tmp / "data" / "registry.sqlite")
         clock = Clock()
         registry = RegistryService(self.store, now=clock)
-        files = FileWorkspaceStore(tmp / "data")
+        files = FileWorkspaceStore(tmp / "data", keys=KeyringWorkspaceKeys(MemoryKeyring()))
         workspaces = WorkspaceService(self.store, registry, files, Volume(), now=clock)
         keys = MaskKeyService(MemoryKeyring())
         self.services = MaskServices(

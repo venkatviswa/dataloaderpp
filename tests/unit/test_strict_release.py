@@ -207,11 +207,20 @@ def test_only_an_approved_masked_table_goes_to_a_sandbox_or_scratch_org(strict: 
 
 
 def test_a_masked_table_changed_after_approval_is_refused(strict: Strict) -> None:
+    """INT-147: a strict workspace is sealed, so the plain copy is made again from the
+    stored file when it no longer matches, and a changed stored file doesn't open, so no
+    approval matches it."""
     strict.strict_client()
     masked = strict.masked()
-    path = strict.path(masked)
-    path.chmod(0o600)
-    path.write_bytes(path.read_bytes() + b"\n")
+    copy = strict.path(masked)
+    copy.chmod(0o600)
+    copy.write_bytes(copy.read_bytes() + b"\n")
+    strict.check(masked)  # the edited copy is not what gets read
+    stored = Path(strict.setup.workspace.folder) / "artifacts" / masked
+    stored.chmod(0o600)
+    stored.write_bytes(stored.read_bytes() + b"\n")
+    copy.chmod(0o600)
+    copy.unlink()  # as after closing the workspace: the next read opens the stored file
     with pytest.raises(StrictArtifactError, match="no privacy gate approval"):
         strict.check(masked)
 

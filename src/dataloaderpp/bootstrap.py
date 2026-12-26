@@ -85,7 +85,7 @@ from dataloaderpp.infrastructure.preferences import PreferencesStore, preference
 from dataloaderpp.infrastructure.privacy_policies import PolicyFolder
 from dataloaderpp.infrastructure.registry import SqliteRegistry, registry_path
 from dataloaderpp.infrastructure.schema_cache import FileSchemaCache
-from dataloaderpp.infrastructure.secrets import OsKeyringStore
+from dataloaderpp.infrastructure.secrets import KeyringWorkspaceKeys, OsKeyringStore
 from dataloaderpp.infrastructure.system_memory import OsResourceProbe
 from dataloaderpp.infrastructure.tls import trusted_ssl_context
 from dataloaderpp.infrastructure.volume import OsVolumeProbe
@@ -97,6 +97,12 @@ class CliServices:
     """What the CLI needs from outside ``core``."""
 
     preferences: PreferencesStore
+
+
+def _files(env: Mapping[str, str]) -> FileWorkspaceStore:
+    """The workspace folders, with strict workspaces' data keys in the OS keyring
+    (INT-147)."""
+    return FileWorkspaceStore(data_dir(env), keys=KeyringWorkspaceKeys(OsKeyringStore()))
 
 
 def build_cli_services(environ: Mapping[str, str] | None = None) -> CliServices:
@@ -192,7 +198,7 @@ def workspace_services(
         registry = RegistryService(store)
         yield (
             registry,
-            WorkspaceService(store, registry, FileWorkspaceStore(data_dir(env)), OsVolumeProbe()),
+            WorkspaceService(store, registry, _files(env), OsVolumeProbe()),
         )
 
 
@@ -203,7 +209,7 @@ def import_service(environ: Mapping[str, str] | None = None) -> Iterator[ImportS
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield ImportService(workspaces, files, resources=OsResourceProbe())
 
@@ -215,7 +221,7 @@ def profile_service(environ: Mapping[str, str] | None = None) -> Iterator[Profil
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield ProfileService(workspaces, files)
 
@@ -227,7 +233,7 @@ def transform_service(environ: Mapping[str, str] | None = None) -> Iterator[Tran
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield TransformService(workspaces, files)
 
@@ -239,7 +245,7 @@ def recipe_service(environ: Mapping[str, str] | None = None) -> Iterator[RecipeS
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield RecipeService(workspaces, files, resources=OsResourceProbe())
 
@@ -251,7 +257,7 @@ def export_service(environ: Mapping[str, str] | None = None) -> Iterator[ExportS
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         yield ExportService(workspaces, files)
 
@@ -298,7 +304,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         mappings = MappingService(workspaces, files)
         imports = ImportService(workspaces, files, resources=OsResourceProbe())
@@ -377,7 +383,7 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
     env = os.environ if environ is None else environ
     with SqliteRegistry.open(registry_path(env)) as store:
         registry = RegistryService(store)
-        files = FileWorkspaceStore(data_dir(env))
+        files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
         release = StrictReleaseService(
             workspaces,

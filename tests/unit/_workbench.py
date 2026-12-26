@@ -26,6 +26,7 @@ from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.workspace import VolumeStatus
 from dataloaderpp.infrastructure.registry import SqliteRegistry
+from dataloaderpp.infrastructure.secrets import KeyringWorkspaceKeys
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
 SCHEMA = Path(__file__).resolve().parents[1] / "fixtures" / "schema"
@@ -61,6 +62,22 @@ class Clock:
         return self.moment
 
 
+class MemoryKeys:
+    """An in-memory keyring for workspace data keys (INT-147): strict workspaces are sealed."""
+
+    def __init__(self) -> None:
+        self.items: dict[tuple[str, str], str] = {}
+
+    def put(self, ref: Any, value: str) -> None:
+        self.items[(ref.service, ref.account)] = value
+
+    def get(self, ref: Any) -> str | None:
+        return self.items.get((ref.service, ref.account))
+
+    def delete(self, ref: Any) -> bool:
+        return self.items.pop((ref.service, ref.account), None) is not None
+
+
 class Volume:
     def check(self, folder: Path) -> VolumeStatus:
         return VolumeStatus.ENCRYPTED
@@ -89,7 +106,7 @@ class Workbench:
         self.registry_store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
         clock = Clock()
         self.registry = RegistryService(self.registry_store, now=clock)
-        self.files = FileWorkspaceStore(tmp_path / "data")
+        self.files = FileWorkspaceStore(tmp_path / "data", keys=KeyringWorkspaceKeys(MemoryKeys()))
         self.workspaces = WorkspaceService(
             self.registry_store, self.registry, self.files, Volume(), now=clock
         )

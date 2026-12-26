@@ -5,6 +5,12 @@ workspace of any other scope is refused as if it did not exist (ENV-09). Opening
 the folder's ``state.sqlite`` against the index (STO-06), empties ``tmp/`` (STO-07),
 records a recent (STO-08) and returns the ENC-01 warning when the volume is not confirmed
 encrypted. Log events carry IDs, kinds and counts only, never a name or a path.
+
+A strict privacy workspace (its own setting or its client's, INT-143) is refused unless its
+volume is confirmed encrypted; unknown counts as not (ENC-01, INT-147). It is sealed the
+first time it is used strict, so its stored files are encrypted with a key in the OS
+keyring and its DuckDB database stays in memory (DEC-04). Sealing is never undone: turning
+strict privacy off later keeps the files encrypted and still readable with the key.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from dataloaderpp.core.registry import RecentKind, RegistryArchivedError, Regist
 from dataloaderpp.core.workspace import (
     Retention,
     StagedArtifact,
+    StrictVolumeError,
     VolumeProbe,
     VolumeStatus,
     Workspace,
@@ -77,6 +84,7 @@ class WorkspaceService:
         self._volume = volume
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
+        self._volumes: dict[str, VolumeStatus] = {}
 
     def _log(self, event: str, **fields: object) -> None:
         log_event(self._logger, logging.INFO, f"workspace.{event}", **fields)
@@ -96,6 +104,29 @@ class WorkspaceService:
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         return workspace
+
+    def _volume_status(self, folder: str) -> VolumeStatus:
+        """ENC-01, asked once per folder while this service lives."""
+        if folder not in self._volumes:
+            self._volumes[folder] = self._volume.check(Path(folder))
+        return self._volumes[folder]
+
+    def _strict(self, workspace: Workspace) -> bool:
+        if workspace.strict_privacy:
+            return True
+        if workspace.client_id is None:
+            return False
+        return self._registry.get_client(workspace.client_id).strict_privacy
+
+    def _guard(self, workspace: Workspace) -> None:
+        """A strict workspace: refuse an unconfirmed volume, then seal it if it isn't."""
+        if not self._strict(workspace):
+            return
+        if self._volume_status(workspace.folder) is not VolumeStatus.ENCRYPTED:
+            raise StrictVolumeError
+        if not self._store.sealed(workspace.folder):
+            sealed = self._store.seal(workspace.folder)
+            self._log("sealed", workspace_id=workspace.id, files=sealed)
 
     def create(
         self,
@@ -130,6 +161,8 @@ class WorkspaceService:
                 workspace_id=workspace.id, client_id=client_id, schema_version=_STATE_VERSION
             ),
         )
+        if self._strict(workspace):  # the client is strict: seal before any data goes in
+            self._store.seal(workspace.folder)
         warnings = (
             (WorkspaceWarning.CUSTOM_LOCATION_VISIBLE,)
             if location is WorkspaceLocation.CUSTOM
@@ -157,8 +190,9 @@ class WorkspaceService:
         state = self._store.read_state(workspace.folder)
         if state.workspace_id != workspace.id or state.client_id != workspace.client_id:
             raise WorkspaceMismatchError
+        self._guard(workspace)
         recovered = self._store.recover(workspace.folder)
-        status = self._volume.check(Path(workspace.folder))
+        status = self._volume_status(workspace.folder)
         warnings = (
             () if status is VolumeStatus.ENCRYPTED else (WorkspaceWarning.VOLUME_NOT_CONFIRMED,)
         )
@@ -184,6 +218,7 @@ class WorkspaceService:
         """Store small ``content`` held in memory, with any records that name it, in one
         commit. Large files are staged and stored with ``add_artifacts``."""
         workspace = self._active(workspace_id, active_client)
+        self._guard(workspace)
         self._store.put_artifact(workspace.folder, artifact, content, records)
         self._log(
             "artifact_added",
@@ -203,6 +238,7 @@ class WorkspaceService:
         """Store files staged in the workspace ``tmp/`` folder as artifacts, together with
         the records that name them, in one commit (INT-052): all of them or none."""
         workspace = self._active(workspace_id, active_client)
+        self._guard(workspace)
         sizes = [item.path.stat().st_size for item in staged]
         self._store.commit(workspace.folder, staged, records)
         for item, size in zip(staged, sizes, strict=True):
@@ -219,6 +255,7 @@ class WorkspaceService:
         """The checked, read-only file of an artifact, for engines that read it in place
         (INT-052). Never write to it."""
         workspace = self._scoped(workspace_id, active_client)
+        self._guard(workspace)
         return self._store.artifact_path(workspace.folder, artifact_id)
 
     def list_artifacts(
@@ -231,6 +268,7 @@ class WorkspaceService:
         self, workspace_id: str, artifact_id: str, *, active_client: str | None
     ) -> bytes:
         workspace = self._scoped(workspace_id, active_client)
+        self._guard(workspace)
         return self._store.read_artifact(workspace.folder, artifact_id)
 
     def close(self, workspace_id: str, *, active_client: str | None) -> int:
@@ -242,6 +280,7 @@ class WorkspaceService:
             if workspace.retention is Retention.DELETE_ON_CLOSE
             else 0
         )
+        self._store.close_opened(workspace.folder)
         self._log("closed", workspace_id=workspace.id, removed=removed)
         return removed
 
@@ -289,9 +328,12 @@ class WorkspaceService:
         self, workspace_id: str, *, on: bool, active_client: str | None
     ) -> Workspace:
         """Turn the workspace's strict privacy mode on or off (REL-03, INT-143). The
-        client's own setting still counts while it is on."""
+        client's own setting still counts while it is on. Turning it on needs a volume
+        confirmed encrypted and seals the workspace (INT-147); off leaves it sealed."""
         workspace = self._active(workspace_id, active_client)
         changed = parse_contract(Workspace, workspace.model_dump() | {"strict_privacy": on})
+        if on:
+            self._guard(changed)
         self._index.update_workspace(changed)
         self._log("strict_privacy_set", workspace_id=workspace.id, on=on)
         return changed

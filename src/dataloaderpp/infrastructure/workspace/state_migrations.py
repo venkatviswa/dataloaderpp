@@ -323,6 +323,23 @@ V14: Final[tuple[str, ...]] = (
     """,
 )
 
+V15: Final[tuple[str, ...]] = (
+    # INT-147: a strict privacy workspace is sealed once: from then on its artifact files are
+    # encrypted with its data key and its DuckDB database lives in memory. One row, never
+    # changed or deleted; it holds a time only, never the key (ENC-06).
+    """
+    CREATE TABLE sealing (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        sealed_at TEXT NOT NULL
+    ) STRICT
+    """,
+    *(
+        f"CREATE TRIGGER sealing_never_{action}d BEFORE {action.upper()} "
+        f"ON sealing BEGIN SELECT RAISE(ABORT, 'sealing is never {action}d'); END"
+        for action in ("delete", "update")
+    ),
+)
+
 MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V1,
     V2,
@@ -338,5 +355,6 @@ MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V12,
     V13,
     V14,
+    V15,
 )
 SCHEMA_VERSION: Final = len(MIGRATIONS)

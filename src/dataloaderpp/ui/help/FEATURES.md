@@ -130,6 +130,7 @@ Mask is step 4 of 7, between Prepare and Map. It is optional unless strict priva
 | Masking key in the system keychain, with rotation to a new namespace | Mask, Policy | `dlpp privacy key create` |
 | Privacy gate: nine checks on the masked table, then approval by a named reviewer | Mask, Gate | `dlpp privacy gate`, `dlpp privacy approve`, `dlpp privacy status` |
 | Strict privacy for a client or one workspace: a load needs an approved masked table, production and Developer Edition orgs are refused, Quick Load is off | Mask, Gate | `dlpp privacy strict` |
+| Encryption at rest for strict workspaces: the disk must have BitLocker or FileVault on, stored files are encrypted with a key in the system keychain, and plain copies exist only while the workspace is open. If the key is lost, the stored files can't be opened | Mask, Gate | `dlpp privacy strict` |
 
 Nothing on the Mask page is sent to Salesforce.
 

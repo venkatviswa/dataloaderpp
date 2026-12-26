@@ -51,6 +51,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "artifact_exists": ExitCode.REFUSED,
     "artifact_integrity": ExitCode.REFUSED,
     "artifact_staging": ExitCode.REFUSED,
+    # INT-147: strict privacy needs a volume confirmed encrypted, and a sealed workspace
+    # needs its data key from the keyring.
+    "strict_volume_not_encrypted": ExitCode.REFUSED,
+    "workspace_key_missing": ExitCode.REFUSED,
     "csv_malformed": ExitCode.REFUSED,
     "csv_encoding": ExitCode.REFUSED,
     # INT-121: only the window cancels an import; nothing was stored.

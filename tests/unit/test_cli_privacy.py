@@ -18,6 +18,7 @@ import dataloaderpp.bootstrap as bootstrap
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
 from dataloaderpp.core.imports import CsvOptions
+from dataloaderpp.core.workspace import VolumeStatus
 from tests.unit._workbench import Workbench
 from tests.unit.test_masking_strategies import CSV, POLICY_TOML, MemoryKeyring
 
@@ -29,6 +30,16 @@ subtype = "US SSN test values"
 approved = true
 values = ["900-00-0001", "900-00-0002"]
 """
+
+
+class Volume:
+    """The disk check, encrypted unless a test says otherwise (INT-147)."""
+
+    def __init__(self) -> None:
+        self.status = VolumeStatus.ENCRYPTED
+
+    def check(self, folder: Path) -> VolumeStatus:
+        return self.status
 
 
 class Cli:
@@ -46,6 +57,7 @@ class Cli:
         self.fixtures = bench.tmp / "ssn.toml"
         self.fixtures.write_text(FIXTURES, encoding="utf-8")
         self.keyring = MemoryKeyring()
+        self.volume = Volume()
 
     def run(self, *args: str) -> tuple[int, str, str]:
         code = main(list(args), environ=self.env)
@@ -101,6 +113,7 @@ def cli(
     bench = Workbench(tmp_path)
     found = Cli(bench, capsys)
     monkeypatch.setattr(bootstrap, "OsKeyringStore", lambda: found.keyring)
+    monkeypatch.setattr(bootstrap, "OsVolumeProbe", lambda: found.volume)
     yield found
     bench.close()
 
@@ -341,6 +354,24 @@ def test_strict_privacy_for_a_client_and_for_one_workspace(cli: Cli) -> None:
     }
     found = cli.bench.workspaces.get(cli.bench.ws, active_client=cli.bench.cid)
     assert found.strict_privacy is True
+
+
+def test_strict_privacy_is_refused_on_a_disk_not_confirmed_encrypted(cli: Cli) -> None:
+    """INT-147, ENC-01: unknown counts as not encrypted, and nothing is changed."""
+    cli.volume.status = VolumeStatus.UNKNOWN
+    doc = cli.json(
+        "privacy",
+        "strict",
+        "on",
+        "--client",
+        "Northwind",
+        "--workspace",
+        "Accounts",
+        code=ExitCode.REFUSED,
+    )
+    assert doc["error"] == "strict_volume_not_encrypted"
+    found = cli.bench.workspaces.get(cli.bench.ws, active_client=cli.bench.cid)
+    assert found.strict_privacy is False
 
 
 def test_scan_labels_need_both_object_and_environment(cli: Cli) -> None:

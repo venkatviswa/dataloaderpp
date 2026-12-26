@@ -55,18 +55,20 @@ def connect(
     tmp: Path,
     readable: tuple[Path, ...],
     physical_memory: int | None = None,
+    in_memory: bool = False,
 ) -> Iterator[duckdb.DuckDBPyConnection]:
     """Open ``folder/data.duckdb`` read-write with the locked settings above.
     ``physical_memory`` is the computer's memory in bytes; ``None`` asks the operating
-    system."""
+    system. ``in_memory`` (a sealed strict privacy workspace, INT-147) opens a database in
+    memory instead, so nothing is written to ``data.duckdb``; spill still goes to ``tmp/``."""
     path = folder / DATA_FILE
-    new = not path.exists()
+    new = not in_memory and not path.exists()
     memory = physical_memory if physical_memory is not None else OsResourceProbe().physical_memory()
     config = _START_CONFIG | {
         "temp_directory": str(tmp),
         "memory_limit": f"{duckdb_memory_limit(memory) // (1024 * 1024)}MiB",
     }
-    connection = duckdb.connect(str(path), config=config)
+    connection = duckdb.connect(":memory:" if in_memory else str(path), config=config)
     try:
         if new and _POSIX:
             path.chmod(0o600)

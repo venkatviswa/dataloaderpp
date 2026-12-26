@@ -11,6 +11,13 @@ Layout under the data folder (STO-09)::
         mappings/      one folder per mapping, one file per saved version (INT-031)
         validation/    one manifest per validated table: rows left out and why (INT-031)
         tmp/           spill files; emptied when the workspace opens (STO-07)
+        opened/        strict workspaces only: plain copies of sealed artifacts while they
+                       are read; emptied when the workspace opens or closes (INT-147)
+
+A strict privacy workspace is sealed once (INT-147): its artifact files are AES-GCM
+encrypted with the workspace's data key from the OS keyring (``sealing``), and its DuckDB
+database is opened in memory, so ``data.duckdb`` is no longer written. Engines still read a
+plain file: ``artifact_path`` opens the sealed file into ``opened/`` and returns that copy.
 
 Folders are owner-only (0700) and files 0600 on macOS and Linux; on Windows the user
 profile's permissions apply.
@@ -63,11 +70,13 @@ from dataloaderpp.core.workspace import (
     ArtifactNotFoundError,
     ArtifactStagingError,
     StagedArtifact,
+    WorkspaceKeyMissingError,
+    WorkspaceKeys,
     WorkspaceState,
     WorkspaceVersionError,
     folder_part,
 )
-from dataloaderpp.infrastructure.workspace import duckdb_store
+from dataloaderpp.infrastructure.workspace import duckdb_store, sealing
 from dataloaderpp.infrastructure.workspace.run_lock import any_held
 from dataloaderpp.infrastructure.workspace.state_migrations import MIGRATIONS, SCHEMA_VERSION
 
@@ -87,6 +96,8 @@ _MANIFEST_SUFFIX: Final = ".manifest.json"
 _SLUG: Final = re.compile(SLUG_PATTERN)
 _ENTITY: Final = re.compile(ID_PATTERN)
 TMP: Final = "tmp"
+OPENED: Final = "opened"
+_SEALING_SUFFIX: Final = ".sealing"
 
 _POSIX: Final = sys.platform != "win32"
 #: How long a writer waits for another's write lock (a commit moving large files).
@@ -168,6 +179,15 @@ def _remove(path: Path) -> None:
     path.unlink(missing_ok=True)
 
 
+def _empty_files(folder: Path) -> int:
+    """Remove the files inside ``folder``, read-only ones too; return how many."""
+    removed = 0
+    for child in folder.iterdir():
+        _remove(child)
+        removed += 1
+    return removed
+
+
 def _sync(path: Path) -> None:
     """Flush a staged file to disk before it is moved (a writable handle, for Windows)."""
     try:
@@ -204,8 +224,107 @@ def _remove_moved(paths: Sequence[Path]) -> None:
 class FileWorkspaceStore:
     """Workspace folders under one data folder."""
 
-    def __init__(self, data_root: Path) -> None:
+    def __init__(self, data_root: Path, keys: WorkspaceKeys | None = None) -> None:
         self._root = data_root
+        self._keys = keys
+        self._sealed: set[str] = set()
+
+    # Sealing (INT-147, ENC-04, ENC-05)
+
+    def sealed(self, folder: str) -> bool:
+        """Is this a sealed (strict privacy) workspace? Sealing is never undone."""
+        key = str(Path(folder).resolve())
+        if key in self._sealed:
+            return True
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            found = db.execute("SELECT 1 FROM sealing WHERE id = 1").fetchone() is not None
+        if found:
+            self._sealed.add(key)
+        return found
+
+    def _key(self, folder: str) -> tuple[str, bytes]:
+        """The workspace ID and its data key; ``WorkspaceKeyMissingError`` without one."""
+        if self._keys is None:
+            raise WorkspaceKeyMissingError
+        workspace_id = self.read_state(folder).workspace_id
+        return workspace_id, self._keys.key(workspace_id)
+
+    def seal(self, folder: str) -> int:
+        """Seal the workspace: make its data key if it has none, mark it sealed, encrypt
+        every artifact file that isn't yet, and remove ``data.duckdb``. Safe to run again,
+        and after a crash part way: a file already sealed is left as it is. Returns how
+        many files were encrypted now."""
+        if self._keys is None:
+            raise WorkspaceKeyMissingError
+        root = Path(folder)
+        self._keys.create(self.read_state(folder).workspace_id)
+        workspace_id, key = self._key(folder)
+        with _connect(self._state_path(folder)) as db:
+            _migrate(db)
+            with _transaction(db):
+                db.execute(
+                    "INSERT OR IGNORE INTO sealing (id, sealed_at) VALUES (1, ?)",
+                    (_iso(datetime.now(UTC)),),
+                )
+                live = [
+                    str(row[0])
+                    for row in db.execute("SELECT id FROM artifacts WHERE deleted_at IS NULL")
+                ]
+        self._sealed.add(str(root.resolve()))
+        artifacts = root / ARTIFACTS
+        done = 0
+        for artifact_id in live:
+            path = artifacts / artifact_id
+            if not path.is_file() or path.is_symlink() or sealing.is_sealed(path):
+                continue
+            target = artifacts / f"{artifact_id}{_SEALING_SUFFIX}"
+            if target.exists() or target.is_symlink():  # left by a crash part way
+                _remove(target)
+            sealing.seal_file(path, target, key, sealing.associated_data(workspace_id, artifact_id))
+            path.chmod(0o600)
+            os.replace(target, path)  # noqa: PTH105 - one call to watch in tests
+            path.chmod(0o400)
+            done += 1
+        _sync_dir(artifacts)
+        # A sealed workspace's database lives in memory. Sealing can happen while a file
+        # database is open (strict turned on for the client, first use inside a step), and
+        # Windows won't remove an open file: the next open removes it then.
+        with contextlib.suppress(OSError):
+            duckdb_store.remove(root)
+        return done
+
+    def close_opened(self, folder: str) -> int:
+        """Remove the plain copies in ``opened/``, unless a run holds a job's run lock (it
+        may be reading one). Returns how many went."""
+        opened = Path(folder) / OPENED
+        if not opened.is_dir() or any_held(folder):
+            return 0
+        return _empty_files(opened)
+
+    def _opened(self, folder: str, artifact_id: str, digest: str) -> Path:
+        """The checked plain copy of a sealed artifact in ``opened/``, made if needed."""
+        workspace_id, key = self._key(folder)
+        opened = Path(folder) / OPENED
+        _owner_only_dir(opened)
+        copy = opened / artifact_id
+        if copy.is_file() and not copy.is_symlink() and sha256_file(copy) == digest:
+            return copy
+        part = opened / f"{artifact_id}.{uuid.uuid4().hex}.part"
+        sealing.open_file(
+            Path(folder) / ARTIFACTS / artifact_id,
+            part,
+            key,
+            sealing.associated_data(workspace_id, artifact_id),
+        )
+        if sha256_file(part) != digest:
+            _remove(part)
+            raise ArtifactIntegrityError
+        part.chmod(0o400)
+        if copy.exists() or copy.is_symlink():
+            _remove(copy)
+        os.replace(part, copy)  # noqa: PTH105 - one call to watch in tests
+        return copy
 
     def default_folder(self, client_id: str | None, workspace_id: str) -> str:
         scope = (
@@ -248,7 +367,15 @@ class FileWorkspaceStore:
         self._state_path(folder)
         tmp = root / TMP
         _owner_only_dir(tmp)
-        with duckdb_store.connect(root, tmp=tmp, readable=(root / ARTIFACTS, tmp)) as db:
+        sealed = self.sealed(folder)
+        # opened/ is readable even before sealing: a workspace can be sealed while this
+        # connection is open, and its plain copies are read from there.
+        _owner_only_dir(root / OPENED)
+        readable = (root / ARTIFACTS, tmp, root / OPENED)
+        if sealed:
+            with contextlib.suppress(OSError):
+                duckdb_store.remove(root)
+        with duckdb_store.connect(root, tmp=tmp, readable=readable, in_memory=sealed) as db:
             if not any_held(folder):
                 _empty(tmp)
             yield db
@@ -968,6 +1095,7 @@ class FileWorkspaceStore:
         tmp = root / TMP
         _owner_only_dir(tmp)
         removed = 0 if any_held(folder) else _empty(tmp)
+        removed += self.close_opened(folder)
         artifacts = root / ARTIFACTS
         _owner_only_dir(artifacts)
         with _connect(self._state_path(folder)) as db:
@@ -999,19 +1127,50 @@ class FileWorkspaceStore:
             if sha256_file(path) != item.artifact.sha256:
                 raise ArtifactIntegrityError
             _sync(path)
+        sizes = [path.stat().st_size for path in paths]
+        plain = list(paths)
+        sealed: list[Path] = []
+        if self.sealed(folder):
+            workspace_id, key = self._key(folder)
+            try:
+                for item, path in zip(staged, paths, strict=True):
+                    target = path.with_name(f"{path.name}{_SEALING_SUFFIX}")
+                    sealing.seal_file(
+                        path, target, key, sealing.associated_data(workspace_id, item.artifact.id)
+                    )
+                    sealed.append(target)
+            except BaseException:
+                _remove_moved(sealed)
+                raise
+            paths = sealed
+        try:
+            self._commit(folder, staged, paths, sizes, records)
+        finally:
+            _remove_moved(sealed)
+        if sealed:  # the plain staged files are stored sealed; nothing plain is left
+            _remove_moved(plain)
+
+    def _commit(
+        self,
+        folder: str,
+        staged: Sequence[StagedArtifact],
+        paths: Sequence[Path],
+        sizes: Sequence[int],
+        records: Sequence[object],
+    ) -> None:
         artifacts = Path(folder) / ARTIFACTS
         moved: list[Path] = []
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
             db.execute("BEGIN IMMEDIATE")
             try:
-                for item, path in zip(staged, paths, strict=True):
+                for item, size in zip(staged, sizes, strict=True):
                     try:
                         db.execute(
                             "INSERT INTO artifacts VALUES (:id, :dataset_id, :classification, "
                             ":sha256, :schema_hash, :row_count, :parent_id, :step_version, "
                             ":size_bytes, :created_at, NULL)",
-                            self._artifact_params(item.artifact, path.stat().st_size),
+                            self._artifact_params(item.artifact, size),
                         )
                     except sqlite3.IntegrityError:
                         raise ArtifactExistsError from None
@@ -1061,6 +1220,8 @@ class FileWorkspaceStore:
             raise ArtifactNotFoundError
         path = Path(folder) / ARTIFACTS / artifact_id
         try:
+            if sealing.is_sealed(path):
+                return self._opened(folder, artifact_id, str(row[0]))
             found = sha256_file(path)
         except FileNotFoundError:
             raise ArtifactNotFoundError from None
@@ -1110,7 +1271,13 @@ class FileWorkspaceStore:
             raise ArtifactNotFoundError
         path = Path(folder) / ARTIFACTS / artifact_id
         try:
-            content = path.read_bytes()
+            if sealing.is_sealed(path):
+                workspace_id, key = self._key(folder)
+                content = sealing.open_bytes(
+                    path, key, sealing.associated_data(workspace_id, artifact_id)
+                )
+            else:
+                content = path.read_bytes()
         except FileNotFoundError:
             raise ArtifactNotFoundError from None
         if hashlib.sha256(content).hexdigest() != row[0]:
@@ -1136,6 +1303,8 @@ class FileWorkspaceStore:
             else:
                 path.unlink()
         _empty(root / TMP)
+        if (root / OPENED).is_dir():
+            _empty_files(root / OPENED)
         duckdb_store.remove(root)
         with self.database(folder):
             pass

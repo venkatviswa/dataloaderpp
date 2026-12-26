@@ -7,7 +7,7 @@ folder's own ``state.sqlite`` repeats its workspace ID and client, and opening r
 folder that disagrees (STO-06). Record data lives only inside the folder.
 
 ``WorkspaceIndex`` (registry side), ``WorkspaceStore`` (folders and files) and
-``VolumeProbe`` (ENC-01) are ports; only ``infrastructure`` implements them.
+``VolumeProbe`` (ENC-01) and ``WorkspaceKeys`` (ENC-05, INT-147) are ports; only ``infrastructure`` implements them.
 """
 
 from __future__ import annotations
@@ -193,6 +193,51 @@ class ArtifactStagingError(DataLoaderError):
         super().__init__("A staged artifact file must be in the workspace's tmp folder.")
 
 
+class StrictVolumeError(DataLoaderError):
+    """ENC-01 (INT-147): a strict privacy workspace is used only on a volume the operating
+    system confirms is encrypted. Unknown counts as not encrypted."""
+
+    code = "strict_volume_not_encrypted"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Strict privacy needs the disk this workspace is on to be encrypted with "
+            "BitLocker or FileVault, and DataLoader++ couldn't confirm that it is. "
+            "Turn disk encryption on, or turn strict privacy off for this workspace."
+        )
+
+
+class WorkspaceKeyMissingError(DataLoaderError):
+    """ENC-05 (INT-147): the key for a strict workspace's stored files isn't in the system
+    keychain. Without it those files can't be opened; there is no other copy."""
+
+    code = "workspace_key_missing"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This workspace's encryption key isn't in your system keychain, so its stored "
+            "files can't be opened. There is no other copy of the key."
+        )
+
+
+class DataKeyRef(BaseModel):
+    """Where a strict workspace's data key lives in the OS keyring (INT-147). Holds no
+    secret."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    service: Annotated[str, Field(pattern=r"^dataloaderpp-data/ws_[0-9a-f]{32}$")]
+    account: Annotated[str, Field(pattern=r"^data-key-v1$")]
+
+
+DATA_KEY_SERVICE_PREFIX: Final = "dataloaderpp-data/"
+DATA_KEY_ACCOUNT: Final = "data-key-v1"
+
+
+def data_key_ref(workspace_id: str) -> DataKeyRef:
+    return DataKeyRef(service=f"{DATA_KEY_SERVICE_PREFIX}{workspace_id}", account=DATA_KEY_ACCOUNT)
+
+
 @dataclass(frozen=True, slots=True)
 class StagedArtifact:
     """An artifact whose file is written, in the workspace ``tmp/`` folder, but not stored
@@ -236,6 +281,16 @@ class WorkspaceStore(Protocol):
     def read_artifact(self, folder: str, artifact_id: str) -> bytes: ...
     def purge(self, folder: str) -> int: ...
     def reassign(self, folder: str, client_id: str | None, new_folder: str | None) -> None: ...
+    def sealed(self, folder: str) -> bool: ...
+    def seal(self, folder: str) -> int: ...
+    def close_opened(self, folder: str) -> int: ...
+
+
+class WorkspaceKeys(Protocol):
+    """ENC-05 (INT-147): one data key per strict workspace, in the OS keyring."""
+
+    def create(self, workspace_id: str) -> None: ...
+    def key(self, workspace_id: str) -> bytes: ...
 
 
 class VolumeProbe(Protocol):

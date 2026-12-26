@@ -126,3 +126,19 @@ forbidden_modules =
     faker
 ignore_imports =
     dataloaderpp.engines.fake_rows -> faker
+
+[importlinter:contract:cryptography]
+name = only the sealed file module (infrastructure.workspace.sealing) imports cryptography
+type = forbidden
+source_modules =
+    dataloaderpp.core
+    dataloaderpp.engines
+    dataloaderpp.application
+    dataloaderpp.connectors
+    dataloaderpp.infrastructure
+    dataloaderpp.cli
+    dataloaderpp.ui
+forbidden_modules =
+    cryptography
+ignore_imports =
+    dataloaderpp.infrastructure.workspace.sealing -> cryptography

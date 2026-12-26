@@ -67,6 +67,7 @@ from dataloaderpp.engines.csv_import import LINEAGE_COLUMN
 from dataloaderpp.engines.fake_rows import name_pools
 from dataloaderpp.engines.masking import mask_table
 from dataloaderpp.infrastructure.registry import SqliteRegistry
+from dataloaderpp.infrastructure.secrets import KeyringWorkspaceKeys
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
 
 POOLS = NamePools(
@@ -598,7 +599,7 @@ class Setup:
         self.registry_store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
         clock = Clock()
         registry = RegistryService(self.registry_store, now=clock)
-        store = FileWorkspaceStore(tmp_path / "data")
+        store = FileWorkspaceStore(tmp_path / "data", keys=KeyringWorkspaceKeys(MemoryKeyring()))
         self.store = store
         self.workspaces = WorkspaceService(
             self.registry_store, registry, store, Volume(), now=clock
