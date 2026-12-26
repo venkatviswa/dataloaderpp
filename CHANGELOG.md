@@ -220,6 +220,42 @@ Draft for 0.4.0, the first release of the loader-first MVP. This section stays "
 - Data is kept in owner-only folders but not encrypted by the app; the app warns when the disk isn't encrypted.
 - See BUILD_PLAN.md "Known issues" for the rest.
 
+## 0.6.0 draft: privacy studio (not released)
+
+Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section moves under a version heading when 0.6.0 is released.
+
+### Highlights
+
+- A Mask step (step 4 of 7, between Prepare and Map) finds sensitive columns, masks them into a new table with made-up values that stay the same for the same person across objects, and checks the result before anything can be loaded.
+- Strict privacy for a client or one workspace: only an approved masked table goes, only to a sandbox or scratch org, and the workspace's stored files are encrypted.
+- Everything is also in the command line, as `dlpp privacy`.
+
+### Upgrade notes
+
+- Workspaces are untouched until strict privacy is turned on. Turning it on needs BitLocker or FileVault on the disk, and encrypts the workspace for good; if its key leaves the system keychain, its stored files can't be opened.
+
+### Added
+
+- Sensitive field detection by column name and by value, with redacted shapes and counts only (INT-136), and the org's own field sensitivity labels, read once and cached (INT-137).
+- A masking rules file per client, checked against every field that would be sent (INT-138), and a masking key per client in the system keychain, with rotation to a new namespace (INT-139).
+- Masking strategies: drop, empty, redact, made-up names and addresses, reserved-domain emails, fictional phone numbers, tokens, approved test fixtures, date shifts, generalization and buckets (INT-140). The same person gets the same made-up values in every object, and unique fields stay unique per client (INT-141).
+- The privacy gate: nine checks of the masked table against its source, a report that shows no real value, and approval by a named reviewer (INT-142).
+- Strict release at load time: production and Developer Edition orgs refused, Quick Load off, no source record IDs in references (INT-143).
+- The Mask page with Fields, Policy and Gate, SSN samples with every digit hidden (INT-144); `dlpp privacy` commands (INT-145); five draft starter policies that can't approve until reviewed (INT-146).
+- Encryption at rest for strict workspaces: AES-256-GCM on every stored file, the key in the system keychain, the working database in memory, and plain copies only while the workspace is open (INT-147).
+- An option to delete a Bulk load job's data at Salesforce once its results are saved, always on in strict workspaces (INT-128).
+
+### Security
+
+- New library `cryptography` 51.0.1 (Apache-2.0 or BSD-3-Clause), used by one module only.
+
+### Known issues
+
+- Strict workspaces can't be used on Linux: the disk check there always answers unknown, which counts as not encrypted.
+- `cryptography` has no Intel macOS build; the Mac app is Apple silicon only.
+- Recipes, mappings and user-match files in a strict workspace are not encrypted.
+- Bulk query jobs are not deleted at Salesforce, and the Settings lines for disk encryption and job data delete are still to come.
+
 <!--
 Template for a release:
 
