@@ -126,7 +126,7 @@ Mask is step 4 of 7, between Prepare and Map. It is optional unless strict priva
 
 | Feature | App | CLI |
 |---|---|---|
-| Scan every value of a table for personal data; shows redacted shapes only (every digit as 9, every letter as A or a) | Mask, Fields | `dlpp privacy scan` |
+| Scan every value of a table for personal data, health conditions and diagnoses included; shows redacted shapes only (every digit as 9, every letter as A or a) | Mask, Fields | `dlpp privacy scan` |
 | One masking rules file per client, versioned on every change; pick a classification and strategy per field and save it to the file | Mask, Fields and Policy | `dlpp privacy coverage` |
 | Starter policies (General CRM, Healthcare, Financial services, Insurance, Public sector), each a draft that stays off until reviewed | Mask, Policy | `dlpp privacy starter list`, `dlpp privacy starter copy` |
 | Mask into a new table with made-up values that stay the same for the same person; approved test fixtures for IDs such as SSNs. If masking can't finish, no table is made | Mask, Fields | `dlpp privacy mask` |

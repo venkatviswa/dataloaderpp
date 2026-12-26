@@ -155,7 +155,7 @@ More in [Security and privacy](docs/SECURITY_AND_PRIVACY.md). Use made-up data f
 ## Current limitations
 
 - No signed installers yet. The unsigned preview builds (a Windows zip and a Mac disk image, each with SHA-256 checksums) come from the repository's Preview build workflow, and Windows SmartScreen and macOS Gatekeeper warn before they open. Otherwise DataLoader++ runs from source.
-- Masking is optional unless strict privacy is on: outside a strict workspace, exports and loads hold whatever the table holds. The privacy scan has no category for health or diagnosis columns yet.
+- Masking is optional unless strict privacy is on: outside a strict workspace, exports and loads hold whatever the table holds.
 - No delete or hard delete.
 - In the app, Quick Load sends one simple file, and Validate's Continue to Load opens Plan this load for a mapped and validated table: check, type the code, then Run. Nothing is sent before the typed approval.
 - A Bulk load can stay Running in Job history if Salesforce stops answering partway through. The app sends none of its rows again and won't make a retry table from it, so nothing goes twice by itself. Read the job's counts in Setup › Bulk Data Load Jobs and load only the rows not saved; the [changelog](CHANGELOG.md) has the steps. After you reopen the workspace, Keep watching can follow such a job to its end.

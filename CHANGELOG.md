@@ -155,6 +155,7 @@ Draft for 0.6.0, the first tagged release. There was no 0.4.0 or 0.5.0 tag (Venk
 #### Built for 0.6.0: privacy studio, production approval and load-ready files
 
 - Sensitive field detection by column name and by value, with redacted shapes and counts only (INT-136), and the org's own field sensitivity labels, read once and cached (INT-137).
+- Health conditions and diagnoses are found too: columns named for a diagnosis, ICD code, a medical or chronic condition, disease or allergy, and ICD-10 code shapes in the values (INT-152). A column called just Condition is left alone unless it holds dotted ICD-10 codes.
 - A masking rules file per client, checked against every field that would be sent (INT-138), and a masking key per client in the system keychain, with rotation to a new namespace (INT-139).
 - Masking strategies: drop, empty, redact, made-up names and addresses, reserved-domain emails, fictional phone numbers, tokens, approved test fixtures, date shifts, generalization and buckets (INT-140). The same person gets the same made-up values in every object, and unique fields stay unique per client (INT-141).
 - The privacy gate: nine checks of the masked table against its source, a report that shows no real value, and approval by a named reviewer (INT-142).

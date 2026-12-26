@@ -13,7 +13,7 @@ No version has been tagged yet. 0.6.0 will be the first tag (decided December 26
 | MVP: 0.1.0 Foundation, 0.2.0 Offline studio, 0.3.0 Connected read, 0.4.0 Loader | Yes. Checks green on Linux, Windows and macOS. | Partly, on December 17, 2026, against a sandbox: the six steps on an Accounts file, an upsert, four more files, Quick Load and Query ([results](delivery/hand-tests-2026-12-17.md)). One live insert of 100 made-up Accounts into a Developer Edition org has worked. |
 | Built for 0.5.0: Where rows went, the MCP server, made-up rows for one object, lost Bulk jobs | Yes. Checks green on Linux, Windows and macOS. | Not yet. |
 | 0.6.0 Privacy studio: detection, masking rules and keys, masking, the privacy gate, strict privacy, encryption of strict workspaces, `dlpp privacy`, starter policies, deleting job data at Salesforce | Yes. Checks green on Linux, Windows and macOS at the last push; fixes made since pass the full local check and are waiting for a CI run. | Not yet. |
-| Also in 0.6.0: production loads approved with a ticked acknowledgement, Download load-ready CSV, strict workspaces export only an approved masked table, Waterfall and Reasons views | Yes. They pass the full local check and are waiting for a CI run. | Not yet. |
+| Also in 0.6.0: production loads approved with a ticked acknowledgement, Download load-ready CSV, strict workspaces export only an approved masked table, Waterfall and Reasons views, health conditions and diagnoses in the privacy scan | Yes. They pass the full local check and are waiting for a CI run. | Not yet. |
 
 The unsigned Windows and macOS preview builds have been made by GitHub's runners, but nobody has run them by hand yet, and the full live end-to-end run on a Developer Edition org is still to come.
 
@@ -44,7 +44,6 @@ The unsigned Windows and macOS preview builds have been made by GitHub's runners
 
 ## Open decisions
 
-- Whether the privacy scan should flag health and diagnosis columns, and in which release. Today it has no such category, so outside a strict workspace those columns can be exported or loaded with no warning. Strict workspaces are not affected, because only an approved masked table leaves them.
 - Disconnect versus delete for a saved sign-in: today Disconnect revokes the sign-in at Salesforce and removes it from the keychain, and there is no separate Delete.
 - Unattended CI writes (DEC-06) and device flow and client credentials (DEC-15), both for 0.7.0.
 - Whether to buy a code-signing certificate and an Apple Developer membership, before 1.0.0.
