@@ -13,6 +13,11 @@ query job can't run before anything else, so a refused query costs no job. Progr
 reported after the create, each status and each page; a cancel while the job runs aborts it
 in Salesforce, and a cancel while its pages are read stops before the next page. Either
 way nothing is kept.
+
+Board 44 (Venkat's yes, Dec 26): in a strict privacy workspace the ended job is deleted at
+Salesforce, only once every result page is kept in the workspace. A failed delete is a
+warning in the result; the query's outcome stands. Nothing else on the query side changes
+anything at Salesforce.
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from dataloaderpp.core.bulk_query import (
     QueryTimeoutError,
     poll_delays,
 )
+from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.imports import CsvOptions
 from dataloaderpp.core.models import Artifact
 from dataloaderpp.core.redaction import Safe, log_event
@@ -83,6 +89,9 @@ class QueryExport:
     table: Artifact | None
     #: Whether Salesforce split the job into chunks, when its last status said (INT-123).
     pk_chunking: bool | None = None
+    #: Board 44: True when the job was deleted at Salesforce after its results were kept,
+    #: False when that delete failed, none when no delete was asked (not a strict workspace).
+    remote_deleted: bool | None = None
 
 
 class BulkQueryService:
@@ -264,4 +273,24 @@ class BulkQueryService:
             source=source,
             table=table,
             pk_chunking=job.pk_chunking,
+            remote_deleted=self._clean_up(job, workspace.id, active_client),
         )
+
+    def _clean_up(self, job: QueryJob, workspace_id: str, active_client: str | None) -> bool | None:
+        """Board 44: in a strict privacy workspace, delete the ended job at Salesforce now
+        that every result page is kept. Returns none when no delete was asked."""
+        if not self._workspaces.strict(workspace_id, active_client=active_client):
+            return None
+        try:
+            self._source.delete(job.id)
+        except (DataLoaderError, OSError) as error:
+            log_event(
+                self._logger,
+                logging.WARNING,
+                "bulk_query.delete_failed",
+                job_id=Safe(job.id),
+                reason=Safe(getattr(error, "code", type(error).__name__)),
+            )
+            return False
+        self._log("deleted_at_salesforce", job)
+        return True

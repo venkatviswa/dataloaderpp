@@ -1,8 +1,10 @@
 """Bulk API 2.0 query jobs over REST (INT-039, §9.3).
 
 ``BulkQueryClient`` implements ``BulkQuerySource``: POST creates a query job (CSV, comma,
-LF), GET reads its state and its result pages, PATCH aborts it. Nothing else is sent: a
-query job reads records and never changes them. Job IDs and locators are pattern-checked
+LF), GET reads its state and its result pages, PATCH aborts it, and DELETE removes the
+ended job and its result files from Salesforce (board 44: strict privacy workspaces, once
+the results are kept). Nothing else is sent: a query job reads records and never changes
+them, and the delete touches only the job itself. Job IDs and locators are pattern-checked
 before they go into a path, and error texts never quote the SOQL or a response body; a
 refusal carries only Salesforce's error code, such as ``MALFORMED_QUERY``.
 """
@@ -12,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from typing import Final, Protocol
+from typing import Final, Protocol, runtime_checkable
 
 from pydantic import ValidationError
 
@@ -49,6 +51,13 @@ class HttpSend(Protocol):
     def get(self, path: str) -> HttpReply: ...
     def post(self, path: str, body: bytes, *, content_type: str) -> HttpReply: ...
     def patch(self, path: str, body: bytes, *, content_type: str) -> HttpReply: ...
+
+
+@runtime_checkable
+class HttpDelete(Protocol):
+    """DELETE on the signed-in instance, for removing an ended query job."""
+
+    def delete(self, path: str) -> HttpReply: ...
 
 
 def _invalid() -> QueryResponseInvalidError:
@@ -178,5 +187,13 @@ class BulkQueryClient:
         reply = self._http.patch(f"{self._jobs}/{_job_id(job_id)}", body, content_type=JSON)
         _check(reply)
 
+    def delete(self, job_id: str) -> None:
+        """Remove an ended query job and its result files from Salesforce. Salesforce
+        takes it once the job is JobComplete, Aborted or Failed, and answers 204."""
+        path = f"{self._jobs}/{_job_id(job_id)}"
+        if not isinstance(self._http, HttpDelete):
+            raise QueryFetchError("This sign-in can't delete a query job.")
+        _check(self._http.delete(path))
 
-__all__ = ["BulkQueryClient", "HttpSend", "parse_job"]
+
+__all__ = ["BulkQueryClient", "HttpDelete", "HttpSend", "parse_job"]

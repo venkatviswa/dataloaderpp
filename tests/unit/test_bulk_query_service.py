@@ -16,6 +16,7 @@ from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.workspaces import WorkspaceService
 from dataloaderpp.core.bulk_query import (
+    QueryFetchError,
     QueryIncompleteError,
     QueryJob,
     QueryJobAbortedError,
@@ -34,7 +35,9 @@ from dataloaderpp.core.registry import RegistryArchivedError
 from dataloaderpp.core.soql import SoqlBulkUnsupportedError
 from dataloaderpp.core.workspace import VolumeStatus, WorkspaceEnvironmentMismatchError
 from dataloaderpp.infrastructure.registry import SqliteRegistry
+from dataloaderpp.infrastructure.secrets import KeyringWorkspaceKeys
 from dataloaderpp.infrastructure.workspace import FileWorkspaceStore
+from tests.unit.test_masking_strategies import MemoryKeyring
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "bulk_query"
 JOB_ID = "750R0000000zLfWIAU"
@@ -83,6 +86,13 @@ class FakeSource:
     def abort(self, job_id: str) -> None:
         self.calls.append(("abort", job_id))
 
+    def delete(self, job_id: str) -> None:
+        self.calls.append(("delete", job_id))
+        if self.delete_fails:
+            raise QueryFetchError("Salesforce answered the query job request with HTTP 503.")
+
+    delete_fails = False
+
 
 class Timer:
     """A monotonic clock that moves only when the service sleeps."""
@@ -104,7 +114,9 @@ class Setup:
         self.registry_store = SqliteRegistry.open(tmp_path / "data" / "registry.sqlite")
         clock = Clock()
         self.registry = RegistryService(self.registry_store, now=clock)
-        self.files = FileWorkspaceStore(tmp_path / "data")
+        self.files = FileWorkspaceStore(
+            tmp_path / "data", keys=KeyringWorkspaceKeys(MemoryKeyring())
+        )
         self.workspaces = WorkspaceService(
             self.registry_store, self.registry, self.files, Volume(), now=clock
         )
@@ -394,3 +406,88 @@ def test_the_export_says_whether_the_job_split_into_chunks(setup: Setup) -> None
 
     export = setup.run(Chunked(COMPLETE, _two_pages()))
     assert export.pk_chunking is True
+
+
+# Board 44: a strict privacy workspace deletes the ended job once its results are kept
+
+
+def _strict(setup: Setup) -> None:
+    setup.workspaces.set_strict_privacy(setup.workspace.id, on=True, active_client=setup.client.id)
+
+
+def test_a_standard_workspace_never_deletes_the_query_job(setup: Setup) -> None:
+    source = FakeSource(COMPLETE, _two_pages())
+    export = setup.run(source)
+    assert export.remote_deleted is None
+    assert "delete" not in [call[0] for call in source.calls]
+
+
+def test_a_strict_workspace_deletes_the_job_only_after_every_page_is_kept(setup: Setup) -> None:
+    _strict(setup)
+    source = FakeSource(COMPLETE, _two_pages())
+    export = setup.run(source)
+    assert export.remote_deleted is True
+    assert export.table is not None
+    assert [call[0] for call in source.calls][-3:] == ["page", "page", "delete"]
+    assert source.calls[-1] == ("delete", JOB_ID)
+
+
+def test_a_strict_workspace_deletes_a_job_that_found_nothing(setup: Setup) -> None:
+    _strict(setup)
+    source = FakeSource(_states((QueryJobState.JOB_COMPLETE, 0)))
+    export = setup.run(source)
+    assert export.remote_deleted is True
+    assert [call[0] for call in source.calls] == ["create", "status", "delete"]
+
+
+def test_a_failed_delete_keeps_the_result_and_says_so(setup: Setup) -> None:
+    _strict(setup)
+    source = FakeSource(COMPLETE, _two_pages())
+    source.delete_fails = True
+    stream = io.StringIO()
+    logger = logging.getLogger("dataloaderpp.bulk_query.delete_test")
+    handler = configure_logging(stream, Redactor(), logger=logger)
+    try:
+        export = setup.run(source, logger=logger)
+    finally:
+        logger.removeHandler(handler)
+    assert export.remote_deleted is False
+    assert export.rows == 5
+    assert export.table is not None
+    kept = setup.workspaces.list_artifacts(setup.workspace.id, active_client=setup.client.id)
+    assert export.table.id in {artifact.id for artifact in kept}
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    failed = [event for event in events if event.get("event") == "bulk_query.delete_failed"]
+    assert failed
+    assert failed[0]["fields"]["reason"] == "bulk_query_fetch_failed"
+
+
+@pytest.mark.parametrize(
+    ("states", "pages"),
+    [
+        (_states((QueryJobState.FAILED, 0)), []),
+        (_states((QueryJobState.ABORTED, 0)), []),
+        (_states((QueryJobState.JOB_COMPLETE, 6)), _two_pages()),
+    ],
+)
+def test_a_strict_workspace_keeps_the_job_when_the_results_were_not_all_kept(
+    setup: Setup, states: list[tuple[QueryJobState, int]], pages: list[ResultPage]
+) -> None:
+    _strict(setup)
+    source = FakeSource(states, pages)
+    with pytest.raises((QueryJobFailedError, QueryJobAbortedError, QueryIncompleteError)):
+        setup.run(source)
+    assert "delete" not in [call[0] for call in source.calls]
+
+
+def test_a_strict_workspace_keeps_the_job_after_a_cancel(setup: Setup) -> None:
+    _strict(setup)
+    source = FakeSource(COMPLETE, _two_pages())
+    with pytest.raises(QueryJobAbortedError):
+        setup.service(source).run(
+            setup.workspace.id,
+            QueryRequest(soql=SOQL, page_size=3),
+            active_client=setup.client.id,
+            cancelled=lambda: True,
+        )
+    assert "delete" not in [call[0] for call in source.calls]

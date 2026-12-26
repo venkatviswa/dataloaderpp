@@ -48,9 +48,9 @@ Salesforce keeps a Bulk job's uploaded data and result files for seven days. Pri
 
 ## Departures
 
-- **Query jobs are not deleted.** `tests/security/test_bulk_query_read_only.py` holds the
-  Bulk query adapter to create, read and abort, and asserts it never sends DELETE. Adding
-  `delete_job()` there means changing a security test, which waits on Venkat's word.
+- **Query jobs are not deleted by this setting.** Since board 44 (Venkat's yes, Dec 26), a
+  strict privacy workspace deletes its query jobs once their results are kept; the setting
+  itself still covers ingest jobs only. See INT-147's follow-ups.
 - **The deletion is not a journal row.** A journal row needs a workspace state migration;
   the run result carries `remote_deleted` (True, False after a failed delete, None when not
   asked) and the log has `bulk_ingest.deleted_at_salesforce` or

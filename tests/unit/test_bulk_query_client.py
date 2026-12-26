@@ -268,3 +268,34 @@ def test_a_complete_query_job_reads_zero_retries_as_zero() -> None:
     found = client.status(JOB_ID).diagnostics
     assert (found.error_message, found.retries, found.total_processing_ms) == (None, 0, 334)
     assert (found.job_type, found.concurrency_mode) == ("V2Query", "Parallel")
+
+
+# Board 44: deleting an ended job (strict privacy workspaces)
+
+
+class DeletingHttp(FakeHttp):
+    def delete(self, path: str) -> HttpReply:
+        self.calls.append(("DELETE", path, None, None))
+        return self._reply("DELETE", path)
+
+
+def test_delete_removes_the_job() -> None:
+    http = DeletingHttp({("DELETE", f"{BASE}/{JOB_ID}"): HttpReply(204, b"")})
+    BulkQueryClient(http, "62.0").delete(JOB_ID)
+    assert http.calls == [("DELETE", f"{BASE}/{JOB_ID}", None, None)]
+
+
+def test_a_refused_delete_names_the_error_code_only() -> None:
+    refusal = b'[{"errorCode": "INVALIDJOBSTATE", "message": "Secret Value"}]'
+    http = DeletingHttp({("DELETE", f"{BASE}/{JOB_ID}"): HttpReply(400, refusal)})
+    with pytest.raises(QueryRefusedError) as caught:
+        BulkQueryClient(http, "62.0").delete(JOB_ID)
+    assert caught.value.error_code == "INVALIDJOBSTATE"
+    assert "Secret" not in caught.value.message
+
+
+def test_a_transport_without_delete_says_so() -> None:
+    client, http = _client({})
+    with pytest.raises(QueryFetchError):
+        client.delete(JOB_ID)
+    assert http.calls == []

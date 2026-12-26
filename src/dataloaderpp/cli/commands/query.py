@@ -133,6 +133,15 @@ def _export(
     return str(done.path)
 
 
+def _deleted_line(deleted: bool | None) -> list[str]:
+    """Board 44: what happened to the job at Salesforce, in a strict privacy workspace."""
+    if deleted is None:
+        return []
+    if deleted:
+        return ["job deleted at Salesforce after the results were saved"]
+    return ["the job couldn't be deleted at Salesforce, so it is still there"]
+
+
 def run_query(
     ctx: typer.Context,
     soql: Annotated[str, typer.Argument(help="One SOQL SELECT, in quotes.")],
@@ -267,6 +276,7 @@ def run_query(
         lines.append(f"wrote {written}")
     elif table_id is not None:
         lines.append(f"kept as table {table_id}")
+    lines.extend(_deleted_line(export.remote_deleted))
     emit_result(
         ctx,
         {
@@ -278,6 +288,7 @@ def run_query(
             "table_id": table_id,
             "file": written,
             "split_into_chunks": export.pk_chunking,
+            "deleted_at_salesforce": export.remote_deleted,
         },
         text="\n".join(lines),
     )

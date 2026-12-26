@@ -227,6 +227,9 @@ class SalesforceHttp:
     def patch(self, path: str, body: bytes, *, content_type: str) -> HttpReply:
         return self._request("PATCH", path, body, (("Content-Type", content_type),))
 
+    def delete(self, path: str) -> HttpReply:
+        return self._request("DELETE", path, None, ())
+
     # HttpDownload
 
     def download(self, path: str, out: BinaryOut, *, accept: str, max_bytes: int) -> HttpReply:

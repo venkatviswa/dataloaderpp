@@ -189,6 +189,10 @@ class WorkspaceService:
         """One workspace of the active client (or of Unassigned)."""
         return self._scoped(workspace_id, active_client)
 
+    def strict(self, workspace_id: str, *, active_client: str | None) -> bool:
+        """Is strict privacy on for this workspace, by its own setting or its client's?"""
+        return self._strict(self.get(workspace_id, active_client=active_client))
+
     def list(self, client_id: str | None, *, include_archived: bool = False) -> list[Workspace]:
         """Workspaces of the active client only (or of Unassigned)."""
         return self._index.list_workspaces(client_id, include_archived=include_archived)

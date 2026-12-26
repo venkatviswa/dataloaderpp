@@ -78,6 +78,14 @@ Venkat, Dec 26, 2026, on board 44 and three choices for strict workspaces: "Yes 
   plain before sealing are encrypted when the workspace is sealed; a plain table found in
   an already sealed workspace (an earlier 0.6.0 build) is encrypted the next time the
   workspace opens, and stays readable until then. Times are kept so "newest first" holds.
+- **Query jobs deleted.** In a strict workspace a Bulk query job is deleted at Salesforce
+  once every result page is kept (also when it found no rows). A failed, aborted, cancelled
+  or incomplete job is not deleted, because its results weren't kept. A failed delete is
+  logged as a warning and shown in the Query tool ("At Salesforce") and in
+  `dlpp query --bulk` (`deleted_at_salesforce` in JSON); the query's result stands. The
+  security test for the query adapter allows exactly this one delete: only the client's
+  `delete` sends DELETE, only to a query job's path, and only the service's strict-workspace
+  clean-up asks for it after the import. Tested against fakes only.
 
 ## Departures from the spec
 

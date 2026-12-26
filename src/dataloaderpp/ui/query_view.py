@@ -209,6 +209,18 @@ class BulkCard:
     fraction: float | None
 
 
+#: Board 44: a strict privacy workspace deletes the ended query job at Salesforce.
+DELETE_FAILED_TAIL: Final = ". The job couldn't be deleted at Salesforce, so it is still there"
+
+
+def _deleted_fact(deleted: bool | None) -> tuple[tuple[str, str], ...]:
+    if deleted is None:
+        return ()
+    if deleted:
+        return (("At Salesforce", "Job deleted after the results were saved"),)
+    return (("At Salesforce", "Delete failed; the job is still there"),)
+
+
 @dataclass(slots=True)
 class _BulkRun:
     review: BulkReview
@@ -697,11 +709,12 @@ class QueryPresenter:
         export = bulk.export
         if export is None:
             return "Results"
+        tail = DELETE_FAILED_TAIL if export.remote_deleted is False else ""
         if not export.rows:
-            return f"Done: the job found no rows, {_duration(bulk.seconds)}"
+            return f"Done: the job found no rows, {_duration(bulk.seconds)}{tail}"
         files = f"{export.pages:,} file{'s' if export.pages != 1 else ''}"
         rows = f"{export.rows:,} row{'s' if export.rows != 1 else ''}"
-        return f"Done: {rows} in {files}, {_duration(bulk.seconds)}"
+        return f"Done: {rows} in {files}, {_duration(bulk.seconds)}{tail}"
 
     def bulk_table(self) -> str | None:
         """The table the last Bulk job kept, for Open as dataset, or none."""
@@ -732,6 +745,7 @@ class QueryPresenter:
             ("Bulk query jobs", jobs),
             ("Split into chunks", _chunks(bulk.pk_chunking)),
             ("Time", _duration(bulk.seconds)),
+            *_deleted_fact(export.remote_deleted),
         )
 
     def _export_bulk(self, bulk: _BulkRun, path: str, fmt: str) -> str:
