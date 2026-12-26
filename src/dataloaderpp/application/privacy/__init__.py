@@ -5,6 +5,13 @@ from dataloaderpp.application.privacy.detection import (
     DetectionResult,
     DetectionService,
 )
+from dataloaderpp.application.privacy.gate import (
+    APPROVAL_STEP,
+    GATE_STEP,
+    GateRun,
+    GateStatus,
+    PrivacyGateService,
+)
 from dataloaderpp.application.privacy.keys import MaskKeyService
 from dataloaderpp.application.privacy.masking import (
     MASK_STEP,
@@ -27,16 +34,21 @@ from dataloaderpp.application.privacy.sensitivity import (
 )
 
 __all__ = [
+    "APPROVAL_STEP",
     "COVERAGE_STEP",
+    "GATE_STEP",
     "MASK_STEP",
     "MAX_POLICY_BYTES",
     "STEP_VERSION",
     "CoverageService",
     "DetectionResult",
     "DetectionService",
+    "GateRun",
+    "GateStatus",
     "MaskKeyService",
     "MaskRun",
     "MaskingService",
+    "PrivacyGateService",
     "ScanNotForTableError",
     "SensitivityNotCachedError",
     "SensitivityService",

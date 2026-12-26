@@ -36,6 +36,7 @@ from dataloaderpp.application.privacy import (
     DetectionService,
     MaskingService,
     MaskKeyService,
+    PrivacyGateService,
     SensitivityService,
 )
 from dataloaderpp.application.profiling import ProfileService
@@ -283,6 +284,7 @@ class OfflineServices:
     mask_keys: MaskKeyService
     #: Masking a covered table with the client's key (INT-140).
     masking: MaskingService
+    gate: PrivacyGateService
 
 
 @contextmanager
@@ -314,6 +316,7 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             masking=MaskingService(
                 workspaces, files, mask_keys, allocations=SqliteAllocationFiles(data_dir(env))
             ),
+            gate=PrivacyGateService(workspaces, files),
         )
 
 
