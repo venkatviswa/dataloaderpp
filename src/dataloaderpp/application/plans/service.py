@@ -23,6 +23,7 @@ from typing import Protocol
 from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.application.transforms import is_table
 from dataloaderpp.application.workspaces import WorkspaceService
+from dataloaderpp.core.bindings import EnvironmentBinding
 from dataloaderpp.core.errors import ApprovalMismatchError, DataLoaderError, parse_contract
 from dataloaderpp.core.models import (
     Approval,
@@ -40,9 +41,11 @@ from dataloaderpp.core.plans import (
     PlanRequest,
     PlanStore,
     PlanTargetMismatchError,
+    ProductionNotAcknowledgedError,
     confirmation_matches,
     confirmation_phrase,
     freeze,
+    needs_production_acknowledgement,
 )
 from dataloaderpp.core.redaction import Safe, log_event
 from dataloaderpp.core.registry import AccessPolicy, Environment, RegistryArchivedError
@@ -115,12 +118,14 @@ class PlanService:
         store: PlanStore,
         *,
         release: ReleaseCheck | None = None,
+        binding_of: Callable[[str], EnvironmentBinding | None] | None = None,
         now: Callable[[], datetime] = _utc_now,
         logger: logging.Logger | None = None,
     ) -> None:
         self._workspaces = workspaces
         self._registry = registry
         self._store = store
+        self._binding_of = binding_of
         self._release: ReleaseCheck = release if release is not None else _NoRelease()
         self._now = now
         self._logger = logger if logger is not None else _LOGGER
@@ -132,6 +137,16 @@ class PlanService:
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         return workspace
+
+    def needs_acknowledgement(self, environment_id: str) -> bool:
+        """Whether a load to this environment needs the production acknowledgement
+        (INT-148), by its declared type or the org its latest binding verified."""
+        return self._production(self._registry.get_environment(environment_id))
+
+    def _production(self, environment: Environment) -> bool:
+        binding = None if self._binding_of is None else self._binding_of(environment.id)
+        verified = None if binding is None else binding.verified_type
+        return needs_production_acknowledgement(environment, verified)
 
     def _target(self, workspace: Workspace, environment_id: str) -> Environment:
         """The environment, if it is the workspace client's, active all the way up and
@@ -262,12 +277,17 @@ class PlanService:
         approved_by: str,
         method: ApprovalMethod,
         active_client: str | None,
+        production_acknowledged: bool = False,
     ) -> Approval:
-        """Record an approval when ``typed`` is the plan's confirmation phrase. Only a
+        """Record an approval when ``typed`` is the plan's confirmation phrase and, for a
+        production target, the approver acknowledged a production load (INT-148). Only a
         person in the app or at a terminal can give one; there is no other method."""
         workspace = self._active_workspace(workspace_id, active_client)
         plan = self._plan(workspace, plan_id)
         environment = self._target(workspace, plan.target_environment_id)
+        production = self._production(environment)
+        if production and not production_acknowledged:
+            raise ProductionNotAcknowledgedError
         approval = parse_contract(
             Approval,
             {
@@ -277,6 +297,7 @@ class PlanService:
                 "approved_by": approved_by,
                 "method": method,
                 "approved_at": self._now(),
+                "production_acknowledged": production,
             },
         )
         if not confirmation_matches(typed, confirmation_phrase(plan, environment)):
@@ -290,6 +311,7 @@ class PlanService:
             plan_id=plan.id,
             approval_id=approval.id,
             method=Safe(approval.method.value),
+            production_acknowledged=approval.production_acknowledged,
         )
         return approval
 
@@ -315,21 +337,15 @@ class PlanService:
         )
         if rebuilt.plan_hash != plan.plan_hash:
             raise PlanChangedError
-        self._target(workspace, plan.target_environment_id)
+        environment = self._target(workspace, plan.target_environment_id)
         self._release.check(
             workspace, artifact.id, plan.target_environment_id, active_client=active_client
         )
-        approval = next(
-            (
-                a
-                for a in reversed(self._store.list_approvals(workspace.folder, plan.id))
-                if a.covers(plan)
-            ),
-            None,
+        approval = _covering(
+            self._store.list_approvals(workspace.folder, plan.id),
+            plan,
+            production=self._production(environment),
         )
-        if approval is None:
-            msg = "No approval matches this plan's hash; approve the plan first."
-            raise ApprovalMismatchError(msg)
         log_event(
             self._logger,
             logging.INFO,
@@ -339,3 +355,16 @@ class PlanService:
             approval_id=approval.id,
         )
         return plan, approval
+
+
+def _covering(approvals: list[Approval], plan: ExecutionPlan, *, production: bool) -> Approval:
+    """The newest approval that covers ``plan``; for a production target only one that
+    acknowledged a production load counts (INT-148)."""
+    covering = [a for a in reversed(approvals) if a.covers(plan)]
+    if not covering:
+        msg = "No approval matches this plan's hash; approve the plan first."
+        raise ApprovalMismatchError(msg)
+    found = next((a for a in covering if a.production_acknowledged or not production), None)
+    if found is None:
+        raise ProductionNotAcknowledgedError
+    return found

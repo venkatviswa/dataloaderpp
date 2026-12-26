@@ -21,6 +21,7 @@ from dataloaderpp.core.plans import (
     confirmation_matches,
     confirmation_phrase,
     freeze,
+    needs_production_acknowledgement,
 )
 from dataloaderpp.core.registry import (
     AccessPolicy,
@@ -177,10 +178,16 @@ def test_phrase_is_the_hash_start_outside_production(expected_type: ExpectedType
     assert CONFIRMATION_CHARS == 8
 
 
-def test_phrase_in_production_starts_with_the_alias() -> None:
+def test_phrase_in_production_is_the_short_code_alone() -> None:
+    """INT-148: the tick box replaced typing the environment's name."""
     plan = _freeze(_request())
     phrase = confirmation_phrase(plan, _environment(ExpectedType.PRODUCTION, "Acme Prod"))
-    assert phrase == f"Acme Prod {plan.plan_hash[:8]}"
+    assert phrase == plan.plan_hash[:8]
+
+
+def test_only_production_needs_the_acknowledgement() -> None:
+    assert needs_production_acknowledgement(_environment(ExpectedType.PRODUCTION, "Acme Prod"))
+    assert not needs_production_acknowledgement(_environment(ExpectedType.SANDBOX))
 
 
 def test_phrase_refuses_another_environment() -> None:

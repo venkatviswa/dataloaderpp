@@ -97,17 +97,45 @@ def test_twenty_families_and_many_sandboxes(service: RegistryService) -> None:
     assert len(service.list_environments(families[0].id)) == 6
 
 
-def test_production_defaults_to_read_only(service: RegistryService) -> None:
+def test_every_type_defaults_to_read_write(service: RegistryService) -> None:
+    """INT-148: production is no longer read-only by default; the approval asks instead."""
     client = service.create_client("Acme")
     family = service.create_family(client.id, "Core")
     prod = service.create_environment(family.id, "Prod", ExpectedType.PRODUCTION)
     uat = service.create_environment(family.id, "UAT", ExpectedType.SANDBOX)
-    assert prod.access_policy is AccessPolicy.READ_ONLY
+    assert prod.access_policy is AccessPolicy.READ_WRITE
     assert uat.access_policy is AccessPolicy.READ_WRITE
+    assert not prod.access_chosen
     dev = service.create_environment(
         family.id, "Dev", ExpectedType.DEVELOPER, access_policy=AccessPolicy.READ_ONLY
     )
     assert dev.access_policy is AccessPolicy.READ_ONLY
+    assert dev.access_chosen
+
+
+def test_a_production_left_read_only_can_be_opened_or_kept(service: RegistryService) -> None:
+    """INT-148: a production saved read-only by the old default (access_chosen False) can be
+    opened with Allow writes or kept with Keep read-only; either one marks it chosen."""
+    client = service.create_client("Acme")
+    family = service.create_family(client.id, "Core")
+    prod = service.create_environment(family.id, "Prod", ExpectedType.PRODUCTION)
+    old = service.edit_environment(
+        prod.id,
+        alias="Prod",
+        expected_type=ExpectedType.PRODUCTION,
+        access_policy=AccessPolicy.READ_ONLY,
+    )
+    assert old.access_chosen  # changing Writes is a choice
+    kept = service.keep_access_policy(prod.id)
+    assert kept.access_chosen
+    assert kept.access_policy is AccessPolicy.READ_ONLY
+    renamed = service.edit_environment(
+        prod.id,
+        alias="Prod EU",
+        expected_type=ExpectedType.PRODUCTION,
+        access_policy=AccessPolicy.READ_ONLY,
+    )
+    assert renamed.access_chosen
 
 
 def test_second_production_refused(service: RegistryService) -> None:

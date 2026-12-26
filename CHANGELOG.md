@@ -229,10 +229,12 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 - A Mask step (step 4 of 7, between Prepare and Map) finds sensitive columns, masks them into a new table with made-up values that stay the same for the same person across objects, and checks the result before anything can be loaded.
 - Strict privacy for a client or one workspace: only an approved masked table goes, only to a sandbox or scratch org, and the workspace's stored files are encrypted.
 - Everything is also in the command line, as `dlpp privacy`.
+- Loading to production is no longer blocked: approving the load needs "I understand this is a production load" ticked as well as the short code (INT-148).
 
 ### Upgrade notes
 
 - Workspaces are untouched until strict privacy is turned on. Turning it on needs BitLocker or FileVault on the disk, and encrypts the workspace for good; if its key leaves the system keychain, its stored files can't be opened.
+- Production environments saved before this version stay read-only. Their Environments page says production can now be loaded and offers Allow writes and Keep read-only; nothing changes until you pick one. New environments of every type start read-write.
 
 ### Added
 
@@ -249,6 +251,7 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 
 ### Changed
 
+- Production loads (INT-148): Quick Load, Plan this load and `dlpp plan approve` ask for "I understand this is a production load" (the terminal asks for `yes`) and the short code, in place of typing the environment's name before the code. The approval record keeps whether it was ticked, and the gate refuses a production load whose approval lacks it. A read-only environment of any type refuses every load, and its message says how to allow writes. Unattended and MCP loads are unchanged, and strict workspaces still never load to production.
 - When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
 
 ### Fixed

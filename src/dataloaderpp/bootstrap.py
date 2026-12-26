@@ -391,7 +391,9 @@ def load_services(environ: Mapping[str, str] | None = None) -> Iterator[LoadServ
             PrivacyGateService(workspaces, files),
             binding_of=store.latest_binding,
         )
-        plans = PlanService(workspaces, registry, files, release=release)
+        plans = PlanService(
+            workspaces, registry, files, release=release, binding_of=store.latest_binding
+        )
         jobs = JobService(workspaces, plans, files, locks=FileRunLocks())
 
         def delete_job_data(workspace_id: str, client: str | None) -> bool:

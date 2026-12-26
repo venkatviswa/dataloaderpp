@@ -13,7 +13,7 @@ How DataLoader++ signs in, keeps data, and makes sure a load goes where you mean
 ## The right org
 
 - Each environment is bound to its org ID and user the first time you connect. Every later connect, switch and rebind checks them again and refuses a mismatch.
-- Production environments are read-only by default.
+- Loads to a production environment need "I understand this is a production load" ticked (or `yes` typed at the terminal) as well as the short code, and the approval record keeps that it was ticked (INT-148). Any environment can be set read-only, and a read-only environment refuses every load. Strict workspaces never load to production.
 - Right before the first request of a load, the org and user are checked again.
 
 ## Loads

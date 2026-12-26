@@ -402,6 +402,11 @@ class QuickLoadService:
         )
         return self._plans.show(workspace_id, plan.id, active_client=active_client)
 
+    def production_load(self, environment_id: str) -> bool:
+        """Whether approving a load to this environment needs the production
+        acknowledgement (INT-148): declared production or verified production."""
+        return self._plans.needs_acknowledgement(environment_id)
+
     def approve(
         self,
         workspace_id: str,
@@ -410,9 +415,10 @@ class QuickLoadService:
         typed: str,
         approved_by: str,
         active_client: str | None,
+        production_acknowledged: bool = False,
     ) -> Approval:
-        """Approve by the typed phrase, through the plan service (production needs the
-        alias too)."""
+        """Approve by the typed code, through the plan service (production needs the
+        acknowledgement too, INT-148)."""
         self._require_not_strict(workspace_id, active_client)
         return self._plans.approve(
             workspace_id,
@@ -421,6 +427,7 @@ class QuickLoadService:
             approved_by=approved_by,
             method=ApprovalMethod.UI,
             active_client=active_client,
+            production_acknowledged=production_acknowledged,
         )
 
     def start(

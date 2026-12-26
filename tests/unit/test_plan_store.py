@@ -85,6 +85,7 @@ def test_schema_9_adds_plans_and_approvals(store: FileWorkspaceStore, folder: st
         "approved_by",
         "method",
         "approved_at",
+        "production_acknowledged",
     ]
 
 

@@ -47,6 +47,7 @@ from dataloaderpp.cli.output import emit_findings, emit_result, plural, state_of
 from dataloaderpp.core.load_settings import Adapter
 from dataloaderpp.core.mapping import MAX_MAPPING_BYTES, parse_mapping
 from dataloaderpp.core.models import ApprovalMethod, ExecutionPlan, Operation
+from dataloaderpp.core.plans import ProductionNotAcknowledgedError
 from dataloaderpp.core.quick_load import BoundOrg, QuickTarget
 from dataloaderpp.core.registry import RegistryArchivedError
 
@@ -55,6 +56,8 @@ NO_TERMINAL_MESSAGE: Final = (
     "Approving a plan needs a person typing its phrase at a terminal; nothing was "
     "recorded. Run this command in a terminal, or approve the plan in the app."
 )
+#: INT-148: asked before the code when the target is production.
+PRODUCTION_QUESTION: Final = "This is a production load. Type yes if you understand: "
 
 app = typer.Typer(help="Frozen plans: list, show and approve.", no_args_is_help=True)
 
@@ -333,13 +336,20 @@ def approve(
     client_ref: ClientOpt = None,
     unassigned: UnassignedOpt = False,
 ) -> None:
-    """Approve a plan by typing its phrase at the terminal. No option approves."""
+    """Approve a plan by typing its code at the terminal; a production target asks you to
+    type yes first (INT-148). No option answers either question."""
     _refuse_without_terminal(ctx)
     with loader(ctx, workspace_ref, client_ref, unassigned) as (services, workspace, client):
         if not workspace.active:
             raise RegistryArchivedError("workspace")
         view = services.plans.show(workspace.id, plan_id, active_client=client)
         sys.stderr.write(_text(view) + "\n")
+        production = services.plans.needs_acknowledgement(view.environment.id)
+        if production:
+            sys.stderr.write(PRODUCTION_QUESTION)
+            sys.stderr.flush()
+            if sys.stdin.readline().strip().lower() != "yes":
+                raise ProductionNotAcknowledgedError
         sys.stderr.write(f"Type {view.phrase} to approve this plan: ")
         sys.stderr.flush()
         typed = sys.stdin.readline()
@@ -350,11 +360,13 @@ def approve(
             approved_by=_approver(),
             method=ApprovalMethod.TERMINAL,
             active_client=client,
+            production_acknowledged=production,
         )
     approvals = len([a for a in view.approvals if a.covers(view.plan)]) + 1
     emit_result(
         ctx,
         {"approval": approval.model_dump(mode="json"), "approved": True},
-        text=f"Approved plan {plan_id} as {approval.approved_by} "
+        text=f"Approved plan {plan_id} as {approval.approved_by}"
+        f"{', production acknowledged' if approval.production_acknowledged else ''} "
         f"({plural(approvals, 'approval')} on this plan).",
     )

@@ -108,12 +108,12 @@ def test_environments_show_type_state_and_production_as_words(
     uat = _find(tree, estate["uat"])
     assert prod.kind is NodeKind.ENVIRONMENT
     assert prod.detail == "Production"
-    assert prod.marker == "■ Production · read-only"
+    assert prod.marker == "■ Production · writes allowed"  # INT-148: loadable by default
     assert prod.state == "— Not configured"
     assert uat.detail == "Sandbox"
     assert uat.marker == ""
     assert uat.state == "— Not configured"
-    assert prod.text == "PROD, Production, Production · read-only, Not configured"
+    assert prod.text == "PROD, Production, Production · writes allowed, Not configured"
     assert uat.text == "UAT, Sandbox, Not configured"
 
 
@@ -260,7 +260,7 @@ def test_environment_details_say_what_is_not_proven(
     assert rows["Org ID"] == "Not verified"
     assert rows["State"] == "— Not configured"
     assert rows["API version"] == "Set when connected"
-    assert rows["Write access"] == "Read-only (production default)"
+    assert rows["Write access"] == "Allowed"  # INT-148
     assert rows["Environment ID"] == f"{estate['prod'][:8]}… (stable, renaming is safe)"
     assert details.profiles == "No sign-in profiles yet. Sign-in arrives in 0.3.0."
     assert [b.key for b in details.buttons] == [
@@ -321,7 +321,7 @@ def test_add_rename_and_edit_go_through_the_registry(
     client = presenter.add_client("Fabrikam")
     family = presenter.add_family(client.id, "Retail")
     env = presenter.add_environment(family.id, "PROD", ExpectedType.PRODUCTION)
-    assert env.access_policy is AccessPolicy.READ_ONLY
+    assert env.access_policy is AccessPolicy.READ_WRITE  # INT-148
     presenter.rename(NodeKind.CLIENT, client.id, "Fabrikam Inc")
     presenter.rename(NodeKind.FAMILY, family.id, "Retail Banking")
     presenter.rename(NodeKind.ENVIRONMENT, env.id, "Production")

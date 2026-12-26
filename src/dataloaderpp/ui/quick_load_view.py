@@ -6,8 +6,10 @@ It keeps the step it is on and what each step returned, and words everything the
 shows: the stepper, the context line (QL-01), the mapping rows, the check's tiles and
 reasons, and the approval screen's load summary and safeguards.
 
-Two states are refusals of their own, not errors: a production (read-only) target and a
-workspace in strict privacy mode (QL-04). The page shows each as its own blocked banner.
+Two states are refusals of their own, not errors: a read-only target and a workspace in
+strict privacy mode (QL-04). The page shows each as its own blocked banner. A production
+target is not refused: approving it needs I understand this is a production load ticked as
+well as the short code (INT-148).
 
 Once a target is chosen the load stays on it: picking another environment in the tree
 never retargets an open load (ENV-08). Going back past the check voids the drafted plan,
@@ -51,6 +53,7 @@ from dataloaderpp.core.quick_load import (
     QuickTarget,
 )
 from dataloaderpp.core.reconcile import ErrorGroup
+from dataloaderpp.core.registry import ExpectedType
 from dataloaderpp.core.routing import BudgetState, estimate_cost
 from dataloaderpp.core.schema import FieldInfo, GlobalDescribe, ObjectDescribe
 from dataloaderpp.engines.parent_keys import (
@@ -87,10 +90,16 @@ STRICT_TEXT: Final = (
     "This workspace is in strict privacy mode, so Quick Load won't run. Use the workbench "
     "with a masking policy."
 )
-PRODUCTION_TITLE: Final = "Production · read-only"
-PRODUCTION_TEXT: Final = (
-    "This environment is production, and production is read-only in this release. Pick a "
-    "sandbox, Developer Edition or scratch org in the tree."
+READ_ONLY_TITLE: Final = "Read-only environment"
+READ_ONLY_TEXT: Final = (
+    "This environment is read-only, so nothing can be written to it. Change Writes to "
+    "Allowed in Environments to load it, or pick another environment in the tree."
+)
+#: INT-148, board 45: production loads like any other verified org, after this box.
+PRODUCTION_ACK: Final = "I understand this is a production load"
+PRODUCTION_ACK_NOTE: Final = (
+    "{rows} {object} records in {environment} will be created or changed. Some rows can "
+    "save while others fail."
 )
 NOT_BOUND: Final = "This environment has no saved sign-in yet. Connect it first, then try again."
 UNKNOWN_USER: Final = "unknown user"
@@ -234,7 +243,7 @@ class StepView:
 class Blocked:
     """A refusal shown as its own state, not an error."""
 
-    kind: str  # "production" or "strict"
+    kind: str  # "read_only" or "strict"
     title: str
     text: str
 
@@ -283,6 +292,10 @@ class ApprovalView:
     run_label: str
     can_run: bool
     reason: str
+    #: INT-148: a production target; the approval needs PRODUCTION_ACK ticked first.
+    production: bool = False
+    #: PRODUCTION_ACK_NOTE filled in; empty when not production.
+    production_note: str = ""
 
 
 def approver() -> str:
@@ -507,7 +520,7 @@ class QuickLoadPresenter:
                 self._workspace_id, target, describe, active_client=self._client
             )
         except EnvironmentReadOnlyError:
-            s.blocked = Blocked("production", PRODUCTION_TITLE, PRODUCTION_TEXT)
+            s.blocked = Blocked("read_only", READ_ONLY_TITLE, READ_ONLY_TEXT)
             return False
         except QuickLoadStrictPrivacyError:
             s.blocked = Blocked("strict", STRICT_TITLE, STRICT_TEXT)
@@ -1092,16 +1105,41 @@ class QuickLoadPresenter:
             run_label=self.run_label(),
             can_run=self._runner is not None and s.job is None,
             reason="" if self._runner is not None else NO_RUNNER,
+            production=self.production,
+            production_note=(
+                PRODUCTION_ACK_NOTE.format(
+                    rows=f"{rows:,}",
+                    object=s.target.object_name,
+                    environment=s.environment_label,
+                )
+                if self.production
+                else ""
+            ),
         )
 
-    def typed_matches(self, typed: str) -> bool:
+    @property
+    def production(self) -> bool:
+        """Whether the target is production (declared, or verified by its binding), so
+        approval asks for PRODUCTION_ACK."""
         plan = self._s.plan
-        return plan is not None and confirmation_matches(typed, plan.phrase)
+        if plan is not None:
+            return self._service.production_load(plan.plan.target_environment_id)
+        context = self._s.context
+        return context is not None and context.expected_type is ExpectedType.PRODUCTION
 
-    def approve_and_start(self, typed: str) -> JobRecord:
-        """Approve by the typed phrase, then start the job against a plan request rebuilt
-        from the binding the session holds now. Both go through the service, which refuses
-        a wrong phrase or a changed plan."""
+    def typed_matches(self, typed: str, *, acknowledged: bool = False) -> bool:
+        """Whether Run can be pressed: the code matches and, for production, the box is
+        ticked. The service checks both again."""
+        plan = self._s.plan
+        if plan is None or (self.production and not acknowledged):
+            return False
+        return confirmation_matches(typed, plan.phrase)
+
+    def approve_and_start(self, typed: str, *, production_acknowledged: bool = False) -> JobRecord:
+        """Approve by the typed code (and, for production, the ticked acknowledgement), then
+        start the job against a plan request rebuilt from the binding the session holds now.
+        Both go through the service, which refuses a wrong code, a missing acknowledgement
+        or a changed plan."""
         s = self._s
         if self._runner is None:
             raise QuickLoadUiError(NO_RUNNER)
@@ -1115,6 +1153,7 @@ class QuickLoadPresenter:
             typed=typed,
             approved_by=self._user(),
             active_client=self._client,
+            production_acknowledged=production_acknowledged,
         )
         current = self._current_request(s.session.bound)
         s.job = self._service.start(
@@ -1170,8 +1209,10 @@ __all__ = [
     "NOT_MAPPED",
     "NO_RUNNER",
     "OPERATIONS",
-    "PRODUCTION_TEXT",
-    "PRODUCTION_TITLE",
+    "PRODUCTION_ACK",
+    "PRODUCTION_ACK_NOTE",
+    "READ_ONLY_TEXT",
+    "READ_ONLY_TITLE",
     "REVIEW_ERRORS",
     "SENT_NOTE",
     "STEP_NAMES",

@@ -23,7 +23,7 @@ Scope: the MVP (0.1.0 to 0.4.0), with V1 additions marked. Sources: SPEC §4.3 t
 | ID | Threat | Control | Test | Release |
 |---|---|---|---|---|
 | T-01 | Write to the wrong org (sandbox refreshed, alias reused, user picked the wrong leaf) | CON-04 verification of org ID, user, type and API version at connect and at submit; ENV-12 rebind; breadcrumbs on every target selector | `test_binding_verification.py` | MVP |
-| T-02 | Accidental production write | Production read-only by default; writes need binding and client policy both to allow; typed confirmation | `test_production_read_only.py` | MVP |
+| T-02 | Accidental production write | Approval needs "I understand this is a production load" ticked plus the typed short code, checked again at the gate; read-only environments refuse every load; strict workspaces never load to production; writes need binding and client policy both to allow (INT-148) | `test_production_read_only.py`, `test_quick_load_gates.py` | MVP |
 | T-03 | Write without informed approval, or approval reused for a changed plan | Frozen plan hash covers artifact, mapping, settings, translation version and binding; approval bound to it | `test_write_requires_approval.py` | MVP |
 | T-04 | Token or secret leak through logs, CLI arguments, workspace files, crash reports | Redacting logger, secrets never accepted as arguments (CLI-08), keyring only, `sf` access tokens in memory only (CON-08) | `test_redaction_canary.py` | MVP |
 | T-05 | Password capture | No username-password sign-in, OAuth or SOAP; no password field anywhere (CON-13) | `test_no_password_inputs.py` | MVP |

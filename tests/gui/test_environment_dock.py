@@ -147,10 +147,10 @@ def test_dock_parts_match_mockup_02(window: MainWindow) -> None:
         "Unassigned",
     ]
     prod = index_of(tree, "PROD")
-    assert "Production · read-only" in prod.data(Qt.ItemDataRole.DisplayRole)
+    assert "Production · writes allowed" in prod.data(Qt.ItemDataRole.DisplayRole)  # INT-148
     assert "Not configured" in prod.data(Qt.ItemDataRole.DisplayRole)
     assert prod.data(Qt.ItemDataRole.AccessibleTextRole) == (
-        "PROD, Production, Production · read-only, Not configured"
+        "PROD, Production, Production · writes allowed, Not configured"
     )
     for name in ("envActive", "envSource", "envTarget"):
         assert find(window, QLabel, name).text()
@@ -300,7 +300,7 @@ def test_selecting_an_environment_shows_details_and_sets_the_breadcrumb(
     tree.setCurrentIndex(index_of(tree, "PROD"))
     assert find(window, QLabel, "nodeTitle").text() == "PROD"
     assert find(window, QLabel, "nodeBreadcrumb").text() == "Northwind / Sales / PROD"
-    assert find(window, QLabel, "row_Write_access").text() == "Read-only (production default)"
+    assert find(window, QLabel, "row_Write_access").text() == "Allowed"  # INT-148
     assert find(window, QPushButton, "addProfileButton").isEnabled() is False
     assert find(window, QLabel, "breadcrumb").text().startswith("Northwind / Sales / PROD")
     assert find(window, QLabel, "envActive").text() == "Active: Northwind / Sales / PROD"

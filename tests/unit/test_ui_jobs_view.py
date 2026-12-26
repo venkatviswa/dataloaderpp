@@ -100,7 +100,7 @@ def test_detail_shows_the_jobs_own_plan_target_and_approval(page: Page) -> None:
 def test_a_production_target_is_marked_in_words(page: Page) -> None:
     prod = page.environment(ExpectedType.PRODUCTION, "Acme Prod", AccessPolicy.READ_WRITE)
     plan = page.create(page.request(prod))
-    page.approve(plan)
+    page.approve(plan, production_acknowledged=True)  # INT-148
     record = page.jobs.start(
         page.workspace.id,
         plan.id,

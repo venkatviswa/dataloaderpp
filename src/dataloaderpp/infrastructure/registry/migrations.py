@@ -224,6 +224,13 @@ V8: Final[tuple[str, ...]] = (
     "CHECK (strict_privacy IN (0, 1))",
 )
 
+# INT-148: whether someone chose an environment's access policy. Rows saved before stay 0,
+# so a production left read-only by the old default shows Allow writes.
+V9: Final[tuple[str, ...]] = (
+    "ALTER TABLE environments ADD COLUMN access_chosen INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (access_chosen IN (0, 1))",
+)
+
 #: Every migration in order; the schema version is its length.
-MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8)
+MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (V1, V2, V3, V4, V5, V6, V7, V8, V9)
 SCHEMA_VERSION: Final = len(MIGRATIONS)

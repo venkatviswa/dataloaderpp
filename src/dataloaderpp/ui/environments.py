@@ -213,6 +213,9 @@ class NodeDetails:
     note: str = ""
     #: INT-108: what pressing the main button does, in one line under it.
     main_hint: str = ""
+    #: INT-148, board 45: buttons in the note card (key, label), for a production left
+    #: read-only by the old default: Allow writes and Keep read-only.
+    note_actions: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +263,7 @@ class EnvironmentRegistryPort(Protocol):
         expected_type: ExpectedType,
         access_policy: AccessPolicy,
     ) -> Environment: ...
+    def keep_access_policy(self, environment_id: str) -> Environment: ...
     def archive_environment(self, environment_id: str) -> Environment: ...
     def expanded_nodes(self) -> frozenset[str]: ...
     def set_expanded_nodes(self, node_ids: Iterable[str]) -> None: ...
@@ -625,14 +629,14 @@ class EnvironmentPresenter:
             profile=self._profile_card(env.id),
             note=_note(env),
             main_hint="" if archived else self._hint_for(env.id),
+            note_actions=() if archived or not old_read_only(env) else _NOTE_ACTIONS,
         )
 
     def _chips(self, env: Environment, *, archived: bool) -> tuple[Chip, ...]:
-        """The declared type, Read-only on a read-only production, whether this session
-        verified the org, and Archived (INT-058)."""
+        """The declared type, Read-only on any read-only environment (INT-148), whether this
+        session verified the org, and Archived (INT-058)."""
         chips = [Chip(type_text(env.expected_type), "info")]
-        production = env.expected_type is ExpectedType.PRODUCTION
-        if production and env.access_policy is not AccessPolicy.READ_WRITE:
+        if env.access_policy is not AccessPolicy.READ_WRITE:
             chips.append(Chip("Read-only", "danger"))
         verified = self._book is not None and (self._book.state(env.id) is ConnectionState.VERIFIED)
         chips.append(Chip("Verified", "success") if verified else Chip("Not verified", "neutral"))
@@ -736,6 +740,21 @@ class EnvironmentPresenter:
             environment_id, alias=name, expected_type=expected_type, access_policy=access_policy
         )
 
+    def allow_writes(self, environment_id: str) -> Environment:
+        """INT-148: Allow writes in the note card; the same change as Writes: Allowed in
+        Edit."""
+        env = self._registry.get_environment(environment_id)
+        return self._registry.edit_environment(
+            environment_id,
+            alias=env.alias,
+            expected_type=env.expected_type,
+            access_policy=AccessPolicy.READ_WRITE,
+        )
+
+    def keep_read_only(self, environment_id: str) -> Environment:
+        """INT-148: Keep read-only in the note card; the line goes, loads stay refused."""
+        return self._registry.keep_access_policy(environment_id)
+
     def archive_text(self, kind: NodeKind, node_id: str) -> str:
         tail = (
             "Jobs, plans and audit links stay for history. New operations are blocked. "
@@ -787,11 +806,8 @@ class EnvironmentPresenter:
             return f"{crumb} · org ID not verified"
         env = self._registry.get_environment(environment_id)
         kind = type_text(env.expected_type)
-        if (
-            env.expected_type is ExpectedType.PRODUCTION
-            and env.access_policy is AccessPolicy.READ_ONLY
-        ):
-            kind = "Production · read-only"
+        if env.access_policy is AccessPolicy.READ_ONLY:
+            kind = f"{kind} · read-only"
         leaf = self._book.leaf(environment_id)
         if leaf.org_id is None:
             return f"{kind} · {crumb} · org ID not verified"
@@ -841,19 +857,36 @@ def _label_for(key: str, label: str, *, has_profile: bool, verified: bool) -> st
     return label
 
 
-def _note(env: Environment) -> str:
-    """The line under an environment's actions (INT-058, the concept's note)."""
-    if (
+#: INT-148, board 45: what a production left read-only by the old default offers.
+_NOTE_ACTIONS: Final = (("allow_writes", "Allow writes"), ("keep_read_only", "Keep read-only"))
+OLD_DEFAULT_NOTE: Final = "Production can now be loaded. This one is still read-only."
+
+
+def old_read_only(env: Environment) -> bool:
+    """A production saved read-only before INT-148 by the old default, which nobody has
+    chosen since: the note offers Allow writes and Keep read-only."""
+    return (
         env.expected_type is ExpectedType.PRODUCTION
-        and env.access_policy is AccessPolicy.READ_WRITE
-    ):
-        return "Writes are allowed on this production environment."
-    return "Production is read-only by default."
+        and env.access_policy is AccessPolicy.READ_ONLY
+        and not env.access_chosen
+    )
+
+
+def _note(env: Environment) -> str:
+    """The line under an environment's actions (INT-058, the concept's note; INT-148)."""
+    if old_read_only(env):
+        return OLD_DEFAULT_NOTE
+    production = env.expected_type is ExpectedType.PRODUCTION
+    if env.access_policy is AccessPolicy.READ_ONLY:
+        return "This environment is read-only, so every load to it is refused."
+    if production:
+        return "Loads to production need I understand this is a production load at approval."
+    return ""
 
 
 def _writes_text(env: Environment) -> str:
     if env.access_policy is AccessPolicy.READ_WRITE:
         return "Allowed"
-    if env.expected_type is ExpectedType.PRODUCTION:
-        return "Read-only (production default)"
+    if old_read_only(env):
+        return "Read-only (set by the old default)"
     return "Read-only"

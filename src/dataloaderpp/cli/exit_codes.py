@@ -116,6 +116,7 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "plan_not_a_table": ExitCode.REFUSED,
     "plan_integrity": ExitCode.REFUSED,
     "confirmation_mismatch": ExitCode.APPROVAL_REQUIRED,
+    "production_not_acknowledged": ExitCode.APPROVAL_REQUIRED,
     "plan_changed": ExitCode.APPROVAL_REQUIRED,
     "load_settings_invalid": ExitCode.REFUSED,
     "time_zone_unknown": ExitCode.REFUSED,

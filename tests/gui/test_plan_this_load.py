@@ -112,6 +112,31 @@ def test_the_panel_checks_asks_for_the_code_and_runs(qtbot: QtBot, setup: Setup)
     assert not panel.can_run()
 
 
+def test_a_production_plan_needs_the_box_and_the_code(qtbot: QtBot, setup: Setup) -> None:
+    """INT-148, board 45: Plan this load to production asks for the box first."""
+    panel = _panel(qtbot, setup)
+    panel.set_environment(setup.production.id, "NW Prod")
+    panel.open_hand_off(_handed(setup))
+    _child(panel, QPushButton, "planLoadCheck").click()
+    panel.wait()
+    approval = panel.presenter.approval()
+    assert approval is not None
+    ack = _child(panel, QCheckBox, "planLoadProductionAck")
+    typed = _child(panel, QLineEdit, "planLoadTyped")
+    assert ack.isVisible()
+    assert not typed.isEnabled()
+    ack.setChecked(True)
+    typed.setText(approval.phrase)
+    assert panel.can_run()
+    ack.setChecked(False)
+    assert not panel.can_run()
+    ack.setChecked(True)
+    typed.setText(approval.phrase)
+    panel.run()
+    panel.wait()
+    assert len(setup.runner.ran) == 1
+
+
 def test_a_workspace_change_closes_the_panel(qtbot: QtBot, setup: Setup) -> None:
     panel = _panel(qtbot, setup)
     panel.open_hand_off(_handed(setup))

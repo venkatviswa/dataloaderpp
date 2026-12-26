@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from dataloaderpp.core.registry import ExpectedType
+from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType
 from dataloaderpp.ui.environment_dock import EnvironmentDetails, EnvironmentDock
 from dataloaderpp.ui.environments import EnvironmentPresenter, NodeKind
 from dataloaderpp.ui.environments_page import EnvironmentsPage
@@ -128,10 +129,9 @@ def test_details_show_the_concepts_parts(window: MainWindow, estate: dict[str, s
     details = find(window, EnvironmentDetails, "nodeDetails")
     assert find(details, QLabel, "nodeTitle").text() == "PROD"
     assert find(details, QLabel, "nodeBreadcrumb").text() == "Acme Synthetic / Sales / PROD"
-    chips = [find(details, QLabel, f"chip_{i}") for i in range(3)]
+    chips = [find(details, QLabel, f"chip_{i}") for i in range(2)]
     assert [(c.text(), c.property("chip")) for c in chips] == [
         ("Production", "info"),
-        ("Read-only", "danger"),
         ("Not verified", "neutral"),
     ]
     assert all(c.isVisible() for c in chips)
@@ -141,7 +141,7 @@ def test_details_show_the_concepts_parts(window: MainWindow, estate: dict[str, s
         "Sign-in profiles",
         "History",
     ]
-    assert find(details, QLabel, "row_Write_access").text() == "Read-only (production default)"
+    assert find(details, QLabel, "row_Write_access").text() == "Allowed"  # INT-148
     assert find(details, QFrame, "profileCard").isVisible()
     assert find(details, QLabel, "profileName").text() == "No sign-in profile yet"
     assert find(details, QPushButton, "detailSource").text() == "Set as source"
@@ -153,8 +153,50 @@ def test_details_show_the_concepts_parts(window: MainWindow, estate: dict[str, s
     assert "Set as source" not in texts
     assert "Archive…" in texts
     note = find(details, QLabel, "envNoteText")
-    assert note.text() == "Production is read-only by default."
+    assert note.text() == (
+        "Loads to production need I understand this is a production load at approval."
+    )
     assert note.isVisible()
+    assert details.findChild(QPushButton, "envNote_allow_writes") is None
+
+
+def _old_default(services: FakeServices, environment_id: str) -> None:
+    """A production saved read-only by the default before INT-148."""
+    store = services.registry._repo  # the test reaches the store to make an old row
+    env = store.get_environment(environment_id)
+    assert env is not None
+    store.update_environment(
+        parse_contract(
+            Environment,
+            env.model_dump() | {"access_policy": AccessPolicy.READ_ONLY, "access_chosen": False},
+        )
+    )
+
+
+def test_a_production_left_read_only_offers_allow_writes_and_keep(
+    window: MainWindow, fake_services: FakeServices, estate: dict[str, str]
+) -> None:
+    """INT-148, board 45: the note card's two buttons."""
+    _old_default(fake_services, estate["prod"])
+    _show(window, estate["prod"])
+    details = find(window, EnvironmentDetails, "nodeDetails")
+    note = find(details, QLabel, "envNoteText")
+    assert note.text() == "Production can now be loaded. This one is still read-only."
+    keep = find(details, QPushButton, "envNote_keep_read_only")
+    assert keep.text() == "Keep read-only"
+    keep.click()
+    stored = fake_services.registry.get_environment(estate["prod"])
+    assert stored.access_policy is AccessPolicy.READ_ONLY
+    assert stored.access_chosen
+    _old_default(fake_services, estate["prod"])
+    _show(window, estate["prod"])
+    allow = find(details, QPushButton, "envNote_allow_writes")
+    assert allow.text() == "Allow writes"
+    allow.click()
+    assert fake_services.registry.get_environment(estate["prod"]).access_policy is (
+        AccessPolicy.READ_WRITE
+    )
+    assert find(details, QLabel, "row_Write_access").text() == "Allowed"
 
 
 def test_set_as_source_works_from_its_own_button(

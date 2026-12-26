@@ -340,6 +340,13 @@ V15: Final[tuple[str, ...]] = (
     ),
 )
 
+V16: Final[tuple[str, ...]] = (
+    # INT-148: an approval says whether the approver ticked "I understand this is a
+    # production load". Rows written before stay 0; approvals are still never changed.
+    "ALTER TABLE approvals ADD COLUMN production_acknowledged INTEGER NOT NULL DEFAULT 0 "
+    "CHECK (production_acknowledged IN (0, 1))",
+)
+
 MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V1,
     V2,
@@ -356,5 +363,6 @@ MIGRATIONS: Final[tuple[tuple[str, ...], ...]] = (
     V13,
     V14,
     V15,
+    V16,
 )
 SCHEMA_VERSION: Final = len(MIGRATIONS)

@@ -33,7 +33,7 @@ def test_create_makes_the_family_on_first_use(
     assert result["family_created"] is True  # type: ignore[index]
     environment = result["environment"]  # type: ignore[index]
     assert environment["alias"] == "Prod"
-    assert environment["access_policy"] == "read_only"
+    assert environment["access_policy"] == "read_write"  # INT-148: production loads now
     argv = ["--json", "env", "create", "Acme", "core crm", "UAT", "--type", "sandbox"]
     assert main(argv, environ=env) == 0
     result = _json(capsys)["result"]
@@ -90,7 +90,7 @@ def test_list_marks_production_and_connection_state(
     [family] = families
     by_alias = {e["alias"]: e for e in family["environments"]}
     assert by_alias["Prod"]["production"] is True
-    assert by_alias["Prod"]["read_only"] is True
+    assert by_alias["Prod"]["read_only"] is False  # INT-148
     assert by_alias["UAT"]["production"] is False
     for item in by_alias.values():
         assert item["connection_state"] == "not_connected"
@@ -98,7 +98,7 @@ def test_list_marks_production_and_connection_state(
     assert main(["env", "list", "Acme"], environ=env) == 0
     text = capsys.readouterr().out
     assert "PRODUCTION" in text
-    assert "read-only" in text
+    assert "[PRODUCTION, read-write" in text  # INT-148
     assert "not connected" in text
     for secret in REGISTERED_SECRETS:
         assert secret not in text

@@ -11,7 +11,7 @@ What DataLoader++ does today, and whether you reach it from the desktop app, the
 | Sign in through the Salesforce CLI (`sf`) | Yes | `dlpp login --method sf-cli` |
 | Browser sign-in (OAuth PKCE) with an External Client App | Yes | `dlpp login --method pkce` |
 | Org ID and user confirmed at every connect, switch and rebind | Yes | `dlpp login`, `dlpp verify` |
-| Production read-only by default | Yes | Yes |
+| Production loads need "I understand this is a production load" ticked | Yes | Yes |
 
 There is no username and password sign-in. How tokens are kept is in [Security and privacy](SECURITY_AND_PRIVACY.md).
 

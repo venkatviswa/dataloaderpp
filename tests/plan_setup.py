@@ -2,6 +2,7 @@
 service, shared by the plan tests."""
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -65,9 +66,14 @@ class PlanSetup:
         self.binding_id = new_id("bind")
         self.profile_id = new_id("prof")
 
-    def service(self) -> PlanService:
+    def service(self, binding_of: Callable[[str], Any] | None = None) -> PlanService:
         return PlanService(
-            self.workspaces, self.registry, self.files, now=self.clock, logger=self.logger
+            self.workspaces,
+            self.registry,
+            self.files,
+            binding_of=binding_of,
+            now=self.clock,
+            logger=self.logger,
         )
 
     def environment(
@@ -109,7 +115,13 @@ class PlanSetup:
         environment = self.registry.get_environment(plan.target_environment_id)
         return confirmation_phrase(plan, environment)
 
-    def approve(self, plan: ExecutionPlan, typed: str | None = None) -> Approval:
+    def approve(
+        self,
+        plan: ExecutionPlan,
+        typed: str | None = None,
+        *,
+        production_acknowledged: bool = False,
+    ) -> Approval:
         return self.plans.approve(
             self.workspace.id,
             plan.id,
@@ -117,6 +129,7 @@ class PlanSetup:
             approved_by="venkat",
             method=ApprovalMethod.TERMINAL,
             active_client=self.client.id,
+            production_acknowledged=production_acknowledged,
         )
 
     def require(

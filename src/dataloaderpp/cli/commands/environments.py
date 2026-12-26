@@ -73,7 +73,7 @@ def create(
         bool | None,
         typer.Option(
             "--read-only/--read-write",
-            help="Default: read-only for production, read-write otherwise.",
+            help="Default: read-write. A read-only environment refuses every load.",
         ),
     ] = None,
 ) -> None:

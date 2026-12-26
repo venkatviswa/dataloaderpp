@@ -37,7 +37,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | Command | What it does |
 |---|---|
 | `client create`, `list`, `show`, `rename`, `archive` | The clients at the top of the registry |
-| `env create`, `list`, `show`, `archive` | Org families and environments under a client; production is read-only unless you say otherwise |
+| `env create`, `list`, `show`, `archive` | Org families and environments under a client; every environment is read-write unless you pass `--read-only` |
 | `workspace create`, `list`, `show`, `archive`, `assign` | Workspaces of a client, or Unassigned |
 | `login` | Sign in with `--method sf-cli` or `--method pkce`, confirm the org and user, and save a connection profile |
 | `verify` | Sign in again with a saved profile and check the org and user |
@@ -59,7 +59,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | `advise failures` | Group an ended job's failed rows by error code and field, with row numbers and a suggested fix for each group |
 | `plan create` | Check a load against the org and freeze its plan |
 | `plan list`, `show` | The workspace's plans and their approvals |
-| `plan approve` | Approve a plan by typing its phrase at the terminal |
+| `plan approve` | Approve a plan by typing its short code at the terminal; for production it first asks you to type `yes` to "This is a production load" |
 | `run` | Send an approved plan's rows to Salesforce, once |
 | `job list`, `show` | Jobs with their state, counts, steps and result files |
 | `job errors` | Group an ended job's failed rows by field and cause |

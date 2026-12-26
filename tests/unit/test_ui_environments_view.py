@@ -13,18 +13,35 @@ from pathlib import Path
 import pytest
 
 from dataloaderpp.application.environments import RegistryService
-from dataloaderpp.core.registry import AccessPolicy, ExpectedType
+from dataloaderpp.core.errors import parse_contract
+from dataloaderpp.core.registry import AccessPolicy, Environment, ExpectedType
 from dataloaderpp.infrastructure.registry import SqliteRegistry
 from dataloaderpp.ui.environments import Chip, EnvironmentPresenter, NodeKind
 
 
 @pytest.fixture
-def registry(tmp_path: Path) -> Iterator[RegistryService]:
-    store = SqliteRegistry.open(tmp_path / "registry.sqlite")
+def store(tmp_path: Path) -> Iterator[SqliteRegistry]:
+    made = SqliteRegistry.open(tmp_path / "registry.sqlite")
     try:
-        yield RegistryService(store)
+        yield made
     finally:
-        store.close()
+        made.close()
+
+
+@pytest.fixture
+def registry(store: SqliteRegistry) -> RegistryService:
+    return RegistryService(store)
+
+
+def _old_default(store: SqliteRegistry, environment_id: str) -> None:
+    """A production saved read-only by the default before INT-148, never chosen since."""
+    env = store.get_environment(environment_id)
+    assert env is not None
+    changed = parse_contract(
+        Environment,
+        env.model_dump() | {"access_policy": AccessPolicy.READ_ONLY, "access_chosen": False},
+    )
+    store.update_environment(changed)
 
 
 @pytest.fixture
@@ -57,40 +74,72 @@ def test_rows_follow_the_concepts_order(
     assert dict(details.rows)["Write access"] == "Allowed"
 
 
-def test_a_production_shows_its_type_read_only_and_not_verified(
+def test_a_production_shows_its_type_and_not_verified(
     presenter: EnvironmentPresenter, estate: dict[str, str]
 ) -> None:
     details = presenter.details(NodeKind.ENVIRONMENT, estate["prod"])
-    assert details.chips == (
-        Chip("Production", "info"),
-        Chip("Read-only", "danger"),
-        Chip("Not verified", "neutral"),
+    assert details.chips == (Chip("Production", "info"), Chip("Not verified", "neutral"))
+    assert details.note == (
+        "Loads to production need I understand this is a production load at approval."
     )
-    assert details.note == "Production is read-only by default."
+    assert details.note_actions == ()
     assert details.secondary == ("set_source", "set_target")
     assert details.profile is None
 
 
-def test_a_sandbox_has_no_read_only_chip(
+def test_a_sandbox_has_no_read_only_chip_and_no_note(
     presenter: EnvironmentPresenter, estate: dict[str, str]
 ) -> None:
     details = presenter.details(NodeKind.ENVIRONMENT, estate["uat"])
     assert details.chips == (Chip("Sandbox", "info"), Chip("Not verified", "neutral"))
-    assert details.note == "Production is read-only by default."
+    assert details.note == ""
 
 
-def test_a_production_open_for_writes_says_so(
+def test_any_read_only_environment_says_so(
     presenter: EnvironmentPresenter, registry: RegistryService, estate: dict[str, str]
 ) -> None:
+    """INT-148: the Read-only chip and note belong to any read-only environment."""
     registry.edit_environment(
-        estate["prod"],
-        alias="PROD",
-        expected_type=ExpectedType.PRODUCTION,
-        access_policy=AccessPolicy.READ_WRITE,
+        estate["uat"],
+        alias="UAT",
+        expected_type=ExpectedType.SANDBOX,
+        access_policy=AccessPolicy.READ_ONLY,
     )
+    details = presenter.details(NodeKind.ENVIRONMENT, estate["uat"])
+    assert Chip("Read-only", "danger") in details.chips
+    assert details.note == "This environment is read-only, so every load to it is refused."
+    assert details.note_actions == ()
+    assert dict(details.rows)["Write access"] == "Read-only"
+
+
+def test_a_production_left_read_only_by_the_old_default_offers_both(
+    presenter: EnvironmentPresenter,
+    registry: RegistryService,
+    store: SqliteRegistry,
+    estate: dict[str, str],
+) -> None:
+    """INT-148, board 45: saved environments are not changed; the note says production can
+    now be loaded and offers Allow writes and Keep read-only."""
+    _old_default(store, estate["prod"])
     details = presenter.details(NodeKind.ENVIRONMENT, estate["prod"])
-    assert Chip("Read-only", "danger") not in details.chips
-    assert details.note == "Writes are allowed on this production environment."
+    assert Chip("Read-only", "danger") in details.chips
+    assert details.note == "Production can now be loaded. This one is still read-only."
+    assert details.note_actions == (
+        ("allow_writes", "Allow writes"),
+        ("keep_read_only", "Keep read-only"),
+    )
+    assert dict(details.rows)["Write access"] == "Read-only (set by the old default)"
+    presenter.keep_read_only(estate["prod"])
+    kept = presenter.details(NodeKind.ENVIRONMENT, estate["prod"])
+    assert kept.note_actions == ()
+    assert kept.note == "This environment is read-only, so every load to it is refused."
+    assert registry.get_environment(estate["prod"]).access_policy is AccessPolicy.READ_ONLY
+    _old_default(store, estate["prod"])
+    presenter.allow_writes(estate["prod"])
+    opened = registry.get_environment(estate["prod"])
+    assert opened.access_policy is AccessPolicy.READ_WRITE
+    assert opened.access_chosen
+    assert presenter.details(NodeKind.ENVIRONMENT, estate["prod"]).note_actions == ()
 
 
 def test_an_archived_environment_offers_no_buttons(

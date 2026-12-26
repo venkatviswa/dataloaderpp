@@ -652,6 +652,8 @@ class EnvironmentDock(QWidget):
             "archive": self._archive,
             "set_source": self._set_source,
             "set_target": self._set_target,
+            "allow_writes": self._allow_writes,
+            "keep_read_only": self._keep_read_only,
         }
         if self._controller is not None:
             handlers |= {
@@ -704,6 +706,14 @@ class EnvironmentDock(QWidget):
         if self._guard(
             lambda: self._presenter.edit_environment(environment_id, name, expected_type, policy)
         ):
+            self._done(environment_id)
+
+    def _allow_writes(self, _kind: NodeKind, environment_id: str) -> None:
+        if self._guard(lambda: self._presenter.allow_writes(environment_id)):
+            self._done(environment_id)
+
+    def _keep_read_only(self, _kind: NodeKind, environment_id: str) -> None:
+        if self._guard(lambda: self._presenter.keep_read_only(environment_id)):
             self._done(environment_id)
 
     def _archive(self, kind: NodeKind, node_id: str) -> None:
@@ -981,6 +991,11 @@ class EnvironmentDetails(QWidget):
         self._note_text = _label("", "envNoteText")
         self._note_text.setWordWrap(True)
         note_row.addWidget(self._note_text, 1)
+        # INT-148: Allow writes and Keep read-only, for a production left read-only by the
+        # old default.
+        self._note_buttons = QHBoxLayout()
+        self._note_buttons.setSpacing(SPACING["xs"])
+        note_row.addLayout(self._note_buttons)
         self._note.setHidden(True)
         column.addWidget(self._note)
         column.addStretch(1)
@@ -1093,6 +1108,11 @@ class EnvironmentDetails(QWidget):
         self._history_empty.setHidden(bool(details.checks))
         self._note_text.setText(details.note)
         self._note.setHidden(not details.note)
+        _clear(self._note_buttons)
+        for key, text in details.note_actions:
+            note_button = _button(text, f"envNote_{key}")
+            note_button.clicked.connect(lambda _checked=False, k=key: run(k))
+            self._note_buttons.addWidget(note_button)
         _clear(self._buttons)
         actions = self._actions(details, run)
         self._buttons.addWidget(actions)

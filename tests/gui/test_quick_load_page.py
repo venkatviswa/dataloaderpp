@@ -180,6 +180,47 @@ def test_the_approval_screen_and_the_typed_code(qtbot: QtBot, setup: Setup) -> N
     assert not find(page, QPushButton, "qlBack").isEnabled()
 
 
+def test_a_production_load_needs_the_box_and_the_code(qtbot: QtBot, setup: Setup) -> None:
+    """INT-148, board 45: the box comes first, the code box opens once it is ticked, and
+    Run needs both."""
+    page = _page(qtbot, setup)
+    page.set_environment(setup.production.id, "Northwind / Northwind Corp / NW Prod")
+    _to_run(qtbot, page)
+    assert find(page, QStackedWidget, "qlSteps").currentIndex() == 4
+    ack = find(page, QCheckBox, "qlProductionAck")
+    assert ack.isVisible()
+    assert ack.text() == "I understand this is a production load"
+    assert "NW Prod" in find(page, QLabel, "qlProductionNote").text()
+    typed = find(page, QLineEdit, "qlTyped")
+    run = find(page, QPushButton, "qlRun")
+    assert not typed.isEnabled()
+    approval = page.presenter.approval()
+    assert approval is not None
+    ack.setChecked(True)
+    assert typed.isEnabled()
+    typed.setText(approval.phrase)
+    assert run.isEnabled()
+    ack.setChecked(False)
+    assert typed.text() == ""
+    assert not run.isEnabled()
+    ack.setChecked(True)
+    typed.setText(approval.phrase)
+    run.click()
+    outcome = find(page, QLabel, "qlOutcome")
+    qtbot.waitUntil(lambda: outcome.text() == "2 rows sent", timeout=10000)
+    plan = page.presenter.plan
+    assert plan is not None
+    shown = setup.plans.show(setup.ws, plan.plan.id, active_client=setup.cid)
+    assert shown.approvals[0].production_acknowledged is True
+
+
+def test_a_sandbox_load_shows_no_production_box(qtbot: QtBot, setup: Setup) -> None:
+    page = _page(qtbot, setup)
+    _to_run(qtbot, page)
+    assert not find(page, QCheckBox, "qlProductionAck").isVisible()
+    assert find(page, QLineEdit, "qlTyped").isEnabled()
+
+
 def test_without_a_runner_run_shows_its_reason(qtbot: QtBot, setup: Setup) -> None:
     page = _page(qtbot, setup, runner=False)
     _to_run(qtbot, page)
@@ -202,17 +243,17 @@ def test_back_from_the_approval_clears_the_code(qtbot: QtBot, setup: Setup) -> N
     assert find(page, QLineEdit, "qlTyped").text() == ""
 
 
-def test_production_and_strict_show_their_own_banners(qtbot: QtBot, setup: Setup) -> None:
+def test_read_only_and_strict_show_their_own_banners(qtbot: QtBot, setup: Setup) -> None:
     page = _page(qtbot, setup)
     banner = find(page, QWidget, "qlBlocked")
     assert not banner.isVisible()
-    page.set_environment(setup.production.id, "Northwind / Northwind Corp / NW Prod")
+    page.set_environment(setup.locked.id, "Northwind / Northwind Corp / NW Locked")
     find(page, QComboBox, "qlObject").setCurrentText("Account")
     find(page, QPushButton, "qlNext").click()
     assert banner.isVisible()
     chip = find(page, QLabel, "qlBlockedChip")
-    assert chip.text() == "Production · read-only"
-    assert chip.property("chip") == "danger"
+    assert chip.text() == "Read-only environment"
+    assert chip.property("chip") == "warning"
     assert not find(page, QPushButton, "qlNext").isEnabled()
     page.set_environment(setup.sandbox.id, "NW UAT")
     assert not banner.isVisible()

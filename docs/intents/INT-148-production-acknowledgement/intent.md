@@ -5,7 +5,7 @@
   ("no production write by default")
 - **ADRs touched:** none (the production read-only default was a spec rule, not an ADR)
 - **Size:** one day
-- **Status:** planned, waiting on Venkat's look at board 45
+- **Status:** built locally Dec 26, 2026 (Venkat's "Yes, build all three"); not pushed
 - **Mockup:** board 45 on the mockup canvas, page "Production and download (Dec 26)"
 
 ## Why
@@ -76,5 +76,19 @@ any other verified org, with one deliberate acknowledgement before approval.
 
 ## Open questions
 
-- [ ] Board 45 as drawn, including keeping existing production environments read-only with
-      an Allow writes button?
+- [x] Board 45 as drawn, including keeping existing production environments read-only with
+      an Allow writes button? Yes (Venkat, Dec 26, 3:30 PM).
+
+## As built
+
+- `Environment.access_chosen` (registry schema 9) tells the old default from a choice:
+  rows saved before are 0, so a read-only production among them shows the line with Allow
+  writes and Keep read-only; Edit, Allow writes and Keep read-only set it.
+- `Approval.production_acknowledged` (workspace state schema 16). `PlanService` asks for it
+  when the target is declared production or its latest binding verified a production org,
+  so relabelling a verified production as a sandbox can't skip it; the gate only counts a
+  covering approval that has it.
+- `dlpp plan approve` asks "This is a production load. Type yes if you understand:" before
+  the code; anything but `yes` exits 14 (`production_not_acknowledged`) and records nothing.
+- The job journal doesn't show the acknowledgement yet; `dlpp plan show` and the approval
+  record do.

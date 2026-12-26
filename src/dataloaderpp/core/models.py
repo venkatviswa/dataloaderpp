@@ -226,6 +226,9 @@ class Approval(_Contract):
     approved_by: str = Field(min_length=1, max_length=200)
     method: ApprovalMethod
     approved_at: AwareDatetime
+    #: INT-148: the approver ticked "I understand this is a production load". Needed on
+    #: every approval of a plan whose target is production; False everywhere else.
+    production_acknowledged: bool = False
 
     def covers(self, plan: ExecutionPlan) -> bool:
         """True only for the same plan with the same hash."""

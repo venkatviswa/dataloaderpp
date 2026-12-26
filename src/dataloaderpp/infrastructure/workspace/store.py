@@ -830,10 +830,15 @@ class FileWorkspaceStore:
             ).fetchall()
         return [self._plan_from_row(plan_hash, text) for plan_hash, text in rows]
 
-    _APPROVAL_COLUMNS: Final = "id, plan_id, plan_hash, approved_by, method, approved_at"
+    _APPROVAL_COLUMNS: Final = (
+        "id, plan_id, plan_hash, approved_by, method, approved_at, production_acknowledged"
+    )
 
     def record_approval(self, folder: str, approval: Approval) -> None:
-        params = approval.model_dump(mode="json") | {"approved_at": _iso(approval.approved_at)}
+        params = approval.model_dump(mode="json") | {
+            "approved_at": _iso(approval.approved_at),
+            "production_acknowledged": int(approval.production_acknowledged),
+        }
         placeholders = ", ".join(f":{name.strip()}" for name in self._APPROVAL_COLUMNS.split(","))
         with _connect(self._state_path(folder)) as db:
             _migrate(db)
@@ -859,7 +864,12 @@ class FileWorkspaceStore:
             )
             names = [column[0] for column in cursor.description]
             rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
-        return [Approval.model_validate(row) for row in rows]
+        return [
+            Approval.model_validate(
+                row | {"production_acknowledged": bool(row["production_acknowledged"])}
+            )
+            for row in rows
+        ]
 
     # The job journal (INT-036). Never deleted or updated; an event must take the next
     # sequence number, so two processes cannot both move one job.

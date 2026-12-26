@@ -165,6 +165,10 @@ class Environment(_Archivable):
     alias: DisplayName
     expected_type: ExpectedType
     access_policy: AccessPolicy
+    #: INT-148: someone chose the access policy (created with one, changed it, or pressed
+    #: Keep read-only). False on environments saved before, so a production left read-only
+    #: by the old default can be told apart from one kept read-only on purpose.
+    access_chosen: bool = False
 
 
 class RecentEntry(_Record):

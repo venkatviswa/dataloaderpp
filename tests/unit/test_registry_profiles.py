@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from dataloaderpp.application.environments import RegistryService
 from dataloaderpp.core.connections import (
     ConnectionProfile,
     LoginHost,
@@ -205,3 +206,30 @@ def test_registry_refuses_a_consumer_key_on_an_sf_cli_row(
         raw.execute(
             "UPDATE connection_profiles SET consumer_key = ? WHERE id = ?", (CONSUMER_KEY, cli.id)
         )
+
+
+def test_version_8_production_upgrades_read_only_and_not_chosen(path: Path) -> None:
+    """INT-148: a production saved read-only before stays read-only after the upgrade,
+    marked as not chosen, so the Environments page offers Allow writes and Keep read-only."""
+    with closing(sqlite3.connect(path)) as raw, raw:
+        for statements in MIGRATIONS[:8]:
+            for statement in statements:
+                raw.execute(statement)
+        raw.execute("PRAGMA user_version = 8")
+    with SqliteRegistry.open(path) as store:
+        service = RegistryService(store)
+        client = service.create_client("Acme Synthetic")
+        family = service.create_family(client.id, "Core")
+        prod = service.create_environment(
+            family.id, "Prod", ExpectedType.PRODUCTION, access_policy=AccessPolicy.READ_ONLY
+        )
+    with closing(sqlite3.connect(path)) as raw, raw:
+        raw.execute("UPDATE environments SET access_chosen = 0")
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(environments)")]
+    assert columns[-1] == "access_chosen"
+    with SqliteRegistry.open(path) as store:
+        assert store.schema_version() == SCHEMA_VERSION >= 9
+        kept = store.get_environment(prod.id)
+        assert kept is not None
+        assert kept.access_policy is AccessPolicy.READ_ONLY
+        assert kept.access_chosen is False

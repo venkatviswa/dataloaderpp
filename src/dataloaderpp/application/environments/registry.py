@@ -176,12 +176,11 @@ class RegistryService:
     ) -> Environment:
         family = self._active_family(family_id)
         self._active_client(family.client_id)
+        chosen = access_policy is not None
         if access_policy is None:
-            access_policy = (
-                AccessPolicy.READ_ONLY
-                if expected_type is ExpectedType.PRODUCTION
-                else AccessPolicy.READ_WRITE
-            )
+            # INT-148: production loads like any other verified org, with an acknowledgement
+            # at approval. Read-only is still a choice anyone can make in Edit.
+            access_policy = AccessPolicy.READ_WRITE
         environment = parse_contract(
             Environment,
             {
@@ -190,6 +189,7 @@ class RegistryService:
                 "alias": alias,
                 "expected_type": expected_type,
                 "access_policy": access_policy,
+                "access_chosen": chosen,
                 "created_at": self._now(),
             },
         )
@@ -234,7 +234,13 @@ class RegistryService:
         edited = parse_contract(
             Environment,
             environment.model_dump()
-            | {"alias": alias, "expected_type": expected_type, "access_policy": access_policy},
+            | {
+                "alias": alias,
+                "expected_type": expected_type,
+                "access_policy": access_policy,
+                "access_chosen": environment.access_chosen
+                or access_policy is not environment.access_policy,
+            },
         )
         self._repo.update_environment(edited)
         self._log(
@@ -244,6 +250,19 @@ class RegistryService:
             access_policy=access_policy.value,
         )
         return edited
+
+    def keep_access_policy(self, environment_id: str) -> Environment:
+        """Record that the environment's access policy is kept on purpose (INT-148, Keep
+        read-only), so the Allow writes line no longer shows."""
+        environment = self._active_environment(environment_id)
+        kept = parse_contract(Environment, environment.model_dump() | {"access_chosen": True})
+        self._repo.update_environment(kept)
+        self._log(
+            "environment_access_kept",
+            environment_id=environment.id,
+            access_policy=environment.access_policy.value,
+        )
+        return kept
 
     def archive_environment(self, environment_id: str) -> Environment:
         environment = self._active_environment(environment_id)

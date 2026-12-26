@@ -12,6 +12,7 @@ import pytest
 from dataloaderpp.cli.exit_codes import ExitCode
 from dataloaderpp.cli.main import main
 from dataloaderpp.core.models import ExecutionPlan
+from dataloaderpp.core.registry import ExpectedType
 from tests.plan_setup import PlanSetup
 
 SCOPE = ["--workspace", "Q4", "--client", "Acme"]
@@ -205,3 +206,43 @@ def test_list_marks_an_approved_plan(cli: Cli, terminal: pytest.MonkeyPatch) -> 
     assert "approved" in out
     code, out, _ = cli.run("plan", "show", cli.plan.id, *SCOPE)
     assert "Approved by venkat" in out
+
+
+# INT-148: production asks for the acknowledgement before the code
+
+
+@pytest.fixture
+def production(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Cli:
+    made = Cli.__new__(Cli)
+    setup = PlanSetup(tmp_path)
+    prod = setup.environment(ExpectedType.PRODUCTION, "Acme Prod")
+    made.plan = setup.create(setup.request(prod))
+    made.phrase = setup.phrase(made.plan)
+    made.workspace_id = setup.workspace.id
+    setup.close()
+    made.capsys = capsys
+    made.env = {"DLPP_DATA_DIR": str(tmp_path / "data")}
+    return made
+
+
+def test_production_asks_for_yes_before_the_code(
+    production: Cli, terminal: pytest.MonkeyPatch
+) -> None:
+    terminal.setattr("sys.stdin", io.StringIO(f"yes\n{production.phrase}\n"))
+    code, out, err = production.run("plan", "approve", production.plan.id, *SCOPE)
+    assert code == 0, err
+    assert "This is a production load. Type yes if you understand:" in err
+    assert "production acknowledged" in out
+    [approval] = production.show()["approvals"]
+    assert approval["production_acknowledged"] is True
+
+
+def test_production_without_yes_records_nothing(
+    production: Cli, terminal: pytest.MonkeyPatch
+) -> None:
+    terminal.setattr("sys.stdin", io.StringIO(f"no\n{production.phrase}\n"))
+    doc = production.json(
+        "plan", "approve", production.plan.id, *SCOPE, code=ExitCode.APPROVAL_REQUIRED
+    )
+    assert doc["error"] == "production_not_acknowledged"
+    assert production.show()["approvals"] == []

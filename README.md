@@ -84,7 +84,7 @@ The recipe reports 42 rows in, 37 out: two repeated rows are dropped and three r
 
 ## What it does today
 
-- **Clients and environments:** a registry of clients, their orgs and sandboxes, with each client's workspaces kept apart. Production is read-only by default.
+- **Clients and environments:** a registry of clients, their orgs and sandboxes, with each client's workspaces kept apart. Loads to production need you to tick "I understand this is a production load" as well as typing the short code; any environment can be set read-only.
 - **Sign-in:** through the Salesforce CLI or browser sign-in (OAuth PKCE) with an External Client App. There is no username and password sign-in. The org ID and user are confirmed at every connect.
 - **Import:** CSV with delimiter guessing (UTF-8, UTF-16, cp1252, Latin-1), Excel `.xlsx` one sheet at a time, and Parquet.
 - **Explore and prepare:** column profiling, a fast grid for large tables, and a Prepare screen with a filter builder and a live preview of each step. Recipes record the steps so the same file can be prepared again the same way, and run as a stream with a memory guard.

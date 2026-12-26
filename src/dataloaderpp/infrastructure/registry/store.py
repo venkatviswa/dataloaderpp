@@ -279,13 +279,14 @@ class SqliteRegistry:
             "status": environment.status.value,
             "created_at": _iso(environment.created_at),
             "archived_at": _iso(environment.archived_at),
+            "access_chosen": int(environment.access_chosen),
         }
 
     def add_environment(self, environment: Environment) -> None:
         self._write(
             "org family",
             "INSERT INTO environments VALUES (:id, :org_family_id, :alias, :name_key, "
-            ":expected_type, :access_policy, :status, :created_at, :archived_at)",
+            ":expected_type, :access_policy, :status, :created_at, :archived_at, :access_chosen)",
             self._environment_params(environment),
         )
 
@@ -294,7 +295,7 @@ class SqliteRegistry:
             "environment",
             "UPDATE environments SET alias = :alias, name_key = :name_key, "
             "expected_type = :expected_type, access_policy = :access_policy, "
-            "status = :status, archived_at = :archived_at "
+            "status = :status, archived_at = :archived_at, access_chosen = :access_chosen "
             "WHERE id = :id AND org_family_id = :org_family_id",
             self._environment_params(environment),
         )
@@ -302,7 +303,8 @@ class SqliteRegistry:
             raise RegistryNotFoundError("environment")
 
     _ENVIRONMENT_COLUMNS: Final = (
-        "id, org_family_id, alias, expected_type, access_policy, status, created_at, archived_at"
+        "id, org_family_id, alias, expected_type, access_policy, status, created_at, "
+        "archived_at, access_chosen"
     )
 
     def get_environment(self, environment_id: str) -> Environment:
@@ -311,7 +313,7 @@ class SqliteRegistry:
             f"SELECT {self._ENVIRONMENT_COLUMNS} FROM environments WHERE id = :id",  # noqa: S608 - fixed columns
             {"id": environment_id},
         )
-        return Environment.model_validate(row)
+        return _environment(row)
 
     def list_environments(self, family_id: str, *, include_archived: bool) -> list[Environment]:
         rows = self._rows(
@@ -320,7 +322,7 @@ class SqliteRegistry:
             "ORDER BY name_key, created_at",
             {"family_id": family_id, "all": include_archived},
         )
-        return [Environment.model_validate(row) for row in rows]
+        return [_environment(row) for row in rows]
 
     # Connection profiles (INT-020, ENV-07)
 
@@ -616,3 +618,7 @@ class SqliteRegistry:
             {"scope": client_id or "", "all": include_archived},
         )
         return [Workspace.model_validate(row) for row in rows]
+
+
+def _environment(row: dict[str, Any]) -> Environment:
+    return Environment.model_validate(row | {"access_chosen": bool(row["access_chosen"])})

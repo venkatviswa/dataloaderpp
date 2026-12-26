@@ -13,7 +13,7 @@ import pytest
 
 from dataloaderpp.core.mapping import Mapping
 from dataloaderpp.core.models import Artifact, JobState, Operation
-from dataloaderpp.core.plans import ConfirmationMismatchError
+from dataloaderpp.core.plans import ConfirmationMismatchError, ProductionNotAcknowledgedError
 from dataloaderpp.ui.quick_load_view import (
     NO_RUNNER,
     VALIDATED_SOURCE,
@@ -100,16 +100,33 @@ def test_an_upsert_keeps_the_mappings_key(setup: Setup) -> None:
     assert lines["Object"] == f"Account · Upsert on {key}"
 
 
-def test_production_stays_read_only(setup: Setup) -> None:
+def test_a_read_only_target_stays_refused(setup: Setup) -> None:
     made = setup.presenter()
     made.start_over()
-    made.set_environment(setup.production.id, "NW Prod")
+    made.set_environment(setup.locked.id, "NW Locked")
     table, mapping, version = _validated(setup)
     assert not made.plan_validated(table, mapping, version)
     blocked = made.blocked
     assert blocked is not None
-    assert blocked.kind == "production"
+    assert blocked.kind == "read_only"
     assert made.plan is None
+
+
+def test_a_production_plan_needs_the_box_ticked(setup: Setup) -> None:
+    """INT-148: Plan this load to production plans it; the approval needs the box."""
+    made = setup.presenter()
+    made.start_over()
+    made.set_environment(setup.production.id, "NW Prod")
+    table, mapping, version = _validated(setup)
+    assert made.plan_validated(table, mapping, version)
+    assert made.checked(made.check_job()())
+    approval = made.approval()
+    assert approval is not None
+    assert approval.production
+    with pytest.raises(ProductionNotAcknowledgedError):
+        made.approve_and_start(approval.phrase)
+    job = made.approve_and_start(approval.phrase, production_acknowledged=True)
+    assert job.events[-1].state is JobState.APPROVED
 
 
 def test_without_a_runner_nothing_can_be_approved(setup: Setup) -> None:

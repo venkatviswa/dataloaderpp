@@ -5,7 +5,8 @@ it and the mapping version the checks ran against. The panel runs Quick Load's o
 (signed in, read-only, on a worker), shows the plan, its safeguards and settings, and asks
 for the typed approval. The step footer's Run, where Continue sits on the other steps,
 approves by that code and hands the job to the same runner as `dlpp run`. Nothing is sent
-before the typed approval, production stays read-only, and the rows left out stay out.
+before the typed approval (a production target asks for an acknowledgement first, INT-148),
+and the rows left out stay out.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from dataloaderpp.ui import components
 from dataloaderpp.ui.connect_view import failure_text
 from dataloaderpp.ui.quick_load_view import (
     APPROVAL_NOTE,
+    PRODUCTION_ACK,
     SENT_NOTE,
     TONE_NAMES,
     UNKNOWN_ACCEPT,
@@ -172,6 +174,14 @@ class PlanLoadPanel(QFrame):
         approve.setContentsMargins(0, 0, 0, 0)
         approve.setSpacing(SPACING["xs"])
         approve.addWidget(_label(APPROVAL_NOTE, "planLoadApprovalNote", "small"))
+        # INT-148, board 45: a production target needs this box before the code.
+        self._ack = components.named(
+            QCheckBox(PRODUCTION_ACK), "planLoadProductionAck", PRODUCTION_ACK
+        )
+        self._ack.toggled.connect(self._ack_changed)
+        approve.addWidget(self._ack)
+        self._ack_note = _label("", "planLoadProductionNote", "small")
+        approve.addWidget(self._ack_note)
         self._type_line = _label("", "planLoadTypeLine")
         approve.addWidget(self._type_line)
         self._typed = components.named(QLineEdit(), "planLoadTyped", "Confirmation code")
@@ -212,6 +222,7 @@ class PlanLoadPanel(QFrame):
             self.message.emit(f"A {going}. The new validated rows open here when it ends.")
             return
         self._typed.clear()
+        self._ack.setChecked(False)
         self._warnings_folded = False
         self._open = True
         try:
@@ -237,6 +248,7 @@ class PlanLoadPanel(QFrame):
         if workspace_id != self._presenter.workspace_id:
             self._open = False
             self._typed.clear()
+            self._ack.setChecked(False)
         self._presenter.set_workspace(workspace_id, client_id)
         self.refresh()
 
@@ -256,7 +268,9 @@ class PlanLoadPanel(QFrame):
             and approval.can_run
             and not self.busy
             and self._presenter.job is None
-            and self._presenter.typed_matches(self._typed.text())
+            and self._presenter.typed_matches(
+                self._typed.text(), acknowledged=self._ack.isChecked()
+            )
         )
 
     def footer_note(self) -> str:
@@ -270,12 +284,20 @@ class PlanLoadPanel(QFrame):
             return "Check and plan first, then type the approval."
         return NOTHING_SENT
 
+    def _ack_changed(self) -> None:
+        """Unticking cancels what was typed; the code box opens only once it's ticked."""
+        if not self._ack.isChecked():
+            self._typed.clear()
+        self.refresh()
+
     def run(self) -> None:
         """Approve by the typed code, then hand the job to the runner on a worker."""
         if not self.can_run():
             return
         try:
-            job = self._presenter.approve_and_start(self._typed.text())
+            job = self._presenter.approve_and_start(
+                self._typed.text(), production_acknowledged=self._ack.isChecked()
+            )
             work = self._presenter.run_job()
         except DataLoaderError as error:
             self.message.emit(str(error))
@@ -439,7 +461,12 @@ class PlanLoadPanel(QFrame):
         self._approve.setVisible(approval is not None)
         if approval is not None:
             self._type_line.setText(f"Type {approval.phrase} to approve")
-            self._typed.setEnabled(p.job is None and approval.can_run)
+            self._ack.setVisible(approval.production)
+            self._ack_note.setVisible(approval.production)
+            self._ack_note.setText(approval.production_note)
+            self._ack.setEnabled(p.job is None and approval.can_run)
+            acknowledged = self._ack.isChecked() or not approval.production
+            self._typed.setEnabled(p.job is None and approval.can_run and acknowledged)
         job = p.job
         outcome = p.outcome or (
             f"Job {job.header.id} started. Past jobs below show the outcome." if job else ""

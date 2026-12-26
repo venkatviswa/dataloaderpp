@@ -60,6 +60,7 @@ from dataloaderpp.ui.quick_load_view import (
     APPROVAL_NOTE,
     NOT_MAPPED,
     OPERATIONS,
+    PRODUCTION_ACK,
     RUN_MOVED,
     SENT_NOTE,
     SET_ASIDE_ENVIRONMENT,
@@ -244,7 +245,7 @@ class QuickLoadPage(QWidget):
         layout.addLayout(grid)
         layout.addWidget(
             _label(
-                "Delete and other operations are in the workbench. Production is read-only.",
+                "Delete and other operations are in the workbench.",
                 "qlTargetNote",
                 "small",
             )
@@ -373,6 +374,12 @@ class QuickLoadPage(QWidget):
         right_column.addWidget(self._warnings_card)
         approve_card, approve = _panel("qlApprove", "Approve")
         approve.addWidget(_label(APPROVAL_NOTE, "qlApprovalNote", "small"))
+        # INT-148, board 45: a production target needs this box before the code.
+        self._ack = components.named(QCheckBox(PRODUCTION_ACK), "qlProductionAck", PRODUCTION_ACK)
+        self._ack.toggled.connect(self._ack_changed)
+        approve.addWidget(self._ack)
+        self._ack_note = _label("", "qlProductionNote", "small")
+        approve.addWidget(self._ack_note)
         self._type_line = _label("", "qlTypeLine")
         approve.addWidget(self._type_line)
         self._typed = components.named(QLineEdit(), "qlTyped", "Confirmation code")
@@ -569,7 +576,9 @@ class QuickLoadPage(QWidget):
             self.message.emit("Signing in to check the file against the org…")
 
     def _run(self) -> None:
-        job = self._presenter.approve_and_start(self._typed.text())
+        job = self._presenter.approve_and_start(
+            self._typed.text(), production_acknowledged=self._ack.isChecked()
+        )
         self.message.emit(f"Approved. Job {job.header.id} is sending…")
         run = self._presenter.run_job()
         if self._worker.start(run):
@@ -637,6 +646,12 @@ class QuickLoadPage(QWidget):
     def _typed_changed(self) -> None:
         self._show_run_button(self._presenter.approval())
 
+    def _ack_changed(self) -> None:
+        """Unticking cancels what was typed; the code box opens only once it's ticked."""
+        if not self._ack.isChecked():
+            self._typed.clear()
+        self.refresh()
+
     # -- painting -------------------------------------------------------------------------
 
     def refresh(self) -> None:
@@ -647,7 +662,7 @@ class QuickLoadPage(QWidget):
         self._banner.setVisible(blocked is not None)
         if blocked is not None:
             self._banner_chip.setText(blocked.title)
-            _chip(self._banner_chip, "danger" if blocked.kind == "production" else "warning")
+            _chip(self._banner_chip, "warning")
             self._banner_text.setText(blocked.text)
         note = p.tree_note
         self._tree_note.setText(note)
@@ -660,8 +675,10 @@ class QuickLoadPage(QWidget):
         self._hint.setText(_STEP_HINTS[step])
         self._stack.setCurrentIndex(int(step))
         self._fill_file()
-        if p.plan is None and self._typed.text():
-            self._typed.clear()
+        if p.plan is None:
+            if self._typed.text():
+                self._typed.clear()
+            self._ack.setChecked(False)
         if step is StepIndex.MAP:
             self._fill_map()
         if step in (StepIndex.CHECK, StepIndex.RUN):
@@ -805,26 +822,40 @@ class QuickLoadPage(QWidget):
             self._warnings.addWidget(_label(text, f"qlWarning_{index}"))
         self._warnings_card.setVisible(bool(approval.warnings))
         self._type_line.setText(f"Type {approval.phrase} to approve")
+        self._ack.setVisible(approval.production)
+        self._ack_note.setVisible(approval.production)
+        self._ack_note.setText(approval.production_note)
         outcome = self._presenter.outcome
         job = self._presenter.job
         self._outcome.setText(
             outcome or (f"Job {job.header.id} started. Jobs shows the outcome." if job else "")
         )
         self._outcome.setVisible(bool(self._outcome.text()))
-        self._typed.setEnabled(job is None and approval.can_run)
+        acknowledged = self._ack.isChecked() or not approval.production
+        self._ack.setEnabled(job is None and approval.can_run)
+        self._typed.setEnabled(job is None and approval.can_run and acknowledged)
 
     def _show_run_button(self, approval: ApprovalView | None) -> None:
         if approval is None:
             self._run_button.setEnabled(False)
             return
-        typed_ok = self._presenter.typed_matches(self._typed.text())
+        typed_ok = self._presenter.typed_matches(
+            self._typed.text(), acknowledged=self._ack.isChecked()
+        )
         started = self._presenter.job is not None
         self._run_button.setEnabled(approval.can_run and typed_ok and not self.busy and not started)
         self._run_reason.setText(approval.reason)
         self._run_reason.setVisible(bool(approval.reason))
         self._run_button.setToolTip(
-            approval.reason or ("" if typed_ok else "Type the code to approve")
+            approval.reason
+            or ("" if typed_ok else _approve_hint(approval.production, self._ack.isChecked()))
         )
+
+
+def _approve_hint(production: bool, acknowledged: bool) -> str:
+    if production and not acknowledged:
+        return f"Tick {PRODUCTION_ACK}, then type the code"
+    return "Type the code to approve"
 
 
 __all__ = ["QuickLoadPage"]

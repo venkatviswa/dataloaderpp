@@ -16,6 +16,7 @@ from typing import Final, Protocol
 
 from pydantic import AwareDatetime, field_validator
 
+from dataloaderpp.core.bindings import VerifiedType
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.models import (
     ApiVersion,
@@ -88,19 +89,27 @@ def request_now(
 
 
 def confirmation_phrase(plan: ExecutionPlan, environment: Environment) -> str:
-    """What the user types to approve ``plan``: the start of its hash, after the
-    environment's alias for production."""
+    """What the user types to approve ``plan``: the start of its hash, for every target.
+    Production asks for an acknowledgement as well (INT-148), not for its alias."""
     if environment.id != plan.target_environment_id:
         raise PlanTargetMismatchError
-    short = plan.plan_hash[:CONFIRMATION_CHARS]
-    if environment.expected_type is ExpectedType.PRODUCTION:
-        return f"{environment.alias} {short}"
-    return short
+    return plan.plan_hash[:CONFIRMATION_CHARS]
+
+
+def needs_production_acknowledgement(
+    environment: Environment, verified: VerifiedType | None = None
+) -> bool:
+    """Whether approving a load to ``environment`` needs "I understand this is a production
+    load" (INT-148): its declared type is production, or its latest binding verified a
+    production org (CON-04), so relabelling a verified production never skips it."""
+    return (
+        environment.expected_type is ExpectedType.PRODUCTION or verified is VerifiedType.PRODUCTION
+    )
 
 
 def confirmation_matches(typed: str, phrase: str) -> bool:
-    """Whether ``typed`` is ``phrase``: outer spaces trimmed, the hash part in any case,
-    the alias exactly as written."""
+    """Whether ``typed`` is ``phrase``: outer spaces trimmed, the hash part in any case.
+    A phrase with words before the code needs them exactly as written."""
     text = typed.strip()
     prefix, _, short = phrase.rpartition(" ")
     typed_prefix, _, typed_short = text.rpartition(" ")
@@ -129,8 +138,18 @@ class EnvironmentReadOnlyError(DataLoaderError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This environment is read-only, so nothing can be written to it. Production is "
-            "read-only unless its access policy is set to read-write."
+            "This environment is read-only, so nothing can be written to it. Change Writes "
+            "to Allowed in Environments to load it."
+        )
+
+
+class ProductionNotAcknowledgedError(DataLoaderError):
+    code = "production_not_acknowledged"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This is a production load. Tick I understand this is a production load before "
+            "you approve it."
         )
 
 
@@ -193,8 +212,10 @@ __all__ = [
     "PlanRequest",
     "PlanStore",
     "PlanTargetMismatchError",
+    "ProductionNotAcknowledgedError",
     "confirmation_matches",
     "confirmation_phrase",
     "freeze",
+    "needs_production_acknowledgement",
     "request_now",
 ]

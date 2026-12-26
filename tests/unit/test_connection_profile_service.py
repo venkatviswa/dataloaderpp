@@ -249,6 +249,12 @@ def test_archive_deletes_the_secret_first(estate: Estate) -> None:
 
 def test_pin_gives_the_fixed_context(estate: Estate) -> None:
     leaf = estate.leaf("Prod", ExpectedType.PRODUCTION)
+    estate.registry.edit_environment(
+        leaf.id,
+        alias=leaf.alias,
+        expected_type=leaf.expected_type,
+        access_policy=AccessPolicy.READ_ONLY,
+    )
     profile = estate.service.create_profile(leaf.id, "Main", SignInMethod.PKCE)
     context = estate.service.pin(profile.id)
     assert context.client_id == estate.client.id

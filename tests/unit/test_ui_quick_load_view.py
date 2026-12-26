@@ -16,8 +16,8 @@ from dataloaderpp.application.advisor import AdvisorService
 from dataloaderpp.application.routing import RoutingService
 from dataloaderpp.core.journal import JobRecord
 from dataloaderpp.core.models import JobState, Operation
-from dataloaderpp.core.plans import ConfirmationMismatchError
-from dataloaderpp.core.registry import ExpectedType
+from dataloaderpp.core.plans import ConfirmationMismatchError, ProductionNotAcknowledgedError
+from dataloaderpp.core.registry import AccessPolicy, ExpectedType
 from dataloaderpp.core.schema import GlobalDescribe, ObjectDescribe, ObjectSummary
 from dataloaderpp.ui import quick_load_view as view
 from dataloaderpp.ui.quick_load_view import (
@@ -87,8 +87,13 @@ class Setup(QuickSetup):
         self.other = self.registry.create_environment(
             self.family.id, "NW Dev", ExpectedType.SANDBOX
         )
+        # INT-148: production is loadable by default now, so the read-only refusal is shown
+        # on an environment set read-only on purpose.
+        self.locked = self.registry.create_environment(
+            self.family.id, "NW Locked", ExpectedType.SANDBOX, access_policy=AccessPolicy.READ_ONLY
+        )
         self.port = Port(self)
-        self.port.known |= {self.production.id, self.other.id}
+        self.port.known |= {self.production.id, self.other.id, self.locked.id}
         self.runner = Runner()
 
     def presenter(self, *, runner: bool = True) -> QuickLoadPresenter:
@@ -219,14 +224,15 @@ def test_an_upsert_offers_the_objects_external_id_fields(setup: Setup) -> None:
     assert target.external_id_field is None
 
 
-def test_production_and_strict_privacy_are_their_own_blocked_states(setup: Setup) -> None:
+def test_read_only_and_strict_privacy_are_their_own_blocked_states(setup: Setup) -> None:
     made = setup.presenter()
-    made.set_environment(setup.production.id, "NW Prod")
+    made.set_environment(setup.locked.id, "NW Locked")
     assert not made.choose_target("Account", Operation.INSERT, None)
     blocked = made.blocked
     assert blocked is not None
-    assert blocked.kind == "production"
-    assert blocked.title == view.PRODUCTION_TITLE
+    assert blocked.kind == "read_only"
+    assert blocked.title == view.READ_ONLY_TITLE
+    assert blocked.text == view.READ_ONLY_TEXT
     assert made.step is StepIndex.TARGET
     made.set_environment(setup.sandbox.id, "NW UAT")
     assert made.blocked is None
@@ -236,6 +242,46 @@ def test_production_and_strict_privacy_are_their_own_blocked_states(setup: Setup
     assert blocked is not None
     assert blocked.kind == "strict"
     assert "masking policy" in blocked.text
+
+
+def test_a_production_load_needs_the_box_ticked(setup: Setup) -> None:
+    """INT-148, board 45: production is not refused; Run needs the box ticked as well as
+    the short code, and the service refuses an approval without it."""
+    made = setup.presenter()
+    made.set_environment(setup.production.id, "NW Prod")
+    assert made.choose_target("Account", Operation.INSERT, None)
+    assert made.blocked is None
+    made.imported(made.import_job(setup.clean)())
+    assert made.save_mapping() == 1
+    assert made.checked(made.check_job()())
+    approval = made.approval()
+    assert approval is not None
+    assert approval.production
+    assert "NW Prod" in approval.production_note
+    assert view.PRODUCTION_ACK == "I understand this is a production load"
+    assert not made.typed_matches(approval.phrase)
+    assert made.typed_matches(approval.phrase, acknowledged=True)
+    with pytest.raises(ProductionNotAcknowledgedError):
+        made.approve_and_start(approval.phrase)
+    assert made.job is None
+    job = made.approve_and_start(approval.phrase, production_acknowledged=True)
+    assert job.events[-1].state is JobState.APPROVED
+    plan = made.plan
+    assert plan is not None
+    shown = setup.plans.show(setup.ws, plan.plan.id, active_client=setup.cid)
+    assert shown.approvals[0].production_acknowledged is True
+
+
+def test_a_sandbox_load_shows_no_box(setup: Setup) -> None:
+    made = setup.presenter()
+    assert made.choose_target("Account", Operation.INSERT, None)
+    made.imported(made.import_job(setup.clean)())
+    made.save_mapping()
+    assert made.checked(made.check_job()())
+    approval = made.approval()
+    assert approval is not None
+    assert not approval.production
+    assert approval.production_note == ""
 
 
 def test_an_unbound_environment_says_to_connect_first(setup: Setup) -> None:
