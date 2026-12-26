@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.exports import DATA_LOADER_NOTE
 from dataloaderpp.ui import components, icons
 from dataloaderpp.ui import theme as qt_theme
 from dataloaderpp.ui.connect_view import failure_text
@@ -505,6 +506,12 @@ class ValidationPage(QWidget):
         )
         self._export_clean.clicked.connect(lambda: self._export("clean"))
         layout.addWidget(self._export_clean)
+        # Board 46 (INT-149): the ready rows as the CSV a load would send, for another tool.
+        self._download = components.button(
+            "Download load-ready CSV", "valLoadReady", icon="download"
+        )
+        self._download.clicked.connect(self._download_clicked)
+        layout.addWidget(self._download)
         return footer
 
     def set_skin(self, skin: Skin) -> None:
@@ -639,6 +646,10 @@ class ValidationPage(QWidget):
         for button in (self._export_clean, self._export_issues):
             button.setEnabled(exported is None and not self.busy)
             button.setToolTip(exported or "Keeps the rows as a new table, then exports it.")
+        download = p.can_download()
+        self._download.setEnabled(download is None and not self.busy)
+        self._download.setToolTip(f"{p.load_ready_note()}\n\n{DATA_LOADER_NOTE}")
+        self._download.setAccessibleDescription(p.load_ready_note())
         index = p.selected_index()
         self._filling = True
         try:
@@ -820,6 +831,24 @@ class ValidationPage(QWidget):
             self, "Export rows", f"{name}.csv", "CSV (*.csv);;Parquet (*.parquet)"
         )
         return path, "parquet" if chosen.startswith("Parquet") else "csv"
+
+    def pick_load_ready_path(self) -> str:
+        """Where to write the load-ready CSV; tests replace this."""
+        path, _chosen = QFileDialog.getSaveFileName(
+            self, "Download load-ready CSV", self._presenter.load_ready_name(), "CSV (*.csv)"
+        )
+        return path
+
+    def _download_clicked(self) -> None:
+        path = self.pick_load_ready_path()
+        if not path:
+            return
+        try:
+            self.message.emit(self._presenter.download(path))
+        except (DataLoaderError, OSError) as error:
+            self.message.emit(str(error) or "The download failed.")
+            return
+        self.tableKept.emit()
 
     def _export(self, which: str) -> None:
         path, fmt = self.pick_export_path(which)

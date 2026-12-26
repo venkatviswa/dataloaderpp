@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dataloaderpp.application.environments import RegistryService
-from dataloaderpp.application.exports import ExportService
+from dataloaderpp.application.exports import ExportService, LoadReadyService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.mappings import MappingService
 from dataloaderpp.application.preview import PreviewService
@@ -33,6 +33,7 @@ class FakeServices:
     profiles: ProfileService
     recipes: RecipeService
     exports: ExportService
+    load_ready: LoadReadyService
     mappings: MappingService
     validation: ValidationService
     preferences: PreferencesStore
@@ -54,6 +55,7 @@ def open_fake_services(data_dir: Path, transport: FakeTransport) -> Iterator[Fak
             profiles=services.profiles,
             recipes=services.recipes,
             exports=services.exports,
+            load_ready=services.load_ready,
             mappings=services.mappings,
             validation=services.validation,
             preferences=build_cli_services(env).preferences,

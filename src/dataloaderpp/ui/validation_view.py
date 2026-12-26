@@ -19,6 +19,7 @@ from typing import Final, Protocol
 
 import polars as pl
 
+from dataloaderpp.application.exports import LOAD_READY_SUFFIX, LoadReadyRun
 from dataloaderpp.application.validation import KeptTable, TargetChecks, ValidationRun
 from dataloaderpp.core.errors import DataLoaderError
 from dataloaderpp.core.exports import ExportFormat
@@ -250,6 +251,26 @@ class ExportPort(Protocol):
     ) -> object: ...
 
 
+class LoadReadyPort(Protocol):
+    def ready_rows(self, run: ValidationRun) -> int: ...
+    def write(
+        self,
+        run: ValidationRun,
+        describe: ObjectDescribe,
+        path: str,
+        *,
+        active_client: str | None,
+        overwrite: bool = False,
+    ) -> LoadReadyRun: ...
+
+
+#: Board 46 (INT-149): why the load-ready download is off.
+LOAD_READY_NOT_VALIDATED: Final = (
+    "Download is off until Validate has run on this table and mapping."
+)
+LOAD_READY_ALL_BLOCKED: Final = "Every row has a blocking error, so there is nothing ready to load."
+
+
 @dataclass(frozen=True, slots=True)
 class Tile:
     label: str
@@ -330,6 +351,8 @@ class _State:
     table_name: str = ""
     mapping_id: str | None = None
     run: ValidationRun | None = None
+    #: The target object's fields the last run used, for the load-ready CSV (INT-149).
+    describe: ObjectDescribe | None = None
     issue: IssueLine | None = None
     tables: dict[str, str] = field(default_factory=dict)
 
@@ -344,12 +367,14 @@ class ValidationPresenter:
         tables: TablesPort,
         target: TargetPort,
         exports: ExportPort,
+        load_ready: LoadReadyPort | None = None,
     ) -> None:
         self._validation = validation
         self._mappings = mappings
         self._tables = tables
         self._target = target
         self._exports = exports
+        self._load_ready = load_ready
         self._state = _State()
 
     # -- choices --------------------------------------------------------------------------
@@ -491,6 +516,7 @@ class ValidationPresenter:
             active_client=state.client_id,
             target=target,
         )
+        state.describe = describe
         state.issue = None
         summary = state.run.summary
         return f"Checked {summary.rows:,} rows: {summary.rows_blocked:,} blocked."
@@ -687,6 +713,65 @@ class ValidationPresenter:
         rows = kept.manifest.rows
         what = "clean rows" if which == "clean" else "issue rows"
         return f"Kept {rows:,} {what} as a new table and exported them."
+
+    # -- load-ready CSV (INT-149) -------------------------------------------------------
+
+    def can_download(self) -> str | None:
+        """Why the load-ready CSV can't be downloaded now; None when it can."""
+        state = self._state
+        run = state.run
+        if self._load_ready is None or run is None or state.describe is None:
+            return LOAD_READY_NOT_VALIDATED
+        stale = self.stale()
+        if stale is not None:
+            return stale
+        if self._load_ready.ready_rows(run) == 0:
+            return LOAD_READY_ALL_BLOCKED
+        return None
+
+    def load_ready_note(self) -> str:
+        """The line beside the download: ready rows, the format, and what is left out."""
+        state = self._state
+        run = state.run
+        reason = self.can_download()
+        if reason is not None or run is None or self._load_ready is None:
+            return reason or LOAD_READY_NOT_VALIDATED
+        ready = self._load_ready.ready_rows(run)
+        out = run.summary.rows - ready
+        note = f"{ready:,} ready row{'s' if ready != 1 else ''}, UTF-8, comma."
+        if out:
+            note += (
+                f" The {out:,} row{'s' if out != 1 else ''} that can't load "
+                f"{'are' if out != 1 else 'is'} left out and listed in the manifest beside it."
+            )
+        return note
+
+    def load_ready_name(self) -> str:
+        """The file name the save dialog offers: the table's name, then .load-ready.csv."""
+        stem = self._state.table_name or "table"
+        safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in stem).strip("._")
+        return f"{safe or 'table'}{LOAD_READY_SUFFIX}"
+
+    def download(self, path: str) -> str:
+        """Write the load-ready CSV and its manifest; the save dialog already asked about a
+        file of that name, so it is replaced."""
+        reason = self.can_download()
+        state = self._state
+        run, describe = state.run, state.describe
+        if reason is not None or self._load_ready is None or run is None or describe is None:
+            raise DataLoaderError(reason or LOAD_READY_NOT_VALIDATED)
+        done = self._load_ready.write(
+            run, describe, path, active_client=state.client_id, overwrite=True
+        )
+        rows = done.manifest.rows
+        left = done.manifest.rows_left_out
+        words = f"Wrote {rows:,} row{'s' if rows != 1 else ''} to {done.path.name}."
+        if left:
+            words += (
+                f" Left out {left:,} row{'s' if left != 1 else ''} that can't load, listed in "
+                f"{done.manifest_path.name}."
+            )
+        return words
 
     def hand_off(self) -> HandOff:
         """Keep the clean rows as a new table for the Load step, with the mapping version the

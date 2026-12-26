@@ -12,8 +12,10 @@ with its field and a count; nothing is cut, guessed or logged.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
+from collections.abc import Iterator
 from collections.abc import Mapping as AbcMapping
 from dataclasses import dataclass
 from enum import Enum, auto
@@ -407,6 +409,19 @@ class _Lines:
         return self.buffer.getvalue().encode("utf-8")
 
 
+def _bulk_rows(prepared: _Prepared, lines: _Lines) -> Iterator[tuple[int, bytes]]:
+    """Each row's lineage number and its Bulk 2.0 CSV line, in table order."""
+    for row in prepared.frame.iter_rows(named=True):
+        values = []
+        for column in prepared.columns:
+            value = row[column.value]
+            if value is None:
+                values.append(BULK_NULL if row[column.clear] else "")
+            else:
+                values.append(str(value))
+        yield int(row[LINEAGE_COLUMN]), lines.line(values)
+
+
 def bulk_parts(
     table: Path,
     mapping: Mapping,
@@ -430,25 +445,60 @@ def bulk_parts(
         if lineage:
             parts.append(BulkPart(lineage=tuple(lineage), data=header + b"".join(body)))
 
-    for row in prepared.frame.iter_rows(named=True):
-        values = []
-        for column in prepared.columns:
-            value = row[column.value]
-            if value is None:
-                values.append(BULK_NULL if row[column.clear] else "")
-            else:
-                values.append(str(value))
-        line = lines.line(values)
+    for number, line in _bulk_rows(prepared, lines):
         if len(header) + len(line) > limit:
             raise RowTooLargeForJobError
         if size + len(line) > limit or len(lineage) == settings.bulk_records_per_job:
             flush()
             body, lineage, size = [], [], len(header)
         body.append(line)
-        lineage.append(int(row[LINEAGE_COLUMN]))
+        lineage.append(number)
         size += len(line)
     flush()
     return tuple(parts)
 
 
-__all__ = ["BulkPart", "CollectionsBatch", "bulk_parts", "collections_batches"]
+@dataclass(frozen=True)
+class BulkFile:
+    """What ``write_bulk_csv`` wrote: the headers in order, the rows and the checksum."""
+
+    headers: tuple[str, ...]
+    rows: int
+    sha256: str
+
+
+def write_bulk_csv(
+    table: Path,
+    mapping: Mapping,
+    describe: ObjectDescribe,
+    settings: LoadSettings,
+    target: Path,
+    owners: AbcMapping[str, UserMatchTable] | None = None,
+) -> BulkFile:
+    """Write the exact Bulk 2.0 CSV for ``table`` as one file (INT-149): the same headers
+    and values ``bulk_parts`` sends, with no split. Every value is converted before the
+    first byte is written, so a refused value leaves no file. ``target`` is replaced."""
+    prepared = _prepare(table, mapping, describe, settings, Adapter.BULK2, owners)
+    lines = _Lines(settings)
+    headers = tuple(column.header for column in prepared.columns)
+    digest = hashlib.sha256()
+    rows = 0
+    with target.open("wb") as handle:
+        header = lines.line(list(headers))
+        handle.write(header)
+        digest.update(header)
+        for _, line in _bulk_rows(prepared, lines):
+            handle.write(line)
+            digest.update(line)
+            rows += 1
+    return BulkFile(headers=headers, rows=rows, sha256=digest.hexdigest())
+
+
+__all__ = [
+    "BulkFile",
+    "BulkPart",
+    "CollectionsBatch",
+    "bulk_parts",
+    "collections_batches",
+    "write_bulk_csv",
+]

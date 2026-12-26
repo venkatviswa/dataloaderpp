@@ -30,6 +30,7 @@ from dataloaderpp.core.schema import ObjectDescribe
 from dataloaderpp.core.strict_release import (
     RELEASE_TYPES,
     StrictArtifactError,
+    StrictExportError,
     StrictMappingError,
     StrictTargetError,
 )
@@ -176,6 +177,31 @@ class StrictReleaseService:
             environment_id=environment_id,
         )
 
+    def check_export(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> bool:
+        """Refuse a file out of a strict workspace unless the table is an approved masked
+        table, or Validate's clean rows or a retry table cut from one (INT-149, INT-151).
+        True when the table passed as masked; False when the workspace isn't strict."""
+        workspace = self._workspaces.get(workspace_id, active_client=active_client)
+        if not self.is_strict(workspace):
+            return False
+        try:
+            report = self.released_report(workspace, artifact_id, active_client=active_client)
+        except StrictArtifactError as found:
+            error = StrictExportError(found.reason)
+            self._refuse(workspace, error, artifact_id=artifact_id)
+            raise error from None
+        log_event(
+            self._logger,
+            logging.INFO,
+            "privacy.export.cleared",
+            workspace_id=workspace.id,
+            artifact_id=artifact_id,
+            masked_artifact_id=report.masked_artifact_id,
+        )
+        return True
+
     def _parents(
         self, workspace: Workspace, object_name: str, active_client: str | None
     ) -> list[GateReport]:
@@ -243,6 +269,11 @@ class StrictReleaseService:
 
 class NotStrict:
     """For callers with no strict release service: nothing is strict and nothing refused."""
+
+    def check_export(
+        self, workspace_id: str, artifact_id: str, *, active_client: str | None
+    ) -> bool:
+        return False
 
     def is_strict(self, workspace: Workspace) -> bool:
         return False

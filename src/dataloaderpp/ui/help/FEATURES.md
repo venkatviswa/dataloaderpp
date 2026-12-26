@@ -72,6 +72,7 @@ Recipe steps: trim, collapse whitespace, change case, replace, regex replace, sp
 | Required fields, data types, picklist values by record type, dates, lookups against records in the org | Validate | `dlpp plan create` runs the same checks |
 | State and country picklists: codes sent to a name field, names the org doesn't list, and a state code without a country code | Validate | `dlpp plan create` runs the same checks |
 | Fix in Prepare, set rows aside, export issue rows or clean rows | Validate | – |
+| Download a load-ready CSV for Data Loader or another tool: the rows our load would send, with a manifest of the rows left out | Validate | `dlpp export --load-ready` |
 
 These checks run locally against the cached schema and, for lookups, a query of the org. They are not a Salesforce dry run.
 

@@ -17,7 +17,7 @@ from dataloaderpp.application.environments import (
     RegistryService,
     SignInService,
 )
-from dataloaderpp.application.exports import ExportService
+from dataloaderpp.application.exports import ExportService, LoadReadyService
 from dataloaderpp.application.fake_data import FakeDataService
 from dataloaderpp.application.imports import ImportService
 from dataloaderpp.application.jobs import (
@@ -259,7 +259,13 @@ def export_service(environ: Mapping[str, str] | None = None) -> Iterator[ExportS
         registry = RegistryService(store)
         files = _files(env)
         workspaces = WorkspaceService(store, registry, files, OsVolumeProbe())
-        yield ExportService(workspaces, files)
+        release = StrictReleaseService(
+            workspaces,
+            registry,
+            PrivacyGateService(workspaces, files),
+            binding_of=store.latest_binding,
+        )
+        yield ExportService(workspaces, files, release=release)
 
 
 @contextmanager
@@ -296,6 +302,10 @@ class OfflineServices:
     gate: PrivacyGateService
     #: Each client's masking policy, edited by the privacy screens (INT-144).
     policies: ClientPolicyService
+    #: The strict privacy checks: here for files out of a strict workspace (INT-151).
+    release: StrictReleaseService
+    #: Validate's ready rows as a load-ready CSV for another tool (INT-149).
+    load_ready: LoadReadyService
 
 
 @contextmanager
@@ -309,6 +319,9 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
         mappings = MappingService(workspaces, files)
         imports = ImportService(workspaces, files, resources=OsResourceProbe())
         mask_keys = MaskKeyService(OsKeyringStore())
+        gate = PrivacyGateService(workspaces, files)
+        release = StrictReleaseService(workspaces, registry, gate, binding_of=store.latest_binding)
+        validation = ValidationService(workspaces, files, mappings)
         yield OfflineServices(
             registry=registry,
             workspaces=workspaces,
@@ -316,10 +329,10 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             profiles=ProfileService(workspaces, files),
             previews=PreviewService(workspaces),
             recipes=RecipeService(workspaces, files, resources=OsResourceProbe()),
-            exports=ExportService(workspaces, files),
+            exports=ExportService(workspaces, files, release=release),
             diffs=DiffService(workspaces, files),
             mappings=mappings,
-            validation=ValidationService(workspaces, files, mappings),
+            validation=validation,
             fake_data=FakeDataService(imports),
             detection=DetectionService(workspaces, files),
             coverage=CoverageService(workspaces, files),
@@ -327,8 +340,10 @@ def offline_services(environ: Mapping[str, str] | None = None) -> Iterator[Offli
             masking=MaskingService(
                 workspaces, files, mask_keys, allocations=SqliteAllocationFiles(data_dir(env))
             ),
-            gate=PrivacyGateService(workspaces, files),
+            gate=gate,
             policies=ClientPolicyService(PolicyFolder(data_dir(env))),
+            release=release,
+            load_ready=LoadReadyService(workspaces, validation, mappings, files, release=release),
         )
 
 

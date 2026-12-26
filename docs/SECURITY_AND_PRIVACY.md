@@ -34,8 +34,9 @@ How DataLoader++ signs in, keeps data, and makes sure a load goes where you mean
 ## Your data
 
 - Files, tables, profiles and results stay on your machine, in a data folder that only your user account can read.
-- The app doesn't encrypt that folder itself yet. It warns you when the disk isn't encrypted; full encryption is planned before 1.0.
-- Exports hold real values. Masking and anonymization come with the privacy studio (0.6.0); until then DataLoader++ is not an anonymization tool.
+- The app doesn't encrypt an ordinary workspace; it warns you when the disk isn't encrypted. A strict privacy workspace needs BitLocker or FileVault, and the app also encrypts its stored files with AES-256-GCM, with the key in the system keychain (INT-147). Encryption of every workspace is planned before 1.0.
+- The Mask step makes a masked copy of a table, with made-up values, and its privacy gate checks the copy before it can be approved (0.6.0). An export of anything but an approved masked table holds real values and says so.
+- In a strict privacy workspace only an approved masked table, or Validate's clean rows or a retry table cut from one, can be exported to a file, plain or load-ready; anything else is refused before a file is written (INT-151). A job's saved successes and failures files are not checked: in a strict workspace a job can only load an approved masked table. The Query page's Copy button still copies values.
 - Logs carry IDs, counts and error codes, never record values or secrets.
 - Seeing a failed row's values in the app needs a confirmation each time, shows at most 200 rows and is logged without the values.
 - DataLoader++ has no telemetry or analytics.

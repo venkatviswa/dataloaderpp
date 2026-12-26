@@ -5,7 +5,7 @@
   verified"), SQL-09/NBK-02 and the export policy for strict workspaces
 - **ADRs touched:** none
 - **Size:** one day
-- **Status:** planned, waiting on Venkat's look at board 46
+- **Status:** built locally Dec 26, 2026 (Venkat's "Yes, build all three"); not pushed
 - **Mockup:** board 46 on the mockup canvas, page "Production and download (Dec 26)"
 
 ## Why
@@ -53,7 +53,34 @@ our own load would send, so Data Loader or another tool loads what Validate chec
 
 ## Open questions
 
-- [ ] Board 46 as drawn?
-- [ ] Today Export writes any table plain, an unmasked one in a strict workspace included,
+- [x] Board 46 as drawn? Yes ("Yes, build all three", Dec 26).
+- [x] Today Export writes any table plain, an unmasked one in a strict workspace included,
       against SPEC line 249, SQL-09/NBK-02 and `allow_raw_export: false`. Fix that in this
-      intent, in another, or leave it?
+      intent, in another, or leave it? Fixed in INT-151 (the third of "build all three").
+
+## As built
+
+- `engines/serialization.write_bulk_csv` writes the whole file from the same row builder
+  `bulk_parts` uses (one shared iterator), so the bytes match what a load sends; a test
+  checks that. Settings are the load's with insert nulls on, so a cleared field is `#N/A`.
+- `application/exports/load_ready.LoadReadyService` runs on a Validate run: it keeps the
+  clean rows (`ValidationService.keep_clean`), writes to a partial file in the data folder,
+  writes the manifest atomically, then moves the file into place, and records an export.
+- The manifest (`core/exports.LoadReadyManifest`, kind `load_ready`) holds IDs, hashes,
+  the mapping ID, version and hash, counts, the 1-based row numbers left out with their
+  codes, the headers, and the Data Loader note. No value from a row.
+- Data Loader, checked on Salesforce's own pages (Configure Data Loader; Use Bulk API):
+  with Use Bulk API or Use Bulk API 2.0 on, empty cells are ignored on update and `#N/A`
+  sets null; Insert null values isn't available with Bulk API on. So the file is for Data
+  Loader with Bulk API on, and the screen tooltip and the command say so. The lookup header
+  form `Relationship.ExternalKey__c` isn't confirmed for Data Loader; the note says that.
+- App: Download load-ready CSV in the Validate footer after Export clean rows. It is off
+  until Validate has run on this table and mapping, after a change, or when every row is
+  blocked; its tooltip names the counts and the Data Loader note.
+- CLI: `dlpp export TABLE FILE --load-ready --mapping M [--mapping-version N] --env E`.
+  Two changes from board 46: the file is the positional FILE argument, as for every
+  export, not `--out`; and "every row blocked" exits 10 (validation blocked), because 2
+  means a usage error.
+- Strict workspaces: `StrictReleaseService.check_export` runs on the validated table and
+  on the clean table, with the mapping check, before anything is written; refusals exit 11.
+

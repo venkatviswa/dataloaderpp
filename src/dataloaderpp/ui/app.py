@@ -477,7 +477,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             query=QueryPresenter(query_connector(environ, services)),
             mapping=MappingPresenter(services.mappings, services.previews, target),
             validation=ValidationPresenter(
-                services.validation, services.mappings, services.previews, target, services.exports
+                services.validation,
+                services.mappings,
+                services.previews,
+                target,
+                services.exports,
+                services.load_ready,
             ),
             jobs=JobsPresenter(
                 loads.jobs,

@@ -246,12 +246,14 @@ Built on the `build/0.6.0` branch, on top of 0.5.0; not tagged. This section mov
 - The Mask page with Fields, Policy and Gate, SSN samples with every digit hidden (INT-144); `dlpp privacy` commands (INT-145); five draft starter policies that can't approve until reviewed (INT-146).
 - Encryption at rest for strict workspaces: AES-256-GCM on every stored file, the key in the system keychain, the working database in memory, and plain copies only while the workspace is open (INT-147).
 - An option to delete a Bulk load job's data at Salesforce once its results are saved, always on in strict workspaces (INT-128).
+- Download load-ready CSV on the Validate step, and `dlpp export --load-ready` (INT-149): the CSV our own load would send, from the same builder, with only the rows that can load. A manifest beside it lists the rows left out and why, with the mapping version and the file's sha256. The screen and the command say which Data Loader settings to use. A strict workspace can download only an approved masked table.
 - Settings: a Privacy and storage card showing whether the data folder's disk is encrypted, with Check again, the client's strict workspaces, and where their keys are kept; and the job data delete option on the Loading card. Plan this load and Quick Load show the same option in their load settings (board 44).
 - Strict workspaces also encrypt their user-match files, including ones saved before the workspace was sealed, and delete each Bulk query job at Salesforce once its results are saved. A failed delete is shown and doesn't fail the query.
 
 ### Changed
 
 - Production loads (INT-148): Quick Load, Plan this load and `dlpp plan approve` ask for "I understand this is a production load" (the terminal asks for `yes`) and the short code, in place of typing the environment's name before the code. The approval record keeps whether it was ticked, and the gate refuses a production load whose approval lacks it. A read-only environment of any type refuses every load, and its message says how to allow writes. Unattended and MCP loads are unchanged, and strict workspaces still never load to production.
+- Strict workspaces (INT-151): every export, from `dlpp export`, `dlpp query --out`, Validate's Export clean rows and Export issue rows, and the Query page, is refused unless the table is an approved masked table, or Validate's clean rows or a retry table cut from one; the command exits 11 and nothing is written. An approved masked table's export no longer carries the unmasked warning.
 - When strict privacy comes from the client, the disk encryption refusal now says to turn it off for that client, which turns it off for all of its workspaces.
 
 ### Fixed

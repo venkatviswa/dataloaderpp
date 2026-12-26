@@ -858,6 +858,7 @@ def render_validate(
                 services.previews,
                 lambda _env, _sign_in: session,
                 services.exports,
+                services.load_ready,
             )
             window = MainWindow(shell, validation=presenter)
             window.show()

@@ -50,6 +50,7 @@ class StrictArtifactError(DataLoaderError):
     code: ClassVar[str] = "strict_release_artifact"
 
     def __init__(self, reason: str) -> None:
+        self.reason = reason
         super().__init__(
             f"This workspace is in strict privacy mode, and {reason} Strict mode loads only a "
             "masked table whose privacy gate approval still matches it, or Validate's clean rows "
@@ -64,9 +65,25 @@ class StrictMappingError(DataLoaderError):
     code: ClassVar[str] = "strict_release_mapping"
 
 
+class StrictExportError(DataLoaderError):
+    """A strict workspace's table that isn't an approved masked table (or its clean or
+    retry rows) can't leave the workspace as a file (INT-149, INT-151)."""
+
+    code: ClassVar[str] = "strict_export"
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        found = reason[:1].upper() + reason[1:]
+        super().__init__(
+            "This workspace is in strict privacy mode, so only an approved masked table can "
+            f"leave it. {found}"
+        )
+
+
 __all__ = [
     "RELEASE_TYPES",
     "StrictArtifactError",
+    "StrictExportError",
     "StrictMappingError",
     "StrictTargetError",
 ]

@@ -15,14 +15,15 @@ Each command prints text by default. Put `--json` before the command (`dlpp --js
 | 2 | Usage error: an unknown option or a bad argument |
 | 3 | Refused: a precondition failed and nothing was changed |
 | 4 | Internal error; the message shows no detail, see the log |
-| 10 | Validation blocked the load |
+| 10 | Validation blocked the load, or left no row to write |
+| 11 | The privacy gate blocked it: in a strict privacy workspace, only an approved masked table can be loaded or exported |
 | 12 | The org or user is not the one expected |
 | 13 | The API budget check blocked the load |
 | 14 | The plan needs an approval |
 | 20 | The job ended partly done |
 | 21 | The job's outcome is unknown and needs reconciling |
 
-Code 11 is kept for the privacy studio. Changing any code is a breaking change.
+Changing any code is a breaking change.
 
 `dlpp` never takes a secret on the command line: an argument that looks like a token or password is refused before anything runs. A consumer key can be read from a file with `--consumer-key-file`.
 
@@ -47,7 +48,7 @@ The commands that read an org for a workspace, `query` and `xref build`, need th
 | `validate` | Check a recipe, mapping or translation overrides file against its contract |
 | `recipe run` | Run a recipe on a table, as a new table; `--dry-run` tries the first 1,000 rows |
 | `diff` | Compare two tables row by row |
-| `export` | Export a table to CSV or Parquet, with a manifest |
+| `export` | Export a table to CSV or Parquet, with a manifest; `--load-ready` writes the CSV a load would send, ready rows only |
 | `query` | Run one read-only SOQL SELECT against an environment and keep the rows as a table; `--bulk` runs it as a Bulk query job with no row cap, `--all` includes deleted and archived records, `--out` also writes a file |
 | `schema pull` | Fetch the org's object list, or bring named objects' fields up to date |
 | `mapping import` | Turn a Data Loader `.sdl` file or an Excel mapping sheet into a mapping file |
@@ -78,6 +79,17 @@ dlpp job export JOB_ID --workspace "Accounts load" --client "Example Co" --kind 
 Saved 20,000 failures to failures.csv (2 parts joined).
 Record values are in the file only; none are printed.
 ```
+
+`export --load-ready` checks a table against a saved mapping, the way Validate does, and writes the CSV our load would send: Salesforce field names as headers, the mapping and transforms applied, lookups by external key as `Account.DLPP_Key__c`, and `#N/A` where the mapping clears a field. Only rows that can load go in. The rows left out are listed, with their reasons, in a manifest beside the file (`accounts.manifest.json` for `accounts.load-ready.csv`), with the object, operation, mapping version, counts and the file's sha256. It needs the org's schema saved on this computer and sends nothing. When every row is blocked it writes nothing and exits 10:
+
+```
+dlpp export TABLE_ID accounts.load-ready.csv --load-ready --mapping account-upsert --env Acme/Core/UAT --workspace Q4 --client Acme
+Checked against mapping account-upsert version 1, Account upsert on Legacy_Key__c
+Wrote 233 rows to accounts.load-ready.csv
+Left out 7 row(s) that can't load, listed in accounts.manifest.json
+```
+
+For Salesforce Data Loader, turn on Use Bulk API or Use Bulk API 2.0. With either, `#N/A` clears a field and an empty cell leaves it unchanged; Insert null values isn't used. Don't load the file with Bulk API off, because `#N/A` would be written as text. Lookup columns are in the Bulk API 2.0 header form; map them in Data Loader's mapping step. That form isn't confirmed with Data Loader yet.
 
 `advise failures` reads an ended job's results and changes nothing. Add `--by-code` to group by error code only, and `--format json` for rule IDs, row numbers and shares. It prints codes, field names, counts and row numbers, never a value:
 

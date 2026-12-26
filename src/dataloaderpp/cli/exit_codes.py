@@ -265,6 +265,10 @@ EXIT_FOR_ERROR: dict[str, ExitCode] = {
     "strict_release_target": ExitCode.PRIVACY_GATE_BLOCKED,
     "strict_release_artifact": ExitCode.PRIVACY_GATE_BLOCKED,
     "strict_release_mapping": ExitCode.PRIVACY_GATE_BLOCKED,
+    # INT-149, INT-151: a file out of a strict workspace that isn't an approved masked table.
+    "strict_export": ExitCode.PRIVACY_GATE_BLOCKED,
+    # INT-149: every row of a load-ready export is blocked; nothing was written.
+    "load_ready_nothing": ExitCode.VALIDATION_BLOCKED,
     "quick_load_not_ready": ExitCode.VALIDATION_BLOCKED,
     "quick_load_mapping_changed": ExitCode.VALIDATION_BLOCKED,
     "quick_load_unknown_not_accepted": ExitCode.VALIDATION_BLOCKED,

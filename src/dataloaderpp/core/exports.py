@@ -17,8 +17,12 @@ from typing import Annotated, Any, Final, Literal, Protocol
 from pydantic import AwareDatetime, Field
 
 from dataloaderpp.core.errors import DataLoaderError
+from dataloaderpp.core.mapping import Operation
 from dataloaderpp.core.models import Classification, Count, EntityId, Sha256, _Contract
+from dataloaderpp.core.recipes import Slug
+from dataloaderpp.core.schema import ApiName
 from dataloaderpp.core.soql import QuerySource
+from dataloaderpp.core.validation_runs import ExcludedRows, LookupMode
 
 UTC_NOTE: Final = "Date-time values are UTC."
 _NAME = Annotated[str, Field(min_length=1, max_length=255)]
@@ -33,7 +37,7 @@ class ExportFormat(StrEnum):
 class ExportWarning(StrEnum):
     """What the user is told with every export of this kind."""
 
-    UNMASKED = "unmasked"  # 0.2.0 has no masking: the file holds the table's real values
+    UNMASKED = "unmasked"  # not an approved masked table: the file holds real values
 
 
 def format_for(path: str | PurePath) -> ExportFormat | None:
@@ -70,6 +74,52 @@ class ExportManifest(_Contract):
     created_at: AwareDatetime
     #: Where the table came from, for a SOQL workbench export (INT-025); left out otherwise.
     source: QuerySource | None = None
+
+
+#: How to load a load-ready CSV with Salesforce Data Loader (INT-149), from Salesforce's
+#: "Configure Data Loader" and "Use Bulk API in Data Loader" pages: with either API option,
+#: an empty cell leaves a field as it is and #N/A sets it to null; with Bulk API off,
+#: #N/A would be written as text. The lookup header form is Bulk API 2.0's.
+DATA_LOADER_NOTE: Final = (
+    "For Salesforce Data Loader, turn on Use Bulk API or Use Bulk API 2.0. With either, "
+    "#N/A clears a field and an empty cell leaves it unchanged; Insert null values isn't "
+    "used. Don't load this file with Bulk API off: #N/A would be written as text. Lookup "
+    "columns such as Account.DLPP_Key__c are in the Bulk API 2.0 header form; map them in "
+    "Data Loader's mapping step. That form isn't confirmed with Data Loader yet."
+)
+
+
+class LoadReadyManifest(_Contract):
+    """Written beside a load-ready CSV (INT-149) as ``<name>.manifest.json``: what was
+    checked, what the file holds and which rows were left out, with no value."""
+
+    manifest_version: Literal[1] = 1
+    kind: Literal["load_ready"] = "load_ready"
+    export_id: EntityId
+    #: The table Validate checked, and the clean rows kept from that run.
+    source_artifact_id: EntityId
+    source_sha256: Sha256
+    artifact_id: EntityId
+    artifact_sha256: Sha256
+    run_id: EntityId
+    object: ApiName
+    operation: Operation
+    external_id_field: ApiName | None = None
+    mapping_id: Slug
+    mapping_version: int = Field(ge=1)
+    mapping_sha256: Sha256
+    lookups: LookupMode
+    file_sha256: Sha256
+    rows: Count
+    rows_left_out: Count
+    left_out: tuple[ExcludedRows, ...] = ()
+    headers: ColumnNames
+    encoding: Literal["UTF-8"] = "UTF-8"
+    delimiter: Literal[","] = ","
+    datetime_note: Literal["Date-time values are UTC."] = UTC_NOTE
+    data_loader_note: str = DATA_LOADER_NOTE
+    warnings: tuple[ExportWarning, ...] = ()
+    created_at: AwareDatetime
 
 
 class ExportRecord(_Contract):
@@ -125,6 +175,13 @@ class ExportNoColumnsError(DataLoaderError):
 
     def __init__(self) -> None:
         super().__init__("Every column is left out of exports, so there is nothing to write.")
+
+
+class LoadReadyNothingError(DataLoaderError):
+    code = "load_ready_nothing"
+
+    def __init__(self) -> None:
+        super().__init__("Every row has a blocking error, so there is nothing ready to load.")
 
 
 class ExportColumnTypeError(DataLoaderError):
